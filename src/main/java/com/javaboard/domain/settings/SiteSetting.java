@@ -1,0 +1,57 @@
+package com.javaboard.domain.settings;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+
+@Entity
+@Table(name = "site_settings")
+public class SiteSetting {
+
+    @Id
+    @Column(name = "setting_key", length = 100)
+    private String settingKey;
+
+    @Column(name = "setting_value", nullable = false, columnDefinition = "TEXT")
+    private String settingValue;
+
+    @Column(name = "value_type", nullable = false, length = 20)
+    private String valueType = "STRING";
+
+    @Column(length = 255)
+    private String description;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected SiteSetting() {
+    }
+
+    public SiteSetting(String settingKey, String settingValue, String valueType, String description) {
+        this.settingKey = settingKey;
+        this.settingValue = settingValue;
+        this.valueType = valueType != null ? valueType : "STRING";
+        this.description = description;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.updatedAt == null) {
+            this.updatedAt = Instant.now();
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
+
+    public String getSettingKey() { return settingKey; }
+    public String getSettingValue() { return settingValue; }
+    public String getValueType() { return valueType; }
+    public String getDescription() { return description; }
+    public Instant getUpdatedAt() { return updatedAt; }
+
+    public void setSettingValue(String settingValue) { this.settingValue = settingValue; }
+    public void setValueType(String valueType) { this.valueType = valueType; }
+    public void setDescription(String description) { this.description = description; }
+}

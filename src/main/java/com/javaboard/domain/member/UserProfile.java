@@ -1,0 +1,98 @@
+package com.javaboard.domain.member;
+
+import jakarta.persistence.*;
+import java.time.Instant;
+
+@Entity
+@Table(name = "user_profiles")
+public class UserProfile {
+
+    @Id
+    @Column(name = "user_id")
+    private Long userId;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @MapsId
+    @JoinColumn(name = "user_id")
+    private User user;
+
+    @Column(length = 80)
+    private String name;
+
+    @Column(nullable = false, unique = true, length = 80)
+    private String nickname;
+
+    @Column(name = "nickname_changed_at")
+    private Instant nicknameChangedAt;
+
+    @Column(columnDefinition = "TEXT")
+    private String profile;
+
+    @Column(unique = true, length = 120)
+    private String email;
+
+    @Column(name = "email_verified", nullable = false)
+    private Boolean emailVerified = false;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
+    @Column(length = 30)
+    private String phone;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected UserProfile() {
+    }
+
+    public UserProfile(User user, String nickname) {
+        this.user = user;
+        this.userId = user.getId();
+        this.nickname = nickname;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        if (this.userId == null && this.user != null) {
+            this.userId = this.user.getId();
+        }
+        Instant now = Instant.now();
+        if (this.createdAt == null) {
+            this.createdAt = now;
+        }
+        if (this.updatedAt == null) {
+            this.updatedAt = now;
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = Instant.now();
+    }
+
+    public Long getUserId() { return userId; }
+    public User getUser() { return user; }
+    public String getName() { return name; }
+    public String getNickname() { return nickname; }
+    public Instant getNicknameChangedAt() { return nicknameChangedAt; }
+    public String getProfile() { return profile; }
+    public String getEmail() { return email; }
+    public Boolean getEmailVerified() { return emailVerified; }
+    public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+    public String getPhone() { return phone; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+
+    public void setName(String name) { this.name = name; }
+    public void setNickname(String nickname) { this.nickname = nickname; }
+    public void setNicknameChangedAt(Instant nicknameChangedAt) { this.nicknameChangedAt = nicknameChangedAt; }
+    public void setProfile(String profile) { this.profile = profile; }
+    public void setEmail(String email) { this.email = email; }
+    public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
+    public void setEmailVerifiedAt(Instant emailVerifiedAt) { this.emailVerifiedAt = emailVerifiedAt; }
+    public void setPhone(String phone) { this.phone = phone; }
+}

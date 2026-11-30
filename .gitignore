@@ -1,0 +1,14 @@
+
+# Gradle & Build
+.gradle/
+build/
+
+# IDE & OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Local secrets / env
+.env
+*.local
