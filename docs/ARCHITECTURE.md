@@ -3,6 +3,7 @@
 ## 기술 스택 및 실행 환경
 - Java 25, Spring Boot 4.0.0, Spring Data JPA, Spring Session JDBC, Redis
 - 현재 1차 대상 DB: PostgreSQL (`spring.jpa.hibernate.ddl-auto=validate`, `spring.sql.init.mode=never`)
+- 스키마 변경: Flyway가 `classpath:db/migration`을 적용한 뒤 Hibernate가 매핑을 검증
 - 추후 이관 대상 DB: MariaDB / MySQL
 
 ## 패키지 기준

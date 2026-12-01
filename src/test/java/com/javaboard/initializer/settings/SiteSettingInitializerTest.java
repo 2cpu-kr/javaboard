@@ -13,7 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@DataJpaTest(properties = {
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
 @Import(SiteSettingInitializer.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SiteSettingInitializerTest {

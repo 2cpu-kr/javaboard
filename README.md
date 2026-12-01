@@ -15,9 +15,16 @@ src/main/resources/application.yml은 아래 환경변수를 사용합니다.
 - SPRING_DATASOURCE_USERNAME (기본값: app_user)
 - SPRING_DATASOURCE_PASSWORD
 
-기동 및 스키마 검증(ddl-auto=validate) 테스트:
+빈 PostgreSQL DB를 준비한 뒤 앱을 기동하면 Flyway가 `src/main/resources/db/migration`의
+마이그레이션을 적용하고, Hibernate가 스키마를 검증합니다(`ddl-auto=validate`).
+`schema.sql`은 참고용이며 별도로 실행하지 않습니다. 이후 스키마 변경은 새 버전의 마이그레이션으로 추가합니다.
 
-SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun --args='--spring.main.web-application-type=none'
+```sh
+SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun
+```
+
+기존 `schema.sql`로 생성한 DB를 전환할 때는 먼저 백업하고 실제 스키마가 V1과 일치하는지
+확인한 뒤 Flyway에서 버전 `1`로 명시적으로 baseline 하세요. 자동 baseline은 사용하지 않습니다.
 
 ## API 문서
 
