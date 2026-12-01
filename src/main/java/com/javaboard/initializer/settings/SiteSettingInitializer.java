@@ -1,0 +1,37 @@
+package com.javaboard.initializer.settings;
+
+import com.javaboard.domain.settings.SiteSetting;
+import com.javaboard.repository.settings.SiteSettingRepository;
+import jakarta.persistence.EntityManager;
+import org.springframework.boot.ApplicationArguments;
+import org.springframework.boot.ApplicationRunner;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+@Component
+public class SiteSettingInitializer implements ApplicationRunner {
+
+    private final SiteSettingRepository repository;
+    private final EntityManager entityManager;
+
+    public SiteSettingInitializer(SiteSettingRepository repository, EntityManager entityManager) {
+        this.repository = repository;
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    @Transactional
+    public void run(ApplicationArguments args) {
+        insertIfMissing("site.title", "Javaboard", "STRING", "사이트 제목");
+        insertIfMissing("site.description", "커뮤니티 게시판", "STRING", "사이트 설명");
+        insertIfMissing("point.enabled", "false", "BOOLEAN", "포인트 시스템 사용 여부");
+        insertIfMissing("analytics.script", "", "STRING", "방문자 분석 스크립트");
+    }
+
+    private void insertIfMissing(String key, String value, String type, String description) {
+        if (!repository.existsById(key)) {
+            // The key is assigned; persist explicitly so seeding never merges into an existing row.
+            entityManager.persist(new SiteSetting(key, value, type, description));
+        }
+    }
+}

@@ -1,0 +1,75 @@
+package com.javaboard.initializer.settings;
+
+import com.javaboard.domain.settings.SiteSetting;
+import com.javaboard.repository.settings.SiteSettingRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@Import(SiteSettingInitializer.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class SiteSettingInitializerTest {
+
+    @Autowired
+    private SiteSettingInitializer initializer;
+
+    @Autowired
+    private SiteSettingRepository repository;
+
+    @BeforeEach
+    void clearSettings() {
+        repository.deleteAll();
+    }
+
+    @Test
+    void repeatedRunsInsertEachDefaultOnlyOnce() {
+        runInitializer();
+        assertThat(repository.count()).isEqualTo(4);
+
+        runInitializer();
+
+        assertThat(repository.findAll())
+                .extracting(SiteSetting::getSettingKey)
+                .containsExactlyInAnyOrder("site.title", "site.description", "point.enabled", "analytics.script");
+        assertThat(setting("site.title").getSettingValue()).isEqualTo("Javaboard");
+        assertThat(setting("site.description").getSettingValue()).isNotBlank();
+        assertThat(setting("point.enabled").getSettingValue()).isEqualTo("false");
+        assertThat(setting("point.enabled").getValueType()).isEqualTo("BOOLEAN");
+        assertThat(setting("analytics.script").getSettingValue()).isEmpty();
+        assertThat(repository.existsById("site.logo_url")).isFalse();
+    }
+
+    @Test
+    void fillsMissingDefaultsWithoutChangingExistingSettings() {
+        repository.save(new SiteSetting("site.title", "운영 사이트", "STRING", "운영자 설정"));
+        repository.save(new SiteSetting("site.logo_url", "/images/custom-logo.png", "STRING", null));
+        SiteSetting originalTitle = setting("site.title");
+
+        runInitializer();
+        runInitializer();
+
+        assertThat(repository.findAll())
+                .extracting(SiteSetting::getSettingKey)
+                .containsExactlyInAnyOrder("site.title", "site.description", "point.enabled", "analytics.script",
+                        "site.logo_url");
+        assertThat(originalTitle.getUpdatedAt()).isNotNull();
+        assertThat(setting("site.title")).usingRecursiveComparison().isEqualTo(originalTitle);
+        assertThat(setting("site.logo_url").getSettingValue()).isEqualTo("/images/custom-logo.png");
+    }
+
+    private void runInitializer() {
+        initializer.run(new DefaultApplicationArguments());
+    }
+
+    private SiteSetting setting(String key) {
+        return repository.findById(key).orElseThrow();
+    }
+}

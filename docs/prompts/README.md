@@ -1,0 +1,31 @@
+# 프롬프트 히스토리 관리 가이드
+
+이 디렉터리는 javaboard 프로젝트 개발 과정에서 사용된 AI 프롬프트와 작업 기록을 관리하는 공간입니다.
+
+## 1. 파일 명명 규칙
+- prompts.txt: 현재 진행 중이거나 최근 작성 중인 프롬프트 텍스트
+- NNN-주제.md: 단계별 프롬프트 및 실행 결과 기록 (예: 001-site-setting-init.md)
+
+## 2. 프롬프트 표준 기록 양식
+매 작업마다 아래 형식을 복사하여 사용합니다.
+
+[날짜] 작업명
+- 작업 목표: 
+- 담당 AI: OpenAI GPT-4o / Codex (via OpenCode)
+
+### 프롬프트
+(실제 OpenCode에 입력한 프롬프트 전문)
+
+### 실행 결과 및 검증
+- 생성/수정 파일:
+- 빌드/테스트 명령어: ./gradlew compileJava compileTestJava
+- 상태: 성공 / 실패 / 재시도
+
+## 3. 작업 및 복구(Rollback) 절차
+1. 프롬프트 작성: VS Code Insiders에서 프롬프트를 작성하여 prompts.txt에 저장합니다.
+2. OpenCode 실행: OpenCode 앱 또는 CLI에서 prompts.txt 내용을 기반으로 작업을 요청합니다.
+3. 검증: WSL 우분투 터미널에서 `./gradlew compileJava compileTestJava`를 실행합니다.
+4. 문제 발생 시:
+   - `git reset --hard HEAD` 명령으로 코드 변경사항을 취소합니다.
+   - prompts.txt에서 실패한 원인을 보완해 프롬프트를 수정하고 다시 실행합니다.
+5. 완료 후 커밋: 코드 작업이 정상 검증되면 문서와 함께 Git에 커밋합니다.

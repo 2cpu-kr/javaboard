@@ -1,0 +1,23 @@
+`com.javaboard` 프로젝트의 `SiteSetting` 엔티티와 `src/main/resources/schema.sql`, `AGENTS.md`, `docs/` 문서를 참고하여 `site_settings` 초기 시드 로더와 Repository를 구현해줘.
+
+[요구사항]
+1. `com.javaboard.repository.settings` 패키지에 `SiteSettingRepository` 인터페이스(Spring Data JPA) 생성.
+2. 애플리케이션 기동 시 기본 사이트 설정을 `site_settings` 테이블에 멱등(idempotent)하게 반영하는 `SiteSettingInitializer` (ApplicationRunner 구현체) 생성.
+   - 기존 키가 존재하면 덮어쓰지 않고, 없는 필수 키만 추가할 것.
+   - 기본 포함 항목: 사이트 기본 정보(site.title, site.description 등), 포인트 시스템 사용 여부(point.enabled), 방문자 분석 스크립트 설정(analytics.script).
+   - 공통 상단 로고 이미지 경로(site.logo_url)는 제외할 것.
+3. 시드 로더가 여러 번 실행되어도 중복 데이터가 생기지 않는지 검증하는 단위/통합 테스트 코드 추가.
+4. 작업 완료 후 생성 및 수정된 파일 목록과 요약을 출력해줘.
+
+
+---
+site_settings 초기화 로더와 Spring Data JPA Repository를 구현했습니다. 애플리케이션 기동 시 site.title(Javaboard), site.description(커뮤니티 게시판), point.enabled(false), analytics.script(빈 문자열) 중 누락된 키만 추가합니다. 기존 설정은 덮어쓰지 않으며, site.logo_url은 시드에서 제외해 이미 등록된 값도 그대로 유지합니다.
+
+H2 기반 JPA 통합 테스트 2개로 반복 실행 시 중복이 생기지 않고 기존 설정값과 updated_at이 유지되는지 검증했습니다. ./gradlew build와 테스트 재실행 모두 통과했습니다.
+
+구분	파일	요약
+생성	src/main/java/com/javaboard/repository/settings/SiteSettingRepository.java	문자열 키를 사용하는 JPA Repository
+생성	src/main/java/com/javaboard/initializer/settings/SiteSettingInitializer.java	누락된 기본 설정만 추가하는 ApplicationRunner
+생성	src/test/java/com/javaboard/initializer/settings/SiteSettingInitializerTest.java	반복 실행, 기존 값 보존, 로고 제외 검증
+수정	build.gradle	JPA 테스트 의존성 및 JUnit Platform 설정
+SiteSetting 엔티티와 schema.sql은 변경하지 않았습니다.
