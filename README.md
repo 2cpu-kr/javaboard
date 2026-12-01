@@ -19,6 +19,12 @@ src/main/resources/application.yml은 아래 환경변수를 사용합니다.
 
 SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun --args='--spring.main.web-application-type=none'
 
+## API 문서
+
+DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI](http://localhost:8080/swagger-ui.html)에서
+문서를 볼 수 있습니다. OpenAPI JSON은 `/v3/api-docs`에 있습니다. `SiteSetting`은 Schemas에 표시되며,
+사이트 설정 API 엔드포인트나 저장된 설정값을 노출하지 않습니다.
+
 ## 문서 안내
 - AGENTS.md: 코딩/작업 원칙 및 Codex 협업 가이드
 - docs/ARCHITECTURE.md: 아키텍처 및 패키지 구조
