@@ -29,3 +29,13 @@
    - `git reset --hard HEAD` 명령으로 코드 변경사항을 취소합니다.
    - prompts.txt에서 실패한 원인을 보완해 프롬프트를 수정하고 다시 실행합니다.
 5. 완료 후 커밋: 코드 작업이 정상 검증되면 문서와 함께 Git에 커밋합니다.
+
+## 4. Local Environment Setup (.env)
+새 로컬 PC에서 기동 시 `~/javaboard/.env` 파일을 작성해야 합니다.
+
+```bash
+cat << 'EOF' > .env
+SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/app_db
+SPRING_DATASOURCE_USERNAME=app_user
+SPRING_DATASOURCE_PASSWORD=실제_DB_비밀번호
+EOF
