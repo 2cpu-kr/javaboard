@@ -172,6 +172,39 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void mixedCaseKeyUpdatesTheExistingLowercaseRow() throws Exception {
+        String key = "site.case-normalization";
+        String mixedCaseKey = "SITE.Case-Normalization";
+        try {
+            repository.saveAndFlush(new SiteSetting(key, "before", "STRING", null));
+
+            var response = put("test-admin", """
+                    {"settingKey":"  SITE.Case-Normalization  ","settingValue":"after","valueType":"STRING"}
+                    """, true);
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.parse(response.body()).read("$.settingKey", String.class)).isEqualTo(key);
+            assertThat(repository.findById(key).orElseThrow().getSettingValue()).isEqualTo("after");
+            assertThat(repository.existsById(mixedCaseKey)).isFalse();
+        } finally {
+            repository.deleteAllById(List.of(key, mixedCaseKey));
+        }
+    }
+
+    @Test
+    void adminCannotPutKeysStartingWithPunctuation() throws Exception {
+        for (String key : List.of(".site", "_site", "-site", "...")) {
+            var response = put("test-admin", """
+                    {"settingKey":"%s","settingValue":"value","valueType":"STRING"}
+                    """.formatted(key), true);
+
+            var problem = assertProblem(response, 400, "요청 필드 검증에 실패했습니다.");
+            List<String> errors = problem.read("$.errors.settingKey");
+            assertThat(errors).isNotEmpty();
+        }
+    }
+
+    @Test
     void adminCannotPutWithUnsupportedValueType() throws Exception {
         assertThat(put("test-admin", """
                 {"settingKey":"site.invalid-type","settingValue":"value","valueType":"UNKNOWN"}
@@ -223,6 +256,47 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void unexpectedExceptionReturnsInternalServerErrorWithoutInternalDetails() throws Exception {
+        doThrow(new IllegalStateException("internal failure detail")).when(service).findAll();
+
+        var response = get(PATH, "test-admin");
+
+        assertProblem(response, 500, "서버 내부 오류가 발생했습니다.");
+        assertThat(response.body()).doesNotContain("internal failure detail", "IllegalStateException");
+    }
+
+    @Test
+    void securityExceptionFromMvcStillUsesSpringSecurity() throws Exception {
+        doThrow(new AccessDeniedException("denied")).when(service).findAll();
+
+        assertThat(get(PATH, "test-admin").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void unmappedPathReturnsNotFoundProblem() throws Exception {
+        String path = "/api/admin/not-mapped";
+        assertProblemAt(get(path, "test-admin"), 404, path);
+    }
+
+    @Test
+    void unsupportedMethodReturnsProblemAndAllowedMethods() throws Exception {
+        var post = request(PATH, "test-admin").POST(HttpRequest.BodyPublishers.noBody());
+        addCsrf(post, "test-admin");
+        var response = send(post);
+
+        assertProblemAt(response, 405, PATH);
+        assertThat(response.headers().firstValue("Allow")).hasValueSatisfying(value ->
+                assertThat(value).contains("GET", "PUT"));
+    }
+
+    @Test
+    void unsupportedAcceptTypeReturnsNotAcceptableProblem() throws Exception {
+        var request = request(PATH, "test-admin").setHeader("Accept", MediaType.APPLICATION_XML_VALUE);
+
+        assertProblemAt(send(request), 406, PATH);
+    }
+
+    @Test
     void regularUserCannotPutEvenWithCsrfToken() throws Exception {
         assertThat(put("test-member", PUT_BODY, true).statusCode()).isEqualTo(403);
         assertThat(repository.existsById("site.put-test")).isFalse();
@@ -260,13 +334,19 @@ class SiteSettingAdminControllerTest {
     }
 
     private DocumentContext assertProblem(HttpResponse<String> response, int status, String detail) {
+        var problem = assertProblemAt(response, status, PATH);
+        assertThat(problem.read("$.detail", String.class)).isEqualTo(detail);
+        return problem;
+    }
+
+    private DocumentContext assertProblemAt(HttpResponse<String> response, int status, String path) {
         assertThat(response.statusCode()).isEqualTo(status);
         assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(value ->
                 assertThat(value).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
         var problem = JsonPath.parse(response.body());
         assertThat(problem.read("$.status", Integer.class)).isEqualTo(status);
-        assertThat(problem.read("$.detail", String.class)).isEqualTo(detail);
-        assertThat(problem.read("$.instance", String.class)).isEqualTo(PATH);
+        assertThat(problem.read("$.detail", String.class)).isNotBlank();
+        assertThat(problem.read("$.instance", String.class)).isEqualTo(path);
         return problem;
     }
 
@@ -284,14 +364,18 @@ class SiteSettingAdminControllerTest {
                 .header("Content-Type", contentType)
                 .PUT(HttpRequest.BodyPublishers.ofString(body));
         if (withCsrf) {
-            var cookie = get("/v3/api-docs", username).headers().allValues("Set-Cookie").stream()
-                    .flatMap(value -> HttpCookie.parse(value).stream())
-                    .filter(candidate -> candidate.getName().equals("XSRF-TOKEN"))
-                    .findFirst().orElseThrow();
-            request.header("Cookie", "XSRF-TOKEN=" + cookie.getValue())
-                    .header("X-XSRF-TOKEN", cookie.getValue());
+            addCsrf(request, username);
         }
         return send(request);
+    }
+
+    private void addCsrf(HttpRequest.Builder request, String username) throws IOException, InterruptedException {
+        var cookie = get("/v3/api-docs", username).headers().allValues("Set-Cookie").stream()
+                .flatMap(value -> HttpCookie.parse(value).stream())
+                .filter(candidate -> candidate.getName().equals("XSRF-TOKEN"))
+                .findFirst().orElseThrow();
+        request.header("Cookie", "XSRF-TOKEN=" + cookie.getValue())
+                .header("X-XSRF-TOKEN", cookie.getValue());
     }
 
     private HttpRequest.Builder request(String path, String username) {

@@ -1,15 +1,25 @@
 package com.javaboard.exception;
 
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,10 +27,13 @@ import java.util.List;
 import java.util.Map;
 
 @RestControllerAdvice
-public class RestExceptionHandler {
+public class RestExceptionHandler extends ResponseEntityExceptionHandler {
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ProblemDetail handleValidation(MethodArgumentNotValidException exception) {
+    private static final Logger log = LoggerFactory.getLogger(RestExceptionHandler.class);
+
+    @Override
+    protected @Nullable ResponseEntity<Object> handleMethodArgumentNotValid(
+            MethodArgumentNotValidException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         Map<String, List<String>> errors = new LinkedHashMap<>();
         for (FieldError error : exception.getBindingResult().getFieldErrors()) {
             String message = error.getDefaultMessage();
@@ -28,26 +41,61 @@ public class RestExceptionHandler {
                     .add(message != null ? message : "유효하지 않은 값입니다.");
         }
 
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "요청 필드 검증에 실패했습니다.");
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "요청 필드 검증에 실패했습니다.");
         problem.setProperty("errors", errors);
-        return problem;
+        return handleExceptionInternal(exception, problem, headers, status, request);
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ProblemDetail handleUnreadableBody() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "잘못된 요청 본문 형식입니다.");
+    @Override
+    protected @Nullable ResponseEntity<Object> handleHttpMessageNotReadable(
+            HttpMessageNotReadableException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "잘못된 요청 본문 형식입니다.");
+        return handleExceptionInternal(exception, problem, headers, status, request);
+    }
+
+    @Override
+    protected @Nullable ResponseEntity<Object> handleHttpMediaTypeNotSupported(
+            HttpMediaTypeNotSupportedException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "지원하지 않는 Content-Type입니다.");
+        return handleExceptionInternal(exception, problem, headers, status, request);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ProblemDetail handleDataIntegrityViolation() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                "데이터 무결성 제약조건 위반 또는 동시성 충돌이 발생했습니다.");
+    public @Nullable ResponseEntity<Object> handleDataIntegrityViolation(
+            DataIntegrityViolationException exception, WebRequest request) {
+        HttpStatus status = HttpStatus.CONFLICT;
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "데이터 무결성 제약조건 위반 또는 동시성 충돌이 발생했습니다.");
+        return handleExceptionInternal(exception, problem, HttpHeaders.EMPTY, status, request);
     }
 
-    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
-    public ResponseEntity<ProblemDetail> handleUnsupportedMediaType(HttpMediaTypeNotSupportedException exception) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                "지원하지 않는 Content-Type입니다.");
-        return ResponseEntity.of(problem).headers(exception.getHeaders()).build();
+    @ExceptionHandler(Exception.class)
+    public @Nullable ResponseEntity<Object> handleUnexpectedException(Exception exception, WebRequest request) throws Exception {
+        // Let Spring Security translate authentication and authorization failures.
+        if (exception instanceof AuthenticationException || exception instanceof AccessDeniedException) {
+            throw exception;
+        }
+        return handleExceptionInternal(exception, null, HttpHeaders.EMPTY, HttpStatus.INTERNAL_SERVER_ERROR, request);
+    }
+
+    @Override
+    protected @Nullable ResponseEntity<Object> handleExceptionInternal(
+            Exception exception, @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (status.value() == HttpStatus.INTERNAL_SERVER_ERROR.value()) {
+            log.error("REST 요청 처리 중 서버 오류가 발생했습니다.", exception);
+            body = ProblemDetail.forStatusAndDetail(status, "서버 내부 오류가 발생했습니다.");
+        }
+        return super.handleExceptionInternal(exception, body, headers, status, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> createResponseEntity(
+            @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (body instanceof ProblemDetail) {
+            HttpHeaders problemHeaders = new HttpHeaders();
+            problemHeaders.putAll(headers);
+            problemHeaders.setContentType(MediaType.APPLICATION_PROBLEM_JSON);
+            headers = problemHeaders;
+        }
+        return super.createResponseEntity(body, headers, status, request);
     }
 }

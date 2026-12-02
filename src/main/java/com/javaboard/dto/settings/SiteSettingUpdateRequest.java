@@ -6,11 +6,13 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.util.Locale;
+
 @Schema(description = "사이트 설정 수정 또는 등록 요청")
 public record SiteSettingUpdateRequest(
         @NotBlank @Size(max = 100)
-        @Pattern(regexp = "[A-Za-z0-9._-]+", message = "설정 키에는 영문, 숫자, 점, 밑줄, 하이픈만 사용할 수 있습니다.")
-        @Schema(description = "수정하거나 등록할 설정 키. 앞뒤 공백은 제거합니다.", example = "point.enabled")
+        @Pattern(regexp = "^[a-z0-9][a-z0-9._-]*$", message = "설정 키는 영문 또는 숫자로 시작하고 영문, 숫자, 점, 밑줄, 하이픈만 사용할 수 있습니다.")
+        @Schema(description = "수정하거나 등록할 설정 키. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "point.enabled")
         String settingKey,
         @NotNull
         @Schema(description = "문자열로 저장할 설정 값. 빈 문자열을 허용합니다.", example = "false")
@@ -25,7 +27,7 @@ public record SiteSettingUpdateRequest(
 ) {
     public SiteSettingUpdateRequest {
         if (settingKey != null) {
-            settingKey = settingKey.strip();
+            settingKey = settingKey.strip().toLowerCase(Locale.ROOT);
         }
     }
 }
