@@ -1,6 +1,7 @@
 package com.javaboard.controller.admin;
 
 import com.javaboard.domain.settings.SiteSetting;
+import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
@@ -9,6 +10,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
@@ -27,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:admin-settings-test",
@@ -47,6 +52,9 @@ class SiteSettingAdminControllerTest {
 
     @Autowired
     private SiteSettingRepository repository;
+
+    @Autowired
+    private SiteSettingAdminController controller;
 
     @Test
     void adminCanReadAllStoredSettingsAsJson() throws Exception {
@@ -73,6 +81,22 @@ class SiteSettingAdminControllerTest {
     @Test
     void regularUserIsForbidden() throws Exception {
         assertThat(get(PATH, "test-member").statusCode()).isEqualTo(403);
+        assertThat(get("/api/admin/not-mapped", "test-member").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void controllerMethodsRequireAdminIndependentlyOfUrlSecurity() {
+        var member = User.withUsername("test-member").password("unused").roles("USER").build();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(member, null, member.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        try {
+            assertThatThrownBy(controller::findAll).isInstanceOf(AccessDeniedException.class);
+            var request = new SiteSettingUpdateRequest("site.put-test", "", "STRING", null);
+            assertThatThrownBy(() -> controller.updateSetting(request)).isInstanceOf(AccessDeniedException.class);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test
@@ -94,17 +118,26 @@ class SiteSettingAdminControllerTest {
             assertThat(saved.getUpdatedAt()).isNotNull();
 
             var updated = put("test-admin", """
-                    {"settingKey":"site.put-test","settingValue":"true","valueType":"BOOLEAN"}
+                    {"settingKey":" site.put-test ","settingValue":"true","valueType":"BOOLEAN"}
                     """, true);
             assertThat(updated.statusCode()).isEqualTo(200);
             var updatedJson = JsonPath.parse(updated.body());
+            assertThat(updatedJson.read("$.settingKey", String.class)).isEqualTo(key);
             assertThat(updatedJson.read("$.settingValue", String.class)).isEqualTo("true");
             assertThat(updatedJson.read("$.valueType", String.class)).isEqualTo("BOOLEAN");
+            assertThat(updatedJson.read("$.description", String.class)).isEqualTo("New setting");
             assertThat(Instant.parse(updatedJson.read("$.updatedAt", String.class))).isNotNull();
             var persisted = repository.findById(key).orElseThrow();
             assertThat(persisted.getSettingValue()).isEqualTo("true");
             assertThat(persisted.getValueType()).isEqualTo("BOOLEAN");
-            assertThat(persisted.getDescription()).isNull();
+            assertThat(persisted.getDescription()).isEqualTo("New setting");
+            assertThat(repository.existsById(" " + key + " ")).isFalse();
+
+            var explicitNull = put("test-admin", """
+                    {"settingKey":"site.put-test","settingValue":"false","valueType":"BOOLEAN","description":null}
+                    """, true);
+            assertThat(explicitNull.statusCode()).isEqualTo(200);
+            assertThat(repository.findById(key).orElseThrow().getDescription()).isEqualTo("New setting");
         } finally {
             repository.deleteById(key);
         }
@@ -119,6 +152,22 @@ class SiteSettingAdminControllerTest {
                 {"settingKey":"site.invalid","valueType":"STRING"}
                 """, true).statusCode()).isEqualTo(400);
         assertThat(repository.existsById("site.invalid")).isFalse();
+    }
+
+    @Test
+    void adminCannotPutKeyWithInternalWhitespace() throws Exception {
+        assertThat(put("test-admin", """
+                {"settingKey":"site.invalid key","settingValue":"value","valueType":"STRING"}
+                """, true).statusCode()).isEqualTo(400);
+        assertThat(repository.existsById("site.invalid key")).isFalse();
+    }
+
+    @Test
+    void adminCannotPutWithUnsupportedValueType() throws Exception {
+        assertThat(put("test-admin", """
+                {"settingKey":"site.invalid-type","settingValue":"value","valueType":"UNKNOWN"}
+                """, true).statusCode()).isEqualTo(400);
+        assertThat(repository.existsById("site.invalid-type")).isFalse();
     }
 
     @Test

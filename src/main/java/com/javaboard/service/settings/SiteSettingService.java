@@ -32,7 +32,9 @@ public class SiteSettingService {
                 new SiteSetting(request.settingKey(), request.settingValue(), request.valueType(), request.description()));
         setting.setSettingValue(request.settingValue());
         setting.setValueType(request.valueType());
-        setting.setDescription(request.description());
+        if (request.description() != null) {
+            setting.setDescription(request.description());
+        }
         return toResponse(repository.saveAndFlush(setting));
     }
 

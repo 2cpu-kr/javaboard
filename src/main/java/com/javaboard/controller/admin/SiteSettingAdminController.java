@@ -24,6 +24,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/settings")
+@PreAuthorize("hasRole('ADMIN')")
 @Tag(name = "Admin - Site Settings", description = "사이트 설정 관리 API")
 @SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
 public class SiteSettingAdminController {
@@ -45,7 +46,6 @@ public class SiteSettingAdminController {
     }
 
     @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "사이트 설정 수정 또는 등록",
             description = "설정 키가 있으면 갱신하고 없으면 등록합니다. 쓰기 요청에는 CSRF 토큰이 필요합니다.",
             security = @SecurityRequirement(name = "basicAuth"),

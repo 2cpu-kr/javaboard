@@ -1,0 +1,31 @@
+`SiteSetting` 관련 최근 구현 코드를 DeepSeek 리뷰 피드백에 맞춰 입력 검증 및 보안을 강화하는 리팩토링을 진행해줘.
+
+[리팩토링 요구사항]
+1. Security & Authorization (M-1)
+   - `com.javaboard.controller.admin.SiteSettingAdminController` 클래스 상단에 `@PreAuthorize("hasRole('ADMIN')")` 추가하여 클래스 레벨 인가 적용
+   - `SecurityConfig`의 URL 매처 범위를 `.requestMatchers("/api/admin/**").hasRole("ADMIN")`로 확대
+
+2. DTO 입력 검증 강화 (M-2, M-3)
+   - `com.javaboard.dto.settings.SiteSettingUpdateRequest`:
+     - `settingKey`: 영문/숫자/._-만 허용하는 정규식 `@Pattern` 및 앞뒤 공백 제거(strip) 보완
+     - `valueType`: `@Pattern(regexp = "STRING|BOOLEAN|NUMBER|JSON", message = "지원하지 않는 설정 값 유형입니다.")` 적용
+
+3. 서비스 로직 보완 (M-5)
+   - `com.javaboard.service.settings.SiteSettingService.updateSetting()`:
+     - 기존 엔티티 수정 시 `request.description()`이 null이면 기존 `description` 값을 유지하도록 처리
+
+4. 검증 및 테스트
+   - 기존 컨트롤러 테스트(`SiteSettingAdminControllerTest`)가 통과하는지 확인
+   - 공백이 포함된 키나 잘못된 `valueType` 요청 시 400 Bad Request를 반환하는 테스트 케이스 추가
+   - `./gradlew build` 실행하여 검증 통과 확인
+
+
+--- 결과
+SiteSetting 관리자 API의 입력 검증과 권한 제어를 강화했습니다.
+
+/api/admin/**에 ROLE_ADMIN을 요구하고, SiteSettingAdminController에도 클래스 레벨 @PreAuthorize를 적용해 GET과 PUT을 모두 보호합니다. 기존 CSRF 검증은 유지했습니다.
+settingKey는 앞뒤 공백을 제거한 뒤 영문·숫자·._-만 허용합니다. 키 내부에 공백이 있거나 valueType이 STRING, BOOLEAN, NUMBER, JSON 중 하나가 아니면 400 Bad Request를 반환합니다.
+기존 설정을 수정할 때 description을 생략하거나 null로 보내면 기존 설명을 유지합니다.
+./gradlew build가 통과했습니다. 통합 테스트에서 잘못된 입력의 400 응답, 키 정규화, 설명 보존, URL 규칙과 별개로 동작하는 클래스 레벨 인가를 검증했습니다.
+
+

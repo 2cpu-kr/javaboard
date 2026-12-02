@@ -1,0 +1,537 @@
+역할: Senior Java 25 / Spring Boot 4.0 Developer 및 Security Expert
+
+목적: 최근 구현된 `SiteSetting` 관리자 REST API (GET /api/admin/settings, PUT /api/admin/settings) 및 관련 서비스/Security/테스트 코드를 2차 정밀 검증하고 개선점을 제안해줘.
+
+[검증 대상 프로젝트 스펙]
+- Java 25, Spring Boot 4.0, PostgreSQL (Flyway), Spring Security (ROLE_ADMIN)
+
+[정밀 검증 포인트]
+1. 예외 처리 & Edge Cases:
+   - PUT 요청 시 입력값 검증(@Valid, @NotBlank 등) 누락이나 400 Bad Request 반환 처리의 미비점이 없는가?
+   - DB에 존재하지 않는 키를 수정하거나 null 값 전달 시 트랜잭션 예외 처리가 적절한가?
+2. Spring Boot & JPA Best Practices:
+   - Service 레이어의 @Transactional(readOnly = true) 및 일반 @Transactional 적용 구분이 정확한가?
+   - DTO 변환 과정이나 DB 조회 시 불필요한 객체 생성/성능 저하 요소가 없는가?
+3. 보안 (Security & Auth):
+   - ROLE_ADMIN 권한 검증(@PreAuthorize)이 컨트롤러/엔드포인트 레벨에서 완벽히 작동하는가?
+   - Swagger 명세에 Security Requirement(HTTP Basic 등)가 정확히 노출되는가?
+4. 코드 품질 & 리팩토링:
+   - 메서드 및 변수 명명 규칙, 가독성, 유지보수성 관점에서 개선할 부분이 있는가?
+
+[Output 양식]
+- 1. 종합 평가 (합격/보완 필요)
+- 2. 발견된 문제점 및 버그 (우선순위: High/Medium/Low)
+- 3. 구체적인 리팩토링 코드 제안 (필요 시Diff 또는 클래스 단위 제공)
+
+-- 결과, Deepseek 4.1 flash High
+## 1. 종합 평가
+
+**판정: 기능 합격 / 운영 적용 전 보완 필요**
+
+요구사항의 핵심 기능은 정상 동작합니다.
+
+- `GET /api/admin/settings`: 관리자 조회, 키 오름차순 정렬, DTO 변환 정상
+- `PUT /api/admin/settings`: 신규 등록·기존 수정, `@Valid` 검증, 200 응답 정상
+- `ROLE_ADMIN` 기반 접근 제어와 Swagger Security Scheme 노출 정상
+- `./gradlew test` 결과 **12개 테스트 전체 통과**
+  - `SiteSettingAdminControllerTest`: 9개
+  - `SiteSettingInitializerTest`: 2개
+  - `SwaggerConfigTest`: 1개
+
+별도 PostgreSQL 인스턴스에서 HTTP로 추가 확인한 결과입니다.
+
+| 시나리오 | 결과 |
+|---|---|
+| 관리자 GET | 200 |
+| 비인증 GET | 401 |
+| 신규 PUT / 기존 키 PUT | 200 |
+| `settingValue: null` | 400 |
+| 공백 키 | 400 |
+| 깨진 JSON | 400 |
+| `Content-Type` 없음/잘못된 타입 | 415 |
+| CSRF 토큰 없는 PUT | 403 |
+| 공백이 포함된 키 `" probe.space "` | **200, 그대로 저장** |
+
+현재 구현에서 즉시 악용 가능한 권한 우회는 발견하지 못했습니다. 다만 **운영 보안 모델, 데이터 무결성, 동시성, 테스트 신뢰성** 측면에서 보완이 필요합니다.
+
+---
+
+## 2. 발견된 문제점 및 버그
+
+| 우선순위 | 영역 | 문제 |
+|---|---|---|
+| **High** | 인증·감사 | 운영 관리자 인증이 `admin_users`와 연동되지 않고, 설정 변경 감사 로그가 없음 |
+| **Medium** | 인가 | GET은 URL 매처에만 의존하고, `@PreAuthorize`는 PUT에만 적용됨 |
+| **Medium** | 데이터 무결성 | 공백 포함 설정 키가 그대로 저장되어 중복·조회 불일치 발생 |
+| **Medium** | 데이터 무결성 | `valueType`과 `settingValue`의 의미적 일치 검증이 없음 |
+| **Medium** | 동시성 | `findById` 후 insert하는 upsert 구조에 동시 요청 경쟁 조건이 있음 |
+| **Medium** | API 계약 | `description`을 생략하면 기존 설명이 조용히 삭제됨 |
+| **Medium** | 보안·운영 | Basic 인증 API인데 CSRF 토큰이 필수라 서버 간 호출이 번거로움 |
+| **Medium** | 감사 | `admin_access_logs`에 관리자 설정 변경 이력이 남지 않음 |
+| **Medium** | 테스트 | `@PreAuthorize` 자체 검증, PostgreSQL/Flyway 검증, 주요 edge case 테스트가 부족 |
+| **Low** | 예외 처리 | 415 응답이 문서에 없고, 에러 응답 스키마가 고정되어 있지 않음 |
+| **Low** | REST 설계 | 컬렉션 URI에 PUT upsert, 신규 생성 시 201 미사용 |
+| **Low** | 코드 품질 | `updateSetting`이 실제로는 upsert, `@SecurityScheme` 위치, 일부 미세 최적화 |
+| **Low** | 테스트 품질 | 테스트 데이터 잔존, CSRF 토큰을 Swagger 문서 경로에서 가져오는 결합 |
+
+### High
+
+#### H-1. 운영 관리자 인증·감사 체계 미연동
+
+현재 `ROLE_ADMIN`은 Spring Boot 기본 in-memory 사용자 또는 환경변수 설정에 의존합니다. `admin_users`의 `admin_role`, `is_active`를 조회하지 않으며, `SUPER_ADMIN`은 `hasRole('ADMIN')`에 걸리지 않습니다.
+
+또한 PUT 성공·실패가 `admin_access_logs`에 기록되지 않습니다. 로컬 테스트는 통과하지만 운영에서는 다음 위험이 있습니다.
+
+- 공유 관리자 계정 사용
+- 관리자 비활성화가 즉시 권한 회수로 이어지지 않음
+- `SUPER_ADMIN` 권한 정책 미반영
+- 설정 변경에 대한 감사 추적 불가
+
+이 항목은 현재 API 기능 자체의 결함이라기보다 **운영 배포 전 필수 보완 사항**입니다.
+
+---
+
+### Medium
+
+#### M-1. GET에는 메서드 레벨 인가가 없음
+
+`PUT`에는 `@PreAuthorize("hasRole('ADMIN')")`가 있지만 `GET`에는 없습니다. 현재는 `SecurityConfig`의 정확한 경로 매처가 보호합니다.
+
+```java
+.requestMatchers("/api/admin/settings").hasRole("ADMIN")
+```
+
+하지만 향후 `/api/admin/**` 하위에 새 엔드포인트를 추가하면서 `@PreAuthorize`를 빠뜨리면 `anyRequest().authenticated()`만 적용되어 **일반 로그인 사용자에게 노출될 수 있습니다.**
+
+또한 기존 테스트 `regularUserCannotPutEvenWithCsrfToken()`은 URL 매처에서 먼저 403이 발생하므로, `@PreAuthorize`가 제거되어도 통과합니다. 즉 **메서드 보안을 검증하지 못하는 테스트**입니다.
+
+권장 사항:
+
+- 컨트롤러 클래스 레벨에 `@PreAuthorize`
+- URL 매처를 `/api/admin/**`로 확장
+- 메서드 보안을 직접 검증하는 테스트 추가
+
+#### M-2. 공백 포함 설정 키 허용
+
+`@NotBlank`는 공백만으로 이루어진 키만 거부합니다. `" site.title "` 같은 키는 통과하며, 실제 PostgreSQL 프로브에서도 그대로 저장되었습니다.
+
+이 경우:
+
+- 시드 키 `site.title`과 별개의 행이 생성됨
+- 다른 코드가 정확한 키로 조회할 때 설정이 적용되지 않음
+- 관리자 화면에서 중복처럼 보임
+
+키 형식 정책을 정하고 `@Pattern`으로 제한하거나, 최소한 저장 전에 `strip()` 후 빈 문자열을 거부해야 합니다.
+
+#### M-3. `valueType`과 값의 의미 검증 부재
+
+현재 `valueType`은 20자 이내의 임의 문자열을 허용합니다. `point.enabled`에 `valueType=BOOLEAN`, `settingValue=yes` 같은 조합도 저장됩니다.
+
+향후 설정 소비 코드가 `Boolean.parseBoolean()` 등으로 해석하면 예외나 잘못된 동작이 발생할 수 있습니다.
+
+권장 사항:
+
+- 허용 타입을 명시 (`STRING`, `BOOLEAN`, `NUMBER`, `JSON` 등)
+- 타입별 값 검증 추가
+- 정책이 확정되지 않았다면 최소한 `valueType` allow-list만이라도 적용
+
+#### M-4. Upsert 동시성 경쟁 조건
+
+현재 서비스는 `findById()` 후 없으면 새 엔티티를 생성합니다.
+
+```java
+SiteSetting setting = repository.findById(request.settingKey())
+        .orElseGet(() -> new SiteSetting(...));
+```
+
+동시에 같은 신규 키를 PUT하면 두 요청 모두 “없음”을 확인하고 insert를 시도할 수 있습니다. 한 요청은 PK 충돌로 500이 되거나, 기존 행 수정에서는 마지막 쓰기가 이기는 lost update가 발생할 수 있습니다.
+
+권장 사항:
+
+- `DataIntegrityViolationException`을 409 Conflict로 변환
+- 필요하면 `@Version` 기반 낙관적 잠금 추가
+- `@Version`은 엔티티·스키마 변경이므로 `AGENTS.md` 기준에 따라 별도 마이그레이션과 협의 필요
+
+#### M-5. `description` 생략 시 기존 설명 삭제
+
+`SiteSettingUpdateRequest.description`은 선택 항목인데, 서비스에서 항상 아래처럼 설정합니다.
+
+```java
+setting.setDescription(request.description());
+```
+
+따라서 두 번째 PUT에서 `description`을 생략하면 기존 설명이 `null`로 변경됩니다. 실제 프로브에서도 확인했습니다.
+
+PUT은 전체 교체 의미이므로 의도된 동작일 수 있지만, DTO가 optional이라 클라이언트가 부분 수정으로 오해할 수 있습니다.
+
+선택지:
+
+1. 전체 교체 계약으로 간다면 `description`을 `@NotNull`로 강제
+2. 부분 수정을 허용하려면 `null`일 때 기존 값 유지
+3. `description` 삭제를 명시적으로 표현하는 별도 필드 제공
+
+#### M-6. Basic 인증 API와 CSRF의 결합
+
+현재 PUT에는 CSRF 토큰이 필요합니다. 테스트도 `/v3/api-docs`에서 `XSRF-TOKEN` 쿠키를 가져와 `X-XSRF-TOKEN` 헤더로 전달합니다.
+
+브라우저·Swagger UI에는 적절하지만, 서버 간 Basic 인증 클라이언트에는 불편합니다. 또한 CSRF 토큰을 얻기 위해 문서 경로에 의존하는 것도 결합도가 높습니다.
+
+권장 방향:
+
+- 브라우저 세션 기반 관리자 UI가 있다면 현재 CSRF 유지
+- API 전용이라면 `/api/**`를 stateless Basic 인증 체인으로 분리하고 CSRF를 끄는 방안 검토
+- 어느 쪽이든 OpenAPI 설명과 README에 인증·CSRF 흐름을 명시
+
+#### M-7. 테스트 커버리지 부족
+
+현재 테스트는 기본 성공·권한·검증을 잘 다루지만 다음이 빠져 있습니다.
+
+- 공백 포함 키 거부
+- `description` 생략 시 동작
+- 허용되지 않은 `valueType`
+- 깨진 JSON, 본문 누락, 415 응답
+- 필드 길이 초과 (`settingKey`, `valueType`, `description`)
+- `@PreAuthorize` 자체 검증
+- 동시 PUT 경쟁 조건
+- PostgreSQL + Flyway V1 기준 스키마 검증
+
+특히 관리자 테스트가 H2 + `ddl-auto=create-drop` + `flyway.enabled=false`로 동작하므로, 실제 PostgreSQL 마이그레이션과의 차이를 잡지 못합니다.
+
+#### M-8. 일관된 에러 응답 부재
+
+`@RestControllerAdvice`가 없어서 다음 응답이 Spring 기본 형식으로 반환됩니다.
+
+- `MethodArgumentNotValidException` → 400
+- `HttpMessageNotReadableException` → 400
+- `HttpMediaTypeNotSupportedException` → 415
+- `DataIntegrityViolationException` → 500
+
+기능상 문제는 없지만 API 계약이 안정적이지 않고, Swagger의 400 응답은 `content = @Content`로 비어 있어 실제 에러 body와 문서가 일치하지 않습니다.
+
+---
+
+### Low
+
+- **L-1. REST 설계**: `PUT /api/admin/settings`는 컬렉션 URI에 단일 리소스를 upsert하는 형태입니다. 요구사항상 허용되지만, 신규 생성 시 `201 Created`와 `Location`을 반환하는 편이 더 RESTful합니다.
+- **L-2. 메서드 명명**: `updateSetting()`은 실제로 update-or-create이므로 `upsertSetting()` 또는 `saveSetting()`이 의미를 더 잘 드러냅니다. 단, 기존 요구사항 메서드명과의 호환성은 고려해야 합니다.
+- **L-3. Swagger 설정 위치**: `@SecurityScheme`를 컨트롤러에 선언했습니다. 전역 보안 스킴은 `SwaggerConfig`의 `Components`에 두는 편이 유지보수에 좋습니다.
+- **L-4. 테스트 데이터 정리**: `adminCanReadAllStoredSettingsAsJson()`에서 저장한 `site.custom`이 정리되지 않습니다. 테스트 간 독립성을 위해 `@BeforeEach`에서 테스트 키를 정리하는 편이 좋습니다.
+- **L-5. 서비스 미세 최적화**: 신규 엔티티 생성 시 생성자와 setter에서 값을 두 번 설정합니다. 신규/기존 분기로 정리할 수 있습니다.
+- **L-6. 엔티티 방어**: `SiteSetting` 생성자와 setter가 `null` 값을 허용합니다. API 검증으로 막고 있지만, 다른 내부 호출자를 위해 `Objects.requireNonNull` 또는 도메인 검증을 고려할 수 있습니다.
+
+---
+
+## 3. 구체적인 리팩토링 코드 제안
+
+### 3-1. 보안 강화: 클래스 레벨 인가 + URL 범위 확장
+
+```diff
+// SecurityConfig.java
+- .requestMatchers("/api/admin/settings").hasRole("ADMIN")
++ .requestMatchers("/api/admin/**").hasRole("ADMIN")
+```
+
+```diff
+// SiteSettingAdminController.java
+ @RestController
+ @RequestMapping("/api/admin/settings")
++@PreAuthorize("hasRole('ADMIN')")
+ @Tag(name = "Admin - Site Settings", description = "사이트 설정 관리 API")
+ @SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
+ public class SiteSettingAdminController {
+
+     @PutMapping(...)
+-    @PreAuthorize("hasRole('ADMIN')")
+     @Operation(...)
+     public SiteSettingResponse updateSetting(...) {
+```
+
+`SUPER_ADMIN`도 허용해야 한다면 정책에 맞게 다음처럼 변경합니다.
+
+```java
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+```
+
+메서드 보안을 독립적으로 검증하는 테스트 예시입니다.
+
+```java
+@SpringBootTest
+@WithMockUser(roles = "USER")
+class SiteSettingMethodSecurityTest {
+
+    @Autowired
+    private SiteSettingAdminController controller;
+
+    @Test
+    void deniesNonAdminEvenWhenUrlMatcherIsBypassed() {
+        var request = new SiteSettingUpdateRequest("site.title", "x", "STRING", null);
+
+        assertThatThrownBy(() -> controller.updateSetting(request))
+                .isInstanceOf(AccessDeniedException.class);
+    }
+}
+```
+
+이 테스트는 HTTP URL 매처가 아닌 `@PreAuthorize` 자체를 검증합니다.
+
+---
+
+### 3-2. DTO 검증 강화
+
+```java
+public record SiteSettingUpdateRequest(
+        @NotBlank
+        @Size(max = 100)
+        @Pattern(
+                regexp = "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                message = "설정 키는 영문/숫자로 시작하고 영문/숫자/._-만 사용할 수 있습니다."
+        )
+        @Schema(description = "수정하거나 등록할 설정 키", example = "point.enabled")
+        String settingKey,
+
+        @NotNull
+        @Size(max = 1_000_000)
+        @Schema(description = "문자열로 저장할 설정 값", example = "false")
+        String settingValue,
+
+        @NotBlank
+        @Size(max = 20)
+        @Pattern(
+                regexp = "STRING|BOOLEAN|NUMBER|JSON",
+                message = "지원하지 않는 설정 값 유형입니다."
+        )
+        @Schema(description = "설정 값의 유형", example = "BOOLEAN")
+        String valueType,
+
+        @Size(max = 255)
+        @Schema(description = "설정 설명")
+        String description
+) {
+}
+```
+
+주의할 점:
+
+- `@Pattern`의 키 허용 문자와 `valueType` allow-list는 도메인 정책을 먼저 확정해야 합니다.
+- 현재 시드 키 `site.title`, `site.description`, `point.enabled`, `analytics.script`는 위 패턴을 통과합니다.
+- `settingValue`의 `@Size` 상한은 실제 운영 정책에 맞게 조정해야 합니다.
+
+---
+
+### 3-3. 서비스 upsert 정리 및 설명 정책 명확화
+
+```java
+@Transactional
+public SiteSettingResponse updateSetting(SiteSettingUpdateRequest request) {
+    String key = request.settingKey();
+
+    SiteSetting setting = repository.findById(key).orElse(null);
+
+    if (setting == null) {
+        setting = new SiteSetting(
+                key,
+                request.settingValue(),
+                request.valueType(),
+                request.description()
+        );
+    } else {
+        setting.setSettingValue(request.settingValue());
+        setting.setValueType(request.valueType());
+
+        // 정책 A: description을 생략하면 기존 설명 유지
+        if (request.description() != null) {
+            setting.setDescription(request.description());
+        }
+    }
+
+    return toResponse(repository.saveAndFlush(setting));
+}
+```
+
+전체 교체 정책을 선택한다면 DTO에서 `description`을 `@NotNull`로 강제하고, 서비스에서는 항상 설정하는 편이 일관적입니다.
+
+---
+
+### 3-4. 동시성 충돌을 409로 변환
+
+```java
+@Transactional
+public SiteSettingResponse updateSetting(SiteSettingUpdateRequest request) {
+    try {
+        // ... 기존 upsert 로직
+        return toResponse(repository.saveAndFlush(setting));
+    } catch (DataIntegrityViolationException e) {
+        throw new SettingConflictException(request.settingKey(), e);
+    }
+}
+```
+
+```java
+public class SettingConflictException extends RuntimeException {
+
+    public SettingConflictException(String key, Throwable cause) {
+        super("설정 키가 동시에 변경되었습니다: " + key, cause);
+    }
+}
+```
+
+```java
+@RestControllerAdvice
+public class ApiExceptionHandler {
+
+    @ExceptionHandler(SettingConflictException.class)
+    ProblemDetail conflict(SettingConflictException e) {
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.CONFLICT);
+        problem.setTitle("Setting conflict");
+        problem.setDetail(e.getMessage());
+        return problem;
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    ProblemDetail invalid(MethodArgumentNotValidException e) {
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        problem.setTitle("Invalid request");
+        problem.setProperty("errors", e.getBindingResult().getFieldErrors().stream()
+                .collect(Collectors.toMap(
+                        FieldError::getField,
+                        FieldError::getDefaultMessage,
+                        (first, second) -> first
+                )));
+        return problem;
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ProblemDetail malformed(HttpMessageNotReadableException e) {
+        ProblemDetail problem = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+        problem.setTitle("Malformed request body");
+        return problem;
+    }
+}
+```
+
+`@Version` 기반 낙관적 잠금을 적용하려면 엔티티와 스키마 변경이 필요합니다.
+
+```java
+@Version
+@Column(nullable = false)
+private Long version;
+```
+
+```sql
+-- V2__add_site_setting_version.sql
+ALTER TABLE site_settings
+    ADD COLUMN version BIGINT NOT NULL DEFAULT 0;
+```
+
+`AGENTS.md`의 “엔티티·스키마 변경은 협의 후 반영” 원칙에 따라 별도 작업으로 분리하는 것이 좋습니다.
+
+---
+
+### 3-5. 관리자 인증·감사 로그 연동
+
+운영 기준으로는 `UserDetailsService`가 `users`와 `admin_users`를 함께 조회해야 합니다.
+
+```java
+@Override
+public UserDetails loadUserByUsername(String username) {
+    User user = userRepository.findByUsername(username)
+            .orElseThrow(() -> new UsernameNotFoundException(username));
+
+    AdminUser admin = adminUserRepository.findByUserId(user.getId()).orElse(null);
+
+    List<GrantedAuthority> authorities =
+            admin != null && Boolean.TRUE.equals(admin.getIsActive())
+                    ? List.of(new SimpleGrantedAuthority("ROLE_" + admin.getAdminRole()))
+                    : List.of(new SimpleGrantedAuthority("ROLE_USER"));
+
+    return User.withUsername(user.getUsername())
+            .password(user.getPasswordHash())
+            .authorities(authorities)
+            .disabled(!"ACTIVE".equals(user.getStatus()))
+            .build();
+}
+```
+
+설정 변경 감사 로그는 서비스 트랜잭션 안에서 기록하는 것을 권장합니다.
+
+```java
+auditRepository.save(new AdminAccessLog(
+        domainUser,
+        adminUser,
+        "SITE_SETTING_UPDATE",
+        "PUT",
+        "/api/admin/settings",
+        "SITE_SETTING",
+        key,
+        true,
+        clientIp,
+        userAgent,
+        "valueType=" + request.valueType()
+));
+```
+
+실패한 요청도 감사 대상이라면 `Filter` 또는 `HandlerInterceptor`에서 별도로 기록해야 합니다.
+
+---
+
+### 3-6. 테스트 보강 예시
+
+```java
+@Test
+void rejectsWhitespaceKey() throws Exception {
+    var response = put("test-admin", """
+            {"settingKey":" site.title ","settingValue":"x","valueType":"STRING"}
+            """, true);
+
+    assertThat(response.statusCode()).isEqualTo(400);
+}
+```
+
+```java
+@Test
+void rejectsMalformedJson() throws Exception {
+    assertThat(put("test-admin", "{", true).statusCode()).isEqualTo(400);
+}
+
+@Test
+void rejectsUnsupportedValueType() throws Exception {
+    var response = put("test-admin", """
+            {"settingKey":"site.test","settingValue":"x","valueType":"UNKNOWN"}
+            """, true);
+
+    assertThat(response.statusCode()).isEqualTo(400);
+}
+```
+
+PostgreSQL/Flyway 검증은 Testcontainers를 사용하는 편이 안전합니다.
+
+```java
+@Testcontainers
+@SpringBootTest
+class SiteSettingPostgresMigrationTest {
+
+    @Container
+    static PostgreSQLContainer<?> postgres =
+            new PostgreSQLContainer<>("postgres:18");
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", postgres::getJdbcUrl);
+        registry.add("spring.datasource.username", postgres::getUsername);
+        registry.add("spring.datasource.password", postgres::getPassword);
+    }
+}
+```
+
+---
+
+## 권장 적용 순서
+
+1. **H-1**: 운영 관리자 인증(`admin_users`, `is_active`)과 감사 로그 연동
+2. **M-1**: 클래스 레벨 `@PreAuthorize` + `/api/admin/**` URL 범위 확장
+3. **M-2, M-3**: 설정 키 정규화·패턴 검증, `valueType` allow-list 및 값 검증
+4. **M-4**: 동시성 충돌 409 처리, 필요 시 `@Version` 도입
+5. **M-5, M-6**: `description` 계약 명확화, CSRF/API 인증 흐름 정리
+6. **M-7, M-8**: 에러 응답 표준화 및 PostgreSQL/Flyway 통합 테스트 추가
+
+현재 구현은 **기능 요구사항은 충족**하지만, 위 항목을 반영하면 운영 환경에서의 보안성·데이터 일관성·유지보수성이 크게 개선됩니다.
