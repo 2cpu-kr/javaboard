@@ -39,7 +39,7 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 `PUT /api/admin/settings`는 같은 관리자 권한으로 설정 하나를 수정하거나 등록합니다. JSON 본문에
 `settingKey`, `settingValue`, `valueType`과 선택 항목인 `description`을 보냅니다.
 키는 앞뒤 공백을 제거하고 영문을 소문자로 변환합니다. 정규화된 키는 영문 소문자 또는 숫자로 시작해야 하며, 이후에는 영문 소문자·숫자·`._-`만 허용합니다. 값 유형은 `STRING`, `BOOLEAN`, `NUMBER`, `JSON` 중 하나여야 합니다.
-기존 설정을 수정할 때 `description`을 생략하거나 `null`로 보내면 기존 설명을 유지합니다.
+`settingValue`는 최대 10,000자입니다. `description`의 앞뒤 공백은 제거하며, 기존 설정을 수정할 때 설명을 생략하거나 `null`, 빈 문자열 또는 공백만 보내면 기존 설명을 유지합니다.
 직접 HTTP 요청을 보낼 때는 먼저 GET 응답에서 받은 `XSRF-TOKEN` 쿠키를 유지하고,
 PUT 요청의 `X-XSRF-TOKEN` 헤더에도 같은 값을 보내세요. Swagger UI는 이 헤더를 자동으로 보냅니다.
 

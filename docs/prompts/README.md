@@ -40,19 +40,20 @@ SPRING_DATASOURCE_USERNAME=app_user
 SPRING_DATASOURCE_PASSWORD=실제_DB_비밀번호
 EOF
 
+
 ## 1. 완료된 핵심 작업 (Completed)
 - [x] Spring Boot 4.0 / Java 25 환경 구성
 - [x] Flyway 도입 및 V1__init_schema.sql 적용 완료
 - [x] Swagger UI 연동 확인 완료
-- [x] SiteSetting 관리자 GET API (GET /api/admin/settings) 구현 완료
 - [x] SiteSetting 관리자 GET/PUT REST API 구현 완료
-- [x] DeepSeek 리뷰 피드백 반영 (Step 1: 클래스 레벨 Security, settingKey/valueType 검증, description 보존)
-- [x] DeepSeek 리뷰 피드백 반영 (Step 2: RestExceptionHandler 및 RFC 7807 ProblemDetail 전역 예외 처리 구현)
-- [x] DeepSeek 리뷰 피드백 반영 (Step 3: ResponseEntityExceptionHandler 상속 전환, settingKey 소문자 정규화 및 500 예외 방어)
+- [x] DeepSeek 리뷰 반영 1탄: 클래스 레벨 Security, settingKey/valueType 검증, description 보존
+- [x] DeepSeek 리뷰 반영 2탄: RestExceptionHandler 전역 예외 처리 및 ProblemDetail 도입
+- [x] DeepSeek 리뷰 반영 3탄: ResponseEntityExceptionHandler 상속 전환, settingKey 소문자 정규화, 500 예외 방어
+- [x] DeepSeek 리뷰 반영 4탄: 401/403 Security 예외 ProblemDetail 통일, settingValue 1만자 제한 및 description null 정규화 (총 30개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`) - Flyway v1 적용 완료
-- Security: ROLE_ADMIN 기반 엔드포인트 및 클래스 레벨 접근 제어 적용 완료
-- Exception: RestExceptionHandler (ResponseEntityExceptionHandler 상속, 400/404/405/406/409/415/500 ProblemDetail) 전역 적용 완료
-- API: SiteSetting GET/PUT REST API 26개 통합/단위 테스트 검증 완료
+- Security: ROLE_ADMIN 기반 접근 제어 및 401/403 ProblemDetail 표준화 완료
+- Exception: RestExceptionHandler & Security Handlers (RFC 7807 ProblemDetail 규격 100% 통일)
+- API Module: SiteSetting Admin REST API (30개 테스트 검증 완비, Production Ready 도달)
 - Active Task: Admin Web UI (실제 화면) 구축 또는 운영 계정/감사 로그(Audit) 연동 준비

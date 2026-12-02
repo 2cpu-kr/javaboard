@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -89,7 +90,8 @@ class SiteSettingAdminControllerTest {
 
     @Test
     void regularUserIsForbidden() throws Exception {
-        assertThat(get(PATH, "test-member").statusCode()).isEqualTo(403);
+        var problem = assertProblem(get(PATH, "test-member"), 403, "요청에 대한 접근이 거부되었습니다.");
+        assertThat(problem.read("$.title", String.class)).isEqualTo("Forbidden");
         assertThat(get("/api/admin/not-mapped", "test-member").statusCode()).isEqualTo(403);
     }
 
@@ -110,7 +112,28 @@ class SiteSettingAdminControllerTest {
 
     @Test
     void unauthenticatedRequestIsRejected() throws Exception {
-        assertThat(get(PATH, null).statusCode()).isEqualTo(401);
+        var response = send(request(PATH, null).setHeader("Accept", MediaType.TEXT_HTML_VALUE));
+        var problem = assertProblem(response, 401, "인증이 필요합니다.");
+        assertThat(problem.read("$.title", String.class)).isEqualTo("Unauthorized");
+        assertThat(response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).contains("Basic realm=\"Realm\"");
+    }
+
+    @Test
+    void invalidBasicCredentialsReturnUnauthorizedProblem() throws Exception {
+        var response = get(PATH, "unknown-user");
+
+        assertProblem(response, 401, "인증이 필요합니다.");
+        assertThat(response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).contains("Basic realm=\"Realm\"");
+        assertThat(response.body()).doesNotContain("unknown-user");
+    }
+
+    @Test
+    void nonApiPathStillRedirectsToFormLogin() throws Exception {
+        var response = send(request("/", null).setHeader("Accept", MediaType.TEXT_HTML_VALUE));
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                assertThat(value).endsWith("/login"));
     }
 
     @Test
@@ -213,6 +236,46 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void settingValueEnforcesTheLengthLimit() throws Exception {
+        String key = "site.length-test";
+        String value = "x".repeat(10_000);
+        String body = """
+                {"settingKey":"%s","settingValue":"%s","valueType":"STRING"}
+                """;
+        try {
+            assertThat(put("test-admin", body.formatted(key, value), true).statusCode()).isEqualTo(200);
+
+            var response = put("test-admin", body.formatted(key, value + "x"), true);
+            var problem = assertProblem(response, 400, "요청 필드 검증에 실패했습니다.");
+            List<String> errors = problem.read("$.errors.settingValue");
+            assertThat(errors).isNotEmpty();
+            assertThat(repository.findById(key).orElseThrow().getSettingValue()).isEqualTo(value);
+        } finally {
+            repository.deleteById(key);
+        }
+    }
+
+    @Test
+    void stripsDescriptionAndTreatsBlankAsAbsent() throws Exception {
+        String key = "site.description-normalization";
+        String body = """
+                {"settingKey":"%s","settingValue":"value","valueType":"STRING","description":"%s"}
+                """;
+        try {
+            assertThat(put("test-admin", body.formatted(key, "  "), true).statusCode()).isEqualTo(200);
+            assertThat(repository.findById(key).orElseThrow().getDescription()).isNull();
+
+            assertThat(put("test-admin", body.formatted(key, "  description  "), true).statusCode()).isEqualTo(200);
+            assertThat(repository.findById(key).orElseThrow().getDescription()).isEqualTo("description");
+
+            assertThat(put("test-admin", body.formatted(key, ""), true).statusCode()).isEqualTo(200);
+            assertThat(repository.findById(key).orElseThrow().getDescription()).isEqualTo("description");
+        } finally {
+            repository.deleteById(key);
+        }
+    }
+
+    @Test
     void validationFailureReturnsMessagesByField() throws Exception {
         var response = put("test-admin", """
                 {"settingKey":"invalid key","valueType":"UNKNOWN"}
@@ -269,7 +332,7 @@ class SiteSettingAdminControllerTest {
     void securityExceptionFromMvcStillUsesSpringSecurity() throws Exception {
         doThrow(new AccessDeniedException("denied")).when(service).findAll();
 
-        assertThat(get(PATH, "test-admin").statusCode()).isEqualTo(403);
+        assertProblem(get(PATH, "test-admin"), 403, "요청에 대한 접근이 거부되었습니다.");
     }
 
     @Test
@@ -298,18 +361,18 @@ class SiteSettingAdminControllerTest {
 
     @Test
     void regularUserCannotPutEvenWithCsrfToken() throws Exception {
-        assertThat(put("test-member", PUT_BODY, true).statusCode()).isEqualTo(403);
+        assertProblem(put("test-member", PUT_BODY, true), 403, "요청에 대한 접근이 거부되었습니다.");
         assertThat(repository.existsById("site.put-test")).isFalse();
     }
 
     @Test
     void unauthenticatedPutWithCsrfTokenIsRejected() throws Exception {
-        assertThat(put(null, PUT_BODY, true).statusCode()).isEqualTo(401);
+        assertProblem(put(null, PUT_BODY, true), 401, "인증이 필요합니다.");
     }
 
     @Test
     void adminCannotPutWithoutCsrfToken() throws Exception {
-        assertThat(put("test-admin", PUT_BODY, false).statusCode()).isEqualTo(403);
+        assertProblem(put("test-admin", PUT_BODY, false), 403, "요청에 대한 접근이 거부되었습니다.");
     }
 
     @Test

@@ -1,0 +1,24 @@
+`javaboard` 프로젝트의 REST API 일관성 및 입력 검증 완성을 위해 다음 2가지 보완 작업을 진행해줘.
+
+[요구사항]
+1. Security 예외 (401/403) ProblemDetail 표준화 (3번 보완)
+   - `com.javaboard.security` 패키지에 커스텀 `AuthenticationEntryPoint` 및 `AccessDeniedHandler` 구현
+   - 401 Unauthorized 및 403 Forbidden 발생 시에도 `RestExceptionHandler`와 동일한 `application/problem+json` (ProblemDetail) 형식으로 응답하도록 설정
+   - `SecurityConfig`에 해당 핸들러들 연동
+
+2. DTO 입력 검증 및 정규화 보완 (2번 보완)
+   - `SiteSettingUpdateRequest`:
+     - `settingValue`: `@Size(max = 10000)` 적용하여 무제한 입력 방지
+     - `description`: DTO 생성자에서 `strip()` 후 빈 문자열(`""`)이면 `null`로 정규화 처리 (공백만 있는 설명이 DB에 저장되는 현상 방지)
+
+3. 검증 및 테스트
+   - 401/403 응답이 ProblemDetail 스키마로 반환되는지 테스트 케이스 추가/보완
+   - `./gradlew test` 실행하여 전체 테스트 통과 확인할 것
+
+
+--- 답변
+/api/**의 401·403 응답을 application/problem+json 형식으로 통일했습니다. 인증 누락, 잘못된 Basic 자격 증명, 권한 부족, CSRF 거부를 모두 포함합니다. 401의 WWW-Authenticate 헤더와 API 외 경로의 폼 로그인은 유지했으며, OpenAPI 명세도 갱신했습니다.
+
+settingValue는 최대 10,000자로 제한했습니다. description은 앞뒤 공백을 제거하고, 결과가 빈 문자열이면 null로 변환합니다. 따라서 공백만 보낸 수정 요청은 기존 설명을 덮어쓰지 않습니다.
+
+./gradlew test에서 전체 30개 테스트가 통과했습니다. 401·403 응답 형식, 10,000자 허용 및 10,001자 거부, 설명 정규화와 기존 값 보존을 검증했습니다.

@@ -40,8 +40,12 @@ public class SiteSettingAdminController {
     @Operation(summary = "사이트 설정 전체 조회", description = "저장된 모든 설정을 키 오름차순으로 반환합니다.",
             security = @SecurityRequirement(name = "basicAuth"))
     @ApiResponse(responseCode = "200", description = "조회 성공", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "401", description = "인증 필요", content = @Content)
-    @ApiResponse(responseCode = "403", description = "관리자 권한 필요", content = @Content)
+    @ApiResponse(responseCode = "401", description = "인증 필요",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = "관리자 권한 필요",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
     public List<SiteSettingResponse> findAll() {
         return service.findAll();
     }
@@ -57,8 +61,12 @@ public class SiteSettingAdminController {
     @ApiResponse(responseCode = "400", description = "잘못된 요청 본문 또는 필드 검증 실패(필드별 메시지는 errors에 포함)",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "401", description = "인증 필요", content = @Content)
-    @ApiResponse(responseCode = "403", description = "관리자 권한 또는 유효한 CSRF 토큰 필요", content = @Content)
+    @ApiResponse(responseCode = "401", description = "인증 필요",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = "관리자 권한 또는 유효한 CSRF 토큰 필요",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "409", description = "데이터 무결성 충돌",
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
                     schema = @Schema(implementation = ProblemDetail.class)))

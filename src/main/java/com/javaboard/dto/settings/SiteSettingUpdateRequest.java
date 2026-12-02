@@ -14,7 +14,7 @@ public record SiteSettingUpdateRequest(
         @Pattern(regexp = "^[a-z0-9][a-z0-9._-]*$", message = "설정 키는 영문 또는 숫자로 시작하고 영문, 숫자, 점, 밑줄, 하이픈만 사용할 수 있습니다.")
         @Schema(description = "수정하거나 등록할 설정 키. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "point.enabled")
         String settingKey,
-        @NotNull
+        @NotNull @Size(max = 10000)
         @Schema(description = "문자열로 저장할 설정 값. 빈 문자열을 허용합니다.", example = "false")
         String settingValue,
         @NotBlank @Size(max = 20)
@@ -22,12 +22,18 @@ public record SiteSettingUpdateRequest(
         @Schema(description = "설정 값의 유형", example = "BOOLEAN")
         String valueType,
         @Size(max = 255)
-        @Schema(description = "설정 설명. 수정 시 생략하거나 null이면 기존 설명을 유지합니다.", example = "포인트 시스템 사용 여부")
+        @Schema(description = "설정 설명. 앞뒤 공백을 제거하며, 수정 시 생략하거나 비어 있으면 기존 설명을 유지합니다.", example = "포인트 시스템 사용 여부")
         String description
 ) {
     public SiteSettingUpdateRequest {
         if (settingKey != null) {
             settingKey = settingKey.strip().toLowerCase(Locale.ROOT);
+        }
+        if (description != null) {
+            description = description.strip();
+            if (description.isEmpty()) {
+                description = null;
+            }
         }
     }
 }
