@@ -1,0 +1,48 @@
+`javaboard` 프로젝트에 SiteSetting 수정 및 등록을 위한 Admin REST API를 구현해줘.
+
+[요구사항]
+1. `com.javaboard.controller.admin.SiteSettingAdminController`에 PUT 엔드포인트 추가:
+   - PUT /api/admin/settings : 사이트 설정 수정/등록
+   - `@Tag(name = "Admin - Site Settings")` 및 `@PreAuthorize("hasRole('ADMIN')")` 적용
+   - Swagger 명세(200 OK, 400 Bad Request, 401/403, Request Body 스키마) 적용
+2. DTO 작성:
+   - `com.javaboard.dto.settings.SiteSettingUpdateRequest` (@NotBlank, @NotNull 검증 적용)
+3. 서비스 로직 구현:
+   - `SiteSettingService.updateSetting(...)` : DB 업데이트 또는 신규 생성 처리 (@Transactional)
+4. 테스트 코드 작성:
+   - `SiteSettingAdminControllerTest`에 PUT 요청 성공(200), 유효성 검사 실패(400), 권한 없음(403) 검증 추가
+5. `./gradlew compileJava compileTestJava` 실행하여 컴파일 및 테스트 통과 확인
+
+--- 결과
+관리자 전용 PUT /api/admin/settings를 구현했습니다. settingKey가 이미 있으면 수정하고, 없으면 신규 등록합니다. 두 경우 모두 저장된 설정을 SiteSettingResponse로 반환합니다(200 OK).
+
+SiteSettingUpdateRequest는 빈 키·값 유형과 null 설정값을 거부합니다. 설정값의 빈 문자열은 허용하고, description을 생략하거나 null로 보내면 기존 설명을 지웁니다.
+@PreAuthorize("hasRole('ADMIN')")와 CSRF 검증을 적용했습니다. Swagger에 요청 본문과 200, 400, 401, 403 응답을 문서화했습니다.
+./gradlew compileJava compileTestJava test가 통과했습니다. 통합 테스트에서 신규 등록과 수정, 유효성 검사 실패, 미인증·권한 부족·CSRF 토큰 누락 요청을 검증했습니다.
+
+
+`javaboard` 프로젝트에 SiteSetting 수정 및 단건/다건 등록을 위한 Admin REST API를 구현해줘.
+
+[요구사항]
+1. DTO 작성 (`com.javaboard.dto.settings` 패키지):
+   - `SiteSettingUpdateRequest`: `settingKey` (@NotBlank), `settingValue` (@NotNull), `valueType`, `description` 포함
+2. 서비스 로직 구현 (`com.javaboard.service.settings.SiteSettingService`):
+   - `@Transactional` 적용
+   - `updateSetting(SiteSettingUpdateRequest request)`: 기존 `settingKey`가 존재하면 업데이트, 없으면 신규 생성 처리
+3. 컨트롤러 구현 (`com.javaboard.controller.admin.SiteSettingAdminController`):
+   - `PUT /api/admin/settings` 엔드포인트 추가
+   - `@PreAuthorize("hasRole('ADMIN')")` 및 `@Valid` 적용
+   - Swagger 명세 적용 (`@Operation`, `@ApiResponse` - 200 OK, 400 Bad Request, 401/403, Request Body 스키마 지정)
+4. 테스트 코드 작성 (`SiteSettingAdminControllerTest`):
+   - PUT 요청 성공 시 200 OK 및 수정된 JSON 응답 검증
+   - 필수 값(`settingKey`) 누락 시 400 Bad Request 검증
+   - 일반 사용자/미인증 요청 시 403/401 권한 검증
+5. 검증 실행:
+   - `./gradlew compileJava compileTestJava` 및 `./gradlew test` 실행하여 통과 여부 확인
+
+--- 결과
+관리자 전용 PUT /api/admin/settings를 구현했습니다. settingKey가 이미 있으면 수정하고, 없으면 신규 등록합니다. 두 경우 모두 저장된 설정을 SiteSettingResponse로 반환합니다(200 OK).
+
+SiteSettingUpdateRequest는 빈 키·값 유형과 null 설정값을 거부합니다. 설정값의 빈 문자열은 허용하고, description을 생략하거나 null로 보내면 기존 설명을 지웁니다.
+@PreAuthorize("hasRole('ADMIN')")와 CSRF 검증을 적용했습니다. Swagger에 요청 본문과 200, 400, 401, 403 응답을 문서화했습니다.
+./gradlew compileJava compileTestJava test가 통과했습니다. 통합 테스트에서 신규 등록과 수정, 유효성 검사 실패, 미인증·권한 부족·CSRF 토큰 누락 요청을 검증했습니다

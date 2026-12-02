@@ -14,6 +14,7 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 import java.io.IOException;
+import java.net.HttpCookie;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -37,6 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SiteSettingAdminControllerTest {
 
     private static final String PATH = "/api/admin/settings";
+    private static final String PUT_BODY = """
+            {"settingKey":"site.put-test","settingValue":"","valueType":"STRING","description":"New setting"}
+            """;
 
     @LocalServerPort
     private int port;
@@ -77,6 +81,63 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void adminCanCreateAndUpdateASetting() throws Exception {
+        String key = "site.put-test";
+        try {
+            var created = put("test-admin", PUT_BODY, true);
+            assertThat(created.statusCode()).isEqualTo(200);
+            var createdJson = JsonPath.parse(created.body());
+            assertThat(createdJson.read("$.settingKey", String.class)).isEqualTo(key);
+            assertThat(createdJson.read("$.settingValue", String.class)).isEmpty();
+            var saved = repository.findById(key).orElseThrow();
+            assertThat(saved.getDescription()).isEqualTo("New setting");
+            assertThat(saved.getUpdatedAt()).isNotNull();
+
+            var updated = put("test-admin", """
+                    {"settingKey":"site.put-test","settingValue":"true","valueType":"BOOLEAN"}
+                    """, true);
+            assertThat(updated.statusCode()).isEqualTo(200);
+            var updatedJson = JsonPath.parse(updated.body());
+            assertThat(updatedJson.read("$.settingValue", String.class)).isEqualTo("true");
+            assertThat(updatedJson.read("$.valueType", String.class)).isEqualTo("BOOLEAN");
+            assertThat(Instant.parse(updatedJson.read("$.updatedAt", String.class))).isNotNull();
+            var persisted = repository.findById(key).orElseThrow();
+            assertThat(persisted.getSettingValue()).isEqualTo("true");
+            assertThat(persisted.getValueType()).isEqualTo("BOOLEAN");
+            assertThat(persisted.getDescription()).isNull();
+        } finally {
+            repository.deleteById(key);
+        }
+    }
+
+    @Test
+    void adminCannotPutWithBlankKeyOrMissingValue() throws Exception {
+        assertThat(put("test-admin", """
+                {"settingKey":" ","settingValue":"value","valueType":"STRING"}
+                """, true).statusCode()).isEqualTo(400);
+        assertThat(put("test-admin", """
+                {"settingKey":"site.invalid","valueType":"STRING"}
+                """, true).statusCode()).isEqualTo(400);
+        assertThat(repository.existsById("site.invalid")).isFalse();
+    }
+
+    @Test
+    void regularUserCannotPutEvenWithCsrfToken() throws Exception {
+        assertThat(put("test-member", PUT_BODY, true).statusCode()).isEqualTo(403);
+        assertThat(repository.existsById("site.put-test")).isFalse();
+    }
+
+    @Test
+    void unauthenticatedPutWithCsrfTokenIsRejected() throws Exception {
+        assertThat(put(null, PUT_BODY, true).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void adminCannotPutWithoutCsrfToken() throws Exception {
+        assertThat(put("test-admin", PUT_BODY, false).statusCode()).isEqualTo(403);
+    }
+
+    @Test
     void openApiDocumentsTheResponseAndAuthentication() throws Exception {
         var response = get("/v3/api-docs", null);
 
@@ -89,9 +150,34 @@ class SiteSettingAdminControllerTest {
         List<String> basicAuthScopes = json.read(operation + ".security[0].basicAuth");
         assertThat(basicAuthScopes).isEmpty();
         assertThat(json.read("$.components.securitySchemes.basicAuth.scheme", String.class)).isEqualTo("basic");
+
+        String updateOperation = "$.paths['" + PATH + "'].put";
+        assertThat(json.read(updateOperation + ".requestBody.content['application/json'].schema['$ref']", String.class))
+                .isEqualTo("#/components/schemas/SiteSettingUpdateRequest");
+        Map<String, Object> responses = json.read(updateOperation + ".responses");
+        assertThat(responses).containsKeys("200", "400", "401", "403");
     }
 
     private HttpResponse<String> get(String path, String username) throws IOException, InterruptedException {
+        return send(request(path, username));
+    }
+
+    private HttpResponse<String> put(String username, String body, boolean withCsrf) throws IOException, InterruptedException {
+        var request = request(PATH, username)
+                .header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(body));
+        if (withCsrf) {
+            var cookie = get("/v3/api-docs", username).headers().allValues("Set-Cookie").stream()
+                    .flatMap(value -> HttpCookie.parse(value).stream())
+                    .filter(candidate -> candidate.getName().equals("XSRF-TOKEN"))
+                    .findFirst().orElseThrow();
+            request.header("Cookie", "XSRF-TOKEN=" + cookie.getValue())
+                    .header("X-XSRF-TOKEN", cookie.getValue());
+        }
+        return send(request);
+    }
+
+    private HttpRequest.Builder request(String path, String username) {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Accept", "application/json")
                 .timeout(Duration.ofSeconds(10));
@@ -99,6 +185,10 @@ class SiteSettingAdminControllerTest {
             var token = Base64.getEncoder().encodeToString((username + ":test-password").getBytes(StandardCharsets.UTF_8));
             request.header("Authorization", "Basic " + token);
         }
+        return request;
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
         try (HttpClient client = HttpClient.newHttpClient()) {
             return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
         }

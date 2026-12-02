@@ -1,16 +1,22 @@
 package com.javaboard.controller.admin;
 
 import com.javaboard.dto.settings.SiteSettingResponse;
+import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.service.settings.SiteSettingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
 import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -36,5 +42,21 @@ public class SiteSettingAdminController {
     @ApiResponse(responseCode = "403", description = "관리자 권한 필요", content = @Content)
     public List<SiteSettingResponse> findAll() {
         return service.findAll();
+    }
+
+    @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "사이트 설정 수정 또는 등록",
+            description = "설정 키가 있으면 갱신하고 없으면 등록합니다. 쓰기 요청에는 CSRF 토큰이 필요합니다.",
+            security = @SecurityRequirement(name = "basicAuth"),
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+                            schema = @Schema(implementation = SiteSettingUpdateRequest.class))))
+    @ApiResponse(responseCode = "200", description = "수정 또는 등록 성공", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "잘못된 요청 본문", content = @Content)
+    @ApiResponse(responseCode = "401", description = "인증 필요", content = @Content)
+    @ApiResponse(responseCode = "403", description = "관리자 권한 또는 유효한 CSRF 토큰 필요", content = @Content)
+    public SiteSettingResponse updateSetting(@Valid @RequestBody SiteSettingUpdateRequest request) {
+        return service.updateSetting(request);
     }
 }

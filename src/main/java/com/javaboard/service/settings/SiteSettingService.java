@@ -1,6 +1,8 @@
 package com.javaboard.service.settings;
 
+import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingResponse;
+import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -20,8 +22,22 @@ public class SiteSettingService {
     @Transactional(readOnly = true)
     public List<SiteSettingResponse> findAll() {
         return repository.findAll(Sort.by("settingKey")).stream()
-                .map(setting -> new SiteSettingResponse(setting.getSettingKey(), setting.getSettingValue(),
-                        setting.getValueType(), setting.getDescription(), setting.getUpdatedAt()))
+                .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional
+    public SiteSettingResponse updateSetting(SiteSettingUpdateRequest request) {
+        SiteSetting setting = repository.findById(request.settingKey()).orElseGet(() ->
+                new SiteSetting(request.settingKey(), request.settingValue(), request.valueType(), request.description()));
+        setting.setSettingValue(request.settingValue());
+        setting.setValueType(request.valueType());
+        setting.setDescription(request.description());
+        return toResponse(repository.saveAndFlush(setting));
+    }
+
+    private SiteSettingResponse toResponse(SiteSetting setting) {
+        return new SiteSettingResponse(setting.getSettingKey(), setting.getSettingValue(),
+                setting.getValueType(), setting.getDescription(), setting.getUpdatedAt());
     }
 }

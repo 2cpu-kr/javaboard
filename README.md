@@ -36,6 +36,11 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 `SPRING_SECURITY_USER_NAME`, `SPRING_SECURITY_USER_PASSWORD`, `SPRING_SECURITY_USER_ROLES=ADMIN`을
 설정한 뒤 HTTP Basic 인증을 사용하세요. `admin_users` 테이블과 로그인은 아직 연동되지 않습니다.
 
+`PUT /api/admin/settings`는 같은 관리자 권한으로 설정 하나를 수정하거나 등록합니다. JSON 본문에
+`settingKey`, `settingValue`, `valueType`과 선택 항목인 `description`을 보냅니다.
+직접 HTTP 요청을 보낼 때는 먼저 GET 응답에서 받은 `XSRF-TOKEN` 쿠키를 유지하고,
+PUT 요청의 `X-XSRF-TOKEN` 헤더에도 같은 값을 보내세요. Swagger UI는 이 헤더를 자동으로 보냅니다.
+
 ## 문서 안내
 - AGENTS.md: 코딩/작업 원칙 및 Codex 협업 가이드
 - docs/ARCHITECTURE.md: 아키텍처 및 패키지 구조
