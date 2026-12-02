@@ -29,8 +29,12 @@ SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun
 ## API 문서
 
 DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI](http://localhost:8080/swagger-ui.html)에서
-문서를 볼 수 있습니다. OpenAPI JSON은 `/v3/api-docs`에 있습니다. `SiteSetting`은 Schemas에 표시되며,
-사이트 설정 API 엔드포인트나 저장된 설정값을 노출하지 않습니다.
+문서를 볼 수 있습니다. OpenAPI JSON은 `/v3/api-docs`에 있습니다.
+
+`GET /api/admin/settings`는 `ROLE_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
+현재 Spring Boot 기본 인증을 사용하므로 로컬에서 이 API를 사용하려면
+`SPRING_SECURITY_USER_NAME`, `SPRING_SECURITY_USER_PASSWORD`, `SPRING_SECURITY_USER_ROLES=ADMIN`을
+설정한 뒤 HTTP Basic 인증을 사용하세요. `admin_users` 테이블과 로그인은 아직 연동되지 않습니다.
 
 ## 문서 안내
 - AGENTS.md: 코딩/작업 원칙 및 Codex 협업 가이드
