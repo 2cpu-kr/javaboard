@@ -1,0 +1,24 @@
+`javaboard` 프로젝트의 Spring Security 인증 체계를 DB 기반 운영 계정(`users`, `admin_users` 테이블) 연동 구조로 전환해줘.
+
+[요구사항]
+1. DB 연동 UserDetailsService 구현
+   - `users` 테이블과 `admin_users` 테이블을 조인/조회하는 커스텀 `UserDetailsService` 구현
+   - `users.status == 'ACTIVE'` 및 `admin_users.is_active == true` 일 때만 관리자 로그인 허용
+   - `admin_users.admin_role` 값에 따라 `ROLE_ADMIN`, `ROLE_SUPER_ADMIN` 등의 권한(GrantedAuthority) 동적 부여
+   - DB에 저장된 `password_hash` (BCrypt) 기반 비밀번호 검증 적용
+
+2. 감사 로그(Audit) 사용자 FK 연동 보완
+   - `PUT /api/admin/settings` 실행 시, 로그인된 관리자 사용자의 DB 엔티티(User 및 AdminUser)를 감사 로그(`admin_access_logs`)의 FK 필드에 정상 매핑하여 저장하도록 보완
+
+3. 검증 및 테스트
+   - DB에 비활성화된 관리자(`is_active = false`)나 일반 사용자(`ROLE_USER`) 요청 시 403 Forbidden 반환 검증
+   - DB 관리자 계정 인증 후 설정 변경 시 `admin_access_logs`에 사용자 FK와 함께 감사 로그가 올바르게 쌓이는지 검증
+   - `./gradlew test` 실행하여 전체 테스트 통과 확인할 것
+
+
+--- 답변, GPT 6.2 Sol Medium
+javaboard의 기본 인증을 users·admin_users 기반으로 전환했습니다. 비밀번호는 users.password_hash의 BCrypt 해시로 검증하며, 기본 관리자 계정은 자동 생성하지 않습니다.
+
+관리자 접근: ACTIVE 사용자이면서 관리자 등록이 활성화된 ADMIN·SUPER_ADMIN만 관리자 API를 사용할 수 있습니다. 올바른 비밀번호를 제출한 일반 사용자와 관리자 등록이 비활성화된 사용자는 403을, 비활성 사용자나 잘못된 비밀번호는 401을 받습니다. 기존 브라우저 세션도 관리자 등록이 비활성화되면 관리자 API에 접근할 수 없습니다.
+감사 로그: 설정 변경 성공 시 인증된 계정의 user_id와 admin_user_id를 admin_access_logs에 저장합니다. 설정 변경과 감사 로그는 기존처럼 같은 트랜잭션에서 처리하며, DB 스키마는 변경하지 않았습니다.
+./gradlew test에서 37개 테스트가 모두 통과했습니다. DB 계정 인증, 권한별 응답, 기존 세션의 관리자 접근 차단, 감사 로그의 두 FK 저장을 통합 테스트로 확인했습니다.

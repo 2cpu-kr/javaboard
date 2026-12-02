@@ -1,31 +1,34 @@
 package com.javaboard.controller.admin;
 
 import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.security.AdminUser;
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.settings.SiteSettingService;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.io.IOException;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
 import java.net.HttpCookie;
 import java.net.InetAddress;
 import java.net.URI;
@@ -51,6 +54,7 @@ import static org.mockito.Mockito.doThrow;
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SiteSettingAdminControllerTest {
 
     private static final String PATH = "/api/admin/settings";
@@ -72,6 +76,36 @@ class SiteSettingAdminControllerTest {
 
     @MockitoSpyBean
     private SiteSettingService service;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private AdminUser admin;
+
+    @BeforeAll
+    void seedDatabaseAccounts() {
+        String hash = passwordEncoder.encode("test-password");
+        admin = saveAdmin("test-admin", hash, "ADMIN", "ACTIVE", true);
+        saveAdmin("test-super-admin", hash, "SUPER_ADMIN", "ACTIVE", true);
+        saveAdmin("test-inactive-admin", hash, "ADMIN", "ACTIVE", false);
+        saveAdmin("test-session-admin", hash, "ADMIN", "ACTIVE", true);
+        saveAdmin("test-disabled-user", hash, "ADMIN", "DISABLED", true);
+        userRepository.save(new com.javaboard.domain.member.User("test-member", hash));
+    }
+
+    private AdminUser saveAdmin(String username, String hash, String role, String status, boolean active) {
+        var user = new com.javaboard.domain.member.User(username, hash);
+        user.setStatus(status);
+        var account = new AdminUser(userRepository.save(user), role);
+        account.setIsActive(active);
+        return adminUserRepository.save(account);
+    }
 
     @Test
     void adminCanReadAllStoredSettingsAsJson() throws Exception {
@@ -103,8 +137,61 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void inactiveAdminHasNoAccessToAdminApi() throws Exception {
+        assertProblem(get(PATH, "test-inactive-admin"), 403, "요청에 대한 접근이 거부되었습니다.");
+        assertProblem(put("test-inactive-admin", PUT_BODY, true), 403, "요청에 대한 접근이 거부되었습니다.");
+        assertThat(repository.existsById("site.put-test")).isFalse();
+    }
+
+    @Test
+    void superAdminCanAccessTheSettingsApi() throws Exception {
+        assertThat(get(PATH, "test-super-admin").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void existingBrowserSessionLosesAdminAccessWhenAdminIsDeactivated() throws Exception {
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            var loginPage = client.send(request("/login", null).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(loginPage.statusCode()).isEqualTo(200);
+            String csrf = cookies.getCookieStore().getCookies().stream()
+                    .filter(cookie -> "XSRF-TOKEN".equals(cookie.getName()))
+                    .findFirst().orElseThrow().getValue();
+            var login = request("/login", null)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                    .header("X-XSRF-TOKEN", csrf)
+                    .POST(HttpRequest.BodyPublishers.ofString("username=test-session-admin&password=test-password"))
+                    .build();
+            assertThat(client.send(login, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(302);
+
+            var settings = request(PATH, null).build();
+            assertThat(client.send(settings, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+
+            var user = userRepository.findByUsername("test-session-admin").orElseThrow();
+            var account = adminUserRepository.findByUser_Id(user.getId()).orElseThrow();
+            account.setIsActive(false);
+            adminUserRepository.save(account);
+
+            assertProblem(client.send(settings, HttpResponse.BodyHandlers.ofString()), 403, "요청에 대한 접근이 거부되었습니다.");
+        }
+    }
+
+    @Test
+    void nonActiveUserCannotAuthenticateEvenWithAnActiveAdminRecord() throws Exception {
+        assertProblem(get(PATH, "test-disabled-user"), 401, "인증이 필요합니다.");
+    }
+
+    @Test
+    void wrongPasswordForKnownDatabaseAdminIsRejected() throws Exception {
+        String token = Base64.getEncoder().encodeToString("test-admin:wrong-password".getBytes(StandardCharsets.UTF_8));
+        var request = request(PATH, null).header(HttpHeaders.AUTHORIZATION, "Basic " + token);
+        assertProblem(send(request), 401, "인증이 필요합니다.");
+    }
+
+    @Test
     void controllerMethodsRequireAdminIndependentlyOfUrlSecurity() {
-        var member = User.withUsername("test-member").password("unused").roles("USER").build();
+        var member = org.springframework.security.core.userdetails.User.withUsername("test-member")
+                .password("unused").roles("USER").build();
         var context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(member, null, member.getAuthorities()));
         SecurityContextHolder.setContext(context);
@@ -284,6 +371,8 @@ class SiteSettingAdminControllerTest {
                 assertThat(InetAddress.getByName(log.getIpAddress()).isLoopbackAddress()).isTrue();
                 assertThat(log.getUserAgent()).isEqualTo("Javaboard-Integration-Test");
                 assertThat(log.getDetail()).isEqualTo("username=test-admin");
+                assertThat(log.getUser().getId()).isEqualTo(admin.getUser().getId());
+                assertThat(log.getAdminUser().getId()).isEqualTo(admin.getId());
                 assertThat(log.getCreatedAt()).isNotNull();
             });
         } finally {
@@ -523,14 +612,4 @@ class SiteSettingAdminControllerTest {
         }
     }
 
-    @TestConfiguration(proxyBeanMethods = false)
-    static class TestUsers {
-
-        @Bean
-        UserDetailsService testUsers() {
-            return new InMemoryUserDetailsManager(
-                    User.withUsername("test-admin").password("{noop}test-password").roles("ADMIN").build(),
-                    User.withUsername("test-member").password("{noop}test-password").roles("USER").build());
-        }
-    }
 }

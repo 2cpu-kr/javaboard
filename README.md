@@ -31,10 +31,10 @@ SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun
 DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI](http://localhost:8080/swagger-ui.html)에서
 문서를 볼 수 있습니다. OpenAPI JSON은 `/v3/api-docs`에 있습니다.
 
-`GET /api/admin/settings`는 `ROLE_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
-현재 Spring Boot 기본 인증을 사용하므로 로컬에서 이 API를 사용하려면
-`SPRING_SECURITY_USER_NAME`, `SPRING_SECURITY_USER_PASSWORD`, `SPRING_SECURITY_USER_ROLES=ADMIN`을
-설정한 뒤 HTTP Basic 인증을 사용하세요. `admin_users` 테이블과 로그인은 아직 연동되지 않습니다.
+`GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
+HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
+운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.
+기본 관리자 계정은 자동 생성하지 않습니다. 활성 일반 사용자나 관리자 등록이 비활성화된 사용자가 관리자 API에 접근하면 `403`을 반환합니다.
 
 `PUT /api/admin/settings`는 같은 관리자 권한으로 설정 하나를 수정하거나 등록합니다. JSON 본문에
 `settingKey`, `settingValue`, `valueType`과 선택 항목인 `description`을 보냅니다.
@@ -44,7 +44,7 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 PUT 요청의 `X-XSRF-TOKEN` 헤더에도 같은 값을 보내세요. Swagger UI는 이 헤더를 자동으로 보냅니다.
 
 성공한 설정 PUT은 설정과 같은 트랜잭션에서 `admin_access_logs`에 기록됩니다.
-현재 인증 계정은 DB 사용자와 연동되지 않아 관리자 이름은 `detail`에 기록하고 사용자 FK는 비워 둡니다.
+인증된 계정의 `user_id`와 `admin_user_id`를 저장하고, 관리자 이름은 `detail`에 기록합니다.
 IP는 서버가 관측한 접속 주소를 사용하며, 설정 값은 감사 로그에 남기지 않습니다.
 실패한 요청은 이 테이블에 기록하지 않습니다.
 

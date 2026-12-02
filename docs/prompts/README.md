@@ -51,11 +51,13 @@ EOF
 - [x] DeepSeek 리뷰 반영 3탄: ResponseEntityExceptionHandler 상속 전환, settingKey 소문자 정규화, 500 예외 방어
 - [x] DeepSeek 리뷰 반영 4탄: 401/403 Security 예외 ProblemDetail 통일, settingValue 1만자 제한 및 description null 정규화 (총 30개 테스트 PASS)
 - [x] SiteSetting PUT API 감사 로그(Audit Log) 연동 및 트랜잭션 롤백 보장 구현 (총 32개 테스트 PASS)
+- [x] DB 기반 운영 계정 연동(users & admin_users, BCrypt 해시, is_active 차단) 및 감사 로그 FK 매핑 완비 (총 37개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`) - Flyway v1 적용 완료
 - Security: ROLE_ADMIN 기반 접근 제어 및 401/403 ProblemDetail 표준화 완료
 - Exception: RestExceptionHandler & Security Handlers (RFC 7807 ProblemDetail 규격 100% 통일)
-- API Module: SiteSetting Admin REST API (30개 테스트 검증 완비, Production Ready 도달)
+- API Module: SiteSetting Admin REST API & 운영 보안/감사 체계 구축 완전 통과 (Production Ready)
 - Audit: admin_access_logs 테이블 성공 이력 기록 및 트랜잭션 원자성 확보
-- Active Task: 2단계 운영 계정 연동 (`admin_users` + Spring Security) 구현 준비
+- Active Task: 3단계 Admin Web UI (실제 화면) 구축 시작
+
