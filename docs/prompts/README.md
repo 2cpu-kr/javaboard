@@ -39,3 +39,15 @@ SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/app_db
 SPRING_DATASOURCE_USERNAME=app_user
 SPRING_DATASOURCE_PASSWORD=실제_DB_비밀번호
 EOF
+
+
+## 1. 완료된 핵심 작업 (Completed)
+- [x] Spring Boot 4.0 / Java 25 환경 구성
+- [x] Flyway 도입 및 V1__init_schema.sql 적용 완료
+- [x] Swagger UI 연동 확인 완료
+- [x] SiteSetting 관리자 REST API (GET /api/admin/settings) 및 ROLE_ADMIN Security 구현 완료
+
+## 2. 현재 상태 (Current Architecture State)
+- DB: PostgreSQL (`app_db`) - Flyway v1 적용 완료
+- Security: ROLE_ADMIN 기반 엔드포인트 접근 제어 적용 완료
+- Active Task: SiteSetting 등록/수정(PUT/POST) API 또는 다음 관리자 API 구현 준비
