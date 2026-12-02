@@ -3,6 +3,8 @@ package com.javaboard.controller.admin;
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.settings.SiteSettingService;
+import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,12 +12,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.io.IOException;
 import java.net.HttpCookie;
@@ -32,6 +37,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "spring.datasource.url=jdbc:h2:mem:admin-settings-test",
@@ -55,6 +61,9 @@ class SiteSettingAdminControllerTest {
 
     @Autowired
     private SiteSettingAdminController controller;
+
+    @MockitoSpyBean
+    private SiteSettingService service;
 
     @Test
     void adminCanReadAllStoredSettingsAsJson() throws Exception {
@@ -171,6 +180,49 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void validationFailureReturnsMessagesByField() throws Exception {
+        var response = put("test-admin", """
+                {"settingKey":"invalid key","valueType":"UNKNOWN"}
+                """, true);
+
+        var problem = assertProblem(response, 400, "요청 필드 검증에 실패했습니다.");
+        Map<String, List<String>> errors = problem.read("$.errors");
+        assertThat(errors).containsOnlyKeys("settingKey", "settingValue", "valueType");
+        assertThat(errors.get("settingKey")).isNotEmpty().allSatisfy(message -> assertThat(message).isNotBlank());
+        assertThat(errors.get("settingValue")).isNotEmpty().allSatisfy(message -> assertThat(message).isNotBlank());
+        assertThat(errors.get("valueType")).containsExactly("지원하지 않는 설정 값 유형입니다.");
+    }
+
+    @Test
+    void malformedJsonReturnsBadRequestProblem() throws Exception {
+        var response = put("test-admin", "{\"settingKey\":", true);
+
+        assertProblem(response, 400, "잘못된 요청 본문 형식입니다.");
+    }
+
+    @Test
+    void unsupportedContentTypeReturnsProblemAndSupportedType() throws Exception {
+        var response = put("test-admin", PUT_BODY, true, MediaType.TEXT_PLAIN_VALUE);
+
+        assertProblem(response, 415, "지원하지 않는 Content-Type입니다.");
+        assertThat(response.headers().firstValue("Accept")).contains(MediaType.APPLICATION_JSON_VALUE);
+    }
+
+    @Test
+    void integrityViolationReturnsConflictWithoutInternalDetails() throws Exception {
+        var request = new SiteSettingUpdateRequest("site.conflict-test", "value", "STRING", null);
+        doThrow(new DataIntegrityViolationException("internal constraint name"))
+                .when(service).updateSetting(request);
+
+        var response = put("test-admin", """
+                {"settingKey":"site.conflict-test","settingValue":"value","valueType":"STRING"}
+                """, true);
+
+        assertProblem(response, 409, "데이터 무결성 제약조건 위반 또는 동시성 충돌이 발생했습니다.");
+        assertThat(response.body()).doesNotContain("internal constraint name");
+    }
+
+    @Test
     void regularUserCannotPutEvenWithCsrfToken() throws Exception {
         assertThat(put("test-member", PUT_BODY, true).statusCode()).isEqualTo(403);
         assertThat(repository.existsById("site.put-test")).isFalse();
@@ -204,7 +256,18 @@ class SiteSettingAdminControllerTest {
         assertThat(json.read(updateOperation + ".requestBody.content['application/json'].schema['$ref']", String.class))
                 .isEqualTo("#/components/schemas/SiteSettingUpdateRequest");
         Map<String, Object> responses = json.read(updateOperation + ".responses");
-        assertThat(responses).containsKeys("200", "400", "401", "403");
+        assertThat(responses).containsKeys("200", "400", "401", "403", "409", "415");
+    }
+
+    private DocumentContext assertProblem(HttpResponse<String> response, int status, String detail) {
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(value ->
+                assertThat(value).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
+        var problem = JsonPath.parse(response.body());
+        assertThat(problem.read("$.status", Integer.class)).isEqualTo(status);
+        assertThat(problem.read("$.detail", String.class)).isEqualTo(detail);
+        assertThat(problem.read("$.instance", String.class)).isEqualTo(PATH);
+        return problem;
     }
 
     private HttpResponse<String> get(String path, String username) throws IOException, InterruptedException {
@@ -212,8 +275,13 @@ class SiteSettingAdminControllerTest {
     }
 
     private HttpResponse<String> put(String username, String body, boolean withCsrf) throws IOException, InterruptedException {
+        return put(username, body, withCsrf, MediaType.APPLICATION_JSON_VALUE);
+    }
+
+    private HttpResponse<String> put(String username, String body, boolean withCsrf, String contentType)
+            throws IOException, InterruptedException {
         var request = request(PATH, username)
-                .header("Content-Type", "application/json")
+                .header("Content-Type", contentType)
                 .PUT(HttpRequest.BodyPublishers.ofString(body));
         if (withCsrf) {
             var cookie = get("/v3/api-docs", username).headers().allValues("Set-Cookie").stream()

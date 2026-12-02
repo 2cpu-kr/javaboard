@@ -45,10 +45,11 @@ EOF
 - [x] Flyway 도입 및 V1__init_schema.sql 적용 완료
 - [x] Swagger UI 연동 확인 완료
 - [x] SiteSetting 관리자 GET API (GET /api/admin/settings) 구현 완료
-- [x] SiteSetting 관리자 PUT API (PUT /api/admin/settings) 구현 완료
+- [x] SiteSetting 관리자 GET/PUT REST API 구현 완료
+- [x] DeepSeek 리뷰 피드백 반영 (Step 1: 클래스 레벨 Security, settingKey/valueType 검증, description 보존)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`) - Flyway v1 적용 완료
 - Security: ROLE_ADMIN 기반 엔드포인트 접근 제어 적용 완료
-- API: SiteSetting GET/PUT REST API 구현 및 검증 완료
-- Active Task: 백엔드 API 2차 검증 (DeepSeek/Kimi) 또는 Admin Web UI(화면) 구축
+- API: SiteSetting GET/PUT REST API 구현 및 정밀 검증 완료
+- Active Task: Step 2 전역 예외 처리(RestExceptionHandler) 구현 또는 Admin Web UI(화면) 구축

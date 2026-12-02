@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -53,9 +54,17 @@ public class SiteSettingAdminController {
                     content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(implementation = SiteSettingUpdateRequest.class))))
     @ApiResponse(responseCode = "200", description = "수정 또는 등록 성공", useReturnTypeSchema = true)
-    @ApiResponse(responseCode = "400", description = "잘못된 요청 본문", content = @Content)
+    @ApiResponse(responseCode = "400", description = "잘못된 요청 본문 또는 필드 검증 실패(필드별 메시지는 errors에 포함)",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "401", description = "인증 필요", content = @Content)
     @ApiResponse(responseCode = "403", description = "관리자 권한 또는 유효한 CSRF 토큰 필요", content = @Content)
+    @ApiResponse(responseCode = "409", description = "데이터 무결성 충돌",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "415", description = "지원하지 않는 Content-Type",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE,
+                    schema = @Schema(implementation = ProblemDetail.class)))
     public SiteSettingResponse updateSetting(@Valid @RequestBody SiteSettingUpdateRequest request) {
         return service.updateSetting(request);
     }
