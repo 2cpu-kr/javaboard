@@ -58,6 +58,7 @@ import static org.mockito.Mockito.doThrow;
 class SiteSettingAdminControllerTest {
 
     private static final String PATH = "/api/admin/settings";
+    private static final String PAGE = "/admin/settings";
     private static final String PUT_BODY = """
             {"settingKey":"site.put-test","settingValue":"","valueType":"STRING","description":"New setting"}
             """;
@@ -152,20 +153,12 @@ class SiteSettingAdminControllerTest {
     void existingBrowserSessionLosesAdminAccessWhenAdminIsDeactivated() throws Exception {
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
-            var loginPage = client.send(request("/login", null).build(), HttpResponse.BodyHandlers.ofString());
-            assertThat(loginPage.statusCode()).isEqualTo(200);
-            String csrf = cookies.getCookieStore().getCookies().stream()
-                    .filter(cookie -> "XSRF-TOKEN".equals(cookie.getName()))
-                    .findFirst().orElseThrow().getValue();
-            var login = request("/login", null)
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-                    .header("X-XSRF-TOKEN", csrf)
-                    .POST(HttpRequest.BodyPublishers.ofString("username=test-session-admin&password=test-password"))
-                    .build();
-            assertThat(client.send(login, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(302);
+            login(client, cookies, "test-session-admin");
 
             var settings = request(PATH, null).build();
+            var page = request(PAGE, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE).build();
             assertThat(client.send(settings, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+            assertThat(client.send(page, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
 
             var user = userRepository.findByUsername("test-session-admin").orElseThrow();
             var account = adminUserRepository.findByUser_Id(user.getId()).orElseThrow();
@@ -173,7 +166,79 @@ class SiteSettingAdminControllerTest {
             adminUserRepository.save(account);
 
             assertProblem(client.send(settings, HttpResponse.BodyHandlers.ofString()), 403, "요청에 대한 접근이 거부되었습니다.");
+            assertThat(client.send(page, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(403);
         }
+    }
+
+    @Test
+    void settingsPageRequiresAnActiveAdministrator() throws Exception {
+        var anonymous = send(request(PAGE, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE));
+        assertThat(anonymous.statusCode()).isEqualTo(302);
+        assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                assertThat(value).endsWith("/login"));
+        assertThat(get(PAGE, "test-member").statusCode()).isEqualTo(403);
+        assertThat(get(PAGE, "test-inactive-admin").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void adminPageServesAssetsAndSessionCanSaveWithCsrf() throws Exception {
+        String key = "site.ui-test";
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, cookies, "test-admin");
+
+            var page = client.send(request(PAGE, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(page.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(value ->
+                    assertThat(value).startsWith(MediaType.TEXT_HTML_VALUE));
+            assertThat(page.body()).contains("사이트 설정 관리", "settings-ui/settings.js", "settings-ui/settings.css",
+                    "id=\"settingKey\"", "id=\"settingValue\"", "id=\"valueType\"", "id=\"description\"");
+
+            var script = client.send(request("/admin/settings-ui/settings.js", null).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(script.statusCode()).isEqualTo(200);
+            assertThat(script.body()).contains("X-XSRF-TOKEN", "../api/admin/settings");
+            assertThat(client.send(request("/admin/settings-ui/settings.css", null).build(),
+                    HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+
+            var api = request(PATH, null).build();
+            assertThat(client.send(api, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+
+            var put = request(PATH, null).header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .PUT(HttpRequest.BodyPublishers.ofString("""
+                            {"settingKey":"site.ui-test","settingValue":"browser","valueType":"STRING"}
+                            """));
+            assertProblem(client.send(put.build(), HttpResponse.BodyHandlers.ofString()), 403,
+                    "요청에 대한 접근이 거부되었습니다.");
+            var saved = client.send(put.header("X-XSRF-TOKEN", csrfToken(cookies)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(saved.statusCode()).isEqualTo(200);
+
+            var refreshed = client.send(api, HttpResponse.BodyHandlers.ofString());
+            List<String> keys = JsonPath.read(refreshed.body(), "$[*].settingKey");
+            assertThat(keys).contains(key);
+        } finally {
+            auditRepository.deleteAll(auditLogsFor(key));
+            repository.deleteById(key);
+        }
+    }
+
+    private void login(HttpClient client, CookieManager cookies, String username) throws Exception {
+        var loginPage = client.send(request("/login", null).build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(loginPage.statusCode()).isEqualTo(200);
+        var login = request("/login", null)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                .header("X-XSRF-TOKEN", csrfToken(cookies))
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=test-password"))
+                .build();
+        assertThat(client.send(login, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(302);
+    }
+
+    private String csrfToken(CookieManager cookies) {
+        return cookies.getCookieStore().getCookies().stream()
+                .filter(cookie -> "XSRF-TOKEN".equals(cookie.getName()))
+                .findFirst().orElseThrow().getValue();
     }
 
     @Test

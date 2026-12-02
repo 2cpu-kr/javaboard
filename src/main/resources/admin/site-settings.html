@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>사이트 설정 관리 | Javaboard</title>
+    <link rel="stylesheet" href="settings-ui/settings.css">
+    <script defer src="settings-ui/settings.js"></script>
+</head>
+<body>
+<main>
+    <header>
+        <p class="eyebrow">JAVABOARD ADMIN</p>
+        <h1>사이트 설정 관리</h1>
+        <p>등록된 설정을 확인하고 사이트 운영에 필요한 값을 관리합니다.</p>
+    </header>
+    <section aria-labelledby="list-title">
+        <div class="section-heading">
+            <h2 id="list-title">등록된 설정</h2>
+            <button type="button" id="reload">새로고침</button>
+        </div>
+        <p id="list-status" role="status">설정 목록을 불러오는 중입니다.</p>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="등록된 설정 표">
+            <table>
+                <thead><tr><th scope="col">키</th><th scope="col">값</th><th scope="col">유형</th><th scope="col">설명</th><th scope="col">관리</th></tr></thead>
+                <tbody id="settings"></tbody>
+            </table>
+        </div>
+    </section>
+    <section aria-labelledby="form-title">
+        <div class="section-heading">
+            <h2 id="form-title">설정 추가</h2>
+            <button type="button" id="new-setting">새 설정</button>
+        </div>
+        <p>기존 키를 저장하면 해당 설정을 수정합니다. 설명을 비워두면 기존 설명을 유지합니다.</p>
+        <form id="setting-form" method="post">
+            <label for="settingKey">설정 키</label>
+            <input id="settingKey" name="settingKey" maxlength="100" required placeholder="예: site.title">
+            <label for="settingValue">설정 값</label>
+            <textarea id="settingValue" name="settingValue" rows="4" maxlength="10000" aria-describedby="value-help"></textarea>
+            <small id="value-help">빈 값을 허용합니다. 최대 10,000자까지 입력할 수 있습니다.</small>
+            <label for="valueType">값 유형</label>
+            <select id="valueType" name="valueType" required>
+                <option value="STRING">STRING</option>
+                <option value="BOOLEAN">BOOLEAN</option>
+                <option value="NUMBER">NUMBER</option>
+                <option value="JSON">JSON</option>
+            </select>
+            <label for="description">설명</label>
+            <input id="description" name="description" maxlength="255">
+            <button type="submit" id="save" disabled>설정 저장</button>
+        </form>
+        <p id="save-status" role="status" hidden></p>
+        <div id="errors" role="alert"></div>
+    </section>
+    <p id="login-help" hidden>세션이 만료되었습니다. <a href="settings">다시 로그인</a>하세요.</p>
+    <noscript>설정 관리 화면을 사용하려면 JavaScript를 활성화하세요.</noscript>
+</main>
+</body>
+</html>

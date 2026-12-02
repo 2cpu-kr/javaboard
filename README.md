@@ -31,6 +31,9 @@ SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun
 DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI](http://localhost:8080/swagger-ui.html)에서
 문서를 볼 수 있습니다. OpenAPI JSON은 `/v3/api-docs`에 있습니다.
 
+브라우저에서 [사이트 설정 관리](http://localhost:8080/admin/settings)를 열고 DB 관리자 계정으로
+로그인하면 설정을 조회·추가·수정할 수 있습니다. 화면은 로그인 세션을 사용하고 저장 요청에 CSRF 토큰을 자동으로 붙입니다.
+
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
 운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.
