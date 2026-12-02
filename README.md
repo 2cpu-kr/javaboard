@@ -43,6 +43,11 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 직접 HTTP 요청을 보낼 때는 먼저 GET 응답에서 받은 `XSRF-TOKEN` 쿠키를 유지하고,
 PUT 요청의 `X-XSRF-TOKEN` 헤더에도 같은 값을 보내세요. Swagger UI는 이 헤더를 자동으로 보냅니다.
 
+성공한 설정 PUT은 설정과 같은 트랜잭션에서 `admin_access_logs`에 기록됩니다.
+현재 인증 계정은 DB 사용자와 연동되지 않아 관리자 이름은 `detail`에 기록하고 사용자 FK는 비워 둡니다.
+IP는 서버가 관측한 접속 주소를 사용하며, 설정 값은 감사 로그에 남기지 않습니다.
+실패한 요청은 이 테이블에 기록하지 않습니다.
+
 ## 문서 안내
 - AGENTS.md: 코딩/작업 원칙 및 Codex 협업 가이드
 - docs/ARCHITECTURE.md: 아키텍처 및 패키지 구조

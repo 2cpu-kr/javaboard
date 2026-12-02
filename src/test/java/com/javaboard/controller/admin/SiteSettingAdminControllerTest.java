@@ -1,7 +1,9 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.audit.AdminAccessLog;
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
+import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.settings.SiteSettingService;
 import com.jayway.jsonpath.DocumentContext;
@@ -25,6 +27,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.io.IOException;
 import java.net.HttpCookie;
+import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -38,6 +41,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -59,6 +63,9 @@ class SiteSettingAdminControllerTest {
 
     @Autowired
     private SiteSettingRepository repository;
+
+    @MockitoSpyBean
+    private AdminAccessLogRepository auditRepository;
 
     @Autowired
     private SiteSettingAdminController controller;
@@ -256,6 +263,63 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void successfulPutsAuditTheAuthenticatedActorAndRequestMetadata() throws Exception {
+        String key = "site.audit-test";
+        String body = """
+                {"settingKey":" SITE.Audit-Test ","settingValue":"%s","valueType":"STRING"}
+                """;
+        try {
+            assertThat(put("test-admin", body.formatted("first-setting-value"), true).statusCode()).isEqualTo(200);
+            assertThat(put("test-admin", body.formatted("second-setting-value"), true).statusCode()).isEqualTo(200);
+
+            var logs = auditLogsFor(key);
+            assertThat(logs).hasSize(2).allSatisfy(log -> {
+                assertThat(log.getAction()).isEqualTo("SITE_SETTING_UPDATE");
+                assertThat(log.getHttpMethod()).isEqualTo("PUT");
+                assertThat(log.getPath()).isEqualTo(PATH);
+                assertThat(log.getTargetType()).isEqualTo("SITE_SETTING");
+                assertThat(log.getTargetId()).isEqualTo(key);
+                assertThat(log.getSuccess()).isTrue();
+                assertThat(log.getIpAddress()).isNotBlank();
+                assertThat(InetAddress.getByName(log.getIpAddress()).isLoopbackAddress()).isTrue();
+                assertThat(log.getUserAgent()).isEqualTo("Javaboard-Integration-Test");
+                assertThat(log.getDetail()).isEqualTo("username=test-admin");
+                assertThat(log.getCreatedAt()).isNotNull();
+            });
+        } finally {
+            auditRepository.deleteAll(auditLogsFor(key));
+            repository.deleteById(key);
+        }
+    }
+
+    @Test
+    void auditFailureRollsBackTheSettingUpdate() throws Exception {
+        String key = "site.audit-rollback";
+        repository.save(new SiteSetting(key, "before", "STRING", null));
+        try {
+            doThrow(new IllegalStateException("audit storage failed")).when(auditRepository)
+                    .save(argThat(log -> log != null && key.equals(log.getTargetId())));
+
+            var response = put("test-admin", """
+                    {"settingKey":"site.audit-rollback","settingValue":"after","valueType":"STRING"}
+                    """, true);
+
+            assertProblem(response, 500, "서버 내부 오류가 발생했습니다.");
+            assertThat(repository.findById(key).orElseThrow().getSettingValue()).isEqualTo("before");
+            assertThat(auditLogsFor(key)).isEmpty();
+        } finally {
+            auditRepository.deleteAll(auditLogsFor(key));
+            repository.deleteById(key);
+        }
+    }
+
+    private List<AdminAccessLog> auditLogsFor(String key) {
+        return auditRepository.findAll().stream()
+                .filter(log -> key.equals(log.getTargetId()))
+                .toList();
+    }
+
+    @Test
     void stripsDescriptionAndTreatsBlankAsAbsent() throws Exception {
         String key = "site.description-normalization";
         String body = """
@@ -444,6 +508,7 @@ class SiteSettingAdminControllerTest {
     private HttpRequest.Builder request(String path, String username) {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .header("Accept", "application/json")
+                .header(HttpHeaders.USER_AGENT, "Javaboard-Integration-Test")
                 .timeout(Duration.ofSeconds(10));
         if (username != null) {
             var token = Base64.getEncoder().encodeToString((username + ":test-password").getBytes(StandardCharsets.UTF_8));

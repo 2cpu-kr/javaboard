@@ -4,6 +4,7 @@ import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingResponse;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.audit.AdminAccessLogService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,9 +15,11 @@ import java.util.List;
 public class SiteSettingService {
 
     private final SiteSettingRepository repository;
+    private final AdminAccessLogService auditService;
 
-    public SiteSettingService(SiteSettingRepository repository) {
+    public SiteSettingService(SiteSettingRepository repository, AdminAccessLogService auditService) {
         this.repository = repository;
+        this.auditService = auditService;
     }
 
     @Transactional(readOnly = true)
@@ -35,7 +38,9 @@ public class SiteSettingService {
         if (request.description() != null) {
             setting.setDescription(request.description());
         }
-        return toResponse(repository.saveAndFlush(setting));
+        SiteSetting saved = repository.saveAndFlush(setting);
+        auditService.recordSiteSettingUpdate(saved.getSettingKey());
+        return toResponse(saved);
     }
 
     private SiteSettingResponse toResponse(SiteSetting setting) {
