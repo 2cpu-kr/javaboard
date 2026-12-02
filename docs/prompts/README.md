@@ -47,9 +47,11 @@ EOF
 - [x] SiteSetting 관리자 GET API (GET /api/admin/settings) 구현 완료
 - [x] SiteSetting 관리자 GET/PUT REST API 구현 완료
 - [x] DeepSeek 리뷰 피드백 반영 (Step 1: 클래스 레벨 Security, settingKey/valueType 검증, description 보존)
+- [x] DeepSeek 리뷰 피드백 반영 (Step 2: RestExceptionHandler 및 RFC 7807 ProblemDetail 전역 예외 처리 구현)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`) - Flyway v1 적용 완료
-- Security: ROLE_ADMIN 기반 엔드포인트 접근 제어 적용 완료
-- API: SiteSetting GET/PUT REST API 구현 및 정밀 검증 완료
-- Active Task: Step 2 전역 예외 처리(RestExceptionHandler) 구현 또는 Admin Web UI(화면) 구축
+- Security: ROLE_ADMIN 기반 엔드포인트 및 클래스 레벨 접근 제어 적용 완료
+- Exception: RestExceptionHandler (400, 409, 415 ProblemDetail) 전역 적용 완료
+- API: SiteSetting GET/PUT REST API 구현 및 정밀 검증/예외 처리 완비
+- Active Task: Admin Web UI (실제 화면) 구축 시작
