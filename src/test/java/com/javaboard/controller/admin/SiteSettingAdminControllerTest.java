@@ -8,6 +8,7 @@ import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.settings.SiteSettingService;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -18,6 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,6 +27,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.net.CookieManager;
@@ -71,6 +74,12 @@ class SiteSettingAdminControllerTest {
 
     @MockitoSpyBean
     private AdminAccessLogRepository auditRepository;
+
+    @Autowired
+    private AdminAccessLogService auditService;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Autowired
     private SiteSettingAdminController controller;
@@ -244,6 +253,7 @@ class SiteSettingAdminControllerTest {
     @Test
     void nonActiveUserCannotAuthenticateEvenWithAnActiveAdminRecord() throws Exception {
         assertProblem(get(PATH, "test-disabled-user"), 401, "인증이 필요합니다.");
+        assertSecurityAudit("LOGIN_FAILURE", PATH, "ACCOUNT_DISABLED");
     }
 
     @Test
@@ -251,6 +261,74 @@ class SiteSettingAdminControllerTest {
         String token = Base64.getEncoder().encodeToString("test-admin:wrong-password".getBytes(StandardCharsets.UTF_8));
         var request = request(PATH, null).header(HttpHeaders.AUTHORIZATION, "Basic " + token);
         assertProblem(send(request), 401, "인증이 필요합니다.");
+        assertSecurityAudit("LOGIN_FAILURE", PATH, "BAD_CREDENTIALS");
+    }
+
+    @Test
+    void failedFormLoginPreservesRedirectAndAuditsOnlySafeMetadata() throws Exception {
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            assertThat(client.send(request("/login", null).build(), HttpResponse.BodyHandlers.ofString())
+                    .statusCode()).isEqualTo(200);
+            var login = request("/login?secret=private", null)
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                    .header("X-XSRF-TOKEN", csrfToken(cookies))
+                    .POST(HttpRequest.BodyPublishers.ofString("username=test-admin&password=wrong-secret"))
+                    .build();
+            var response = client.send(login, HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(302);
+            assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                    assertThat(value).endsWith("/login?error"));
+            assertSecurityAudit("LOGIN_FAILURE", "/login", "BAD_CREDENTIALS");
+        }
+    }
+
+    @Test
+    void deniedApiAndUiRequestsAreAudited() throws Exception {
+        assertProblem(get(PATH, null), 401, "인증이 필요합니다.");
+        assertSecurityAudit("ACCESS_DENIED", PATH, "AUTHENTICATION_REQUIRED");
+
+        assertProblem(get(PATH, "test-member"), 403, "요청에 대한 접근이 거부되었습니다.");
+        assertSecurityAudit("ACCESS_DENIED", PATH, "INSUFFICIENT_PRIVILEGE");
+
+        assertProblem(put("test-admin", PUT_BODY, false), 403, "요청에 대한 접근이 거부되었습니다.");
+        assertSecurityAudit("ACCESS_DENIED", PATH, "CSRF_REJECTED");
+
+        assertThat(send(request(PAGE, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE)).statusCode())
+                .isEqualTo(302);
+        assertSecurityAudit("ACCESS_DENIED", PAGE, "AUTHENTICATION_REQUIRED");
+
+        assertThat(get(PAGE, null).statusCode()).isEqualTo(401);
+        assertSecurityAudit("ACCESS_DENIED", PAGE, "AUTHENTICATION_REQUIRED");
+
+        assertThat(get(PAGE, "test-member").statusCode()).isEqualTo(403);
+        assertSecurityAudit("ACCESS_DENIED", PAGE, "INSUFFICIENT_PRIVILEGE");
+    }
+
+    @Test
+    void failureAuditCommitsEvenWhenTheCallingTransactionRollsBack() {
+        String key = "site.security-audit-rollback";
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            repository.save(new SiteSetting(key, "rollback", "STRING", null));
+            auditService.recordSecurityFailure("ACCESS_DENIED", PATH, "INSUFFICIENT_PRIVILEGE",
+                    "127.0.0.1", "Javaboard-Integration-Test");
+            throw new IllegalStateException("rollback");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(repository.existsById(key)).isFalse();
+        assertSecurityAudit("ACCESS_DENIED", PATH, "INSUFFICIENT_PRIVILEGE");
+    }
+
+    private void assertSecurityAudit(String action, String path, String reason) {
+        var audit = auditRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).getFirst();
+        assertThat(audit.getAction()).isEqualTo(action);
+        assertThat(audit.getPath()).isEqualTo(path);
+        assertThat(audit.getDetail()).isEqualTo(reason);
+        assertThat(audit.getSuccess()).isFalse();
+        assertThat(audit.getIpAddress()).isNotBlank();
+        assertThat(audit.getUserAgent()).isEqualTo("Javaboard-Integration-Test");
+        assertThat(audit.getUser()).isNull();
+        assertThat(audit.getAdminUser()).isNull();
+        assertThat(audit.getTargetId()).isNull();
     }
 
     @Test
@@ -284,6 +362,7 @@ class SiteSettingAdminControllerTest {
         assertProblem(response, 401, "인증이 필요합니다.");
         assertThat(response.headers().firstValue(HttpHeaders.WWW_AUTHENTICATE)).contains("Basic realm=\"Realm\"");
         assertThat(response.body()).doesNotContain("unknown-user");
+        assertSecurityAudit("LOGIN_FAILURE", PATH, "BAD_CREDENTIALS");
     }
 
     @Test

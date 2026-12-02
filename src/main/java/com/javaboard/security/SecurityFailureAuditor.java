@@ -1,0 +1,99 @@
+package com.javaboard.security;
+
+import com.javaboard.service.audit.AdminAccessLogService;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
+import org.springframework.security.web.csrf.CsrfException;
+import org.springframework.stereotype.Component;
+
+@Component
+public class SecurityFailureAuditor {
+
+    private static final Logger log = LoggerFactory.getLogger(SecurityFailureAuditor.class);
+    private static final int MAX_USER_AGENT_LENGTH = 512;
+
+    private final AdminAccessLogService auditService;
+
+    public SecurityFailureAuditor(AdminAccessLogService auditService) {
+        this.auditService = auditService;
+    }
+
+    public AuthenticationEntryPoint entryPoint(AuthenticationEntryPoint delegate) {
+        return (request, response, exception) -> {
+            if (exception instanceof InsufficientAuthenticationException) {
+                record(request, "ACCESS_DENIED", auditPath(request), "AUTHENTICATION_REQUIRED");
+            } else {
+                record(request, "LOGIN_FAILURE", auditPath(request), authenticationReason(exception));
+            }
+            delegate.commence(request, response, exception);
+        };
+    }
+
+    public AuthenticationFailureHandler formLogin(AuthenticationFailureHandler delegate) {
+        return (request, response, exception) -> {
+            record(request, "LOGIN_FAILURE", "/login", authenticationReason(exception));
+            delegate.onAuthenticationFailure(request, response, exception);
+        };
+    }
+
+    public AccessDeniedHandler accessDenied(AccessDeniedHandler delegate) {
+        return (request, response, exception) -> {
+            String reason = exception instanceof CsrfException ? "CSRF_REJECTED" : "INSUFFICIENT_PRIVILEGE";
+            record(request, "ACCESS_DENIED", auditPath(request), reason);
+            delegate.handle(request, response, exception);
+        };
+    }
+
+    private void record(HttpServletRequest request, String action, String path, String reason) {
+        String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
+        if (userAgent != null) {
+            userAgent = userAgent.codePoints().limit(MAX_USER_AGENT_LENGTH)
+                    .filter(codePoint -> !Character.isISOControl(codePoint))
+                    .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
+                    .toString();
+        }
+        try {
+            auditService.recordSecurityFailure(action, path, reason, request.getRemoteAddr(), userAgent);
+        } catch (RuntimeException exception) {
+            // Preserve the security response even if the audit store is unavailable.
+            log.error("Security failure audit could not be saved: action={}, reason={}", action, reason);
+        }
+    }
+
+    private static String authenticationReason(AuthenticationException exception) {
+        return switch (exception) {
+            case BadCredentialsException ignored -> "BAD_CREDENTIALS";
+            case UsernameNotFoundException ignored -> "BAD_CREDENTIALS";
+            case DisabledException ignored -> "ACCOUNT_DISABLED";
+            case LockedException ignored -> "ACCOUNT_LOCKED";
+            default -> "AUTHENTICATION_FAILED";
+        };
+    }
+
+    private static String auditPath(HttpServletRequest request) {
+        // Do not persist raw paths or query strings, which can contain user-supplied secrets.
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return switch (path) {
+            case "/api/admin/settings" -> "/api/admin/settings";
+            case "/admin/settings" -> "/admin/settings";
+            case "/login" -> "/login";
+            default -> {
+                if (path.startsWith("/api/")) {
+                    yield "/api/**";
+                }
+                yield path.startsWith("/admin/") ? "/admin/**" : "/**";
+            }
+        };
+    }
+}

@@ -53,13 +53,14 @@ EOF
 - [x] SiteSetting PUT API 감사 로그(Audit Log) 연동 및 트랜잭션 롤백 보장 구현 (총 32개 테스트 PASS)
 - [x] DB 기반 운영 계정 연동(users & admin_users, BCrypt 해시, is_active 차단) 및 감사 로그 FK 매핑 완비 (총 37개 테스트 PASS)
 - [x] Admin Web UI 구축 (사이트 설정 목록 조회, 추가/수정 폼, CSRF 자동 첨부, ProblemDetail 에러 처리, 총 39개 테스트 PASS)
+- [x] 인증/인가 실패(401/403/로그인 실패) 감사 로그 확장 (REQUIRES_NEW 독립 트랜잭션, 민감 정보 제외, 총 42개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`) - Flyway v1 적용 완료
 - Security: ROLE_ADMIN 기반 접근 제어 및 401/403 ProblemDetail 표준화 완료
 - Exception: RestExceptionHandler & Security Handlers (RFC 7807 ProblemDetail 규격 100% 통일)
 - API Module: SiteSetting Admin REST API & 운영 보안/감사 체계 구축 완전 통과 (Production Ready)
-- Audit: admin_access_logs 테이블 성공 이력 기록 및 트랜잭션 원자성 확보
+- Audit: admin_access_logs 성공 이력 및 실패 이력(REQUIRES_NEW) 무결성 기록 완비
 - Web UI: 관리자 전용 사이트 설정 관리 화면 구축 완료
-- Total Quality Gate: 39개 단위/통합 테스트전원 통과, Production Ready 완비
-- Active Task: 다음 관리자 API 모듈 구현 또는 서비스 배포 준비
+- Total Quality Gate: 42개 단위/통합 테스트 전원 통과, Production Ready 완비
+- Active Task: 실제 관리자 계정 로그인 검증 및 다음 관리자 모듈 개발

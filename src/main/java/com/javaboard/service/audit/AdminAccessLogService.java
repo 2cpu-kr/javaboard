@@ -24,6 +24,12 @@ public class AdminAccessLogService {
         this.adminUserRepository = adminUserRepository;
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordSecurityFailure(String action, String path, String reason, String ipAddress, String userAgent) {
+        repository.save(new AdminAccessLog(null, null, action, null,
+                path, null, null, false, ipAddress, userAgent, reason));
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordSiteSettingUpdate(String settingKey) {
         var authentication = SecurityContextHolder.getContext().getAuthentication();

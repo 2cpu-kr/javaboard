@@ -3,17 +3,26 @@ package com.javaboard.config;
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
 import com.javaboard.security.ProblemAccessDeniedHandler;
 import com.javaboard.security.ProblemAuthenticationEntryPoint;
+import com.javaboard.security.SecurityFailureAuditor;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
 
-import static org.springframework.security.config.Customizer.withDefaults;
+import java.util.Set;
 
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
@@ -28,7 +37,9 @@ public class SecurityConfig {
     @Order(1)
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ProblemAuthenticationEntryPoint entryPoint,
                                               ProblemAccessDeniedHandler deniedHandler,
-                                              DatabaseAdminAuthorizationManager adminAuthorization) throws Exception {
+                                              DatabaseAdminAuthorizationManager adminAuthorization,
+                                              SecurityFailureAuditor auditor) throws Exception {
+        var auditedEntryPoint = auditor.entryPoint(entryPoint);
         return http
                 .securityMatcher("/api/**")
                 .authorizeHttpRequests(authorize -> authorize
@@ -37,15 +48,22 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint(entryPoint)
-                        .accessDeniedHandler(deniedHandler))
-                .httpBasic(basic -> basic.authenticationEntryPoint(entryPoint))
+                        .authenticationEntryPoint(auditedEntryPoint)
+                        .accessDeniedHandler(auditor.accessDenied(deniedHandler)))
+                .httpBasic(basic -> basic.authenticationEntryPoint(auditedEntryPoint))
                 .build();
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization)
+    SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
+                                            SecurityFailureAuditor auditor)
             throws Exception {
+        var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
+        var html = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
+        html.setIgnoredMediaTypes(Set.of(MediaType.ALL));
+        var basic = new BasicAuthenticationEntryPoint();
+        basic.setRealmName("Realm");
+        var auditedBasic = auditor.entryPoint(basic);
         return http
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
@@ -54,8 +72,14 @@ public class SecurityConfig {
                         .requestMatchers("/admin/**").access(adminAuthorization)
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
-                .formLogin(withDefaults())
-                .httpBasic(withDefaults())
+                .exceptionHandling(exceptions -> exceptions
+                        .defaultAuthenticationEntryPointFor(auditor.entryPoint(new LoginUrlAuthenticationEntryPoint("/login")),
+                                new AndRequestMatcher(adminPages, html))
+                        .defaultAuthenticationEntryPointFor(auditedBasic, adminPages)
+                        .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
+                .formLogin(form -> form.failureHandler(
+                        auditor.formLogin(new SimpleUrlAuthenticationFailureHandler("/login?error"))))
+                .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
                 .build();
     }
 }
