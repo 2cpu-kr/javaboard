@@ -18,11 +18,6 @@ public class AdminPageController {
         return comingSoon(model, "대시보드", "dashboard");
     }
 
-    @GetMapping(value = "/admin/audit-logs", produces = MediaType.TEXT_HTML_VALUE)
-    public String auditLogs(Model model) {
-        return comingSoon(model, "감사 로그", "audit-logs");
-    }
-
     private static String comingSoon(Model model, String pageTitle, String active) {
         model.addAttribute("pageTitle", pageTitle);
         model.addAttribute("active", active);

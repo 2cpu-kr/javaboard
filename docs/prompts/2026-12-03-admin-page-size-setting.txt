@@ -1,0 +1,41 @@
+관리자 페이지의 목록 건수를 임의로 20개로 했는데, 이것을 사이트 설정에서 정할 수 있게 해줘.
+
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+관리자 목록 화면의 한 페이지당 건수를 사이트 설정 `admin.page_size`로 정하도록 바꿨습니다. 지금은 감사 로그 화면이 이 값을 사용합니다.
+
+[구현 내용]
+- 새 사이트 설정 `admin.page_size`
+  - 유형 NUMBER, 기본값 20, 설명 "관리자 화면 목록 한 페이지당 건수 (1~100)"
+  - 앱 기동 시 기존 시드 로더(SiteSettingInitializer)가 없을 때만 추가. 이미 있으면 값을 건드리지 않음
+  - 사이트 설정 화면에서 다른 설정처럼 수정 가능
+- `AdminListSettings` (service/settings) 신설: 설정 값을 읽어 한 페이지당 건수를 돌려줌
+  - 숫자가 아니거나 비어 있으면 기본값 20
+  - 1보다 작으면 1, 100보다 크면 100으로 맞춤. 앞뒤 공백은 무시
+  - SiteSettingService가 이미 감사 로그 서비스를 사용하고 있어, 순환 참조를 피하려고 저장소(SiteSettingRepository)를 직접 읽음
+- `AdminAccessLogService.findPage`가 고정값 20 대신 이 설정을 사용. 설정을 바꾸면 다음 요청부터 바로 반영(재기동 불필요)
+
+[변경 파일]
+- 추가: src/main/java/com/javaboard/service/settings/AdminListSettings.java
+- 수정: src/main/java/com/javaboard/service/audit/AdminAccessLogService.java
+- 수정: src/main/java/com/javaboard/initializer/settings/SiteSettingInitializer.java
+- 수정: src/main/java/com/javaboard/controller/admin/AdminAuditLogController.java (주석)
+- 수정: src/test/java/com/javaboard/initializer/settings/SiteSettingInitializerTest.java (시드 4개 → 5개)
+- 수정: src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java
+
+[테스트]
+- 새 테스트 auditLogPageSizeFollowsTheAdminPageSizeSetting
+  - 설정 값별 건수 확인: "5"→5, " 7 "→7, "0"→1, "-4"→1, "1000"→100, "99999999999"→100, "abc"→20, ""→20
+  - 설정을 5로 두면 실제 감사 로그 화면에 5행만 표시되는지 확인
+- 기존 테스트 수정: 시드 개수(4→5)와 설정 목록 API 결과에 `admin.page_size` 반영
+- `./gradlew test --rerun-tasks`: 48개 테스트 전원 통과 (기존 47개 + 신규 1개)
+
+[실제 서버 확인]
+- `./gradlew bootRun` 기동 시 로컬 DB에 `admin.page_size = 20`(NUMBER)이 추가된 것을 설정 API로 확인
+- 감사 로그 화면 정상 표시(전체 12건, 1/1 페이지)
+- 운영 DB의 설정 값은 바꾸지 않았음. 값을 바꿔 보는 확인은 자동 테스트로만 함
+
+[남은 일 / 확인하지 못한 점]
+- 저장할 때는 값을 검증하지 않음. 범위를 벗어나거나 숫자가 아닌 값도 저장은 되고, 읽을 때 1~100 범위로 맞추거나 기본값을 씀
+  (NUMBER·BOOLEAN 유형 값 검증은 다음 작업 후보)
+- 지금 이 설정을 쓰는 목록은 감사 로그뿐. 이후 목록 화면을 만들면 `AdminListSettings.pageSize()`를 사용하면 됨

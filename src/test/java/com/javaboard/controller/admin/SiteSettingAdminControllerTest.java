@@ -3,12 +3,14 @@ package com.javaboard.controller.admin;
 import com.javaboard.domain.audit.AdminAccessLog;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.domain.settings.SiteSetting;
+import com.javaboard.dto.audit.AdminAccessLogView;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.service.settings.SiteSettingService;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
@@ -42,6 +44,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +89,9 @@ class SiteSettingAdminControllerTest {
 
     @Autowired
     private SiteSettingAdminController controller;
+
+    @Autowired
+    private AdminAuditLogController auditLogController;
 
     @MockitoSpyBean
     private SiteSettingService service;
@@ -130,8 +137,9 @@ class SiteSettingAdminControllerTest {
                 assertThat(value).startsWith("application/json"));
         var json = JsonPath.parse(response.body());
         List<String> keys = json.read("$[*].settingKey");
-        assertThat(keys).containsExactly("analytics.script", "point.enabled", "site.custom", "site.description", "site.title");
-        Map<String, Object> item = json.read("$[2]");
+        assertThat(keys).containsExactly("admin.page_size", "analytics.script", "point.enabled", "site.custom", "site.description",
+                "site.title");
+        Map<String, Object> item = json.read("$[3]");
         assertThat(item).containsOnlyKeys("settingKey", "settingValue", "valueType", "description", "updatedAt")
                 .containsEntry("settingKey", "site.custom")
                 .containsEntry("settingValue", "custom value")
@@ -291,6 +299,134 @@ class SiteSettingAdminControllerTest {
         }
     }
 
+    @Test
+    void auditLogPageListsNewestFirstWithBadgesAndFormattedTime() throws Exception {
+        var success = auditRepository.save(new AdminAccessLog(admin.getUser(), admin, "SITE_SETTING_UPDATE", "PUT",
+                "/api/admin/settings", "SITE_SETTING", "site.audit-view", true, "10.0.0.1", "test-agent",
+                "username=test-admin"));
+        var failure = auditRepository.save(new AdminAccessLog(null, null, "LOGIN_FAILURE", null,
+                "/login", null, null, false, "10.0.0.2", "test-agent", "BAD_CREDENTIALS"));
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "test-admin");
+            var page = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString());
+
+            assertThat(page.statusCode()).isEqualTo(200);
+            var html = page.body();
+            assertThat(html).contains("감사 로그", "<th scope=\"col\" class=\"px-4 py-3\">작업 구분</th>",
+                    "전체 " + auditRepository.count() + "건");
+            var format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+            // The failure was saved last, so it is listed first; it has no account but shows its reason.
+            assertThat(html).containsSubsequence(
+                    ">" + failure.getId() + "</td>", "text-slate-400", "—",
+                    "bg-amber-50", ">LOGIN_FAILURE</span>", ">/login</div>", ">10.0.0.2</td>",
+                    "bg-red-100", ">실패</span>", ">BAD_CREDENTIALS</div>", ">" + format.format(failure.getCreatedAt()) + "</td>",
+                    ">" + success.getId() + "</td>", ">test-admin</span>",
+                    "bg-indigo-50", ">SITE_SETTING_UPDATE</span>", ">10.0.0.1</td>",
+                    "bg-green-100", ">성공</span>", ">" + format.format(success.getCreatedAt()) + "</td>");
+            assertThat(Pattern.compile("<td[^>]*>(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})</td>").matcher(html).find())
+                    .isTrue();
+            // The success detail ("username=...") is not shown as a failure reason.
+            assertThat(html).doesNotContain("username=test-admin");
+        } finally {
+            auditRepository.deleteAll(List.of(success, failure));
+        }
+    }
+
+    @Test
+    void auditLogsArePagedTwentyPerPageNewestFirst() {
+        var saved = new java.util.ArrayList<AdminAccessLog>();
+        for (int i = 0; i < 25; i++) {
+            saved.add(auditRepository.save(new AdminAccessLog(null, null, "ACCESS_DENIED", null,
+                    "/admin/**", null, null, false, "10.0.1." + i, null, "INSUFFICIENT_PRIVILEGE")));
+        }
+        try {
+            var newestFirst = saved.reversed().stream().map(AdminAccessLog::getId).toList();
+            var first = auditService.findPage(1);
+            assertThat(first.getSize()).isEqualTo(AdminListSettings.DEFAULT_PAGE_SIZE).isEqualTo(20);
+            assertThat(first.getTotalElements()).isEqualTo(auditRepository.count());
+            assertThat(first.getContent()).extracting(AdminAccessLogView::id).containsExactlyElementsOf(newestFirst.subList(0, 20));
+            assertThat(auditService.findPage(2).getContent()).extracting(AdminAccessLogView::id)
+                    .startsWith(newestFirst.subList(20, 25).toArray(Long[]::new));
+            assertThat(auditService.findPage(0).getNumber()).isZero();
+            assertThat(auditService.findPage(-3).getNumber()).isZero();
+        } finally {
+            auditRepository.deleteAll(saved);
+        }
+    }
+
+    @Test
+    void auditLogPageSizeFollowsTheAdminPageSizeSetting() throws Exception {
+        var setting = repository.findById(AdminListSettings.PAGE_SIZE_KEY).orElseThrow();
+        String original = setting.getSettingValue();
+        var saved = new java.util.ArrayList<AdminAccessLog>();
+        for (int i = 0; i < 6; i++) {
+            saved.add(auditRepository.save(new AdminAccessLog(null, null, "ACCESS_DENIED", null,
+                    "/admin/**", null, null, false, "10.0.2." + i, null, "INSUFFICIENT_PRIVILEGE")));
+        }
+        try {
+            Map<String, Integer> expected = Map.of("5", 5, " 7 ", 7, "0", 1, "-4", 1, "1000", 100,
+                    "abc", 20, "", 20, "99999999999", 100);
+            for (var entry : expected.entrySet()) {
+                setting.setSettingValue(entry.getKey());
+                repository.save(setting);
+                assertThat(auditService.findPage(1).getSize()).as("admin.page_size=%s", entry.getKey())
+                        .isEqualTo(entry.getValue());
+            }
+
+            setting.setSettingValue("5");
+            repository.save(setting);
+            var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+            try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+                login(client, "test-admin");
+                var page = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString());
+                assertThat(page.statusCode()).isEqualTo(200);
+                assertThat(Pattern.compile("class=\"audit-row ").matcher(page.body()).results().count()).isEqualTo(5);
+
+                // With 5 rows per page there are at least 2 pages: page 1 is current, with links to page 2 and "다음".
+                int totalPages = (int) Math.ceil(auditRepository.count() / 5.0);
+                assertThat(page.body()).contains("aria-current=\"page\" class=\"page-current", ">1</span>",
+                        "href=\"/admin/audit-logs?page=2\"", "rel=\"next\"");
+                assertThat(page.body()).containsPattern("aria-disabled=\"true\"\\s+class=\"page-prev");
+
+                // A page past the end shows the last page instead of an empty table.
+                var beyond = client.send(htmlRequest("/admin/audit-logs?page=9999").build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(beyond.statusCode()).isEqualTo(200);
+                assertThat(beyond.body()).contains(">" + totalPages + "</span>", "class=\"audit-row ")
+                        .doesNotContain("표시할 감사 로그가 없습니다.");
+            }
+        } finally {
+            setting.setSettingValue(original);
+            repository.save(setting);
+            auditRepository.deleteAll(saved);
+        }
+    }
+
+    @Test
+    void auditLogPageRequiresAnActiveAdministrator() throws Exception {
+        var anonymous = send(htmlRequest("/admin/audit-logs"));
+        assertThat(anonymous.statusCode()).isEqualTo(302);
+        assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                assertThat(value).endsWith("/login"));
+        for (String username : List.of("test-member", "test-inactive-admin")) {
+            var denied = send(request("/admin/audit-logs", username).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE));
+            assertThat(denied.statusCode()).isEqualTo(403);
+        }
+
+        var member = org.springframework.security.core.userdetails.User.withUsername("test-member")
+                .password("unused").roles("USER").build();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(member, null, member.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        try {
+            assertThatThrownBy(() -> auditLogController.auditLogs(1, new org.springframework.ui.ExtendedModelMap()))
+                    .isInstanceOf(AccessDeniedException.class);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
     private void login(HttpClient client, String username) throws Exception {
         var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
         assertThat(loginPage.statusCode()).isEqualTo(200);
@@ -398,7 +534,7 @@ class SiteSettingAdminControllerTest {
         assertThat(audit.getPath()).isEqualTo(path);
         assertThat(audit.getDetail()).isEqualTo(reason);
         assertThat(audit.getSuccess()).isFalse();
-        assertThat(audit.getIpAddress()).isNotBlank();
+        assertThat(audit.getIpAddress()).isEqualTo("127.0.0.1");
         assertThat(audit.getUserAgent()).isEqualTo("Javaboard-Integration-Test");
         assertThat(audit.getUser()).isNull();
         assertThat(audit.getAdminUser()).isNull();
@@ -586,7 +722,10 @@ class SiteSettingAdminControllerTest {
                 assertThat(log.getTargetId()).isEqualTo(key);
                 assertThat(log.getSuccess()).isTrue();
                 assertThat(log.getIpAddress()).isNotBlank();
-                assertThat(InetAddress.getByName(log.getIpAddress()).isLoopbackAddress()).isTrue();
+                var address = InetAddress.getByName(log.getIpAddress());
+                assertThat(address.isLoopbackAddress()).isTrue();
+                assertThat(address).as("audit IP is recorded as IPv4").isInstanceOf(java.net.Inet4Address.class);
+                assertThat(log.getIpAddress()).isEqualTo("127.0.0.1");
                 assertThat(log.getUserAgent()).isEqualTo("Javaboard-Integration-Test");
                 assertThat(log.getDetail()).isEqualTo("username=test-admin");
                 assertThat(log.getUser().getId()).isEqualTo(admin.getUser().getId());

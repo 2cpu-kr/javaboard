@@ -16,6 +16,7 @@
 ## Core Architecture & Rules
 - QA Gate: All existing unit/integration tests must keep passing on every change. Add tests for new behavior.
 - Security: Form login redirects to `/admin/settings` on success, `/login?error=true` on failure with UI error handling.
+- Network: The server runs IPv4-only (`JavaboardApplication.main` sets `java.net.preferIPv4Stack=true` before startup) so audit logs record client IPs as IPv4. Keep this unless the user decides otherwise.
 - Audit Logging (`admin_access_logs`):
   - Successful admin actions (e.g. site setting update) are recorded in the same transaction as the business change (`Propagation.MANDATORY`), so they roll back together.
   - Authentication/authorization failures are recorded in a separate `REQUIRES_NEW` transaction so they persist regardless of the outer outcome.

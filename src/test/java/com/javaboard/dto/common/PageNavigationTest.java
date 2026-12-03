@@ -1,0 +1,82 @@
+package com.javaboard.dto.common;
+
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class PageNavigationTest {
+
+    @Test
+    void middleOfTheLastNineteenPagesMatchesTheRequestedLayout() {
+        // 이전 1 … 11 12 13 14 [15] 16 17 18 19 다음
+        var nav = PageNavigation.of(15, 19);
+        assertThat(nav.showFirst()).isTrue();
+        assertThat(nav.leadingGap()).isTrue();
+        assertThat(nav.pages()).containsExactly(11, 12, 13, 14, 15, 16, 17, 18, 19);
+        assertThat(nav.trailingGap()).isFalse();
+        assertThat(nav.showLast()).isFalse();
+        assertThat(nav.hasPrevious()).isTrue();
+        assertThat(nav.hasNext()).isTrue();
+    }
+
+    @Test
+    void lastPageIsShownWithAGapWhenTheWindowDoesNotReachIt() {
+        // 이전 1 … 11 12 13 14 [15] 16 17 18 19 … 30 다음
+        var nav = PageNavigation.of(15, 30);
+        assertThat(nav.pages()).containsExactly(11, 12, 13, 14, 15, 16, 17, 18, 19);
+        assertThat(nav.showFirst()).isTrue();
+        assertThat(nav.leadingGap()).isTrue();
+        assertThat(nav.trailingGap()).isTrue();
+        assertThat(nav.showLast()).isTrue();
+    }
+
+    @Test
+    void windowStaysNinePagesWideNearTheEdges() {
+        var first = PageNavigation.of(1, 30);
+        assertThat(first.pages()).containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9);
+        assertThat(first.showFirst()).isFalse();
+        assertThat(first.hasPrevious()).isFalse();
+        assertThat(first.showLast()).isTrue();
+
+        var last = PageNavigation.of(30, 30);
+        assertThat(last.pages()).containsExactly(22, 23, 24, 25, 26, 27, 28, 29, 30);
+        assertThat(last.showFirst()).isTrue();
+        assertThat(last.leadingGap()).isTrue();
+        assertThat(last.showLast()).isFalse();
+        assertThat(last.hasNext()).isFalse();
+    }
+
+    @Test
+    void noGapIsShownWhenOnlyOnePageWouldBeSkipped() {
+        // 1 2 3 4 5 [6] 7 8 9 10 … 30 — page 1 directly precedes the window, so no "…"
+        var nav = PageNavigation.of(6, 30);
+        assertThat(nav.pages()).containsExactly(2, 3, 4, 5, 6, 7, 8, 9, 10);
+        assertThat(nav.showFirst()).isTrue();
+        assertThat(nav.leadingGap()).isFalse();
+
+        var nearEnd = PageNavigation.of(25, 30);
+        assertThat(nearEnd.pages()).containsExactly(21, 22, 23, 24, 25, 26, 27, 28, 29);
+        assertThat(nearEnd.trailingGap()).isFalse();
+        assertThat(nearEnd.showLast()).isTrue();
+    }
+
+    @Test
+    void fewPagesShowAllNumbersWithoutFirstOrLastLinks() {
+        var nav = PageNavigation.of(2, 3);
+        assertThat(nav.pages()).containsExactly(1, 2, 3);
+        assertThat(nav.showFirst()).isFalse();
+        assertThat(nav.showLast()).isFalse();
+    }
+
+    @Test
+    void outOfRangeInputIsClamped() {
+        var empty = PageNavigation.of(0, 0);
+        assertThat(empty.current()).isEqualTo(1);
+        assertThat(empty.total()).isEqualTo(1);
+        assertThat(empty.pages()).containsExactly(1);
+        assertThat(empty.hasPrevious()).isFalse();
+        assertThat(empty.hasNext()).isFalse();
+
+        assertThat(PageNavigation.of(99, 5).current()).isEqualTo(5);
+    }
+}

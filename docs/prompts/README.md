@@ -62,20 +62,27 @@ EOF
 - [x] 관리자 Web UI 좌측 사이드바 레이아웃 개편 (Thymeleaf 공통 레이아웃, 헤더 로그아웃 CSRF, 대시보드·감사 로그 준비 중 화면, 총 44개 테스트 PASS)
 - [x] 관리자 Web UI Tailwind CSS 도입 및 L자형 레이아웃 (Play CDN 3.4.17 고정, Heroicons 인라인 SVG, 총 44개 테스트 PASS)
 - [x] 사이트 설정 폼: BOOLEAN 유형 값을 true/false 라디오 버튼으로 선택 (총 44개 테스트 PASS)
+- [x] 감사 로그 조회 화면(`/admin/audit-logs`): 최신순 20건 페이징, 작업 구분·성공 여부 뱃지, `yyyy-MM-dd HH:mm:ss` 일시 (총 47개 테스트 PASS)
+- [x] 관리자 목록 한 페이지당 건수를 사이트 설정 `admin.page_size`(기본 20, 1~100)로 지정 (총 48개 테스트 PASS)
+- [x] 번호형 페이징(이전 1 … 11~19 … 마지막 다음) 공통 조각 도입, 감사 로그에 적용 (총 54개 테스트 PASS)
+- [x] 감사 로그 IP를 IPv4로 기록: 서버를 IPv4 전용으로 기동(`java.net.preferIPv4Stack`) (총 56개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V1 적용. 테스트는 H2 + Hibernate 스키마 생성으로 실행(Flyway 미검증)
 - Security: Form Login 성공 시 `/admin/settings`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`
+- Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 설정 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
-- Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS. 사이트 설정 화면 구현, 대시보드·감사 로그는 준비 중 화면
-- Total Quality Gate: 44개 단위/통합 테스트 전원 통과 (`./gradlew test`)
+- Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS. 사이트 설정·감사 로그 화면 구현, 대시보드는 준비 중 화면. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
+- Total Quality Gate: 56개 단위/통합 테스트 전원 통과 (`./gradlew test`)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
-- [ ] 감사 로그 화면(`/admin/audit-logs`) 구현: `admin_access_logs` 목록 조회·필터
+- [ ] 감사 로그 필터·검색 (작업 구분, 성공 여부, 기간)
+- [ ] 로그인 성공(LOGIN_SUCCESS) 감사 기록 여부 결정 — 현재는 실패만 기록
 - [ ] 대시보드 화면(`/admin/dashboard`) 구현
 - [ ] 운영 전 Tailwind Play CDN → Tailwind standalone CLI 빌드 CSS로 전환 (외부 스크립트 의존 제거)
 - [ ] 로그아웃 후 로그인 화면 안내 문구 표시, 로그아웃 감사 로그 기록 여부 결정
-- [ ] 서버에서 BOOLEAN 유형 값이 true/false인지 검증할지 결정 (현재는 화면에서만 제한)
+- [ ] 설정 저장 시 값 검증 여부 결정: BOOLEAN(true/false), NUMBER(숫자), `admin.page_size`(1~100). 현재는 저장 시 검증 없음
 - [ ] 관리자 화면 JavaScript 동작(라디오 전환·저장) 브라우저 테스트 방안 검토
+- [ ] 운영 프록시(Nginx 등) 뒤 실제 사용자 IP 기록: `X-Forwarded-For` 처리 + 신뢰 프록시 설정
 - [ ] 테스트 DB를 PostgreSQL(Testcontainers 등)로 검증할지 검토 — Flyway 마이그레이션 검증 목적

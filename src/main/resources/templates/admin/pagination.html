@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Reusable page links. nav: com.javaboard.dto.common.PageNavigation, url: list path such as '/admin/audit-logs' */-->
+<nav th:fragment="pagination(nav, url)" class="pagination flex flex-wrap items-center justify-center gap-1 text-sm"
+     th:aria-label="'페이지 이동 (' + ${nav.current} + ' / ' + ${nav.total} + ')'">
+    <a th:if="${nav.hasPrevious()}" th:href="@{${url}(page=${nav.current - 1})}" rel="prev"
+       class="page-prev inline-flex h-9 items-center gap-1 rounded-md px-2.5 font-medium text-slate-700 hover:bg-slate-100">
+        <svg class="h-4 w-4 text-sky-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>
+        이전
+    </a>
+    <span th:unless="${nav.hasPrevious()}" aria-disabled="true"
+          class="page-prev inline-flex h-9 cursor-not-allowed items-center gap-1 px-2.5 font-medium text-slate-300">
+        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>
+        이전
+    </span>
+
+    <a th:if="${nav.showFirst}" th:href="@{${url}(page=1)}"
+       class="page-link inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2 text-slate-600 hover:bg-slate-100">1</a>
+    <span th:if="${nav.leadingGap}" class="page-gap inline-flex h-9 min-w-9 items-center justify-center text-slate-300" aria-hidden="true">…</span>
+
+    <th:block th:each="number : ${nav.pages}">
+        <span th:if="${number == nav.current}" aria-current="page" th:text="${number}"
+              class="page-current inline-flex h-9 min-w-9 items-center justify-center rounded-md border border-slate-700 bg-white px-2 font-semibold text-slate-900">15</span>
+        <a th:unless="${number == nav.current}" th:href="@{${url}(page=${number})}" th:text="${number}"
+           class="page-link inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2 text-slate-600 hover:bg-slate-100">16</a>
+    </th:block>
+
+    <span th:if="${nav.trailingGap}" class="page-gap inline-flex h-9 min-w-9 items-center justify-center text-slate-300" aria-hidden="true">…</span>
+    <a th:if="${nav.showLast}" th:href="@{${url}(page=${nav.total})}" th:text="${nav.total}"
+       class="page-link inline-flex h-9 min-w-9 items-center justify-center rounded-md px-2 text-slate-600 hover:bg-slate-100">30</a>
+
+    <a th:if="${nav.hasNext()}" th:href="@{${url}(page=${nav.current + 1})}" rel="next"
+       class="page-next inline-flex h-9 items-center gap-1 rounded-md px-2.5 font-medium text-slate-700 hover:bg-slate-100">
+        다음
+        <svg class="h-4 w-4 text-amber-600" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
+    </a>
+    <span th:unless="${nav.hasNext()}" aria-disabled="true"
+          class="page-next inline-flex h-9 cursor-not-allowed items-center gap-1 px-2.5 font-medium text-slate-300">
+        다음
+        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
+    </span>
+</nav>
+</body>
+</html>

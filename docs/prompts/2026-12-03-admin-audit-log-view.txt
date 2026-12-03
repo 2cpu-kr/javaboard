@@ -1,0 +1,77 @@
+`javaboard` 프로젝트에 감사 로그(Audit Log) 관리자 조회 화면을 구현해줘.
+
+[요구사항]
+1. 백엔드 (Controller & Service/Repository):
+   - GET `/admin/audit-logs` 요청을 처리하는 AdminAuditLogController (또는 기존 AdminController 확장) 작성
+   - `admin_access_logs` 테이블의 전체 감사 로그 데이터를 최신순(created_at DESC)으로 조회하여 모델에 전달
+   - 필요 시 페이징(Pageable) 기본 적용 (예: PageRequest 20개씩)
+
+2. 프론트엔드 (Thymeleaf + Tailwind CSS):
+   - `templates/admin/audit-logs.html` 파일 생성 및 기존 공통 레이아웃(사이드바/상단 헤더) 적용
+   - 좌측 사이드바 메뉴 중 '감사 로그' (`/admin/audit-logs`) 메뉴 활성화(Active 스타일) 처리
+   - 메인 영역 카드 컴포넌트에 테이블 구현:
+     * 컬럼 구성: ID, 사용자명(Username), 작업 구분(Action), IP 주소(IP Address), 성공 여부(Status), 실행 일시(Created At)
+     * Action 컬럼: LOGIN_SUCCESS, LOGIN_FAILURE, SETTING_UPDATE 등 작업 유형별 뱃지(Badge) 스타일 적용
+     * Status 컬럼: 성공(True) 시 녹색 뱃지, 실패(False) 시 빨간색 뱃지 표출
+     * Created At: `yyyy-MM-dd HH:mm:ss` 포맷팅
+
+3. 검증 및 스냅샷 업데이트:
+   - `/admin/audit-logs` 접속 시 DB의 감사 로그가 정상 목록화되어 표시되는지 검증 (로그인 이력, 설정 변경 이력 등)
+   - 기존 42개 및 신규 추가된 Controller/Service 단위·통합 테스트 (`./gradlew test`) 전원 통과 유지
+   - 작업 완료 후 `CLAUDE.md` 지침에 따라 `docs/prompts/README.md` 스냅샷 및 히스토리 문서 자동 갱신
+
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+`/admin/audit-logs`의 "준비 중" 화면을 실제 감사 로그 조회 화면으로 바꿨습니다.
+`admin_access_logs`를 최신순으로 20건씩 페이지로 나눠 보여줍니다. 스키마와 엔티티는 바꾸지 않았습니다.
+
+[백엔드]
+- `AdminAccessLogRepository.findAllBy(Pageable)`: `@EntityGraph`로 작업한 사용자(user)를 함께 조회
+  (application.yml이 `open-in-view: false`라서, 화면에서 지연 로딩하면 오류가 나기 때문)
+- `AdminAccessLogService.findPage(int page)`: 읽기 전용 트랜잭션. 1부터 시작하는 페이지 번호, 20건씩,
+  `created_at DESC, id DESC` 정렬(같은 시각이면 나중에 저장된 것이 먼저). 1보다 작은 페이지 번호는 1로 처리
+- 화면용 DTO `AdminAccessLogView`(record): ID, 사용자명, 작업 구분, 경로, IP, 성공 여부, 실패 사유, 실행 일시
+  - 실행 일시는 서버 시간대 기준 `yyyy-MM-dd HH:mm:ss`
+  - 실패 사유는 실패 행의 detail(예: BAD_CREDENTIALS)만 표시. 성공 행의 detail(`username=...`)은 화면에 내보내지 않음
+- `AdminAuditLogController`: `GET /admin/audit-logs?page=N`. `@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")`로
+  URL 보안과 별도로 메서드 보안도 적용 (기존 SiteSettingAdminController와 같은 방식)
+- `AdminPageController`에서 감사 로그 준비 중 라우트 제거, `AdminLayoutAdvice`에 새 컨트롤러 등록
+
+[화면] `templates/admin/audit-logs.html`
+- 공통 레이아웃 적용, 사이드바 "감사 로그" 강조
+- 카드 안 표: ID, 사용자명, 작업 구분, IP 주소, 성공 여부, 실행 일시
+- 작업 구분 뱃지: SITE_SETTING_UPDATE 인디고, LOGIN_SUCCESS 초록, LOGIN_FAILURE 주황, ACCESS_DENIED 빨강, 그 외 회색.
+  뱃지 아래에 요청 경로를 작은 글씨로 표시
+- 성공 여부 뱃지: 성공 녹색, 실패 빨간색. 실패면 사유 코드를 아래에 표시
+- 사용자명: 실패 이력은 설계상 계정을 기록하지 않으므로 "—" 표시
+- 상단에 전체 건수와 현재/전체 페이지, 하단에 이전/다음 페이지 이동. 로그가 없으면 안내 문구
+
+[변경 파일]
+- 추가: src/main/java/com/javaboard/controller/admin/AdminAuditLogController.java
+- 추가: src/main/java/com/javaboard/dto/audit/AdminAccessLogView.java
+- 추가: src/main/resources/templates/admin/audit-logs.html
+- 수정: src/main/java/com/javaboard/repository/audit/AdminAccessLogRepository.java
+- 수정: src/main/java/com/javaboard/service/audit/AdminAccessLogService.java
+- 수정: src/main/java/com/javaboard/controller/admin/AdminPageController.java
+- 수정: src/main/java/com/javaboard/controller/admin/AdminLayoutAdvice.java
+- 수정: src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java
+
+[테스트] 새 테스트 3개
+- auditLogPageListsNewestFirstWithBadgesAndFormattedTime: 성공·실패 로그를 저장한 뒤 화면에서 최신순, 뱃지 색, 사용자명/"—",
+  실패 사유, IP, `yyyy-MM-dd HH:mm:ss` 일시가 맞게 나오고 성공 행의 detail은 노출되지 않는지 확인
+- auditLogsArePagedTwentyPerPageNewestFirst: 25건 저장 후 1페이지 20건, 2페이지에 나머지가 최신순으로 이어지는지, 0·음수 페이지는 1페이지로 처리되는지 확인
+- auditLogPageRequiresAnActiveAdministrator: 비로그인은 로그인 화면으로, 일반 회원·비활성 관리자는 403, 메서드 보안도 거부하는지 확인
+- `./gradlew test --rerun-tasks`: 47개 테스트 전원 통과 (기존 44개 + 신규 3개)
+
+[실제 서버 확인]
+- 로컬 PostgreSQL로 `./gradlew bootRun` 후 확인
+  - 확인용으로 틀린 비밀번호 로그인 1회 실행 → LOGIN_FAILURE / BAD_CREDENTIALS 행이 맨 위에 표시
+  - 전체 11건이 최신순으로 표시. 사용자가 저장한 SITE_SETTING_UPDATE(admin, 성공), ACCESS_DENIED(AUTHENTICATION_REQUIRED, 실패) 포함
+  - 실행 일시가 서버 시간(KST) `yyyy-MM-dd HH:mm:ss`로 표시, `?page=2` 요청도 200
+
+[남은 일 / 확인하지 못한 점]
+- 로그인 성공은 현재 감사 로그에 기록되지 않음. 요구사항의 LOGIN_SUCCESS 뱃지 스타일은 준비해 두었지만 실제 행은 생기지 않음.
+  로그인 성공을 기록하려면 별도 작업 필요
+- 요구사항의 SETTING_UPDATE는 실제로는 SITE_SETTING_UPDATE로 기록되고 있어 그 이름 기준으로 뱃지를 적용함
+- 필터·검색(작업 구분, 성공 여부, 기간)은 미구현
+- 브라우저 확장이 연결되지 않아 화면 모양은 눈으로 확인하지 못함. 사용자가 브라우저에서 확인 필요

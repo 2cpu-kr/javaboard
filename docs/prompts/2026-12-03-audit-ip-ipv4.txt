@@ -1,0 +1,42 @@
+(감사 로그의 IP가 0:0:0:0:0:0:0:1 처럼 IPv6로 기록되는 것을 확인한 뒤 요청)
+ip v6는 체크하기 난감해. ip v4로 ip 로그를 남기로고 수정해줘
+
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+서버가 IPv4로만 접속을 받도록 바꿔, 감사 로그의 IP가 IPv4(예: 127.0.0.1)로 남게 했습니다.
+
+[원인]
+- 감사 로그는 서버가 받은 접속 주소(`request.getRemoteAddr()`)를 그대로 저장함
+- 서버가 IPv4·IPv6를 함께 받는 상태(`*:8080`)였고, `localhost` 접속은 IPv6 `::1`로 먼저 연결되어
+  `0:0:0:0:0:0:0:1`로 기록됨
+- 실제 IPv6 주소는 IPv4로 바꿀 방법이 없으므로, 로그를 바꾸는 대신 서버가 IPv4로만 접속을 받게 함
+
+[구현 내용]
+- `JavaboardApplication.main`에서 Spring 기동 전에 `java.net.preferIPv4Stack=true` 설정
+  - `./gradlew bootRun`과 `java -jar` 실행 모두 적용 (별도 실행 옵션 불필요)
+  - 명령줄에서 `-Djava.net.preferIPv4Stack=false`를 직접 주면 그 값을 존중
+- 처음에는 `server.address: 0.0.0.0` 설정을 시도했으나, Java가 리눅스에서 0.0.0.0을 IPv4·IPv6 공용 소켓으로 열어
+  효과가 없어서 되돌림
+- 브라우저가 `localhost`를 IPv6로 먼저 시도해도 거절되면 자동으로 IPv4(127.0.0.1)로 다시 연결하므로 접속에는 지장 없음
+
+[변경 파일]
+- 수정: src/main/java/com/javaboard/JavaboardApplication.java
+- 추가: src/test/java/com/javaboard/JavaboardApplicationTest.java
+- 수정: src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java (감사 로그 IP가 IPv4 `127.0.0.1`인지 확인하도록 강화)
+- 수정: CLAUDE.md (IPv4 전용 동작 규칙 추가)
+
+[테스트]
+- JavaboardApplicationTest 2개: 기본값으로 IPv4 사용 설정, 명령줄에서 지정한 값은 유지
+- 기존 감사 로그 테스트 2곳: IP가 `127.0.0.1`(IPv4)인지 확인
+- `./gradlew test --rerun-tasks`: 56개 테스트 전원 통과 (기존 54개 + 신규 2개)
+
+[실제 서버 확인]
+- 변경 전: 서버 `*:8080`, curl로 `localhost` 로그인 실패 → `0:0:0:0:0:0:0:1` 기록
+- 변경 후: 서버 `0.0.0.0:8080`(IPv4 전용), 같은 요청 → `127.0.0.1` 기록
+- 확인 과정에서 로컬 DB에 LOGIN_FAILURE 행 2건이 추가됨(ID 16: 변경 전 IPv6, ID 17: 변경 후 IPv4)
+
+[남은 일 / 확인하지 못한 점]
+- 이미 저장된 예전 로그의 IPv6 주소는 그대로 둠(감사 기록은 수정하지 않음)
+- 자동 테스트는 `main`을 거치지 않아 테스트 서버는 IPv4·IPv6를 함께 받음. 테스트 클라이언트가 IPv4로 접속하므로 결과는 같음
+- IPv6로만 접속하는 사용자는 서버에 접속할 수 없음 (현재 환경에서는 해당 없음)
+- 운영에서 Nginx 등 프록시 뒤에 두면 모든 로그가 프록시 IP로 남음. 실제 사용자 IP 기록(X-Forwarded-For, 신뢰 프록시 설정)은 운영 전 별도 작업 필요
