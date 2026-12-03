@@ -53,6 +53,7 @@ EOF
 - [x] 인증/인가 실패(401/403/로그인 실패) 감사 로그 확장 (REQUIRES_NEW 독립 트랜잭션, 민감 정보 제외, 총 42개 테스트 PASS)
 - [x] DB 기반 admin 계정 비밀번호 해시 동기화 (`pgcrypto` 활용 `admin123!` 수동 갱신) 및 BAD_CREDENTIALS 해결
 - [x] Form Login 성공 시 `/admin/settings` 이동 및 실패 시 `/login?error=true` 에러 메시지 표출 완료 (총 42개 테스트 PASS)
+- [x] Claude Code CLI (Claude 5.5 Sonnet) 환경 전환 및 `CLAUDE.md` 가이드라인 구축 완료
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`) - `admin` 계정 BCrypt 해시 정상 동기화 완료
@@ -60,6 +61,7 @@ EOF
 - Audit: `admin_access_logs` 성공/실패 이력(REQUIRES_NEW) 무결성 기록 완비
 - Web UI: 관리자 설정 관리 화면 로그인 연결 및 예외 핸들링 처리 완비
 - Total Quality Gate: 42개 단위/통합 테스트 전원 통과, Production Ready 완비
+- CLI Environment: Claude Code CLI + Claude 5.5 Sonnet 연동 준비 완료
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
-- 실제 관리자 계정 로그인 검증 및 다음 관리자 모듈 기능 개발
+- Claude Code CLI 환경에서 다음 관리자 기능 모듈 개발 진행

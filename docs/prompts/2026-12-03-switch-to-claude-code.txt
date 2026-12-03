@@ -1,0 +1,6 @@
+`javaboard` 프로젝트 개발 환경을 OpenCode + GPT 6.2에서 Claude Code CLI (Claude 5.5 Sonnet)로 전환.
+
+[주요 변경 및 설정]
+1. 프로젝트 루트에 `CLAUDE.md` 지침서 작성 (기술 스택, 빌드/테스트 명령, 아키텍처 규칙 정의)
+2. 기존 `docs/prompts/README.md` 스냅샷 업데이트 및 42개 테스트 통과 상태 유지
+3. 다음 관리자 모듈 개발을 위한 Claude Code CLI 환경 준비 완료

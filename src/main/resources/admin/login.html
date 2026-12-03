@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>관리자 로그인 | Javaboard</title>
+    <style>
+        :root { font: 16px/1.55 system-ui, sans-serif; color: #17263b; background: #f2f5f9; }
+        main { max-width: 24rem; margin: 10vh auto; padding: 1.5rem; background: white; border: 1px solid #d6dfeb; border-radius: .8rem; }
+        form { display: grid; gap: .6rem; }
+        input, button { font: inherit; padding: .55rem; }
+        button { color: white; background: #214b80; border: 1px solid #214b80; border-radius: .35rem; cursor: pointer; }
+        .login-error { color: #9a2424; background: #fff1f1; border-radius: .35rem; padding: .65rem; }
+    </style>
+</head>
+<body>
+<main>
+    <h1>관리자 로그인</h1>
+    <!-- LOGIN_ERROR -->
+    <form method="post" action="login">
+        <input type="hidden" name="{{csrfName}}" value="{{csrfToken}}">
+        <label for="username">아이디</label>
+        <input id="username" name="username" autocomplete="username" required>
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">로그인</button>
+    </form>
+</main>
+</body>
+</html>

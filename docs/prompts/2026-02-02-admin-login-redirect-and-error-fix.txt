@@ -1,0 +1,20 @@
+`javaboard` 프로젝트의 Form Login 성공 후 리다이렉트 및 실패 시 에러 표시 로직을 수정해줘.
+
+[요구사항]
+1. SecurityConfig 설정 수정:
+   - formLogin().defaultSuccessUrl("/admin/settings", true) 설정하여 로그인 성공 시 /admin/settings 로 즉시 이동하도록 변경
+   - formLogin().failureUrl("/login?error=true") 지정
+
+2. Login UI 화면 개선:
+   - URL에 `error` 파라미터가 포함되어 접속된 경우 "아이디 또는 비밀번호가 올바르지 않습니다." 빨간색 에러 안내 문구가 폼 상단에 표출되도록 구현
+
+3. 검증:
+   - 로그인 성공 시 404 없이 `/admin/settings` 관리자 화면 진입 확인
+   - 비밀번호 틀릴 시 `/login?error=true`로 이동하며 화면에 로그인 실패 메시지 출력 확인
+   - `./gradlew test` 기존 42개 테스트 통과 유지
+
+
+--- 답변, GPT 6.2 Sol Medium
+폼 로그인 성공 시 항상 /admin/settings로 이동하도록 변경했습니다. 로그인에 실패하면 /login?error=true로 이동하고, 폼 상단에 **아이디 또는 비밀번호가 올바르지 않습니다.**라는 빨간색 안내가 표시됩니다.
+
+기존 CSRF 검증과 로그인 실패 감사 로그는 유지했습니다. 통합 테스트에서 로그인 후 관리자 화면이 200 OK로 열리고, 잘못된 비밀번호로 로그인하면 오류 안내가 표시되는 것을 확인했습니다. ./gradlew test에서 42개 테스트가 모두 통과했습니다.

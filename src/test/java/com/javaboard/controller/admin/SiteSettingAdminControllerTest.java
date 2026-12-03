@@ -35,6 +35,7 @@ import java.net.CookiePolicy;
 import java.net.HttpCookie;
 import java.net.InetAddress;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -44,6 +45,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -162,7 +164,7 @@ class SiteSettingAdminControllerTest {
     void existingBrowserSessionLosesAdminAccessWhenAdminIsDeactivated() throws Exception {
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
-            login(client, cookies, "test-session-admin");
+            login(client, "test-session-admin");
 
             var settings = request(PATH, null).build();
             var page = request(PAGE, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE).build();
@@ -194,7 +196,9 @@ class SiteSettingAdminControllerTest {
         String key = "site.ui-test";
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
-            login(client, cookies, "test-admin");
+            assertThat(client.send(htmlRequest("/").build(), HttpResponse.BodyHandlers.ofString()).statusCode())
+                    .isEqualTo(302);
+            login(client, "test-admin");
 
             var page = client.send(request(PAGE, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE).build(),
                     HttpResponse.BodyHandlers.ofString());
@@ -233,15 +237,29 @@ class SiteSettingAdminControllerTest {
         }
     }
 
-    private void login(HttpClient client, CookieManager cookies, String username) throws Exception {
-        var loginPage = client.send(request("/login", null).build(), HttpResponse.BodyHandlers.ofString());
+    private void login(HttpClient client, String username) throws Exception {
+        var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
         assertThat(loginPage.statusCode()).isEqualTo(200);
-        var login = request("/login", null)
+        var response = submitLogin(client, "/login", loginPage.body(), username, "test-password");
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                assertThat(URI.create(value).getPath()).isEqualTo(PAGE));
+    }
+
+    private HttpRequest.Builder htmlRequest(String path) {
+        return request(path, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE);
+    }
+
+    private HttpResponse<String> submitLogin(HttpClient client, String path, String html, String username, String password)
+            throws Exception {
+        var csrf = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(html);
+        assertThat(csrf.find()).isTrue();
+        var login = htmlRequest(path)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-                .header("X-XSRF-TOKEN", csrfToken(cookies))
-                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=test-password"))
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=" + password
+                        + "&_csrf=" + URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8)))
                 .build();
-        assertThat(client.send(login, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(302);
+        return client.send(login, HttpResponse.BodyHandlers.ofString());
     }
 
     private String csrfToken(CookieManager cookies) {
@@ -268,17 +286,19 @@ class SiteSettingAdminControllerTest {
     void failedFormLoginPreservesRedirectAndAuditsOnlySafeMetadata() throws Exception {
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
-            assertThat(client.send(request("/login", null).build(), HttpResponse.BodyHandlers.ofString())
-                    .statusCode()).isEqualTo(200);
-            var login = request("/login?secret=private", null)
-                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-                    .header("X-XSRF-TOKEN", csrfToken(cookies))
-                    .POST(HttpRequest.BodyPublishers.ofString("username=test-admin&password=wrong-secret"))
-                    .build();
-            var response = client.send(login, HttpResponse.BodyHandlers.ofString());
+            var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(loginPage.statusCode()).isEqualTo(200);
+            String message = "아이디 또는 비밀번호가 올바르지 않습니다.";
+            assertThat(loginPage.body()).doesNotContain(message);
+            var response = submitLogin(client, "/login?secret=private", loginPage.body(), "test-admin", "wrong-secret");
             assertThat(response.statusCode()).isEqualTo(302);
-            assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                    assertThat(value).endsWith("/login?error"));
+            var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
+            assertThat(location.getPath()).isEqualTo("/login");
+            assertThat(location.getQuery()).isEqualTo("error=true");
+            var errorPage = client.send(htmlRequest(location.getPath() + "?" + location.getQuery()).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(errorPage.statusCode()).isEqualTo(200);
+            assertThat(errorPage.body()).containsSubsequence("class=\"login-error\" role=\"alert\"", message, "<form");
             assertSecurityAudit("LOGIN_FAILURE", "/login", "BAD_CREDENTIALS");
         }
     }

@@ -8,6 +8,7 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -27,6 +28,8 @@ import java.util.Set;
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
 public class SecurityConfig {
+
+    private static final String LOGIN_FAILURE_URL = "/login?error=true";
 
     @Bean
     PasswordEncoder passwordEncoder() {
@@ -67,6 +70,7 @@ public class SecurityConfig {
         return http
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/login").permitAll()
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs",
                                 "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                         .requestMatchers("/admin/**").access(adminAuthorization)
@@ -77,8 +81,13 @@ public class SecurityConfig {
                                 new AndRequestMatcher(adminPages, html))
                         .defaultAuthenticationEntryPointFor(auditedBasic, adminPages)
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
-                .formLogin(form -> form.failureHandler(
-                        auditor.formLogin(new SimpleUrlAuthenticationFailureHandler("/login?error"))))
+                .formLogin(form -> form
+                        .loginPage("/login")
+                        .defaultSuccessUrl("/admin/settings", true)
+                        .failureUrl(LOGIN_FAILURE_URL)
+                        // The audited handler preserves the configured failure redirect.
+                        .failureHandler(auditor.formLogin(new SimpleUrlAuthenticationFailureHandler(LOGIN_FAILURE_URL)))
+                        .permitAll())
                 .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
                 .build();
     }
