@@ -1,0 +1,22 @@
+관리자 관리 메뉴는 밑으로 옮겨줘
+회원관련 메뉴와 관리자 관련 메뉴를 서로 묶어주려고
+(첨부 화면: 사이드바의 '관리자 관리'를 '회원그룹 관리'와 '관리자 감사 로그' 사이로 옮기라는 화살표 표시)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 관리자 사이드바 메뉴 순서를 바꿔 회원 관련 메뉴와 관리자 관련 메뉴를 묶었습니다.
+  - 변경 전: 대시보드 · 사이트 설정 · 관리자 관리 · 회원 관리 · 회원그룹 관리 · 관리자 감사 로그
+  - 변경 후: 대시보드 · 사이트 설정 · 회원 관리 · 회원그룹 관리 · 관리자 관리 · 관리자 감사 로그
+- 메뉴 주소·아이콘·권한은 그대로입니다.
+
+## 변경 파일
+- src/main/resources/templates/admin/layout.html
+- src/test/java/com/javaboard/controller/admin/MemberManagementTest.java, AdminUserManagementTest.java (사이드바 순서 검증 갱신)
+- docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 92개 테스트 PASS
+
+## 미확인
+- 브라우저 화면은 직접 확인하지 않았습니다.

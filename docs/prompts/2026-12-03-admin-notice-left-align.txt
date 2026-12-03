@@ -1,0 +1,20 @@
+알림이 가운데 있으면 보기 불편해. 왼쪽으로 정렬해주고, 알림이 없을때는 비어 있는 것이 안이쁨. 알림이 있을때만 나오게 해줘
+(첨부 화면: 대시보드 헤더 가운데에 문구 없이 체크 아이콘과 닫기 버튼만 있는 빈 알림이 보이고, 왼쪽으로 옮기라는 화살표 표시)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 원인: 알림 영역에 hidden 속성을 줬지만 Tailwind의 flex 클래스(display: flex)가 브라우저 기본 [hidden] 규칙보다 우선해서, 알림이 없을 때도 빈 알약 모양이 보였습니다.
+- 레이아웃 head에 `#admin-notice[hidden] { display: none !important; }` 규칙을 넣어 알림이 있을 때만 보이게 했습니다. 닫기·자동 숨김 뒤에도 완전히 사라집니다.
+- 알림 위치를 헤더 가운데에서 왼쪽(로고 바로 오른쪽)으로 옮겼습니다.
+
+## 변경 파일
+- src/main/resources/templates/admin/layout.html
+- src/test/java/com/javaboard/controller/admin/MemberManagementTest.java (noticesShareOneSlotInTheHeader에 숨김 상태 검증 추가)
+- docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 92개 테스트 PASS
+
+## 미확인
+- 브라우저에서 알림이 왼쪽에 뜨고, 없을 때 완전히 사라지는지는 직접 확인하지 않았습니다.

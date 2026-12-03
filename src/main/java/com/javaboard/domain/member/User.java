@@ -24,7 +24,7 @@ public class User {
     private Long points = 0L;
 
     @Column(nullable = false, length = 20)
-    private String status = "ACTIVE"; // ACTIVE, LOCKED, DISABLED, WITHDRAWN
+    private String status = "ACTIVE"; // ACTIVE, BLOCKED, LOCKED, DISABLED, WITHDRAWN
 
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
@@ -43,6 +43,9 @@ public class User {
 
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
+
+    @Column(name = "last_login_ip", length = 45)
+    private String lastLoginIp;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
@@ -86,6 +89,7 @@ public class User {
     public Integer getFailedLoginCount() { return failedLoginCount; }
     public Instant getLockedUntil() { return lockedUntil; }
     public Instant getLastLoginAt() { return lastLoginAt; }
+    public String getLastLoginIp() { return lastLoginIp; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -99,4 +103,5 @@ public class User {
     public void setFailedLoginCount(Integer failedLoginCount) { this.failedLoginCount = failedLoginCount; }
     public void setLockedUntil(Instant lockedUntil) { this.lockedUntil = lockedUntil; }
     public void setLastLoginAt(Instant lastLoginAt) { this.lastLoginAt = lastLoginAt; }
+    public void setLastLoginIp(String lastLoginIp) { this.lastLoginIp = lastLoginIp; }
 }

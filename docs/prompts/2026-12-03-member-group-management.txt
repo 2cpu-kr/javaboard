@@ -1,0 +1,52 @@
+회원 그룹은 지금처럼 미리 정하지 말고, 관리자가 등록 수정할 수 있게 해주고, 관리자가 개별 회원에게 그룹을 부여할 수 있게 해줘.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+[작업 전 협의 결과]
+- 기본 그룹 없음: 회원 등록 시 INDIVIDUAL 자동 부여를 없애고, 관리자가 그룹을 직접 고름. 그룹 없는 회원도 허용.
+- 그룹 삭제: 소속 회원이 없을 때만 삭제(있으면 409). 대신 비활성으로 바꾸면 새로 부여만 막고 기존 소속은 유지.
+- 권한: 회원그룹 등록·수정·삭제는 모든 관리자(ADMIN·SUPER_ADMIN).
+- 로컬 DB에 자동 생성됐던 그룹 4개(INDIVIDUAL·COMPANY·SELLER·ADVERTISER)와 소속 정보 삭제.
+
+[변경 내용]
+1. 고정 그룹 제거: MemberGroupCode enum과 기동 시 그룹 생성(MemberGroupInitializer) 삭제.
+2. 회원그룹 관리(user_groups 테이블 재사용, 스키마 변경 없음):
+   - 화면 GET /admin/member-groups: 코드·이름·설명·상태(활성/비활성)·회원 수·등록일·관리(수정/삭제).
+     '신규 그룹 등록' 모달, '수정' 모달(코드 읽기 전용, 이름·설명·활성), '삭제' 확인 모달.
+     소속 회원이 있는 그룹은 삭제 버튼 비활성화 + 이유 툴팁.
+   - API: POST /api/admin/member-groups(201), PUT /api/admin/member-groups/{id}(200), DELETE /api/admin/member-groups/{id}(204).
+     코드는 영문 대문자 시작 2~50자(대문자로 변환), 등록 후 변경 불가. 코드·이름 중복 409, 없는 그룹 404,
+     소속 회원 있는 그룹 삭제 409. CSRF 토큰 필요.
+   - 감사 로그 GROUP_CREATE, GROUP_UPDATE, GROUP_DELETE(대상 MEMBER_GROUP, 같은 트랜잭션).
+   - 사이드바: 대시보드 → 사이트 설정 → 관리자 관리 → 회원 관리 → 회원그룹 관리(신규) → 관리자 감사 로그.
+3. 회원 관리 변경:
+   - 회원 등록·그룹 수정 모달에 관리자가 등록한 활성 그룹만 표시(미리 체크된 그룹 없음). 그룹이 없으면 회원그룹 관리로 안내.
+   - 그룹 수정은 빈 목록 허용(모든 활성 그룹 제거). 비활성 그룹 소속은 그룹 수정 시에도 유지.
+   - 비활성 그룹 부여 요청은 400. 목록의 비활성 그룹 뱃지는 회색 취소선으로 표시.
+   - 그룹 뱃지 색은 그룹 ID 기준으로 순환(그룹이 관리자 정의이므로 코드별 고정 색 제거).
+4. 문서: docs/DOMAIN_RULES.md의 기본 회원그룹 규칙을 관리자 정의 그룹 규칙으로 교체.
+
+[변경 파일]
+- 삭제: domain/member/MemberGroupCode.java, initializer/member/MemberGroupInitializer.java
+- 신규: dto/member/(MemberGroupAdminView, MemberGroupCreateRequest, MemberGroupUpdateRequest).java,
+  service/member/MemberGroupAdminService.java, controller/admin/MemberGroupApiController.java,
+  controller/admin/MemberGroupPageController.java, templates/admin/member-groups.html,
+  static/admin/member-groups-ui/member-groups.js
+- 수정: service/member/MemberAdminService.java, dto/member/(MemberGroupView, MemberCreateRequest, MemberGroupsUpdateRequest).java,
+  controller/admin/MemberApiController.java, controller/admin/AdminLayoutAdvice.java,
+  repository/security/(UserGroupRepository, UserGroupMemberRepository).java,
+  templates/admin/(layout, badges, members).html, static/admin/members-ui/members.js,
+  test/.../controller/admin/MemberManagementTest.java, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+[테스트 결과]
+- ./gradlew test: 총 91개 테스트 PASS (회원 테스트 갱신, 그룹 시드 테스트 1개 제거, 신규 5개)
+- 신규·변경 테스트: 그룹 없이 회원 등록, 다중 그룹 부여·뱃지, 비활성 그룹 부여 400·기존 소속 유지·취소선 표시,
+  빈 목록으로 그룹 전부 제거, 그룹 등록(코드 대문자 변환)·수정(코드 변경 불가)·중복 409·검증 400·404,
+  소속 회원 있는 그룹 삭제 409·없는 그룹 삭제 204·삭제 버튼 비활성, 비관리자·CSRF 없음 403, 그룹 화면·사이드바
+- 실행 서버(PostgreSQL) 확인: 기동 후 그룹 0개(자동 생성 없음), 임시 그룹 등록 201 → verify-member에 부여 200·뱃지 표시 →
+  소속 회원 있어 삭제 409 → 그룹 해제 200 → 삭제 204, 감사 로그 GROUP_CREATE·GROUP_DELETE·MEMBER_GROUP_UPDATE 확인
+- 로컬 DB: 기존 그룹 4개와 소속 정보 3건 삭제(사용자 요청). 현재 회원그룹 0개.
+
+[남은 작업 / 미검증]
+- 회원그룹 관리·회원 관리 모달의 JavaScript 동작은 브라우저에서 직접 확인하지 않음
+- 그룹 정렬 순서 지정, 그룹별 회원 목록 보기·필터는 이번 범위에서 제외

@@ -6,6 +6,10 @@
 - 포인트/감사/통계/설정: `point_histories`, `admin_access_logs`, `visit_logs`, `daily_visit_stats`, `site_settings`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
+## 마이그레이션 이력
+- V1: 초기 스키마(17개 테이블)
+- V2: `users.last_login_ip VARCHAR(45)` 추가 — `users.last_login_at`과 함께 마지막 폼 로그인 일시·IP를 저장(IPv6 길이까지 수용)
+
 ## 타임스탬프 및 감사 필드
 - `created_at`, `updated_at`은 DB 트리거 대신 JPA 엔티티의 `@PrePersist` / `@PreUpdate`로 관리
 - 애플리케이션과 DB의 타임존 기준을 일관되게 유지

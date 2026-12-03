@@ -1,0 +1,42 @@
+관리자, 회원 모두 마지막 로그인 시간과 ip를 보여줬으면 해. users 테이블에 필드로 넣으면 되는거야?
+(답변 뒤) 새 목록 보다는, 가입일 위에 보여주는 것이 어떨까?
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 판단
+- users.last_login_at은 V1에 이미 있었지만 값을 넣는 코드가 없었고, IP 컬럼은 없었습니다.
+- 감사 로그에서 꺼내 쓰는 대신 users에 "마지막 한 번"을 두고, 전체 이력은 감사 로그가 맡도록 나눴습니다(목록 조회가 빠르고, 이후 회원 로그인에도 같은 구조 사용).
+- 별도 열 대신 요청대로 기존 날짜 칸의 가입일(생성일) 위에 표시했습니다.
+
+## 변경 내용
+- 스키마: Flyway V2__add_users_last_login_ip.sql — ALTER TABLE users ADD COLUMN last_login_ip VARCHAR(45) (IPv6 길이 수용, 표준 SQL). V1은 수정하지 않음. 참고용 schema.sql과 User 엔티티에도 같은 컬럼 추가.
+- 기록: 폼 로그인 성공 시 LastLoginSuccessHandler가 last_login_at(현재 시각)과 last_login_ip(request.getRemoteAddr, 감사 로그와 같은 기준)를 저장한 뒤 기존처럼 /admin/dashboard로 이동.
+  - HTTP Basic(API)은 요청마다 인증하므로 갱신하지 않음.
+  - 기록 실패는 경고 로그만 남기고 로그인을 막지 않음.
+  - 로그인은 계정 변경이 아니라 JPQL 직접 갱신으로 updated_at은 바꾸지 않음.
+- 표시(세 목록 모두 날짜 칸 안, 가입일 위)
+  - 회원 관리 "상태 · 로그인 · 가입일": 상태 뱃지 / 로그인 2026-12-03 16:14 127.0.0.1 / 가입 2026-12-03 14:08
+  - 관리자 관리 "역할 · 상태 · 로그인 · 생성일": 역할·상태 뱃지 / 로그인 일시 IP / 생성 일시
+  - 탈퇴 회원 "탈퇴 · 로그인 · 가입일": 탈퇴 일시 / 로그인 일시 IP / 가입 일시
+  - 로그인한 적이 없으면 회색 "로그인 기록 없음". 마우스를 올리면 초까지 포함한 일시와 IP를 보여 줌.
+- 문서: DOMAIN_RULES.md(마지막 로그인 갱신 규칙), DB_DESIGN.md(마이그레이션 이력).
+
+## 변경 파일
+- src/main/resources/db/migration/V2__add_users_last_login_ip.sql (신규), src/main/resources/schema.sql
+- src/main/java/com/javaboard/domain/member/User.java
+- src/main/java/com/javaboard/service/member/LastLoginService.java (신규), src/main/java/com/javaboard/security/LastLoginSuccessHandler.java (신규)
+- src/main/java/com/javaboard/config/SecurityConfig.java
+- src/main/java/com/javaboard/dto/member/MemberView.java, WithdrawnMemberView.java, src/main/java/com/javaboard/dto/admin/AdminUserView.java
+- src/main/java/com/javaboard/service/member/MemberAdminService.java, src/main/java/com/javaboard/service/admin/AdminUserService.java
+- src/main/resources/templates/admin/members.html, users.html, withdrawn-members.html
+- src/test/java/com/javaboard/controller/admin/MemberManagementTest.java (마지막 로그인 기록·표시 테스트 추가), AdminUserManagementTest.java
+- docs/DOMAIN_RULES.md, docs/DB_DESIGN.md, docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 97개 테스트 PASS (테스트는 H2 + Hibernate 스키마라 V2 마이그레이션 자체는 검증하지 않음)
+- 실행 서버(PostgreSQL 18.6): Flyway가 V2를 적용(v1 → v2), 관리자 폼 로그인 후 관리자 목록에 "로그인 2026-12-03 16:14 127.0.0.1" 표시, 로그인한 적 없는 계정은 "로그인 기록 없음" 확인
+
+## 미확인 / 남은 일
+- 브라우저 화면은 직접 확인하지 않았습니다. WSL 환경이라 Windows 브라우저에서 로그인하면 IP가 127.0.0.1이 아닌 WSL 쪽에서 본 주소로 보일 수 있습니다.
+- 회원용 로그인 화면이 아직 없어 회원의 마지막 로그인은 "로그인 기록 없음"으로 보입니다. 그 화면에 같은 핸들러를 연결해야 합니다.
+- 리버스 프록시 뒤에서 운영하면 실제 클라이언트 IP(X-Forwarded-For) 처리를 따로 정해야 합니다.

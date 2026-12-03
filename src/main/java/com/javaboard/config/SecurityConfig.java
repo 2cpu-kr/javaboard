@@ -1,9 +1,11 @@
 package com.javaboard.config;
 
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
+import com.javaboard.security.LastLoginSuccessHandler;
 import com.javaboard.security.ProblemAccessDeniedHandler;
 import com.javaboard.security.ProblemAuthenticationEntryPoint;
 import com.javaboard.security.SecurityFailureAuditor;
+import com.javaboard.service.member.LastLoginService;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,6 +20,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
@@ -59,7 +62,7 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
-                                            SecurityFailureAuditor auditor)
+                                            SecurityFailureAuditor auditor, LastLoginService lastLoginService)
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
         var html = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
@@ -83,12 +86,19 @@ public class SecurityConfig {
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
                 .formLogin(form -> form
                         .loginPage("/login")
-                        .defaultSuccessUrl("/admin/dashboard", true)
+                        // Always land on the dashboard, after recording the last login time and address.
+                        .successHandler(new LastLoginSuccessHandler(lastLoginService, dashboardRedirect()))
                         .failureUrl(LOGIN_FAILURE_URL)
                         // The audited handler preserves the configured failure redirect.
                         .failureHandler(auditor.formLogin(new SimpleUrlAuthenticationFailureHandler(LOGIN_FAILURE_URL)))
                         .permitAll())
                 .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
                 .build();
+    }
+
+    private static SimpleUrlAuthenticationSuccessHandler dashboardRedirect() {
+        var handler = new SimpleUrlAuthenticationSuccessHandler("/admin/dashboard");
+        handler.setAlwaysUseDefaultTargetUrl(true);
+        return handler;
     }
 }

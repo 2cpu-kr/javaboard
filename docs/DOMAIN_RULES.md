@@ -6,6 +6,14 @@
 
 ## 그룹, 관리자, ACL, 차단
 - 회원은 `user_groups`와 `user_group_members`로 그룹에 소속 가능
+- 회원 상태(`users.status`): `ACTIVE`(정상), `BLOCKED`(관리자 차단, 로그인 불가), `WITHDRAWN`(탈퇴). 관리자는 `ACTIVE`↔`BLOCKED`만 변경
+- 회원그룹은 관리자가 등록·수정·삭제하며 기본·고정 그룹은 없음. 그룹 코드는 등록 후 변경 불가, 이름·설명·활성 여부만 변경
+- 한 회원이 여러 그룹에 속할 수 있고, 그룹이 없어도 됨. 비활성 그룹은 새로 부여할 수 없지만 기존 소속은 유지. 소속 회원이 있는 그룹은 삭제 불가
+- 관리자 계정(`admin_users`에 있는 사용자)은 회원 관리 대상에서 제외하고 관리자 관리에서 다룸
+- 마지막 로그인(`users.last_login_at`, `users.last_login_ip`)은 폼 로그인 성공 시에만 갱신. 요청마다 인증하는 HTTP Basic(API)은 갱신하지 않음. 기록 실패가 로그인을 막지 않으며, 로그인은 계정 변경이 아니라 `updated_at`은 바꾸지 않음. 전체 로그인 이력은 감사 로그가 담당
+- 회원 삭제는 두 단계: ① 회원 관리에서 삭제하면 탈퇴 처리(`WITHDRAWN`, `withdrawn_at` 기록) — 로그인 불가, 회원 목록에서 빠지고 데이터는 남아 같은 아이디·이메일·닉네임으로 재가입 불가 ② 탈퇴 회원 메뉴에서 완전 삭제하면 DB에서 제거
+- 완전 삭제는 `WITHDRAWN` 회원만 가능. 프로필·회원그룹 소속·이메일 인증·동의·OAuth 연결·포인트 기록은 함께 삭제하고, 감사 로그·방문 기록은 남기되 회원 연결(`user_id`)만 비움. DB의 ON DELETE 규칙에 기대지 않고 애플리케이션에서 명시적으로 처리(DB 이관 호환). 되돌릴 수 없고 이후 같은 아이디·이메일·닉네임 재사용 가능
+- 회원 삭제·완전 삭제는 모든 관리자(ADMIN·SUPER_ADMIN)가 할 수 있고 `MEMBER_DELETE`, `MEMBER_PURGE`로 감사 기록
 - 관리자 권한은 `admin_users`(`admin_role`, `is_active`), 리소스 접근 정책은 `acl_policies`(`ALLOW`/`DENY`, `priority`), IP/사용자 차단은 `access_blocks`(`expires_at`)로 제어
 
 ## 포인트, 감사 로그, 방문 통계, 설정

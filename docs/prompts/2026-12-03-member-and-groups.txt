@@ -1,0 +1,85 @@
+이번에는 개인 회원의 생성이야
+
+`javaboard` 프로젝트에 회원(Member) 도메인 및 다중 회원그룹(Member Group) 관리 기능을 구현해줘.
+
+[요구사항]
+1. 도메인 및 DB 스키마 설계:
+   - Member 엔티티: ID, 아이디(username), 비밀번호(password), 이메일(email), 닉네임(nickname), 상태(MemberStatus: ACTIVE, BLOCKED, WITHDRAWN), 가입일(created_at)
+   - MemberGroup 엔티티/Enum: 그룹 코드/명칭 (예: INDIVIDUAL[기본/개인], COMPANY[기업회원], SELLER[판매회원], ADVERTISER[광고회원])
+   - MemberGroupMapping (또는 @ManyToMany / 조인 테이블 `member_group_mappings`): 한 회원이 여러 회원그룹을 보유할 수 있도록 N:M 매핑 구조 적용 (기본 가입 시 INDIVIDUAL 그룹 자동 부여)
+
+2. 백엔드 (Service, Repository, Controller):
+   - GET `/admin/members`: 회원 목록 조회 (SiteSetting `admin.page.size` 동적 페이징 적용, 보유 회원그룹 목록 포함)
+   - POST `/api/admin/members`: 관리자 전용 회원 수동 등록 API (회원 정보 및 그룹 다중 선택 가능)
+   - PATCH `/api/admin/members/{id}/groups`: 회원의 회원그룹 변경/추가/삭제 API
+   - PATCH `/api/admin/members/{id}/status`: 회원 상태(ACTIVE/BLOCKED) 변경 API
+   - 감사 로그 연동: 회원 생성, 상태 변경, 그룹 변경 시 `admin_access_logs`에 `MEMBER_CREATE`, `MEMBER_STATUS_UPDATE`, `MEMBER_GROUP_UPDATE` Action으로 연동 기록 (`REQUIRES_NEW`)
+
+3. 프론트엔드 (Thymeleaf + Tailwind CSS):
+   - 좌측 사이드바 메뉴에 '회원 관리' (`/admin/members`) 추가 및 Active 하이라이트 (메뉴 순서: 대시보드 -> 사이트 설정 -> 관리자 관리 -> 회원 관리 -> 관리자 감사 로그)
+   - `templates/admin/members.html` 생성 및 공통 L-Shape 레이아웃 적용
+   - 회원 목록 테이블: ID, 아이디, 닉네임, 이메일, 회원그룹 뱃지 목록(개인/기업/판매 등 다중 표출), 상태 뱃지, 가입일, 관리 버튼
+   - 신규 회원 등록 Modal 및 회원그룹 수정 Modal UI 구현
+
+4. 검증:
+   - 기본 회원 가입 시 `INDIVIDUAL` 그룹이 자동 지정되는지 테스트
+   - 단일 회에게 `COMPANY`, `SELLER` 등 다중 그룹을 부여하고 UI 뱃지에 정상 출력되는지 확인
+   - 기존 및 신규 추가된 단위/통합 테스트 (`./gradlew test`) 전원 통과 유지 및 `docs/prompts/README.md` 스냅샷 자동 갱신
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+[작업 전 협의 결과]
+- 데이터 모델: 새 테이블을 만들지 않고 기존 스키마를 재사용(AGENTS.md 스키마 보존 규칙).
+  Member = users + user_profiles(닉네임·이메일), MemberGroup = user_groups, 매핑 = user_group_members(N:M).
+- 감사 로그 트랜잭션: 프롬프트의 REQUIRES_NEW 대신 기존 규칙대로 업무와 같은 트랜잭션(MANDATORY).
+  회원 변경이 롤백되면 감사 로그도 함께 롤백됨.
+- 회원 목록·변경 대상에서 관리자 계정(admin_users에 있는 계정)은 제외.
+- 회원그룹 기준 데이터는 앱 기동 시 없는 것만 user_groups에 추가(MemberGroupInitializer).
+- 페이지 크기 설정은 프롬프트의 `admin.page.size`가 아니라 기존 키 `admin.page_size`를 사용.
+
+[변경 내용]
+1. 도메인: MemberStatus(ACTIVE, BLOCKED, WITHDRAWN), MemberGroupCode(INDIVIDUAL 개인회원, COMPANY 기업회원,
+   SELLER 판매회원, ADVERTISER 광고회원) enum 추가. users.status 값은 문자열 그대로 저장(BLOCKED 값 새로 사용).
+   차단(BLOCKED) 회원은 기존 로그인 로직(ACTIVE만 허용)에 따라 로그인할 수 없음.
+2. API (관리자 ADMIN·SUPER_ADMIN 모두 사용 가능, CSRF 토큰 필요):
+   - POST /api/admin/members (201): 아이디·비밀번호(BCrypt)·이메일·닉네임·groupCodes.
+     INDIVIDUAL 그룹은 항상 함께 부여. 아이디·이메일·닉네임 중복 409, 없는/비활성 그룹 400.
+   - PATCH /api/admin/members/{id}/groups (200): 보낸 그룹 목록으로 교체(추가·삭제), 1개 이상 필요.
+   - PATCH /api/admin/members/{id}/status (200): ACTIVE 또는 BLOCKED만 허용.
+   - 관리자 계정·없는 회원은 404, 탈퇴(WITHDRAWN) 회원은 409.
+   - 감사 로그 MEMBER_CREATE, MEMBER_GROUP_UPDATE, MEMBER_STATUS_UPDATE 기록(대상 회원 ID만, 비밀번호·이메일 미기록).
+3. 화면 GET /admin/members (templates/admin/members.html):
+   - 사이드바 순서: 대시보드 → 사이트 설정 → 관리자 관리 → 회원 관리(신규) → 관리자 감사 로그.
+   - 표: ID, 아이디, 닉네임, 이메일, 회원그룹 뱃지(그룹별 색상, 여러 개 표시), 상태 뱃지(정상/차단/탈퇴), 가입일, 관리.
+   - 최신 가입순, `admin.page_size` 기준 페이징(공통 번호형 페이징 조각 사용).
+   - '신규 회원 등록' 모달(개인회원은 체크·고정), '그룹 수정' 모달(현재 그룹 미리 체크), '차단/차단 해제' 버튼(확인창).
+   - 탈퇴 회원은 그룹 수정·차단 버튼 비활성화.
+   - 감사 로그 뱃지에 MEMBER_* 색상 추가.
+4. 문서: docs/DOMAIN_RULES.md에 회원 상태·기본 그룹·관리자 제외 규칙 추가.
+
+[변경 파일]
+- 신규: domain/member/MemberStatus.java, domain/member/MemberGroupCode.java,
+  repository/security/UserGroupRepository.java, repository/security/UserGroupMemberRepository.java,
+  initializer/member/MemberGroupInitializer.java, dto/member/(MemberCreateRequest, MemberGroupsUpdateRequest,
+  MemberStatusUpdateRequest, MemberView, MemberGroupView).java, service/member/MemberAdminService.java,
+  controller/admin/MemberApiController.java, controller/admin/MemberPageController.java,
+  templates/admin/members.html, static/admin/members-ui/members.js,
+  test/.../controller/admin/MemberManagementTest.java (11개 테스트)
+- 수정: repository/member/UserRepository.java(관리자 제외 회원 페이징 조회), domain/member/User.java(상태 주석에 BLOCKED),
+  controller/admin/AdminLayoutAdvice.java, templates/admin/layout.html, templates/admin/badges.html,
+  docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+[테스트 결과]
+- ./gradlew test: 총 87개 테스트 PASS (기존 76개 + 신규 11개)
+- 신규 테스트: 그룹 시드(중복 없음), 기본 가입 시 INDIVIDUAL 자동 부여, COMPANY·SELLER 다중 그룹 부여 및 화면 뱃지 출력,
+  중복 409·없는 그룹 400·검증 400, 그룹 교체(추가·삭제)·빈 목록 400, 차단/해제 및 차단 회원 로그인 불가,
+  관리자 계정 404·탈퇴 회원 409, 비관리자·비로그인·CSRF 없음 차단, 화면(사이드바 순서·활성 메뉴·관리자 제외·모달),
+  admin.page_size 페이징
+- 실행 서버(PostgreSQL) 확인: 기동 시 그룹 시드, COMPANY·SELLER 지정 회원 등록 201(INDIVIDUAL 포함 3개 그룹),
+  차단 200, 관리자(admin) 대상 상태 변경 404, 화면 뱃지·차단 표시, 감사 로그 MEMBER_CREATE·MEMBER_STATUS_UPDATE 확인
+
+[남은 작업 / 미검증]
+- 모달·차단 확인창 등 JavaScript 동작은 브라우저에서 직접 확인하지 않음(curl·통합 테스트로 서버 동작만 확인)
+- 회원 정보 수정(이메일·닉네임·비밀번호), 탈퇴 처리, 검색·필터는 이번 범위에서 제외
+- 회원그룹 자체의 추가·수정·비활성화 화면은 없음(기본 4개 그룹만 기동 시 생성)
+- 확인 과정에서 로컬 DB에 verify-member 회원(차단 상태)이 남아 있음

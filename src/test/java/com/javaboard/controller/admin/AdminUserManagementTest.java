@@ -370,15 +370,22 @@ class AdminUserManagementTest {
             assertThat(page.statusCode()).isEqualTo(200);
             String html = page.body();
             assertThat(html).contains("<title>관리자 관리 | Javaboard</title>", "users-ui/users.js",
-                    "아이디", "이메일", "생성일", "활성화 여부", "관리", "신규 관리자 추가",
+                    "신규 관리자 추가",
                     "id=\"create-dialog\"", "id=\"delete-dialog\"", "listed-admin@example.com");
+            // Two-line rows in four columns, like the member list.
+            assertThat(html).containsSubsequence(">ID</th>", ">아이디 · 이메일</th>", ">로그인 IP</th>", ">역할 · 상태 · 로그인 · 생성일</th>", ">관리</th>");
+            assertThat(html).doesNotContain("활성화 여부", "colspan=\"6\"");
+            assertThat(row(html, "listed-admin")).containsSubsequence("<span class=\"username ", "listed-admin</span>",
+                    "<div class=\"email ", "listed-admin@example.com", "class=\"role-badge ", ">ADMIN</span>", "활성",
+                    "<div class=\"created-at ");
+            assertThat(row(html, "listed-admin")).containsPattern("<div class=\"created-at [^\"]*\"\\s+title=\"생성 \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}\">생성 \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}</div>");
             assertThat(cookies.getCookieStore().getCookies()).anyMatch(cookie -> "XSRF-TOKEN".equals(cookie.getName()));
             assertThat(html).doesNotContainPattern("id=\"open-create\"[^>]*disabled=\"disabled\"");
             assertThat(html).doesNotContain("manage-note");
 
             // Sidebar: order, the renamed audit menu, and the active item.
             assertThat(html).containsSubsequence("href=\"/admin/dashboard\"", "href=\"/admin/settings\"",
-                    "href=\"/admin/users\"", "관리자 관리", "href=\"/admin/audit-logs\"", "관리자 감사 로그");
+                    "href=\"/admin/members\"", "href=\"/admin/member-groups\"", "href=\"/admin/users\"", "관리자 관리", "href=\"/admin/audit-logs\"", "관리자 감사 로그");
             assertThat(html).containsPattern("<a href=\"/admin/users\"[^>]*class=\"[^\"]*\\bactive\\b[^>]*aria-current=\"page\"");
 
             String superRow = row(html, "users-super");
@@ -416,7 +423,7 @@ class AdminUserManagementTest {
     }
 
     private static String row(String html, String username) {
-        var matcher = Pattern.compile("<tr class=\"admin-user-row\"(?:(?!</tr>).)*?<span class=\"username\">"
+        var matcher = Pattern.compile("<tr class=\"admin-user-row (?:(?!</tr>).)*?<span class=\"username [^\"]*\">"
                 + Pattern.quote(username) + "</span>.*?</tr>", Pattern.DOTALL).matcher(html);
         assertThat(matcher.find()).as("row for " + username).isTrue();
         return matcher.group();

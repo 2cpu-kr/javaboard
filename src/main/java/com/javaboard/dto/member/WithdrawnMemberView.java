@@ -1,0 +1,17 @@
+package com.javaboard.dto.member;
+
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/**
+ * One withdrawn member in the admin withdrawn-member list.
+ *
+ * @param id          {@code users.id}
+ * @param createdAt   join time formatted as {@code yyyy-MM-dd HH:mm:ss} in the server time zone
+ * @param withdrawnAt withdrawal time in the same format, or {@code null} when it was not recorded
+ * @param lastLoginAt last form sign-in in the same format, or {@code null} if the member never signed in
+ * @param lastLoginIp address of that sign-in
+ */
+@Schema(description = "탈퇴 회원")
+public record WithdrawnMemberView(Long id, String username, String nickname, String email,
+                                  String createdAt, String withdrawnAt, String lastLoginAt, String lastLoginIp) {
+}

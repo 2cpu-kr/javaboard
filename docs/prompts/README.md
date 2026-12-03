@@ -70,21 +70,41 @@ EOF
 - [x] 관리자 계정 관리(`/admin/users`): 목록, 신규 추가 모달, 소프트 삭제, 슈퍼 관리자 보호(403), `ADMIN_USER_CREATE`·`ADMIN_USER_DELETE` 감사 기록, 사이드바 '관리자 감사 로그' 메뉴명 변경 (총 71개 테스트 PASS)
 - [x] 관리자 정보 수정: 이메일·비밀번호 변경(아이디·역할 변경 불가, 빈 비밀번호는 유지), 슈퍼 관리자 계정은 본인만 수정, `ADMIN_USER_UPDATE` 감사 기록 (총 76개 테스트 PASS)
 - [x] 관리자 관리 화면: 권한 없음 안내에 현재 로그인 계정·역할 표시, 비활성 버튼 이유 툴팁 (총 76개 테스트 PASS)
+- [x] 회원 관리(`/admin/members`): 회원 수동 등록(INDIVIDUAL 자동 부여), 다중 회원그룹(N:M, 기존 `user_groups`·`user_group_members` 재사용), 상태 ACTIVE/BLOCKED 변경, `MEMBER_*` 감사 기록, `admin.page_size` 페이징 (총 87개 테스트 PASS)
+- [x] 회원그룹을 관리자가 정의: 회원그룹 관리 화면(`/admin/member-groups`) 등록·수정·삭제(소속 회원 있으면 삭제 불가, 비활성화 가능), 고정 그룹·자동 부여 제거, `GROUP_*` 감사 기록 (총 91개 테스트 PASS)
+- [x] 관리자 화면 알림 통합: 저장·등록·삭제 등 성공 알림을 헤더 가운데 한 곳(`#admin-notice`, 공통 `admin/common-ui/notice.js`)에 표시, 8초 후 자동 숨김·닫기 버튼, 페이지별 상태 문구 제거 (총 92개 테스트 PASS)
+- [x] 헤더 알림을 로고 오른쪽(왼쪽 정렬)으로 옮기고, 알림이 없을 때 빈 영역이 보이던 문제 수정(Tailwind `flex`가 `hidden` 속성을 덮어쓰던 원인) (총 92개 테스트 PASS)
+- [x] 사이드바 메뉴를 회원 관련(회원 관리·회원그룹 관리)과 관리자 관련(관리자 관리·관리자 감사 로그)으로 묶어 순서 변경 (총 92개 테스트 PASS)
+- [x] 회원 관리 목록을 5열·2줄 행으로 개선(회원: 닉네임+아이디/이메일, 상태·가입일 묶음, 한 글자씩 세로 줄바꿈 해소) (총 92개 테스트 PASS)
+- [x] 회원 목록 열 제목에서 중복된 "회원"을 빼고 "닉네임 · 아이디 · 이메일"로 정리 (총 92개 테스트 PASS)
+- [x] 회원 삭제(탈퇴 처리, `MEMBER_DELETE`)와 탈퇴 회원 메뉴(`/admin/withdrawn-members`, 탈퇴 회원 목록·DB 완전 삭제 `MEMBER_PURGE`) 추가. 회원 목록은 탈퇴 회원 제외 (총 96개 테스트 PASS)
+- [x] 관리자 관리 목록도 4열·2줄 행으로 개선(아이디+보호됨/이메일, 역할·상태/생성일) (총 96개 테스트 PASS)
+- [x] 마지막 로그인 일시·IP 표시: V2 마이그레이션으로 `users.last_login_ip` 추가, 폼 로그인 성공 시 `last_login_at`·`last_login_ip` 기록, 관리자·회원·탈퇴 회원 목록의 가입일(생성일) 위에 표시 (총 97개 테스트 PASS)
+- [x] 로그인 IP를 세 목록에서 독립된 "로그인 IP" 열로 분리(커뮤니티 운영에서 중요한 정보라 눈에 띄게 표시) (총 97개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
-- DB: PostgreSQL (`app_db`), Flyway V1 적용. 테스트는 H2 + Hibernate 스키마 생성으로 실행(Flyway 미검증)
+- DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행(Flyway 미검증)
 - Security: Form Login 성공 시 `/admin/dashboard`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
-- Audit: `admin_access_logs` — 설정 변경·관리자 추가·수정·삭제 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
-- Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS. 사이드바: 대시보드·사이트 설정·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
+- Audit: `admin_access_logs` — 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
+- Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS. 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
-- Total Quality Gate: 76개 단위/통합 테스트 전원 통과 (`./gradlew test`)
+- 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
+- Total Quality Gate: 97개 단위/통합 테스트 전원 통과 (`./gradlew test`)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
 - [ ] 관리자 관리 화면 모달(추가·수정·삭제) 브라우저 동작 확인
 - [ ] 관리자 활성/비활성 전환, 역할 변경 여부 결정
 - [ ] 비밀번호 변경 시 해당 계정의 기존 세션 만료 여부 결정
+- [ ] 회원 관리·회원그룹 관리 화면 모달·차단 확인창 브라우저 동작 확인
+- [ ] 헤더 알림 영역 브라우저 확인(모바일 폭에서 긴 문구 말줄임 포함)
+- [ ] 탈퇴 회원 복구(탈퇴 취소) 필요 여부 결정, 여러 회원 한 번에 삭제·완전 삭제(스팸 일괄 처리), 오래된 탈퇴 회원 자동 완전 삭제 정책
+- [ ] 회원 삭제·완전 삭제 화면 브라우저 확인
+- [ ] 같은 IP를 쓰는 회원 찾기(IP로 회원 검색·필터, 다중 계정 확인) 필요 여부 검토
+- [ ] 회원용 로그인 화면이 생기면 같은 `LastLoginSuccessHandler`를 연결해 회원의 마지막 로그인 기록. 리버스 프록시 뒤에 둘 경우 실제 클라이언트 IP(X-Forwarded-For) 처리 검토
+- [ ] 회원 정보 수정(이메일·닉네임·비밀번호 초기화), 탈퇴 처리, 회원 검색·필터(아이디·그룹·상태)
+- [ ] 회원그룹 정렬 순서, 그룹별 회원 목록·필터
 - [ ] 감사 로그 필터·검색 (작업 구분, 성공 여부, 기간)
 - [ ] 로그인 성공(LOGIN_SUCCESS) 감사 기록 여부 결정 — 현재는 실패만 기록
 - [ ] 대시보드 확장: 방문 통계(`daily_visit_stats`), 회원 수 등 지표 추가 (해당 기능 구현 후)

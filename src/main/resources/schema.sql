@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
     failed_login_count INT NOT NULL DEFAULT 0,
     locked_until TIMESTAMP,
     last_login_at TIMESTAMP,
+    last_login_ip VARCHAR(45),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

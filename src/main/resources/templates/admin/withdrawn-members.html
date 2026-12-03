@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'withdrawn-members')}">
+<head>
+    <title>탈퇴 회원 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/withdrawn-members-ui/withdrawn-members.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl">
+        <header class="mb-6">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">탈퇴 회원</h1>
+            <p class="mt-1 text-sm text-slate-500">회원 관리에서 삭제한 회원입니다. 이 상태에서는 같은 아이디·이메일·닉네임으로 다시 가입할 수 없고, 완전 삭제하면 DB에서 지워집니다.</p>
+        </header>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 id="list-title" class="text-base font-semibold text-slate-900">탈퇴 회원 목록</h2>
+                <p class="mt-0.5 text-sm text-slate-500">
+                    총 <span class="member-count" th:text="${members.totalElements}">0</span>명,
+                    <span th:text="${nav.total == 0 ? 0 : nav.current}">1</span> / <span th:text="${nav.total}">1</span> 페이지
+                </p>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="탈퇴 회원 목록 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="w-16 whitespace-nowrap px-4 py-3">ID</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">닉네임 · 아이디 · 이메일</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">로그인 IP</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">탈퇴 · 로그인 · 가입일</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3 text-right">관리</th>
+                    </tr>
+                    </thead>
+                    <tbody id="withdrawn-members" class="divide-y divide-slate-100">
+                    <tr th:each="member : ${members.content}" class="member-row align-middle hover:bg-slate-50/60" th:attr="data-id=${member.id}">
+                        <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-400" th:text="${member.id}">1</td>
+                        <td class="member-identity max-w-xs px-4 py-3">
+                            <div class="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+                                <span class="nickname truncate font-semibold text-slate-700" th:text="${member.nickname} ?: '-'">회원01</span>
+                                <span class="username font-mono text-xs text-slate-500" th:text="${member.username}">member01</span>
+                            </div>
+                            <div class="email mt-0.5 truncate text-xs text-slate-500" th:text="${member.email} ?: '-'" th:title="${member.email}">member01@example.com</div>
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3">
+                            <span th:if="${member.lastLoginIp}" class="last-login-ip font-mono text-sm font-medium text-slate-800"
+                                  th:text="${member.lastLoginIp}" th:title="'마지막 로그인 IP ' + ${member.lastLoginIp}">203.0.113.7</span>
+                            <span th:unless="${member.lastLoginIp}" class="no-login-ip text-slate-300" title="로그인 기록이 없습니다.">–</span>
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3 text-xs tabular-nums">
+                            <div class="withdrawn-at font-medium text-slate-700"
+                                 th:text="${member.withdrawnAt} ? '탈퇴 ' + ${#strings.substring(member.withdrawnAt, 0, 16)} : '탈퇴일 없음'"
+                                 th:title="${member.withdrawnAt}">탈퇴 2026-01-02 00:00</div>
+                            <div class="last-login mt-1 text-slate-600"
+                                 th:title="${member.lastLoginAt} ? '마지막 로그인 ' + ${member.lastLoginAt} : '로그인 기록이 없습니다.'">
+                                <th:block th:if="${member.lastLoginAt}">로그인 <span th:text="${#strings.substring(member.lastLoginAt, 0, 16)}">2026-01-03 09:00</span></th:block>
+                                <span th:unless="${member.lastLoginAt}" class="text-slate-400">로그인 기록 없음</span>
+                            </div>
+                            <div class="joined-at mt-0.5 text-slate-500"
+                                 th:text="${member.createdAt} ? '가입 ' + ${#strings.substring(member.createdAt, 0, 16)} : '-'"
+                                 th:title="${member.createdAt}">가입 2026-01-01 00:00</div>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button type="button"
+                                    class="purge-member inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                    th:attr="data-id=${member.id},data-username=${member.username}">완전 삭제</button>
+                        </td>
+                    </tr>
+                    <tr th:if="${members.content.isEmpty()}">
+                        <td colspan="5" class="px-4 py-8 text-center text-slate-500">탈퇴 회원이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:if="${nav.total > 1}" class="border-t border-slate-200 px-5 py-4">
+                <nav th:replace="~{admin/pagination :: pagination(${nav}, '/admin/withdrawn-members')}"></nav>
+            </div>
+        </section>
+    </div>
+
+    <dialog id="purge-dialog" aria-labelledby="purge-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="p-6">
+            <h2 id="purge-title" class="text-lg font-semibold text-slate-900">탈퇴 회원 완전 삭제</h2>
+            <p class="mt-2 text-sm text-slate-600"><strong id="purge-username" class="font-semibold text-slate-900"></strong> 회원을 DB에서 완전히 삭제할까요? <strong class="text-rose-700">되돌릴 수 없습니다.</strong></p>
+            <ul class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-slate-500">
+                <li>프로필, 회원그룹 소속, 이메일 인증, 동의, OAuth 연결, 포인트 기록이 함께 삭제됩니다.</li>
+                <li>감사 로그와 방문 기록은 남고, 회원 연결만 끊깁니다.</li>
+                <li>삭제 후에는 같은 아이디·이메일·닉네임으로 다시 가입할 수 있습니다.</li>
+            </ul>
+            <div id="purge-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button type="button" data-close
+                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+                <button type="button" id="purge-confirm"
+                        class="rounded-md bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50">완전 삭제</button>
+            </div>
+        </div>
+    </dialog>
+</main>
+</body>
+</html>

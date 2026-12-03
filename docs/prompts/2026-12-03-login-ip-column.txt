@@ -1,0 +1,23 @@
+로그인 ip는 별도의 컬럼으로 분리해줘. 커뮤니티에서는 상당히 중요한 정보라서
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 관리자 관리·회원 관리·탈퇴 회원 목록에서 마지막 로그인 IP를 날짜 칸에서 꺼내 독립된 "로그인 IP" 열로 분리했습니다.
+  - 회원 관리: ID | 닉네임 · 아이디 · 이메일 | 회원그룹 | 로그인 IP | 상태 · 로그인 · 가입일 | 관리
+  - 관리자 관리: ID | 아이디 · 이메일 | 로그인 IP | 역할 · 상태 · 로그인 · 생성일 | 관리
+  - 탈퇴 회원: ID | 닉네임 · 아이디 · 이메일 | 로그인 IP | 탈퇴 · 로그인 · 가입일 | 관리
+- IP는 고정폭 글씨로 다른 보조 정보보다 진하고 크게(text-sm, font-medium) 표시해 눈에 띄게 했습니다. 기록이 없으면 회색 "–".
+- 날짜 칸에는 마지막 로그인 일시만 남겼습니다(가입일 위 위치 유지).
+- DB는 지난 작업에서 이미 별도 컬럼(users.last_login_ip)이라 스키마 변경은 없습니다.
+
+## 변경 파일
+- src/main/resources/templates/admin/members.html, users.html, withdrawn-members.html
+- src/test/java/com/javaboard/controller/admin/MemberManagementTest.java, AdminUserManagementTest.java (열 구성·IP 열 위치 검증)
+- docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 97개 테스트 PASS
+
+## 미확인
+- 브라우저 화면은 직접 확인하지 않았습니다.

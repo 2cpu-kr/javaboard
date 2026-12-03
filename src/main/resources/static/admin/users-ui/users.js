@@ -65,16 +65,7 @@ function showErrors(box, error) {
 }
 
 function reloadWith(message) {
-    sessionStorage.setItem("admin-users-status", message);
-    window.location.reload();
-}
-
-const pageStatus = document.querySelector("#page-status");
-const saved = sessionStorage.getItem("admin-users-status");
-if (saved) {
-    sessionStorage.removeItem("admin-users-status");
-    pageStatus.textContent = saved;
-    pageStatus.hidden = false;
+    window.adminNotice.reloadWith(message);
 }
 
 for (const button of document.querySelectorAll("dialog [data-close]")) {

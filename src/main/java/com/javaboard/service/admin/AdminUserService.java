@@ -166,6 +166,7 @@ public class AdminUserService {
         var user = admin.getUser();
         boolean active = Boolean.TRUE.equals(admin.getIsActive()) && "ACTIVE".equals(user.getStatus());
         return new AdminUserView(admin.getId(), user.getUsername(), email, admin.getAdminRole(), active,
-                isProtected(admin), admin.getCreatedAt() != null ? CREATED_AT_FORMAT.format(admin.getCreatedAt()) : null);
+                isProtected(admin), admin.getCreatedAt() != null ? CREATED_AT_FORMAT.format(admin.getCreatedAt()) : null,
+                user.getLastLoginAt() != null ? CREATED_AT_FORMAT.format(user.getLastLoginAt()) : null, user.getLastLoginIp());
     }
 }

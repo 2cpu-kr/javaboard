@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'members')}">
+<head>
+    <title>회원 관리 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/members-ui/members.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-7xl">
+        <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">회원 관리</h1>
+                <p class="mt-1 text-sm text-slate-500">회원을 등록하고 회원그룹과 상태를 관리합니다. 삭제한 회원은 탈퇴 회원 메뉴로 옮겨지고, 관리자 계정은 관리자 관리 메뉴에서 다룹니다.</p>
+            </div>
+            <button type="button" id="open-create"
+                    class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                신규 회원 등록
+            </button>
+        </header>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 id="list-title" class="text-base font-semibold text-slate-900">회원 목록</h2>
+                <p class="mt-0.5 text-sm text-slate-500">
+                    총 <span class="member-count" th:text="${members.totalElements}">0</span>명,
+                    <span th:text="${nav.total == 0 ? 0 : nav.current}">1</span> / <span th:text="${nav.total}">1</span> 페이지
+                </p>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="회원 목록 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="w-16 whitespace-nowrap px-4 py-3">ID</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">닉네임 · 아이디 · 이메일</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">회원그룹</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">로그인 IP</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">상태 · 로그인 · 가입일</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3 text-right">관리</th>
+                    </tr>
+                    </thead>
+                    <tbody id="members" class="divide-y divide-slate-100">
+                    <tr th:each="member : ${members.content}" class="member-row align-middle hover:bg-slate-50/60" th:attr="data-id=${member.id}">
+                        <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-400" th:text="${member.id}">1</td>
+                        <td class="member-identity max-w-xs px-4 py-3">
+                            <div class="flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+                                <span class="nickname truncate font-semibold text-slate-900" th:text="${member.nickname} ?: '-'">회원01</span>
+                                <span class="username font-mono text-xs text-slate-500" th:text="${member.username}">member01</span>
+                            </div>
+                            <div class="email mt-0.5 truncate text-xs text-slate-500" th:text="${member.email} ?: '-'" th:title="${member.email}">member01@example.com</div>
+                        </td>
+                        <td class="px-4 py-3">
+                            <div class="member-groups flex min-w-[8rem] flex-wrap gap-1">
+                                <th:block th:each="group : ${member.groups}"><span th:replace="~{admin/badges :: memberGroup(${group})}"></span></th:block>
+                                <span th:if="${#lists.isEmpty(member.groups)}" class="no-groups text-slate-300" title="부여된 회원그룹이 없습니다.">–</span>
+                            </div>
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3">
+                            <span th:if="${member.lastLoginIp}" class="last-login-ip font-mono text-sm font-medium text-slate-800"
+                                  th:text="${member.lastLoginIp}" th:title="'마지막 로그인 IP ' + ${member.lastLoginIp}">203.0.113.7</span>
+                            <span th:unless="${member.lastLoginIp}" class="no-login-ip text-slate-300" title="로그인 기록이 없습니다.">–</span>
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3">
+                            <span th:replace="~{admin/badges :: memberStatus(${member.status})}"></span>
+                            <div class="last-login mt-1 text-xs tabular-nums text-slate-600"
+                                 th:title="${member.lastLoginAt} ? '마지막 로그인 ' + ${member.lastLoginAt} : '로그인 기록이 없습니다.'">
+                                <th:block th:if="${member.lastLoginAt}">로그인 <span th:text="${#strings.substring(member.lastLoginAt, 0, 16)}">2026-01-03 09:00</span></th:block>
+                                <span th:unless="${member.lastLoginAt}" class="text-slate-400">로그인 기록 없음</span>
+                            </div>
+                            <div class="joined-at mt-0.5 text-xs tabular-nums text-slate-500"
+                                 th:text="${member.createdAt} ? '가입 ' + ${#strings.substring(member.createdAt, 0, 16)} : '-'"
+                                 th:title="${member.createdAt} ? '가입 ' + ${member.createdAt} : null">2026-01-01 00:00</div>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <th:block th:with="withdrawn=${member.status == 'WITHDRAWN'}">
+                                <button type="button"
+                                        class="edit-groups mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
+                                        th:attr="data-id=${member.id},data-username=${member.username},data-groups=${member.groupCodes()}"
+                                        th:disabled="${withdrawn}"
+                                        th:title="${withdrawn} ? '탈퇴한 회원은 변경할 수 없습니다.' : null">그룹 수정</button>
+                                <button type="button"
+                                        class="toggle-status inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-white disabled:text-slate-400"
+                                        th:classappend="${member.status == 'BLOCKED'} ? 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50 focus-visible:ring-emerald-500' : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-50 focus-visible:ring-amber-500'"
+                                        th:attr="data-id=${member.id},data-username=${member.username},data-next=${member.status == 'BLOCKED' ? 'ACTIVE' : 'BLOCKED'}"
+                                        th:disabled="${withdrawn}"
+                                        th:title="${withdrawn} ? '탈퇴한 회원은 변경할 수 없습니다.' : null"
+                                        th:text="${member.status == 'BLOCKED'} ? '차단 해제' : '차단'">차단</button>
+                                <button type="button"
+                                        class="delete-member ml-1 inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
+                                        th:attr="data-id=${member.id},data-username=${member.username}"
+                                        th:disabled="${withdrawn}">삭제</button>
+                            </th:block>
+                        </td>
+                    </tr>
+                    <tr th:if="${members.content.isEmpty()}">
+                        <td colspan="6" class="px-4 py-8 text-center text-slate-500">등록된 회원이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:if="${nav.total > 1}" class="border-t border-slate-200 px-5 py-4">
+                <nav th:replace="~{admin/pagination :: pagination(${nav}, '/admin/members')}"></nav>
+            </div>
+        </section>
+    </div>
+
+    <dialog id="create-dialog" aria-labelledby="create-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="create-form" method="dialog" novalidate class="p-6">
+            <h2 id="create-title" class="text-lg font-semibold text-slate-900">신규 회원 등록</h2>
+            <p class="mt-1 text-sm text-slate-500">회원그룹은 선택하지 않아도 됩니다.</p>
+            <div id="create-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
+            <div class="mt-4 space-y-4">
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">아이디</span>
+                    <input name="username" required autocomplete="off" maxlength="50"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">영문 소문자·숫자로 시작, 4~50자 (소문자, 숫자, . _ -)</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">닉네임</span>
+                    <input name="nickname" required autocomplete="off" maxlength="30"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">이메일</span>
+                    <input name="email" type="email" required autocomplete="off" maxlength="120"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">비밀번호</span>
+                    <input name="password" type="password" required autocomplete="new-password" maxlength="72"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">8~72자, 공백 없는 영문·숫자·특수문자</span>
+                </label>
+                <fieldset>
+                    <legend class="text-sm font-medium text-slate-700">회원그룹</legend>
+                    <div class="mt-2 grid grid-cols-2 gap-2">
+                        <label th:each="group : ${groups}" class="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm">
+                            <input type="checkbox" name="groupCodes" th:value="${group.code}"
+                                   class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span th:text="${group.name}">기업회원</span>
+                        </label>
+                    </div>
+                    <p th:if="${#lists.isEmpty(groups)}" class="no-groups mt-2 text-xs text-slate-500">
+                        등록된 회원그룹이 없습니다. <a th:href="@{/admin/member-groups}" class="font-medium text-indigo-600 hover:underline">회원그룹 관리</a>에서 먼저 등록하세요.
+                    </p>
+                </fieldset>
+            </div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button type="button" data-close
+                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+                <button type="submit" id="create-submit"
+                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">등록</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="groups-dialog" aria-labelledby="groups-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="groups-form" method="dialog" novalidate class="p-6">
+            <h2 id="groups-title" class="text-lg font-semibold text-slate-900">회원그룹 수정</h2>
+            <p class="mt-1 text-sm text-slate-500"><strong id="groups-username" class="font-semibold text-slate-900"></strong> 회원의 그룹을 선택하세요. 모두 해제해도 됩니다. 비활성 그룹은 여기 표시되지 않고 그대로 유지됩니다.</p>
+            <div id="groups-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
+            <div class="mt-4 grid grid-cols-2 gap-2">
+                <label th:each="group : ${groups}" class="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm">
+                    <input type="checkbox" name="groupCodes" th:value="${group.code}"
+                           class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span th:text="${group.name}">기업회원</span>
+                </label>
+            </div>
+            <p th:if="${#lists.isEmpty(groups)}" class="mt-2 text-xs text-slate-500">
+                등록된 회원그룹이 없습니다. <a th:href="@{/admin/member-groups}" class="font-medium text-indigo-600 hover:underline">회원그룹 관리</a>에서 먼저 등록하세요.
+            </p>
+            <div class="mt-6 flex justify-end gap-2">
+                <button type="button" data-close
+                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+                <button type="submit" id="groups-submit"
+                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">저장</button>
+            </div>
+        </form>
+    </dialog>
+    <dialog id="delete-dialog" aria-labelledby="delete-title"
+            class="w-full max-w-sm rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="p-6">
+            <h2 id="delete-title" class="text-lg font-semibold text-slate-900">회원 삭제</h2>
+            <p class="mt-2 text-sm text-slate-600"><strong id="delete-username" class="font-semibold text-slate-900"></strong> 회원을 삭제할까요?</p>
+            <ul class="mt-2 list-disc space-y-0.5 pl-5 text-xs text-slate-500">
+                <li>탈퇴 처리되어 로그인할 수 없고 회원 목록에서 빠집니다.</li>
+                <li>같은 아이디·이메일·닉네임으로는 다시 가입할 수 없습니다.</li>
+                <li>DB에서 완전히 지우려면 탈퇴 회원 메뉴에서 완전 삭제하세요.</li>
+            </ul>
+            <div id="delete-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
+            <div class="mt-6 flex justify-end gap-2">
+                <button type="button" data-close
+                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+                <button type="button" id="delete-confirm"
+                        class="rounded-md bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50">삭제</button>
+            </div>
+        </div>
+    </dialog>
+</main>
+</body>
+</html>

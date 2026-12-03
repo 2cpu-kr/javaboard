@@ -5,7 +5,6 @@ const form = document.querySelector("#setting-form");
 const fields = form.elements;
 const rows = document.querySelector("#settings");
 const listStatus = document.querySelector("#list-status");
-const saveStatus = document.querySelector("#save-status");
 const errors = document.querySelector("#errors");
 const loginHelp = document.querySelector("#login-help");
 const reload = document.querySelector("#reload");
@@ -146,7 +145,6 @@ function editSetting(setting) {
     }
     showValueInput(fields.valueType.value === "BOOLEAN", setting?.settingValue ?? "");
     errors.replaceChildren();
-    saveStatus.hidden = true;
     if (setting) {
         focusValueInput();
     } else {
@@ -190,7 +188,6 @@ form.addEventListener("submit", async event => {
         return;
     }
     errors.replaceChildren();
-    saveStatus.hidden = true;
     const token = csrfToken();
     if (!token) {
         showError(new Error(), "보안 토큰을 찾을 수 없습니다. 설정 목록을 새로고침한 뒤 다시 시도하세요.");
@@ -211,8 +208,7 @@ form.addEventListener("submit", async event => {
             body: JSON.stringify(payload)
         });
         editSetting(saved);
-        saveStatus.textContent = "설정을 저장했습니다.";
-        saveStatus.hidden = false;
+        window.adminNotice.show(`설정 '${saved.settingKey}'을(를) 저장했습니다.`);
         await loadSettings();
     } catch (error) {
         showError(error, "저장 결과를 확인하지 못했습니다. 목록을 새로고침하여 저장 여부를 확인하세요.");

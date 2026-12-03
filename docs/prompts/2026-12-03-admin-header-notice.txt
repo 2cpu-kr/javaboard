@@ -1,0 +1,30 @@
+관리자 화면의 알림을 가장 위의 한 공간에 보여주는 것은 어때?
+(첨부 화면: 회원 관리 페이지 제목 아래에 표시된 "회원 'verify-member'을(를) 차단 해제했습니다." 문구를 헤더 가운데 빈 공간으로 옮기자는 표시)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 관리자 공통 레이아웃 헤더의 로고와 계정 영역 사이 빈 공간에 알림 영역(#admin-notice)을 추가했습니다.
+  - 초록색 알약 모양, 체크 아이콘, 닫기 버튼. 긴 문구는 말줄임하고 마우스를 올리면 전체 문구를 보여 줍니다.
+  - 8초 뒤 자동으로 숨고, 마우스를 올려 두는 동안은 숨지 않습니다.
+  - role="status", aria-live="polite"로 스크린리더에 읽힙니다.
+  - 헤더가 sticky라서 스크롤해도 같은 자리에 보입니다.
+- 공통 스크립트 static/admin/common-ui/notice.js 추가: window.adminNotice.show(메시지), reloadWith(메시지).
+  - reloadWith는 sessionStorage 키 하나("admin-notice")에 저장한 뒤 새로고침하고, 새 페이지에서 헤더에 표시합니다.
+- 관리자 관리·회원 관리·회원그룹 관리 페이지의 제목 아래 상태 문구(#page-status)와 페이지별 sessionStorage 키를 없애고 공통 알림을 쓰도록 바꿨습니다.
+- 사이트 설정 저장 완료 문구(#save-status)도 헤더 알림으로 옮겼습니다. 문구는 "설정 'KEY'을(를) 저장했습니다." (설정 값은 표시하지 않음)
+- 입력 오류·서버 오류는 지금처럼 각 모달·폼 안에 표시합니다(어느 입력이 문제인지 가까이에서 보이도록).
+
+## 변경 파일
+- src/main/resources/templates/admin/layout.html
+- src/main/resources/static/admin/common-ui/notice.js (신규)
+- src/main/resources/templates/admin/users.html, members.html, member-groups.html, site-settings.html
+- src/main/resources/static/admin/users-ui/users.js, members-ui/members.js, member-groups-ui/member-groups.js, settings-ui/settings.js
+- src/test/java/com/javaboard/controller/admin/MemberManagementTest.java (noticesShareOneSlotInTheHeader 추가)
+- docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 92개 테스트 PASS
+
+## 미확인
+- 브라우저에서 알림 표시·자동 숨김·닫기, 모바일 폭에서의 말줄임은 직접 확인하지 않았습니다.
