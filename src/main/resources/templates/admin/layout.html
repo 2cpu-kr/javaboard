@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="layout(title, assets, content, active)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:replace="${title}">Javaboard 관리자</title>
+    <link rel="stylesheet" th:href="@{/admin/admin-ui/layout.css}">
+    <th:block th:replace="${assets}"></th:block>
+</head>
+<body>
+<a class="skip-link" href="#content">본문으로 건너뛰기</a>
+<div class="admin-shell">
+    <aside class="sidebar">
+        <a class="brand" th:href="@{/admin/dashboard}">JAVABOARD <span>ADMIN</span></a>
+        <nav aria-label="관리자 메뉴">
+            <ul>
+                <li><a th:href="@{/admin/dashboard}" th:classappend="${active == 'dashboard'} ? 'active'"
+                       th:aria-current="${active == 'dashboard'} ? 'page'">대시보드</a></li>
+                <li><a th:href="@{/admin/settings}" th:classappend="${active == 'settings'} ? 'active'"
+                       th:aria-current="${active == 'settings'} ? 'page'">사이트 설정</a></li>
+                <li><a th:href="@{/admin/audit-logs}" th:classappend="${active == 'audit-logs'} ? 'active'"
+                       th:aria-current="${active == 'audit-logs'} ? 'page'">감사 로그</a></li>
+            </ul>
+        </nav>
+    </aside>
+    <div class="admin-main">
+        <header class="topbar">
+            <span class="user"><span class="user-label">로그인:</span> <strong th:text="${adminName}">admin</strong></span>
+            <form class="logout" method="post" th:action="@{/logout}">
+                <button type="submit">로그아웃</button>
+            </form>
+        </header>
+        <main id="content" th:replace="${content}"></main>
+    </div>
+</div>
+</body>
+</html>

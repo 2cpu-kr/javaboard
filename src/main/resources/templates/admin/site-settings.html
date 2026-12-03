@@ -1,20 +1,20 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'settings')}">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>사이트 설정 관리 | Javaboard</title>
-    <link rel="stylesheet" href="settings-ui/settings.css">
-    <script defer src="settings-ui/settings.js"></script>
+    <th:block th:fragment="assets">
+        <link rel="stylesheet" th:href="@{/admin/settings-ui/settings.css}">
+        <script defer th:src="@{/admin/settings-ui/settings.js}"></script>
+    </th:block>
 </head>
 <body>
-<main>
-    <header>
-        <p class="eyebrow">JAVABOARD ADMIN</p>
+<main id="content">
+    <header class="page-header">
         <h1>사이트 설정 관리</h1>
         <p>등록된 설정을 확인하고 사이트 운영에 필요한 값을 관리합니다.</p>
     </header>
-    <section aria-labelledby="list-title">
+    <section class="card" aria-labelledby="list-title">
         <div class="section-heading">
             <h2 id="list-title">등록된 설정</h2>
             <button type="button" id="reload">새로고침</button>
@@ -27,7 +27,7 @@
             </table>
         </div>
     </section>
-    <section aria-labelledby="form-title">
+    <section class="card" aria-labelledby="form-title">
         <div class="section-heading">
             <h2 id="form-title">설정 추가</h2>
             <button type="button" id="new-setting">새 설정</button>
@@ -53,7 +53,7 @@
         <p id="save-status" role="status" hidden></p>
         <div id="errors" role="alert"></div>
     </section>
-    <p id="login-help" hidden>세션이 만료되었습니다. <a href="settings">다시 로그인</a>하세요.</p>
+    <p id="login-help" hidden>세션이 만료되었습니다. <a th:href="@{/admin/settings}">다시 로그인</a>하세요.</p>
     <noscript>설정 관리 화면을 사용하려면 JavaScript를 활성화하세요.</noscript>
 </main>
 </body>

@@ -207,6 +207,9 @@ class SiteSettingAdminControllerTest {
                     assertThat(value).startsWith(MediaType.TEXT_HTML_VALUE));
             assertThat(page.body()).contains("사이트 설정 관리", "settings-ui/settings.js", "settings-ui/settings.css",
                     "id=\"settingKey\"", "id=\"settingValue\"", "id=\"valueType\"", "id=\"description\"");
+            assertThat(page.body()).containsSubsequence("class=\"sidebar\"", "id=\"content\"", "id=\"setting-form\"");
+            assertThat(client.send(request("/admin/admin-ui/layout.css", null).build(),
+                    HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
 
             var script = client.send(request("/admin/settings-ui/settings.js", null).build(),
                     HttpResponse.BodyHandlers.ofString());
@@ -234,6 +237,58 @@ class SiteSettingAdminControllerTest {
         } finally {
             auditRepository.deleteAll(auditLogsFor(key));
             repository.deleteById(key);
+        }
+    }
+
+    @Test
+    void adminLayoutHighlightsTheCurrentMenuAndShowsTheSignedInUser() throws Exception {
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "test-admin");
+
+            Map<String, String> pages = Map.of(PAGE, "/admin/settings", "/admin/dashboard", "/admin/dashboard",
+                    "/admin/audit-logs", "/admin/audit-logs");
+            for (var entry : pages.entrySet()) {
+                var page = client.send(htmlRequest(entry.getKey()).build(), HttpResponse.BodyHandlers.ofString());
+                assertThat(page.statusCode()).isEqualTo(200);
+                assertThat(page.body()).contains("/admin/admin-ui/layout.css", "<strong>test-admin</strong>",
+                        "href=\"/admin/dashboard\"", "href=\"/admin/settings\"", "href=\"/admin/audit-logs\"");
+                var links = Pattern.compile("<a href=\"(/admin/[^\"]+)\"([^>]*)>").matcher(page.body());
+                var highlighted = new java.util.ArrayList<String>();
+                while (links.find()) {
+                    if (links.group(2).contains("class=\"active\"")) {
+                        assertThat(links.group(2)).contains("aria-current=\"page\"");
+                        highlighted.add(links.group(1));
+                    }
+                }
+                assertThat(highlighted).containsExactly(entry.getValue());
+            }
+        }
+    }
+
+    @Test
+    void logoutFormSendsCsrfTokenAndEndsTheSession() throws Exception {
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "test-admin");
+            var page = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
+            var form = Pattern.compile("<form class=\"logout\" method=\"post\" action=\"/logout\">\\s*"
+                    + "<input type=\"hidden\" name=\"_csrf\" value=\"([^\"]+)\"").matcher(page.body());
+            assertThat(form.find()).isTrue();
+
+            var logout = client.send(htmlRequest("/logout")
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            "_csrf=" + URLEncoder.encode(form.group(1), StandardCharsets.UTF_8)))
+                    .build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(logout.statusCode()).isEqualTo(302);
+            assertThat(logout.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                    assertThat(value).endsWith("/login?logout"));
+
+            var afterLogout = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(afterLogout.statusCode()).isEqualTo(302);
+            assertThat(afterLogout.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                    assertThat(value).endsWith("/login"));
         }
     }
 
