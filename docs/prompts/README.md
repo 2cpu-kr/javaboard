@@ -39,6 +39,7 @@ SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/app_db
 SPRING_DATASOURCE_USERNAME=app_user
 SPRING_DATASOURCE_PASSWORD=실제_DB_비밀번호
 EOF
+```
 
 
 # 1. 완료된 핵심 작업 (Completed)
@@ -54,14 +55,24 @@ EOF
 - [x] DB 기반 admin 계정 비밀번호 해시 동기화 (`pgcrypto` 활용 `admin123!` 수동 갱신) 및 BAD_CREDENTIALS 해결
 - [x] Form Login 성공 시 `/admin/settings` 이동 및 실패 시 `/login?error=true` 에러 메시지 표출 완료 (총 42개 테스트 PASS)
 - [x] Claude Code CLI (Claude 5.5 Sonnet) 환경 전환 및 `CLAUDE.md` 가이드라인 구축 완료
+- [x] 문서 정리: Codex 표현을 Claude Code 기준으로 변경, `docs/CODEX_GUIDE.md` → `docs/WORK_GUIDE.md`
+- [x] `CLAUDE.md` 보강(`@AGENTS.md` 연결, 감사 로그 트랜잭션 설명 정정) 및 `.claude/settings.json` Gradle 명령 허용 목록 추가
+- [x] VS Code(Eclipse JDT) 경고 8건 해소: unnamed pattern(`_`) 적용, User-Agent 정제 로직 단순화 (42개 테스트 PASS)
+- [x] 프롬프트 기록 규칙 수립: 작업마다 `docs/prompts/YYYY-MM-DD-작업명.txt` 기록 + 이 README 진행 현황 갱신
+- [x] 관리자 Web UI 좌측 사이드바 레이아웃 개편 (Thymeleaf 공통 레이아웃, 헤더 로그아웃 CSRF, 대시보드·감사 로그 준비 중 화면, 총 44개 테스트 PASS)
+- [x] 관리자 Web UI Tailwind CSS 도입 및 L자형 레이아웃 (Play CDN 3.4.17 고정, Heroicons 인라인 SVG, 총 44개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
-- DB: PostgreSQL (`app_db`) - `admin` 계정 BCrypt 해시 정상 동기화 완료
-- Security: Form Login 성공 시 `/admin/settings` 정상 이동, 실패 시 `/login?error=true` 리다이렉트 및 UI 에러 안내 표출 완비
-- Audit: `admin_access_logs` 성공/실패 이력(REQUIRES_NEW) 무결성 기록 완비
-- Web UI: 관리자 설정 관리 화면 로그인 연결 및 예외 핸들링 처리 완비
-- Total Quality Gate: 42개 단위/통합 테스트 전원 통과, Production Ready 완비
-- CLI Environment: Claude Code CLI + Claude 5.5 Sonnet 연동 준비 완료
+- DB: PostgreSQL (`app_db`), Flyway V1 적용. 테스트는 H2 + Hibernate 스키마 생성으로 실행(Flyway 미검증)
+- Security: Form Login 성공 시 `/admin/settings`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`
+- Audit: `admin_access_logs` — 설정 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
+- Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS. 사이트 설정 화면 구현, 대시보드·감사 로그는 준비 중 화면
+- Total Quality Gate: 44개 단위/통합 테스트 전원 통과 (`./gradlew test`)
+- 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
-- Claude Code CLI 환경에서 다음 관리자 기능 모듈 개발 진행
+- [ ] 감사 로그 화면(`/admin/audit-logs`) 구현: `admin_access_logs` 목록 조회·필터
+- [ ] 대시보드 화면(`/admin/dashboard`) 구현
+- [ ] 운영 전 Tailwind Play CDN → Tailwind standalone CLI 빌드 CSS로 전환 (외부 스크립트 의존 제거)
+- [ ] 로그아웃 후 로그인 화면 안내 문구 표시, 로그아웃 감사 로그 기록 여부 결정
+- [ ] 테스트 DB를 PostgreSQL(Testcontainers 등)로 검증할지 검토 — Flyway 마이그레이션 검증 목적

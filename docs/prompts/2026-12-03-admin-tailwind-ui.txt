@@ -1,0 +1,75 @@
+`javaboard` 프로젝트의 관리자 Web UI 프레임워크로 Tailwind CSS를 도입하고, 좌측 사이드바(Menu Bar) 구조의 L-Shape 레이아웃을 구축해줘.
+
+[UI/UX 프레임워크 정의]
+- Tailwind CSS (CDN 방식: <script src="https://cdn.tailwindcss.com"></script>) 적용
+- 아이콘: Heroicons 또는 Lucide-icons CDN 활용
+
+[요구사항]
+1. Thymeleaf 공통 Layout 템플릿 구축:
+   - 좌측 사이드바 (Sidebar Navigation):
+     * 대시보드 (`/admin/dashboard`)
+     * 사이트 설정 (`/admin/settings`) [현재 active 메뉴 하이라이트 스타일 적용]
+     * 감사 로그 (`/admin/audit-logs`)
+   - 상단 헤더 (Header):
+     * 브랜드 로고/명칭 (`javaboard Admin`)
+     * 현재 로그인 계정 정보 (`admin`) 및 로그아웃 버튼 (`POST /logout`, CSRF 토큰 포함)
+
+2. 기존 SiteSetting 화면 재배치:
+   - `/admin/settings` 화면의 사이트 설정 목록 테이블과 수정 폼을 Tailwind 컴포넌트(Card, Table, Form controls)로 모던하게 재구성
+   - flex/grid 기반 반응형 레이아웃 적용
+
+3. 검증:
+   - `/admin/settings` 접속 시 Tailwind CSS 스타일이 적용된 사이드바와 설정 화면 노출 확인
+   - 기존 42개 단위/통합 테스트 (`./gradlew test`) 전원 통과 유지
+
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+직전 작업(2026-12-03-admin-sidebar-layout)에서 만든 Thymeleaf 레이아웃 구조는 그대로 두고, 스타일을 직접 작성한 CSS에서 Tailwind CSS로 바꿨습니다.
+상단 헤더가 전체 폭을 차지하고 그 아래 왼쪽에 사이드바가 붙는 L자형 레이아웃입니다.
+
+[UI 프레임워크 적용 방식]
+- Tailwind: Play CDN을 `https://cdn.tailwindcss.com/3.4.17`로 버전을 고정해 사용
+  (버전 없는 주소는 배포 시점마다 내용이 바뀔 수 있어 고정함)
+- 아이콘: Heroicons(MIT)의 SVG를 템플릿에 직접 넣음. 아이콘용 외부 스크립트는 불러오지 않음
+- 직접 작성했던 CSS 파일 2개(admin-ui/layout.css, settings-ui/settings.css)는 Tailwind로 대체되어 삭제
+
+[구현 내용]
+- 공통 레이아웃 `templates/admin/layout.html`
+  - 상단 헤더(고정): 브랜드 `javaboard Admin`, 로그인 계정 이름, 로그아웃 버튼(CSRF 토큰 자동 포함)
+  - 좌측 사이드바(어두운 배경): 대시보드, 사이트 설정, 감사 로그. 현재 메뉴는 인디고 배경으로 강조하고 `aria-current="page"` 부여
+  - md(768px) 미만에서는 사이드바가 헤더 아래 가로 메뉴로 바뀌고, 넘치면 가로 스크롤
+- 사이트 설정 화면 `templates/admin/site-settings.html`
+  - 목록 테이블과 입력 폼을 각각 카드로 구성
+  - 넓은 화면(xl, 1280px 이상)에서는 목록(3/5)과 폼(2/5)을 나란히, 그보다 좁으면 위아래로 배치
+  - 입력 칸 포커스 링, 읽기 전용 키 입력 칸 회색 처리, 버튼 비활성 상태, 저장 성공·오류·세션 만료 안내 스타일 적용
+- `settings.js`
+  - 동적으로 만드는 표 행·셀·수정 버튼과 오류 목록에 Tailwind 클래스 추가
+  - 조회·저장·CSRF 헤더·오류 처리 로직은 변경 없음
+- 대시보드·감사 로그 "준비 중" 화면도 같은 스타일로 변경
+
+[변경 파일]
+- 수정: src/main/resources/templates/admin/layout.html
+- 수정: src/main/resources/templates/admin/site-settings.html
+- 수정: src/main/resources/templates/admin/coming-soon.html
+- 수정: src/main/resources/static/admin/settings-ui/settings.js
+- 삭제: src/main/resources/static/admin/admin-ui/layout.css
+- 삭제: src/main/resources/static/admin/settings-ui/settings.css
+- 수정: src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java
+  (삭제한 CSS 파일 확인 대신 Tailwind 스크립트·브랜드 표시 확인, 메뉴 강조 판정을 class 목록 안의 `active` 기준으로 변경)
+
+[테스트]
+- `./gradlew test --rerun-tasks`: 44개 테스트 전원 통과 (요구사항의 기존 42개 + 직전 작업에서 추가한 2개)
+
+[실제 서버 확인]
+- 로컬 PostgreSQL로 `./gradlew bootRun` 기동 후 HTTP 요청으로 확인
+  - admin 로그인 → `/admin/settings`로 이동
+  - `/admin/settings`, `/admin/dashboard`, `/admin/audit-logs`, settings.js 모두 200
+  - 페이지에 Tailwind 스크립트, 메뉴 강조, 계정 이름, CSRF 토큰이 포함된 로그아웃 폼 확인
+  - 고정한 Tailwind CDN 주소가 200(text/javascript)으로 응답하는 것 확인
+
+[남은 일 / 확인하지 못한 점]
+- 브라우저 확장이 연결되지 않아 실제 화면 모양(데스크톱·모바일 폭)은 눈으로 확인하지 못함. 사용자가 브라우저에서 확인 필요
+- Tailwind Play CDN은 Tailwind 공식 문서상 개발용이며 운영 환경에는 권장되지 않음
+  - 관리자 화면이 외부 CDN 스크립트를 실행하므로, CDN 장애 시 스타일이 빠지고 CDN이 변조되면 관리자 세션에서 임의 스크립트가 실행될 위험이 있음
+  - 운영 전에는 Tailwind standalone CLI(Node.js 불필요)로 빌드 시 CSS 파일을 생성해 정적 리소스로 제공하는 방식으로 바꾸는 것을 권장
+- 로그인 화면(`/login`)은 관리자 레이아웃 범위가 아니라서 기존 스타일 유지

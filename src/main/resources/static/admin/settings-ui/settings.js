@@ -11,7 +11,14 @@ const loginHelp = document.querySelector("#login-help");
 const reload = document.querySelector("#reload");
 const newSetting = document.querySelector("#new-setting");
 const save = document.querySelector("#save");
-const fieldLabels = { settingKey: "설정 키", settingValue: "설정 값", valueType: "값 유형", description: "설명" };
+// Tailwind classes for the key, value, type and description cells.
+const cellClasses = [
+    "px-4 py-3 font-mono text-xs font-medium text-slate-900 break-all",
+    "px-4 py-3 whitespace-pre-wrap break-all text-slate-700 min-w-[10rem]",
+    "px-4 py-3",
+    "px-4 py-3 text-slate-500 min-w-[8rem]"
+];
+const fieldLabels ={ settingKey: "설정 키", settingValue: "설정 값", valueType: "값 유형", description: "설명" };
 let saving = false;
 let ready = false;
 
@@ -45,6 +52,7 @@ function showError(error, fallback) {
     errors.append(message);
     if (error.fields && typeof error.fields === "object") {
         const list = document.createElement("ul");
+        list.className = "mt-1 list-disc space-y-0.5 pl-5";
         for (const [field, messages] of Object.entries(error.fields)) {
             if (!Array.isArray(messages)) {
                 continue;
@@ -71,11 +79,17 @@ function renderSettings(settings) {
     rows.replaceChildren();
     for (const setting of settings) {
         const row = rows.insertRow();
-        for (const value of [setting.settingKey, setting.settingValue, setting.valueType, setting.description]) {
-            row.insertCell().textContent = value ?? "—";
-        }
+        row.className = "align-top hover:bg-slate-50";
+        const values = [setting.settingKey, setting.settingValue, setting.valueType, setting.description];
+        values.forEach((value, index) => {
+            const cell = row.insertCell();
+            cell.className = cellClasses[index];
+            cell.textContent = value ?? "—";
+        });
         const button = document.createElement("button");
         button.type = "button";
+        button.className = "rounded-md px-2.5 py-1 text-sm font-medium text-indigo-600 hover:bg-indigo-50 "
+            + "focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
         button.textContent = "수정";
         button.setAttribute("aria-label", `${setting.settingKey} 수정`);
         button.addEventListener("click", () => {
@@ -83,7 +97,9 @@ function renderSettings(settings) {
                 editSetting(setting);
             }
         });
-        row.insertCell().append(button);
+        const actions = row.insertCell();
+        actions.className = "px-4 py-3 text-right";
+        actions.append(button);
     }
 }
 

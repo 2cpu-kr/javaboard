@@ -4,57 +4,100 @@
 <head>
     <title>사이트 설정 관리 | Javaboard</title>
     <th:block th:fragment="assets">
-        <link rel="stylesheet" th:href="@{/admin/settings-ui/settings.css}">
         <script defer th:src="@{/admin/settings-ui/settings.js}"></script>
     </th:block>
 </head>
 <body>
-<main id="content">
-    <header class="page-header">
-        <h1>사이트 설정 관리</h1>
-        <p>등록된 설정을 확인하고 사이트 운영에 필요한 값을 관리합니다.</p>
-    </header>
-    <section class="card" aria-labelledby="list-title">
-        <div class="section-heading">
-            <h2 id="list-title">등록된 설정</h2>
-            <button type="button" id="reload">새로고침</button>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl">
+        <header class="mb-6">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">사이트 설정 관리</h1>
+            <p class="mt-1 text-sm text-slate-500">등록된 설정을 확인하고 사이트 운영에 필요한 값을 관리합니다.</p>
+        </header>
+
+        <div class="grid gap-6 xl:grid-cols-5">
+            <section class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm xl:col-span-3" aria-labelledby="list-title">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                    <div>
+                        <h2 id="list-title" class="text-base font-semibold text-slate-900">등록된 설정</h2>
+                        <p id="list-status" role="status" class="mt-0.5 text-sm text-slate-500">설정 목록을 불러오는 중입니다.</p>
+                    </div>
+                    <button type="button" id="reload"
+                            class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
+                        새로고침
+                    </button>
+                </div>
+                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="등록된 설정 표">
+                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        <tr>
+                            <th scope="col" class="px-4 py-3">키</th>
+                            <th scope="col" class="px-4 py-3">값</th>
+                            <th scope="col" class="px-4 py-3">유형</th>
+                            <th scope="col" class="px-4 py-3">설명</th>
+                            <th scope="col" class="px-4 py-3 text-right">관리</th>
+                        </tr>
+                        </thead>
+                        <tbody id="settings" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="rounded-xl border border-slate-200 bg-white shadow-sm xl:col-span-2" aria-labelledby="form-title">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                    <h2 id="form-title" class="text-base font-semibold text-slate-900">설정 추가</h2>
+                    <button type="button" id="new-setting"
+                            class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                        새 설정
+                    </button>
+                </div>
+                <div class="px-5 py-4">
+                    <p class="mb-4 text-sm text-slate-500">기존 키를 저장하면 해당 설정을 수정합니다. 설명을 비워두면 기존 설명을 유지합니다.</p>
+                    <form id="setting-form" method="post" class="space-y-4">
+                        <div>
+                            <label for="settingKey" class="block text-sm font-medium text-slate-700">설정 키</label>
+                            <input id="settingKey" name="settingKey" maxlength="100" required placeholder="예: site.title"
+                                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 read-only:bg-slate-100 read-only:text-slate-500">
+                        </div>
+                        <div>
+                            <label for="settingValue" class="block text-sm font-medium text-slate-700">설정 값</label>
+                            <textarea id="settingValue" name="settingValue" rows="4" maxlength="10000" aria-describedby="value-help"
+                                      class="mt-1 block w-full resize-y rounded-md border border-slate-300 px-3 py-2 font-mono text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+                            <small id="value-help" class="mt-1 block text-xs text-slate-500">빈 값을 허용합니다. 최대 10,000자까지 입력할 수 있습니다.</small>
+                        </div>
+                        <div>
+                            <label for="valueType" class="block text-sm font-medium text-slate-700">값 유형</label>
+                            <select id="valueType" name="valueType" required
+                                    class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                                <option value="STRING">STRING</option>
+                                <option value="BOOLEAN">BOOLEAN</option>
+                                <option value="NUMBER">NUMBER</option>
+                                <option value="JSON">JSON</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="description" class="block text-sm font-medium text-slate-700">설명</label>
+                            <input id="description" name="description" maxlength="255"
+                                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                        </div>
+                        <button type="submit" id="save" disabled
+                                class="inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                            설정 저장
+                        </button>
+                    </form>
+                    <p id="save-status" role="status" hidden class="mt-4 rounded-md bg-green-50 px-3 py-2 text-sm text-green-700"></p>
+                    <div id="errors" role="alert" class="mt-4 text-sm text-red-700 empty:hidden"></div>
+                </div>
+            </section>
         </div>
-        <p id="list-status" role="status">설정 목록을 불러오는 중입니다.</p>
-        <div class="table-scroll" tabindex="0" role="region" aria-label="등록된 설정 표">
-            <table>
-                <thead><tr><th scope="col">키</th><th scope="col">값</th><th scope="col">유형</th><th scope="col">설명</th><th scope="col">관리</th></tr></thead>
-                <tbody id="settings"></tbody>
-            </table>
-        </div>
-    </section>
-    <section class="card" aria-labelledby="form-title">
-        <div class="section-heading">
-            <h2 id="form-title">설정 추가</h2>
-            <button type="button" id="new-setting">새 설정</button>
-        </div>
-        <p>기존 키를 저장하면 해당 설정을 수정합니다. 설명을 비워두면 기존 설명을 유지합니다.</p>
-        <form id="setting-form" method="post">
-            <label for="settingKey">설정 키</label>
-            <input id="settingKey" name="settingKey" maxlength="100" required placeholder="예: site.title">
-            <label for="settingValue">설정 값</label>
-            <textarea id="settingValue" name="settingValue" rows="4" maxlength="10000" aria-describedby="value-help"></textarea>
-            <small id="value-help">빈 값을 허용합니다. 최대 10,000자까지 입력할 수 있습니다.</small>
-            <label for="valueType">값 유형</label>
-            <select id="valueType" name="valueType" required>
-                <option value="STRING">STRING</option>
-                <option value="BOOLEAN">BOOLEAN</option>
-                <option value="NUMBER">NUMBER</option>
-                <option value="JSON">JSON</option>
-            </select>
-            <label for="description">설명</label>
-            <input id="description" name="description" maxlength="255">
-            <button type="submit" id="save" disabled>설정 저장</button>
-        </form>
-        <p id="save-status" role="status" hidden></p>
-        <div id="errors" role="alert"></div>
-    </section>
-    <p id="login-help" hidden>세션이 만료되었습니다. <a th:href="@{/admin/settings}">다시 로그인</a>하세요.</p>
-    <noscript>설정 관리 화면을 사용하려면 JavaScript를 활성화하세요.</noscript>
+
+        <p id="login-help" hidden class="mt-6 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            세션이 만료되었습니다. <a th:href="@{/admin/settings}" class="font-semibold underline">다시 로그인</a>하세요.
+        </p>
+        <noscript><p class="mt-6 text-sm text-red-700">설정 관리 화면을 사용하려면 JavaScript를 활성화하세요.</p></noscript>
+    </div>
 </main>
 </body>
 </html>

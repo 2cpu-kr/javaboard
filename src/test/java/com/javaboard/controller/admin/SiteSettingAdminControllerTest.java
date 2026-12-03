@@ -205,18 +205,15 @@ class SiteSettingAdminControllerTest {
             assertThat(page.statusCode()).isEqualTo(200);
             assertThat(page.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(value ->
                     assertThat(value).startsWith(MediaType.TEXT_HTML_VALUE));
-            assertThat(page.body()).contains("사이트 설정 관리", "settings-ui/settings.js", "settings-ui/settings.css",
+            assertThat(page.body()).contains("사이트 설정 관리", "settings-ui/settings.js",
+                    "<script src=\"https://cdn.tailwindcss.com/3.4.17\"></script>",
                     "id=\"settingKey\"", "id=\"settingValue\"", "id=\"valueType\"", "id=\"description\"");
-            assertThat(page.body()).containsSubsequence("class=\"sidebar\"", "id=\"content\"", "id=\"setting-form\"");
-            assertThat(client.send(request("/admin/admin-ui/layout.css", null).build(),
-                    HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
+            assertThat(page.body()).containsSubsequence("<aside class=\"sidebar ", "id=\"content\"", "id=\"setting-form\"");
 
             var script = client.send(request("/admin/settings-ui/settings.js", null).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
             assertThat(script.body()).contains("X-XSRF-TOKEN", "../api/admin/settings");
-            assertThat(client.send(request("/admin/settings-ui/settings.css", null).build(),
-                    HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
 
             var api = request(PATH, null).build();
             assertThat(client.send(api, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
@@ -251,12 +248,13 @@ class SiteSettingAdminControllerTest {
             for (var entry : pages.entrySet()) {
                 var page = client.send(htmlRequest(entry.getKey()).build(), HttpResponse.BodyHandlers.ofString());
                 assertThat(page.statusCode()).isEqualTo(200);
-                assertThat(page.body()).contains("/admin/admin-ui/layout.css", "<strong>test-admin</strong>",
+                assertThat(page.body()).contains("cdn.tailwindcss.com", "javaboard <span class=\"text-indigo-600\">Admin</span>",
+                        ">test-admin</span>",
                         "href=\"/admin/dashboard\"", "href=\"/admin/settings\"", "href=\"/admin/audit-logs\"");
                 var links = Pattern.compile("<a href=\"(/admin/[^\"]+)\"([^>]*)>").matcher(page.body());
                 var highlighted = new java.util.ArrayList<String>();
                 while (links.find()) {
-                    if (links.group(2).contains("class=\"active\"")) {
+                    if (Pattern.compile("class=\"[^\"]*\\bactive\\b").matcher(links.group(2)).find()) {
                         assertThat(links.group(2)).contains("aria-current=\"page\"");
                         highlighted.add(links.group(1));
                     }

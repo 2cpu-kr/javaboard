@@ -27,4 +27,5 @@ Work prompts are written in Gemini and pasted here. For every work prompt, save 
 - File: `docs/prompts/YYYY-MM-DD-<task-in-kebab-case>.txt` (date the work was done, short English task name).
 - Content: the prompt verbatim, then a line `--- 답변, <model name>`, then the result summary in Korean: what changed, changed files, test result (e.g. `./gradlew test` N tests PASS), and anything left undone or unverified.
 - Write it when the work is finished, and commit it together with the code change.
-- Do not edit existing files under `docs/prompts/`; they are a record of past work.
+- Also update the progress snapshot in `docs/prompts/README.md` (sections "1. 완료된 핵심 작업", "2. 현재 상태", "3. 다음 진행 작업"): add a checked item for the finished work, refresh the current state (including the test count), and list follow-up/unverified items as next work. Commit it with the same change.
+- Do not edit existing prompt log `.txt` files under `docs/prompts/`; they are a record of past work. `docs/prompts/README.md` is the only file there that is updated.
