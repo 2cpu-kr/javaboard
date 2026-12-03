@@ -61,6 +61,7 @@ EOF
 - [x] 프롬프트 기록 규칙 수립: 작업마다 `docs/prompts/YYYY-MM-DD-작업명.txt` 기록 + 이 README 진행 현황 갱신
 - [x] 관리자 Web UI 좌측 사이드바 레이아웃 개편 (Thymeleaf 공통 레이아웃, 헤더 로그아웃 CSRF, 대시보드·감사 로그 준비 중 화면, 총 44개 테스트 PASS)
 - [x] 관리자 Web UI Tailwind CSS 도입 및 L자형 레이아웃 (Play CDN 3.4.17 고정, Heroicons 인라인 SVG, 총 44개 테스트 PASS)
+- [x] 사이트 설정 폼: BOOLEAN 유형 값을 true/false 라디오 버튼으로 선택 (총 44개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V1 적용. 테스트는 H2 + Hibernate 스키마 생성으로 실행(Flyway 미검증)
@@ -75,4 +76,6 @@ EOF
 - [ ] 대시보드 화면(`/admin/dashboard`) 구현
 - [ ] 운영 전 Tailwind Play CDN → Tailwind standalone CLI 빌드 CSS로 전환 (외부 스크립트 의존 제거)
 - [ ] 로그아웃 후 로그인 화면 안내 문구 표시, 로그아웃 감사 로그 기록 여부 결정
+- [ ] 서버에서 BOOLEAN 유형 값이 true/false인지 검증할지 결정 (현재는 화면에서만 제한)
+- [ ] 관리자 화면 JavaScript 동작(라디오 전환·저장) 브라우저 테스트 방안 검토
 - [ ] 테스트 DB를 PostgreSQL(Testcontainers 등)로 검증할지 검토 — Flyway 마이그레이션 검증 목적

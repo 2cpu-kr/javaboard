@@ -207,7 +207,8 @@ class SiteSettingAdminControllerTest {
                     assertThat(value).startsWith(MediaType.TEXT_HTML_VALUE));
             assertThat(page.body()).contains("사이트 설정 관리", "settings-ui/settings.js",
                     "<script src=\"https://cdn.tailwindcss.com/3.4.17\"></script>",
-                    "id=\"settingKey\"", "id=\"settingValue\"", "id=\"valueType\"", "id=\"description\"");
+                    "id=\"settingKey\"", "id=\"settingValue\"", "id=\"valueType\"", "id=\"description\"",
+                    "name=\"settingValueBoolean\" value=\"true\"", "name=\"settingValueBoolean\" value=\"false\"");
             assertThat(page.body()).containsSubsequence("<aside class=\"sidebar ", "id=\"content\"", "id=\"setting-form\"");
 
             var script = client.send(request("/admin/settings-ui/settings.js", null).build(),

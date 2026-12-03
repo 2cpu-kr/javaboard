@@ -11,6 +11,9 @@ const loginHelp = document.querySelector("#login-help");
 const reload = document.querySelector("#reload");
 const newSetting = document.querySelector("#new-setting");
 const save = document.querySelector("#save");
+const textValue = document.querySelector("#text-value");
+const booleanValue = document.querySelector("#boolean-value");
+const booleanRadios = [...booleanValue.querySelectorAll("input[type=radio]")];
 // Tailwind classes for the key, value, type and description cells.
 const cellClasses = [
     "px-4 py-3 font-mono text-xs font-medium text-slate-900 break-all",
@@ -103,20 +106,62 @@ function renderSettings(settings) {
     }
 }
 
+function checkedBoolean() {
+    return booleanRadios.find(radio => radio.checked)?.value ?? null;
+}
+
+// BOOLEAN values use the true/false radios; other types use the text area.
+// Only the visible input is enabled, so the hidden one is left out of the submitted form data.
+function showValueInput(isBoolean, value) {
+    textValue.hidden = isBoolean;
+    booleanValue.hidden = !isBoolean;
+    fields.settingValue.disabled = isBoolean;
+    const normalized = String(value ?? "").trim().toLowerCase();
+    for (const radio of booleanRadios) {
+        radio.disabled = !isBoolean;
+        radio.required = isBoolean;
+        radio.checked = isBoolean && radio.value === normalized;
+    }
+    if (!isBoolean) {
+        fields.settingValue.value = value ?? "";
+    }
+}
+
+function focusValueInput() {
+    if (booleanValue.hidden) {
+        fields.settingValue.focus();
+    } else {
+        (booleanRadios.find(radio => radio.checked) ?? booleanRadios[0]).focus();
+    }
+}
+
 function editSetting(setting) {
     form.reset();
     fields.settingKey.readOnly = Boolean(setting);
     document.querySelector("#form-title").textContent = setting ? "설정 수정" : "설정 추가";
     if (setting) {
         fields.settingKey.value = setting.settingKey;
-        fields.settingValue.value = setting.settingValue;
         fields.valueType.value = setting.valueType;
         fields.description.value = setting.description ?? "";
     }
+    showValueInput(fields.valueType.value === "BOOLEAN", setting?.settingValue ?? "");
     errors.replaceChildren();
     saveStatus.hidden = true;
-    (setting ? fields.settingValue : fields.settingKey).focus();
+    if (setting) {
+        focusValueInput();
+    } else {
+        fields.settingKey.focus();
+    }
 }
+
+fields.valueType.addEventListener("change", () => {
+    const isBoolean = fields.valueType.value === "BOOLEAN";
+    if (isBoolean === !booleanValue.hidden) {
+        return;
+    }
+    // Carry the current value over so switching types does not silently drop it.
+    showValueInput(isBoolean, isBoolean ? fields.settingValue.value : checkedBoolean() ?? "");
+});
 
 async function loadSettings() {
     reload.disabled = true;
@@ -153,6 +198,10 @@ form.addEventListener("submit", async event => {
     }
 
     const payload = Object.fromEntries(new FormData(form));
+    if ("settingValueBoolean" in payload) {
+        payload.settingValue = payload.settingValueBoolean;
+        delete payload.settingValueBoolean;
+    }
     saving = true;
     save.disabled = reload.disabled = newSetting.disabled = true;
     try {
