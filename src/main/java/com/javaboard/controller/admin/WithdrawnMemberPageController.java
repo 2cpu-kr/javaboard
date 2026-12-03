@@ -22,7 +22,7 @@ public class WithdrawnMemberPageController {
         this.service = service;
     }
 
-    /** Lists withdrawn members, most recently withdrawn first, paged by {@code admin.page_size}. {@code page} is 1-based. */
+    /** Lists withdrawn members, newest sign-up first, paged by {@code admin.page_size}. {@code page} is 1-based. */
     @GetMapping(value = "/admin/withdrawn-members", produces = MediaType.TEXT_HTML_VALUE)
     public String withdrawnMembers(@RequestParam(defaultValue = "1") int page, Model model, CsrfToken csrfToken) {
         // Load the token now so the XSRF-TOKEN cookie is set before the page's script sends API requests.

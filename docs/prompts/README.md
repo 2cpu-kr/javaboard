@@ -81,28 +81,33 @@ EOF
 - [x] 관리자 관리 목록도 4열·2줄 행으로 개선(아이디+보호됨/이메일, 역할·상태/생성일) (총 96개 테스트 PASS)
 - [x] 마지막 로그인 일시·IP 표시: V2 마이그레이션으로 `users.last_login_ip` 추가, 폼 로그인 성공 시 `last_login_at`·`last_login_ip` 기록, 관리자·회원·탈퇴 회원 목록의 가입일(생성일) 위에 표시 (총 97개 테스트 PASS)
 - [x] 로그인 IP를 세 목록에서 독립된 "로그인 IP" 열로 분리(커뮤니티 운영에서 중요한 정보라 눈에 띄게 표시) (총 97개 테스트 PASS)
+- [x] 코드 리뷰 반영: 비밀번호 변경 시 기존 로그인 세션 종료(관리자·회원 공통, `CredentialSessionGuard`), 그룹 삭제 시 ACL 규칙 정리, 탈퇴 회원 목록을 가입순 내림차순으로, 로그인 기록 실패·Flyway V1/V2 마이그레이션 테스트 추가 (총 107개 테스트 PASS)
+- [x] 2차 코드 리뷰 반영: 끊긴 세션의 동시 요청 500 방지, 본인 비밀번호 변경 시 커밋 후 세션 갱신, 정적 파일은 세션 검사 생략, 실제 PostgreSQL 마이그레이션 테스트(환경변수 opt-in) 추가 (총 112개 PASS, 1개 SKIP)
+- [x] 3차 코드 리뷰 반영: 세션 검사 생략을 정적 파일 위치(GET /admin/*-ui/**)로 한정, 본인 비밀번호 변경 중 동시 요청 시 대기 지문 인정, PostgreSQL 테스트 스키마 이름 실행마다 무작위, CLAUDE.md 테스트 설명 갱신 (총 115개 PASS, 1개 SKIP)
+- [x] 최종 코드 리뷰 반영: 세션에 비밀번호 지문을 저장하지 못하면 로그인 실패로 처리, 지문 없는 로그인 세션은 끊음, 마이그레이션 테스트가 버전 목록을 고정하지 않도록 수정(V3 추가 시 테스트 수정 불필요) (총 118개 PASS, 1개 SKIP)
 
 ## 2. 현재 상태 (Current Architecture State)
-- DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행(Flyway 미검증)
+- DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
 - Security: Form Login 성공 시 `/admin/dashboard`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS. 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 97개 단위/통합 테스트 전원 통과 (`./gradlew test`)
+- Total Quality Gate: 118개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
 - [ ] 관리자 관리 화면 모달(추가·수정·삭제) 브라우저 동작 확인
 - [ ] 관리자 활성/비활성 전환, 역할 변경 여부 결정
-- [ ] 비밀번호 변경 시 해당 계정의 기존 세션 만료 여부 결정
 - [ ] 회원 관리·회원그룹 관리 화면 모달·차단 확인창 브라우저 동작 확인
 - [ ] 헤더 알림 영역 브라우저 확인(모바일 폭에서 긴 문구 말줄임 포함)
 - [ ] 탈퇴 회원 복구(탈퇴 취소) 필요 여부 결정, 여러 회원 한 번에 삭제·완전 삭제(스팸 일괄 처리), 오래된 탈퇴 회원 자동 완전 삭제 정책
 - [ ] 회원 삭제·완전 삭제 화면 브라우저 확인
 - [ ] 같은 IP를 쓰는 회원 찾기(IP로 회원 검색·필터, 다중 계정 확인) 필요 여부 검토
-- [ ] 회원용 로그인 화면이 생기면 같은 `LastLoginSuccessHandler`를 연결해 회원의 마지막 로그인 기록. 리버스 프록시 뒤에 둘 경우 실제 클라이언트 IP(X-Forwarded-For) 처리 검토
+- [ ] 회원용 로그인 화면이 생기면 같은 `LastLoginSuccessHandler`·`CredentialSessionGuard`를 연결(마지막 로그인 기록, 비밀번호 변경 시 세션 종료)
+- [ ] 회원 차단·탈퇴 시에도 기존 세션을 끊을지 결정, 세션이 끊겨 로그인 화면으로 갈 때 안내 문구 표시 여부
+- [ ] 동시 요청 시 그룹 삭제·부여 경합(삭제 확인과 삭제 사이에 부여된 소속이 함께 지워질 수 있음) 처리 여부
 - [ ] 회원 정보 수정(이메일·닉네임·비밀번호 초기화), 탈퇴 처리, 회원 검색·필터(아이디·그룹·상태)
 - [ ] 회원그룹 정렬 순서, 그룹별 회원 목록·필터
 - [ ] 감사 로그 필터·검색 (작업 구분, 성공 여부, 기간)
@@ -113,4 +118,4 @@ EOF
 - [ ] 설정 저장 시 값 검증 여부 결정: BOOLEAN(true/false), NUMBER(숫자), `admin.page_size`(1~100). 현재는 저장 시 검증 없음
 - [ ] 관리자 화면 JavaScript 동작(라디오 전환·저장) 브라우저 테스트 방안 검토
 - [ ] 운영 프록시(Nginx 등) 뒤 실제 사용자 IP 기록: `X-Forwarded-For` 처리 + 신뢰 프록시 설정
-- [ ] 테스트 DB를 PostgreSQL(Testcontainers 등)로 검증할지 검토 — Flyway 마이그레이션 검증 목적
+- [ ] CI에서 PostgreSQL 마이그레이션 테스트를 돌릴지(PostgreSQL 서비스 또는 Docker/Testcontainers 준비) 결정

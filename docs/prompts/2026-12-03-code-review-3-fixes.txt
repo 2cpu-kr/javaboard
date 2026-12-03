@@ -1,0 +1,27 @@
+한번 더 리뷰를 해줘
+(리뷰 결과 4건에 대한 답) Fix all four
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 코드 리뷰 (커밋 전 1·2차 리뷰 반영분, 4건) → 모두 수정
+1. 정적 파일 판단이 URL 확장자만 봐서, 나중에 문자열 경로 변수를 받는 API가 생기면 끊겨야 할 세션이 'site.logo.svg' 같은 주소로 검사를 피할 수 있음
+   → 확장자 대신 실제 정적 파일 위치(GET /admin/*-ui/**)로만 판단. PUT /api/admin/settings/site.logo.svg 같은 요청도 검사됨.
+2. 본인 비밀번호 변경 시 커밋 직후~세션 지문 갱신 사이에 같은 세션의 다른 요청이 들어오면 본인이 로그아웃될 수 있음
+   → 변경 중에는 새 비밀번호 지문을 '대기 지문'으로 함께 인정. 커밋되면 새 지문으로 바꾸고, 롤백되면 기존 지문 유지. 두 경우 모두 대기 지문 삭제.
+3. 실제 PostgreSQL 마이그레이션 테스트의 스키마 이름이 고정이라, 중단된 실행이 남긴 스키마를 재사용하면 V1부터 새로 적용하지 않음
+   → 실행마다 무작위 이름(javaboard_migration_test_xxxxxxxxxxxx) 사용 후 삭제.
+4. CLAUDE.md에 "테스트는 Flyway 마이그레이션을 검증하지 않는다"고 적혀 있어 실제와 다름
+   → CLAUDE.md Commands에 FlywayMigrationTest(H2 PostgreSQL 모드)와 PostgresFlywayMigrationTest(환경변수 opt-in, 실행 방법) 설명으로 수정.
+
+## 변경 파일
+- src/main/java/com/javaboard/security/CredentialSessionGuard.java
+- src/test/java/com/javaboard/security/CredentialSessionGuardUnitTest.java (정적 경로 판단, 확장자로 끝나는 API 요청 검사, 롤백 시 기존 지문 유지, 변경 중 동시 요청 유지 테스트 추가)
+- src/test/java/com/javaboard/db/PostgresFlywayMigrationTest.java
+- CLAUDE.md, docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 115개 PASS, 1개 SKIP(PostgresFlywayMigrationTest: 환경변수 없을 때 건너뜀)
+- 로컬 PostgreSQL(app_db)로 PostgresFlywayMigrationTest 실행: 1개 PASS. 실행 뒤 javaboard_migration_test* 스키마 0개, public 스키마 v2 그대로 확인.
+
+## 미확인
+- 브라우저에서 직접 확인하지 않았습니다(서버 재시작, 동작은 테스트로 확인).

@@ -13,6 +13,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByUsername(String username);
 
+    /** Only the password hash, for the per-request session check. */
+    @Query("select u.passwordHash from User u where u.id = :id")
+    Optional<String> findPasswordHashById(@Param("id") Long id);
+
     /** Users that are not administrators (no {@code admin_users} row) and whose status is not the given one. */
     @Query(value = "select u from User u where u.status <> :status and not exists (select 1 from AdminUser a where a.user = u)",
             countQuery = "select count(u) from User u where u.status <> :status and not exists (select 1 from AdminUser a where a.user = u)")

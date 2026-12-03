@@ -10,6 +10,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.security.CredentialSessionGuard;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AdminAccessLogService;
 import jakarta.persistence.EntityManager;
@@ -45,10 +46,12 @@ public class AdminUserService {
     private final CurrentAdmin currentAdmin;
     private final AdminAccessLogService auditService;
     private final EntityManager entityManager;
+    private final CredentialSessionGuard credentialGuard;
 
     public AdminUserService(AdminUserRepository adminUserRepository, UserRepository userRepository,
                             UserProfileRepository profileRepository, PasswordEncoder passwordEncoder,
-                            CurrentAdmin currentAdmin, AdminAccessLogService auditService, EntityManager entityManager) {
+                            CurrentAdmin currentAdmin, AdminAccessLogService auditService, EntityManager entityManager,
+                            CredentialSessionGuard credentialGuard) {
         this.adminUserRepository = adminUserRepository;
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
@@ -56,6 +59,7 @@ public class AdminUserService {
         this.currentAdmin = currentAdmin;
         this.auditService = auditService;
         this.entityManager = entityManager;
+        this.credentialGuard = credentialGuard;
     }
 
     /** Admin accounts that are not deleted, oldest first. */
@@ -124,7 +128,10 @@ public class AdminUserService {
             }
         }
         if (request.password() != null) {
-            user.setPasswordHash(passwordEncoder.encode(request.password()));
+            var hash = passwordEncoder.encode(request.password());
+            user.setPasswordHash(hash);
+            // Other sessions of this account end on their next request; the editor's own session stays.
+            credentialGuard.refreshCurrentSession(user.getId(), hash);
         }
 
         auditService.recordAdminAction("ADMIN_USER_UPDATE", "PUT", "/api/admin/users/{id}", "ADMIN_USER",

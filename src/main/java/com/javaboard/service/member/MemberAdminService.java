@@ -51,7 +51,6 @@ import java.util.Set;
 public class MemberAdminService {
 
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
-    private static final Sort RECENTLY_WITHDRAWN_FIRST = Sort.by(Sort.Direction.DESC, "withdrawnAt", "id");
     private static final DateTimeFormatter CREATED_AT_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
@@ -97,10 +96,10 @@ public class MemberAdminService {
         return users.map(user -> toView(user, profiles.get(user.getId()), groups.getOrDefault(user.getId(), List.of())));
     }
 
-    /** Withdrawn members, most recently withdrawn first; paged like {@link #findPage(int)}. */
+    /** Withdrawn members, newest sign-up first (same order as the member list); paged like {@link #findPage(int)}. */
     @Transactional(readOnly = true)
     public Page<WithdrawnMemberView> findWithdrawnPage(int page) {
-        var users = userRepository.findMembersWithStatus(MemberStatus.WITHDRAWN.name(), pageRequest(page, RECENTLY_WITHDRAWN_FIRST));
+        var users = userRepository.findMembersWithStatus(MemberStatus.WITHDRAWN.name(), pageRequest(page));
         Map<Long, UserProfile> profiles = new HashMap<>();
         profileRepository.findAllById(users.getContent().stream().map(User::getId).toList())
                 .forEach(profile -> profiles.put(profile.getUserId(), profile));
@@ -296,11 +295,7 @@ public class MemberAdminService {
     }
 
     private PageRequest pageRequest(int page) {
-        return pageRequest(page, NEWEST_FIRST);
-    }
-
-    private PageRequest pageRequest(int page, Sort sort) {
-        return PageRequest.of(Math.max(page, 1) - 1, listSettings.pageSize(), sort);
+        return PageRequest.of(Math.max(page, 1) - 1, listSettings.pageSize(), NEWEST_FIRST);
     }
 
     private static MemberGroupView toGroupView(UserGroup group) {

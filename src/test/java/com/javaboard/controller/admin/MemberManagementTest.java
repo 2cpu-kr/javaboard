@@ -342,6 +342,36 @@ class MemberManagementTest {
     }
 
     @Test
+    void withdrawnMembersAreListedNewestSignUpFirst() throws Exception {
+        Long older = createMember("order-older");
+        Long newer = createMember("order-newer");
+        // Withdraw the newer member first: the list still follows sign-up order, not withdrawal time.
+        assertThat(delete(API + "/" + newer, true).statusCode()).isEqualTo(204);
+        assertThat(delete(API + "/" + older, true).statusCode()).isEqualTo(204);
+
+        assertThat(page(WITHDRAWN_PAGE)).containsSubsequence(">order-newer</span>", ">order-older</span>");
+    }
+
+    @Test
+    void deletingAGroupAlsoRemovesTheAclRulesThatNameIt() throws Exception {
+        Long id = createGroup("ACL_GROUP", "ACL그룹");
+        String insert = "insert into acl_policies (resource_type, resource_key, action, subject_type, subject_key, effect, priority, created_at)"
+                + " values (?, ?, ?, ?, ?, 'ALLOW', 100, current_timestamp)";
+        jdbcTemplate.update(insert, "BOARD", "free", "WRITE", "GROUP", "ACL_GROUP");
+        jdbcTemplate.update(insert, "BOARD", "free", "READ", "GROUP", "ACL_GROUP");
+        jdbcTemplate.update(insert, "BOARD", "free", "WRITE", "GROUP", "OTHER_GROUP");
+        jdbcTemplate.update(insert, "BOARD", "free", "DELETE", "ROLE", "ACL_GROUP");
+
+        assertThat(deleteGroup(id, true).statusCode()).isEqualTo(204);
+
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from acl_policies where subject_type = 'GROUP' and subject_key = 'ACL_GROUP'", Integer.class)).isZero();
+        // Rules for other groups, and non-group subjects that happen to share the code, stay.
+        assertThat(jdbcTemplate.queryForObject(
+                "select count(*) from acl_policies where subject_key = 'OTHER_GROUP' or subject_type = 'ROLE'", Integer.class)).isEqualTo(2);
+    }
+
+    @Test
     void deletingAndPurgingNeedAnAdministratorWithCsrf() throws Exception {
         Long id = createMember("delete-csrf-target");
         assertThat(delete(API + "/" + id, false).statusCode()).isEqualTo(403);

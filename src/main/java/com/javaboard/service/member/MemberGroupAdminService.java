@@ -9,6 +9,7 @@ import com.javaboard.repository.security.UserGroupMemberRepository;
 import com.javaboard.repository.security.UserGroupRepository;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AdminAccessLogService;
+import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +23,8 @@ import java.util.Map;
 /**
  * Member group definitions ({@code user_groups}), managed by any administrator. The code is fixed once created;
  * the name, description and active flag can change. A group can be deleted only while no member holds it;
- * deactivating keeps existing memberships but stops new assignments. Every change is audited in the same transaction.
+ * deactivating keeps existing memberships but stops new assignments. Deleting also removes the ACL rules that name
+ * the group. Every change is audited in the same transaction.
  */
 @Service
 public class MemberGroupAdminService {
@@ -34,13 +36,16 @@ public class MemberGroupAdminService {
     private final UserGroupMemberRepository membershipRepository;
     private final CurrentAdmin currentAdmin;
     private final AdminAccessLogService auditService;
+    private final EntityManager entityManager;
 
     public MemberGroupAdminService(UserGroupRepository groupRepository, UserGroupMemberRepository membershipRepository,
-                                   CurrentAdmin currentAdmin, AdminAccessLogService auditService) {
+                                   CurrentAdmin currentAdmin, AdminAccessLogService auditService,
+                                   EntityManager entityManager) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.currentAdmin = currentAdmin;
         this.auditService = auditService;
+        this.entityManager = entityManager;
     }
 
     /** All groups, active or not, oldest first, with their member counts. */
@@ -92,6 +97,11 @@ public class MemberGroupAdminService {
             throw new BusinessException(HttpStatus.CONFLICT,
                     "소속 회원이 있는 그룹은 삭제할 수 없습니다. 회원에게서 그룹을 먼저 빼거나 비활성으로 바꾸세요.");
         }
+        // ACL rules name groups by code, which can be registered again later; drop them with the group.
+        entityManager.createQuery("delete from AclPolicy a where a.subjectType = :type and a.subjectKey = :code")
+                .setParameter("type", "GROUP")
+                .setParameter("code", group.getCode())
+                .executeUpdate();
         groupRepository.delete(group);
         auditService.recordAdminAction("GROUP_DELETE", "DELETE", "/api/admin/member-groups/{id}", "MEMBER_GROUP",
                 String.valueOf(groupId));

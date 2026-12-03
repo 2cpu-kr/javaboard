@@ -1,0 +1,51 @@
+더 하기 전에 코드리뷰를 해줘. 지금까지 작업한 것을
+(리뷰 결과 7건에 대한 답) 회원의 정렬 순서는 회원의 등록순서대로 내림으로. 프록시 주소가 찍히면 그 주소를 가지고 차단을 하거나 할 것이므로 문제 아님. 그룹 삭제할때, ACL도 같이 정리하면 문제 아님. 로그인 기록 실패, v2 마이그레이선 관련 테스트는 추가해줘
+관리자 비번 변경시 기존 로그인율 유지할 수 없게 해줘. 개인 회원도 동일. 탈퇴 회원이 그룹 삭제를 막는 것은 탈퇴 회원을 완전 삭제하면 되므로 문제 아님
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 코드 리뷰 (8d4f64b..HEAD, 7건)
+1. 탈퇴 회원의 그룹 소속이 그룹 삭제를 막고 회원 수에 포함됨 → 문제 아님(탈퇴 회원을 완전 삭제하면 해결). 규칙으로 문서화.
+2. 관리자 비밀번호 변경 후에도 기존 세션 유지 → 수정.
+3. 그룹 삭제와 그룹 부여 동시 실행 시 경합 → 이번에는 다루지 않음(다음 작업 후보로 기록).
+4. 탈퇴 회원 목록의 NULL 탈퇴일 정렬이 DB마다 다름 → 가입순 내림차순으로 변경해 해소.
+5. 프록시 뒤에서 로그인 IP가 프록시 주소 → 문제 아님(그 주소로 차단 등에 활용). 규칙으로 문서화.
+6. 그룹 삭제 후 같은 코드 재등록 시 ACL 규칙이 남음 → 그룹 삭제 시 ACL 정리.
+7. 로그인 기록 실패·V2 마이그레이션 테스트 없음 → 테스트 추가.
+
+## 변경 내용
+- 비밀번호 변경 시 기존 로그인 종료(관리자·회원 공통): CredentialSessionGuard 추가.
+  - 폼 로그인 성공 시 세션에 비밀번호 해시의 SHA-256 지문을 저장(해시 자체는 저장하지 않음).
+  - 두 보안 필터 체인(/api/**, 나머지)에서 요청마다 DB의 현재 해시 지문과 비교, 다르면 세션 무효화 → 화면은 로그인 페이지로, API는 401.
+  - 슈퍼 관리자가 자기 비밀번호를 바꾸면 그 화면의 세션은 유지하고, 같은 계정의 다른 세션만 끊김.
+  - 세션 저장소와 무관하게 동작(세션 속성만 사용). 회원은 아직 비밀번호 변경 화면이 없지만, 해시가 바뀌면 같은 방식으로 끊김.
+  - 이 기능 도입 전에 만들어진 세션은 첫 요청에서 지문을 기록하고 이후부터 검사.
+- 그룹 삭제 시 acl_policies에서 subject_type='GROUP', subject_key=그룹 코드인 규칙을 함께 삭제(같은 트랜잭션).
+- 탈퇴 회원 목록 정렬: 탈퇴일 순 → 가입(등록) 순 내림차순(회원 목록과 동일).
+- 테스트 추가
+  - LastLoginSuccessHandlerTest: 기록 성공 시 저장 후 이동, 기록 실패해도 로그인(이동) 진행.
+  - FlywayMigrationTest: H2(PostgreSQL 모드)에 V1·V2를 실제 적용하고 Hibernate validate로 엔티티와 스키마 일치 확인, V2 컬럼(VARCHAR(45), NULL 허용, IPv6 저장) 확인.
+  - CredentialSessionGuardTest: 다른 관리자 비밀번호 변경 시 그 세션 종료(화면 302→/login, API 401)·편집자 세션 유지·새 비밀번호로 로그인, 본인 변경 시 현재 세션 유지·다른 세션 종료, 회원 비밀번호 변경 시 세션 종료, 비밀번호가 그대로면 계속 유지.
+  - MemberManagementTest: 탈퇴 회원 가입순 정렬, 그룹 삭제 시 해당 그룹 ACL만 삭제.
+- 문서: DOMAIN_RULES.md(세션 종료, ACL 정리, 정렬, 로그인 IP 기준, 탈퇴 회원과 그룹 삭제).
+
+## 변경 파일
+- src/main/java/com/javaboard/security/CredentialSessionGuard.java (신규)
+- src/main/java/com/javaboard/config/SecurityConfig.java
+- src/main/java/com/javaboard/repository/member/UserRepository.java (findPasswordHashById)
+- src/main/java/com/javaboard/service/admin/AdminUserService.java
+- src/main/java/com/javaboard/service/member/MemberGroupAdminService.java, MemberAdminService.java
+- src/main/java/com/javaboard/controller/admin/WithdrawnMemberPageController.java (주석)
+- src/test/java/com/javaboard/security/CredentialSessionGuardTest.java, LastLoginSuccessHandlerTest.java (신규)
+- src/test/java/com/javaboard/db/FlywayMigrationTest.java (신규)
+- src/test/java/com/javaboard/controller/admin/MemberManagementTest.java
+- docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 107개 테스트 PASS
+- 실행 서버(PostgreSQL)에서 확인: 임시 관리자 verify-session 생성·로그인 → admin이 그 비밀번호 변경 → verify-session 세션 요청 401(브라우저 화면 요청이면 로그인 페이지로 이동), admin 세션은 200 유지 → 임시 관리자 삭제(탈퇴 처리)
+
+## 미확인 / 남은 일
+- 브라우저에서 세션이 끊긴 뒤 로그인 화면으로 가는 흐름은 직접 확인하지 않았습니다(끊겼다는 안내 문구는 없음).
+- 회원 차단·탈퇴 시 기존 세션 종료, 그룹 삭제·부여 경합은 이번 범위에서 제외했습니다.
+- 요청마다 비밀번호 해시 조회 쿼리 1회가 추가됩니다.

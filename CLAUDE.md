@@ -11,7 +11,8 @@
 ## Commands
 - Build & Test: `./gradlew test`
 - Run Server: `./gradlew bootRun` (requires PostgreSQL and `.env`; tests do not)
-- Tests run on in-memory H2 with Hibernate-generated schema, so they do not exercise Flyway migrations or PostgreSQL-specific behavior.
+- Tests run on in-memory H2. Most use a Hibernate-generated schema; `FlywayMigrationTest` applies the real Flyway migrations to H2 in PostgreSQL mode and validates the entities against them. H2's compatibility mode is not PostgreSQL.
+- Real PostgreSQL migration check (opt-in, skipped otherwise): set `JAVABOARD_PG_TEST_URL`, `JAVABOARD_PG_TEST_USERNAME`, `JAVABOARD_PG_TEST_PASSWORD` and run `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`. It migrates a throwaway `javaboard_migration_test_*` schema and drops it. Run it after changing a migration.
 
 ## Core Architecture & Rules
 - QA Gate: All existing unit/integration tests must keep passing on every change. Add tests for new behavior.

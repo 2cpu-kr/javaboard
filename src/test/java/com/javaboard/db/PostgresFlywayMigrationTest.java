@@ -1,0 +1,78 @@
+package com.javaboard.db;
+
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Runs the Flyway migrations on a real PostgreSQL and has Hibernate validate the entities against the result,
+ * complementing {@link FlywayMigrationTest} (H2 in PostgreSQL mode). Opt-in, because the regular test run must
+ * not need a database server: set {@code JAVABOARD_PG_TEST_URL} (plus {@code JAVABOARD_PG_TEST_USERNAME} and
+ * {@code JAVABOARD_PG_TEST_PASSWORD}) to a database where the user may create schemas. Everything happens in a
+ * throwaway schema with a random name that is dropped afterwards, so existing tables are not touched.
+ * A schema left behind by an interrupted run is named {@code javaboard_migration_test_*} and can be dropped by hand.
+ */
+@EnabledIfEnvironmentVariable(named = "JAVABOARD_PG_TEST_URL", matches = ".+")
+@SpringBootTest(properties = {
+        "spring.flyway.enabled=true",
+        "spring.flyway.create-schemas=true",
+        "spring.jpa.hibernate.ddl-auto=validate"
+})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class PostgresFlywayMigrationTest {
+
+    /** A new schema per run, so an interrupted earlier run or a parallel one can never be mistaken for this one. */
+    static final String SCHEMA = "javaboard_migration_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private Flyway flyway;
+
+    @DynamicPropertySource
+    static void datasource(DynamicPropertyRegistry registry) {
+        String url = System.getenv("JAVABOARD_PG_TEST_URL");
+        registry.add("spring.datasource.url", () -> url + (url.contains("?") ? "&" : "?") + "currentSchema=" + SCHEMA);
+        registry.add("spring.datasource.username", () -> System.getenv("JAVABOARD_PG_TEST_USERNAME"));
+        registry.add("spring.datasource.password", () -> System.getenv().getOrDefault("JAVABOARD_PG_TEST_PASSWORD", ""));
+        registry.add("spring.flyway.default-schema", () -> SCHEMA);
+        registry.add("spring.flyway.schemas", () -> SCHEMA);
+        registry.add("spring.jpa.properties.hibernate.default_schema", () -> SCHEMA);
+    }
+
+    @AfterAll
+    void dropSchema() {
+        jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+    }
+
+    @Test
+    void migrationsApplyOnPostgresqlAndMatchTheEntities() {
+        assertThat(jdbcTemplate.queryForObject("select current_schema()", String.class)).isEqualTo(SCHEMA);
+        var versions = jdbcTemplate.queryForList(
+                "select version from flyway_schema_history where success and version is not null order by installed_rank", String.class);
+        // Every migration on the classpath applied and none failed; later versions need no change here.
+        assertThat(flyway.info().pending()).isEmpty();
+        assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied() && !migration.getState().isFailed());
+        assertThat(versions).containsSubsequence("1", "2");
+
+        var column = jdbcTemplate.queryForMap("""
+                select data_type, character_maximum_length, is_nullable from information_schema.columns
+                where table_schema = ? and table_name = 'users' and column_name = 'last_login_ip'
+                """, SCHEMA);
+        assertThat(column.get("data_type")).isEqualTo("character varying");
+        assertThat(((Number) column.get("character_maximum_length")).intValue()).isEqualTo(45);
+        assertThat(column.get("is_nullable")).isEqualTo("YES");
+    }
+}

@@ -1,5 +1,6 @@
 package com.javaboard.config;
 
+import com.javaboard.security.CredentialSessionGuard;
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
 import com.javaboard.security.LastLoginSuccessHandler;
 import com.javaboard.security.ProblemAccessDeniedHandler;
@@ -18,6 +19,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
@@ -44,10 +46,12 @@ public class SecurityConfig {
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ProblemAuthenticationEntryPoint entryPoint,
                                               ProblemAccessDeniedHandler deniedHandler,
                                               DatabaseAdminAuthorizationManager adminAuthorization,
-                                              SecurityFailureAuditor auditor) throws Exception {
+                                              SecurityFailureAuditor auditor, CredentialSessionGuard credentialGuard)
+            throws Exception {
         var auditedEntryPoint = auditor.entryPoint(entryPoint);
         return http
                 .securityMatcher("/api/**")
+                .addFilterAfter(credentialGuard.filter(), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/admin/**").access(adminAuthorization)
@@ -62,7 +66,8 @@ public class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
-                                            SecurityFailureAuditor auditor, LastLoginService lastLoginService)
+                                            SecurityFailureAuditor auditor, LastLoginService lastLoginService,
+                                            CredentialSessionGuard credentialGuard)
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
         var html = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
@@ -70,7 +75,10 @@ public class SecurityConfig {
         var basic = new BasicAuthenticationEntryPoint();
         basic.setRealmName("Realm");
         var auditedBasic = auditor.entryPoint(basic);
+        var loginFailure = auditor.formLogin(new SimpleUrlAuthenticationFailureHandler(LOGIN_FAILURE_URL));
         return http
+                // Sessions end once the account's password changes (see CredentialSessionGuard).
+                .addFilterAfter(credentialGuard.filter(), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
@@ -87,10 +95,12 @@ public class SecurityConfig {
                 .formLogin(form -> form
                         .loginPage("/login")
                         // Always land on the dashboard, after recording the last login time and address.
-                        .successHandler(new LastLoginSuccessHandler(lastLoginService, dashboardRedirect()))
+                        // A sign-in whose session cannot remember the password fingerprint fails like a bad password.
+                        .successHandler(credentialGuard.rememberOnLogin(
+                                new LastLoginSuccessHandler(lastLoginService, dashboardRedirect()), loginFailure))
                         .failureUrl(LOGIN_FAILURE_URL)
                         // The audited handler preserves the configured failure redirect.
-                        .failureHandler(auditor.formLogin(new SimpleUrlAuthenticationFailureHandler(LOGIN_FAILURE_URL)))
+                        .failureHandler(loginFailure)
                         .permitAll())
                 .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
                 .build();
