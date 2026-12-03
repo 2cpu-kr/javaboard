@@ -1,0 +1,89 @@
+package com.javaboard.controller.admin;
+
+import com.javaboard.dto.admin.AdminUserCreateRequest;
+import com.javaboard.dto.admin.AdminUserUpdateRequest;
+import com.javaboard.dto.admin.AdminUserView;
+import com.javaboard.service.admin.AdminUserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/admin/users")
+@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@Tag(name = "Admin - Admin Users", description = "관리자 계정 관리 API")
+public class AdminUserApiController {
+
+    private final AdminUserService service;
+
+    public AdminUserApiController(AdminUserService service) {
+        this.service = service;
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "신규 관리자 등록",
+            description = "슈퍼 관리자만 호출할 수 있습니다. 새 계정은 ADMIN 역할로 만들어지며 비밀번호는 BCrypt로 저장됩니다. CSRF 토큰이 필요합니다.",
+            security = @SecurityRequirement(name = "basicAuth"))
+    @ApiResponse(responseCode = "201", description = "등록 성공", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "필드 검증 실패(필드별 메시지는 errors에 포함)",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = "슈퍼 관리자 권한 또는 유효한 CSRF 토큰 필요",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "아이디·이메일 중복",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    public AdminUserView create(@Valid @RequestBody AdminUserCreateRequest request) {
+        return service.create(request);
+    }
+
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "관리자 정보 수정",
+            description = "슈퍼 관리자만 호출할 수 있습니다. 이메일과 비밀번호만 바꿀 수 있고 아이디·역할은 바꿀 수 없습니다. "
+                    + "비밀번호를 비우면 기존 비밀번호를 유지합니다. 슈퍼 관리자 계정은 본인만 수정할 수 있습니다. CSRF 토큰이 필요합니다.",
+            security = @SecurityRequirement(name = "basicAuth"))
+    @ApiResponse(responseCode = "200", description = "수정 성공", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "필드 검증 실패(필드별 메시지는 errors에 포함)",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "403", description = "다른 슈퍼 관리자 계정, 슈퍼 관리자 권한 또는 CSRF 토큰 필요",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "관리자 계정 없음",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "이메일 중복",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    public AdminUserView update(@PathVariable Long id, @Valid @RequestBody AdminUserUpdateRequest request) {
+        return service.update(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @Operation(summary = "관리자 삭제",
+            description = "슈퍼 관리자만 호출할 수 있습니다. 계정을 탈퇴(WITHDRAWN)·비활성 처리하는 소프트 삭제이며, 슈퍼 관리자 계정은 삭제할 수 없습니다. CSRF 토큰이 필요합니다.",
+            security = @SecurityRequirement(name = "basicAuth"))
+    @ApiResponse(responseCode = "204", description = "삭제 성공")
+    @ApiResponse(responseCode = "403", description = "보호된 계정(슈퍼 관리자), 슈퍼 관리자 권한 또는 CSRF 토큰 필요",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "관리자 계정 없음",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    public void delete(@PathVariable Long id) {
+        service.delete(id);
+    }
+}

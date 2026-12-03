@@ -68,6 +68,12 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(exception, problem, HttpHeaders.EMPTY, status, request);
     }
 
+    @ExceptionHandler(BusinessException.class)
+    public @Nullable ResponseEntity<Object> handleBusinessException(BusinessException exception, WebRequest request) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(exception.getStatus(), exception.getMessage());
+        return handleExceptionInternal(exception, problem, HttpHeaders.EMPTY, exception.getStatus(), request);
+    }
+
     @ExceptionHandler(Exception.class)
     public @Nullable ResponseEntity<Object> handleUnexpectedException(Exception exception, WebRequest request) throws Exception {
         // Let Spring Security translate authentication and authorization failures.

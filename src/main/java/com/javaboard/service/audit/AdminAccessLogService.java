@@ -10,12 +10,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.time.format.DateTimeFormatter;
-import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.settings.AdminListSettings;
-import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.security.CurrentAdmin;
 import org.springframework.http.HttpHeaders;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,13 +27,13 @@ public class AdminAccessLogService {
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private final AdminAccessLogRepository repository;
-    private final AdminUserRepository adminUserRepository;
+    private final CurrentAdmin currentAdmin;
     private final AdminListSettings listSettings;
 
-    public AdminAccessLogService(AdminAccessLogRepository repository, AdminUserRepository adminUserRepository,
+    public AdminAccessLogService(AdminAccessLogRepository repository, CurrentAdmin currentAdmin,
                                  AdminListSettings listSettings) {
         this.repository = repository;
-        this.adminUserRepository = adminUserRepository;
+        this.currentAdmin = currentAdmin;
         this.listSettings = listSettings;
     }
 
@@ -84,25 +81,22 @@ public class AdminAccessLogService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordSiteSettingUpdate(String settingKey) {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof DatabaseUserPrincipal principal)
-                || principal.getAdminUserId() == null) {
-            throw new AccessDeniedException("An authenticated database administrator is required");
-        }
-        var admin = adminUserRepository.findByIdAndUser_Id(principal.getAdminUserId(), principal.getUserId())
-                .filter(candidate -> Boolean.TRUE.equals(candidate.getIsActive()))
-                .filter(candidate -> "ACTIVE".equals(candidate.getUser().getStatus()))
-                .filter(candidate -> "ADMIN".equals(candidate.getAdminRole()) || "SUPER_ADMIN".equals(candidate.getAdminRole()))
-                .orElseThrow(() -> new AccessDeniedException("The administrator no longer has access"));
+        recordAdminAction("SITE_SETTING_UPDATE", "PUT", "/api/admin/settings", "SITE_SETTING", settingKey);
+    }
 
+    /**
+     * Records a successful action by the signed-in administrator in the caller's transaction,
+     * so the log and the change commit or roll back together.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordAdminAction(String action, String httpMethod, String path, String targetType, String targetId) {
+        var admin = currentAdmin.require();
         var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
                 ? attributes.getRequest() : null;
         String ipAddress = request != null ? request.getRemoteAddr() : null;
         String userAgent = request != null ? request.getHeader(HttpHeaders.USER_AGENT) : null;
 
-        repository.save(new AdminAccessLog(admin.getUser(), admin, "SITE_SETTING_UPDATE", "PUT",
-                "/api/admin/settings", "SITE_SETTING", settingKey, true,
-                ipAddress, userAgent, "username=" + authentication.getName()));
+        repository.save(new AdminAccessLog(admin.getUser(), admin, action, httpMethod, path, targetType, targetId, true,
+                ipAddress, userAgent, "username=" + admin.getUser().getUsername()));
     }
 }

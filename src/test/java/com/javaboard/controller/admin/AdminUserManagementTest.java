@@ -1,0 +1,523 @@
+package com.javaboard.controller.admin;
+
+import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.member.UserProfileRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.security.DatabaseUserDetailsService;
+import com.javaboard.service.admin.AdminUserService;
+import com.jayway.jsonpath.DocumentContext;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.List;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "spring.datasource.url=jdbc:h2:mem:admin-users-test",
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop"
+})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AdminUserManagementTest {
+
+    private static final String API = "/api/admin/users";
+    private static final String PAGE = "/admin/users";
+    private static final String PASSWORD = "test-password";
+    private static final String PROTECTED_MESSAGE = "보호된 관리자 계정(슈퍼 관리자)은 삭제할 수 없습니다.";
+
+    @LocalServerPort
+    private int port;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private UserProfileRepository profileRepository;
+
+    @Autowired
+    private AdminAccessLogRepository auditRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private AdminUserService service;
+
+    @Autowired
+    private DatabaseUserDetailsService userDetailsService;
+
+    private AdminUser superAdmin;
+    private AdminUser otherSuperAdmin;
+
+    @BeforeAll
+    void seedAccounts() {
+        String hash = passwordEncoder.encode(PASSWORD);
+        superAdmin = saveAdmin("users-super", hash, "SUPER_ADMIN");
+        otherSuperAdmin = saveAdmin("users-super-2", hash, "SUPER_ADMIN");
+        saveAdmin("users-admin", hash, "ADMIN");
+        userRepository.save(new User("users-member", hash));
+    }
+
+    private AdminUser saveAdmin(String username, String hash, String role) {
+        return adminUserRepository.save(new AdminUser(userRepository.save(new User(username, hash)), role));
+    }
+
+    @Test
+    void superAdminCreatesAnAdminWithHashedPasswordProfileAndAudit() throws Exception {
+        var response = post("users-super", """
+                {"username":"  New-Admin01 ","password":"S3cure!pass","email":" New01@Example.com "}
+                """, true);
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        var json = JsonPath.parse(response.body());
+        assertThat(json.read("$.username", String.class)).isEqualTo("new-admin01");
+        assertThat(json.read("$.email", String.class)).isEqualTo("new01@example.com");
+        assertThat(json.read("$.role", String.class)).isEqualTo("ADMIN");
+        assertThat(json.read("$.active", Boolean.class)).isTrue();
+        assertThat(json.read("$.protectedAccount", Boolean.class)).isFalse();
+        assertThat(response.body()).doesNotContain("S3cure!pass", "password");
+
+        var user = userRepository.findByUsername("new-admin01").orElseThrow();
+        assertThat(user.getPasswordHash()).isNotEqualTo("S3cure!pass").startsWith("$2");
+        assertThat(passwordEncoder.matches("S3cure!pass", user.getPasswordHash())).isTrue();
+        assertThat(profileRepository.findById(user.getId())).hasValueSatisfying(profile -> {
+            assertThat(profile.getEmail()).isEqualTo("new01@example.com");
+            assertThat(profile.getNickname()).isEqualTo("new-admin01");
+        });
+        Long adminId = json.read("$.id", Long.class);
+        var account = adminUserRepository.findById(adminId).orElseThrow();
+        assertThat(account.getAdminRole()).isEqualTo("ADMIN");
+
+        var audit = auditFor("ADMIN_USER_CREATE", adminId);
+        assertThat(audit.getHttpMethod()).isEqualTo("POST");
+        assertThat(audit.getPath()).isEqualTo(API);
+        assertThat(audit.getTargetType()).isEqualTo("ADMIN_USER");
+        assertThat(audit.getSuccess()).isTrue();
+        assertThat(audit.getAdminUser().getId()).isEqualTo(superAdmin.getId());
+        assertThat(audit.getDetail()).isEqualTo("username=users-super").doesNotContain("S3cure!pass");
+
+        // The new account can sign in with the password it was created with.
+        assertThat(send(request("/api/admin/settings", "new-admin01", "S3cure!pass")).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void duplicateUsernameOrEmailIsRejectedWithConflict() throws Exception {
+        assertThat(post("users-super", """
+                {"username":"dup-admin","password":"S3cure!pass","email":"dup@example.com"}
+                """, true).statusCode()).isEqualTo(201);
+
+        assertProblem(post("users-super", """
+                {"username":"DUP-ADMIN","password":"S3cure!pass","email":"other@example.com"}
+                """, true), 409, API, "이미 사용 중인 아이디입니다.");
+        assertProblem(post("users-super", """
+                {"username":"dup-admin2","password":"S3cure!pass","email":"DUP@example.com"}
+                """, true), 409, API, "이미 사용 중인 이메일입니다.");
+        assertThat(userRepository.findByUsername("dup-admin2")).isEmpty();
+    }
+
+    @Test
+    void invalidInputReturnsFieldErrors() throws Exception {
+        var problem = assertProblemAt(post("users-super", """
+                {"username":"ab","password":"short","email":"not-an-email"}
+                """, true), 400, API);
+        assertThat(problem.read("$.errors", java.util.Map.class)).containsKeys("username", "password", "email");
+        assertThat(problem.jsonString()).doesNotContain("short");
+        assertThat(userRepository.findByUsername("ab")).isEmpty();
+    }
+
+    @Test
+    void regularAdminCanViewButCannotCreateOrDelete() throws Exception {
+        assertProblem(post("users-admin", """
+                {"username":"by-admin","password":"S3cure!pass","email":"by-admin@example.com"}
+                """, true), 403, API, "요청에 대한 접근이 거부되었습니다.");
+        assertThat(userRepository.findByUsername("by-admin")).isEmpty();
+
+        var target = createAdmin("target-of-admin");
+        assertThat(delete("users-admin", target, true).statusCode()).isEqualTo(403);
+        assertThat(adminUserRepository.findById(target).orElseThrow().getIsActive()).isTrue();
+
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "users-admin");
+            var page = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(page.statusCode()).isEqualTo(200);
+            assertThat(page.body()).contains("관리자 추가·수정·삭제는 슈퍼 관리자만 할 수 있습니다.");
+            assertThat(page.body()).containsPattern("현재 로그인 계정: <strong[^>]*>users-admin</strong>\\s*\\(<span[^>]*>ADMIN</span>\\)");
+            assertThat(page.body()).contains("title=\"슈퍼 관리자만 삭제할 수 있습니다.\"");
+            assertThat(page.body()).containsPattern("id=\"open-create\"[^>]*disabled=\"disabled\"");
+        }
+    }
+
+    @Test
+    void memberAndAnonymousCannotUseTheApi() throws Exception {
+        var body = """
+                {"username":"by-member","password":"S3cure!pass","email":"by-member@example.com"}
+                """;
+        assertThat(post("users-member", body, true).statusCode()).isEqualTo(403);
+        assertThat(post(null, body, true).statusCode()).isEqualTo(401);
+        assertThat(userRepository.findByUsername("by-member")).isEmpty();
+    }
+
+    @Test
+    void requestsWithoutCsrfTokenAreRejected() throws Exception {
+        assertProblem(post("users-super", """
+                {"username":"no-csrf","password":"S3cure!pass","email":"no-csrf@example.com"}
+                """, false), 403, API, "요청에 대한 접근이 거부되었습니다.");
+        var target = createAdmin("no-csrf-target");
+        assertThat(delete("users-super", target, false).statusCode()).isEqualTo(403);
+        assertThat(adminUserRepository.findById(target).orElseThrow().getIsActive()).isTrue();
+    }
+
+    @Test
+    void superAdminAccountsCannotBeDeleted() throws Exception {
+        assertProblem(delete("users-super", otherSuperAdmin.getId(), true), 403,
+                API + "/" + otherSuperAdmin.getId(), PROTECTED_MESSAGE);
+        assertProblem(delete("users-super", superAdmin.getId(), true), 403,
+                API + "/" + superAdmin.getId(), PROTECTED_MESSAGE);
+
+        for (var id : List.of(superAdmin.getId(), otherSuperAdmin.getId())) {
+            var account = adminUserRepository.findById(id).orElseThrow();
+            assertThat(account.getIsActive()).isTrue();
+            assertThat(userRepository.findById(account.getUser().getId()).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+            assertThat(auditRepository.findAll()).noneMatch(log -> "ADMIN_USER_DELETE".equals(log.getAction())
+                    && String.valueOf(id).equals(log.getTargetId()));
+        }
+    }
+
+    @Test
+    void serviceRefusesToDeleteSuperAdminEvenWhenCalledDirectly() {
+        var principal = userDetailsService.loadUserByUsername("users-super");
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        try {
+            assertThatThrownBy(() -> service.delete(otherSuperAdmin.getId()))
+                    .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                        assertThat(exception.getMessage()).isEqualTo(PROTECTED_MESSAGE);
+                    });
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+        assertThat(adminUserRepository.findById(otherSuperAdmin.getId()).orElseThrow().getIsActive()).isTrue();
+    }
+
+    @Test
+    void deleteIsASoftDeleteThatHidesTheAccountAndBlocksItsAccess() throws Exception {
+        var target = createAdmin("to-delete");
+        assertThat(send(request("/api/admin/settings", "to-delete", "S3cure!pass")).statusCode()).isEqualTo(200);
+
+        var response = delete("users-super", target, true);
+        assertThat(response.statusCode()).isEqualTo(204);
+
+        var account = adminUserRepository.findById(target).orElseThrow();
+        assertThat(account.getIsActive()).isFalse();
+        var user = userRepository.findById(account.getUser().getId()).orElseThrow();
+        assertThat(user.getStatus()).isEqualTo("WITHDRAWN");
+        assertThat(user.getWithdrawnAt()).isNotNull();
+
+        var audit = auditFor("ADMIN_USER_DELETE", target);
+        assertThat(audit.getHttpMethod()).isEqualTo("DELETE");
+        assertThat(audit.getAdminUser().getId()).isEqualTo(superAdmin.getId());
+
+        assertThat(service.findAll()).noneMatch(view -> view.username().equals("to-delete"));
+        assertThat(send(request("/api/admin/settings", "to-delete", "S3cure!pass")).statusCode()).isEqualTo(401);
+        // Deleting again, or reusing the username, is refused.
+        assertThat(delete("users-super", target, true).statusCode()).isEqualTo(404);
+        assertProblem(post("users-super", """
+                {"username":"to-delete","password":"S3cure!pass","email":"reuse@example.com"}
+                """, true), 409, API, "이미 사용 중인 아이디입니다.");
+    }
+
+    @Test
+    void superAdminUpdatesEmailAndPasswordButNotTheUsername() throws Exception {
+        var target = createAdmin("to-update");
+        var response = put("users-super", target, """
+                {"username":"renamed","email":" Updated@Example.com ","password":"N3w!password"}
+                """, true);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        var json = JsonPath.parse(response.body());
+        assertThat(json.read("$.username", String.class)).isEqualTo("to-update");
+        assertThat(json.read("$.email", String.class)).isEqualTo("updated@example.com");
+        assertThat(response.body()).doesNotContain("N3w!password");
+
+        var account = adminUserRepository.findById(target).orElseThrow();
+        var user = userRepository.findById(account.getUser().getId()).orElseThrow();
+        assertThat(user.getUsername()).isEqualTo("to-update");
+        assertThat(userRepository.findByUsername("renamed")).isEmpty();
+        assertThat(passwordEncoder.matches("N3w!password", user.getPasswordHash())).isTrue();
+        assertThat(profileRepository.findById(user.getId()).orElseThrow().getEmail()).isEqualTo("updated@example.com");
+
+        assertThat(send(request("/api/admin/settings", "to-update", "N3w!password")).statusCode()).isEqualTo(200);
+        assertThat(send(request("/api/admin/settings", "to-update", "S3cure!pass")).statusCode()).isEqualTo(401);
+
+        var audit = auditFor("ADMIN_USER_UPDATE", target);
+        assertThat(audit.getHttpMethod()).isEqualTo("PUT");
+        assertThat(audit.getPath()).isEqualTo(API + "/{id}");
+        assertThat(audit.getAdminUser().getId()).isEqualTo(superAdmin.getId());
+        assertThat(audit.getDetail()).doesNotContain("N3w!password", "updated@example.com");
+    }
+
+    @Test
+    void blankPasswordKeepsTheCurrentPassword() throws Exception {
+        var target = createAdmin("keep-password");
+        assertThat(put("users-super", target, """
+                {"email":"keep-password-2@example.com","password":""}
+                """, true).statusCode()).isEqualTo(200);
+        assertThat(put("users-super", target, """
+                {"email":"keep-password-3@example.com"}
+                """, true).statusCode()).isEqualTo(200);
+        assertThat(send(request("/api/admin/settings", "keep-password", "S3cure!pass")).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void updateValidatesInputAndRejectsDuplicateEmail() throws Exception {
+        var target = createAdmin("update-checks");
+        createAdmin("email-owner");
+        var problem = assertProblemAt(put("users-super", target, """
+                {"email":"bad","password":"short"}
+                """, true), 400, API + "/" + target);
+        assertThat(problem.read("$.errors", java.util.Map.class)).containsKeys("email", "password");
+        assertProblem(put("users-super", target, """
+                {"email":"Email-Owner@example.com"}
+                """, true), 409, API + "/" + target, "이미 사용 중인 이메일입니다.");
+        // Saving the account's own current email is not a conflict.
+        assertThat(put("users-super", target, """
+                {"email":"update-checks@example.com"}
+                """, true).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void onlyTheOwnerCanEditAProtectedSuperAdminAccount() throws Exception {
+        assertProblem(put("users-super", otherSuperAdmin.getId(), """
+                {"email":"takeover@example.com","password":"Takeover!1"}
+                """, true), 403, API + "/" + otherSuperAdmin.getId(), "보호된 관리자 계정(슈퍼 관리자)은 본인만 수정할 수 있습니다.");
+        var other = userRepository.findById(otherSuperAdmin.getUser().getId()).orElseThrow();
+        assertThat(passwordEncoder.matches(PASSWORD, other.getPasswordHash())).isTrue();
+        assertThat(profileRepository.findById(other.getId())).isEmpty();
+
+        // The super admin can set its own email; a profile is created when it has none.
+        var self = put("users-super", superAdmin.getId(), """
+                {"email":"users-super@example.com"}
+                """, true);
+        assertThat(self.statusCode()).isEqualTo(200);
+        assertThat(profileRepository.findById(superAdmin.getUser().getId()).orElseThrow().getEmail())
+                .isEqualTo("users-super@example.com");
+    }
+
+    @Test
+    void updateRequiresSuperAdminCsrfAndALiveAccount() throws Exception {
+        var target = createAdmin("update-guard");
+        var body = """
+                {"email":"guard@example.com","password":"Guard!pass1"}
+                """;
+        assertThat(put("users-admin", target, body, true).statusCode()).isEqualTo(403);
+        assertThat(put("users-super", target, body, false).statusCode()).isEqualTo(403);
+        assertThat(send(request("/api/admin/settings", "update-guard", "S3cure!pass")).statusCode()).isEqualTo(200);
+
+        assertThat(delete("users-super", target, true).statusCode()).isEqualTo(204);
+        assertThat(put("users-super", target, body, true).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void deletingAnUnknownAdminReturnsNotFound() throws Exception {
+        assertProblem(delete("users-super", 999_999L, true), 404, API + "/999999", "관리자 계정을 찾을 수 없습니다.");
+    }
+
+    @Test
+    void usersPageShowsTheListWithProtectedRowsAndSidebar() throws Exception {
+        createAdmin("listed-admin");
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "users-super");
+            var page = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(page.statusCode()).isEqualTo(200);
+            String html = page.body();
+            assertThat(html).contains("<title>관리자 관리 | Javaboard</title>", "users-ui/users.js",
+                    "아이디", "이메일", "생성일", "활성화 여부", "관리", "신규 관리자 추가",
+                    "id=\"create-dialog\"", "id=\"delete-dialog\"", "listed-admin@example.com");
+            assertThat(cookies.getCookieStore().getCookies()).anyMatch(cookie -> "XSRF-TOKEN".equals(cookie.getName()));
+            assertThat(html).doesNotContainPattern("id=\"open-create\"[^>]*disabled=\"disabled\"");
+            assertThat(html).doesNotContain("manage-note");
+
+            // Sidebar: order, the renamed audit menu, and the active item.
+            assertThat(html).containsSubsequence("href=\"/admin/dashboard\"", "href=\"/admin/settings\"",
+                    "href=\"/admin/users\"", "관리자 관리", "href=\"/admin/audit-logs\"", "관리자 감사 로그");
+            assertThat(html).containsPattern("<a href=\"/admin/users\"[^>]*class=\"[^\"]*\\bactive\\b[^>]*aria-current=\"page\"");
+
+            String superRow = row(html, "users-super");
+            assertThat(superRow).contains("보호됨");
+            assertThat(superRow).containsPattern("class=\"delete-user[^>]*disabled=\"disabled\"");
+            String normalRow = row(html, "listed-admin");
+            assertThat(normalRow).doesNotContain("보호됨");
+            assertThat(normalRow).doesNotContainPattern("class=\"delete-user[^>]*disabled=\"disabled\"");
+            // A super admin may edit only its own protected account.
+            assertThat(superRow).doesNotContainPattern("class=\"edit-user[^>]*disabled=\"disabled\"");
+            assertThat(row(html, "users-super-2")).containsPattern("class=\"edit-user[^>]*disabled=\"disabled\"");
+            assertThat(normalRow).doesNotContainPattern("class=\"edit-user[^>]*disabled=\"disabled\"");
+            assertThat(normalRow).contains("data-email=\"listed-admin@example.com\"");
+            assertThat(html).contains("id=\"edit-dialog\"", "name=\"passwordConfirm\"");
+
+            var script = client.send(htmlRequest("/admin/users-ui/users.js").build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(script.statusCode()).isEqualTo(200);
+            assertThat(script.body()).contains("X-XSRF-TOKEN", "../api/admin/users", "DELETE");
+
+            var audit = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(audit.body()).contains("<title>관리자 감사 로그 | Javaboard</title>", ">관리자 감사 로그</h1>");
+        }
+    }
+
+    @Test
+    void usersPageRequiresAnActiveAdministrator() throws Exception {
+        try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+            var anonymous = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(anonymous.statusCode()).isEqualTo(302);
+            assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                    assertThat(URI.create(value).getPath()).isEqualTo("/login"));
+        }
+        assertThat(send(request(PAGE, "users-member", PASSWORD)
+                .setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE)).statusCode()).isEqualTo(403);
+    }
+
+    private static String row(String html, String username) {
+        var matcher = Pattern.compile("<tr class=\"admin-user-row\"(?:(?!</tr>).)*?<span class=\"username\">"
+                + Pattern.quote(username) + "</span>.*?</tr>", Pattern.DOTALL).matcher(html);
+        assertThat(matcher.find()).as("row for " + username).isTrue();
+        return matcher.group();
+    }
+
+    private Long createAdmin(String username) throws Exception {
+        var response = post("users-super", """
+                {"username":"%s","password":"S3cure!pass","email":"%s@example.com"}
+                """.formatted(username, username), true);
+        assertThat(response.statusCode()).isEqualTo(201);
+        return JsonPath.parse(response.body()).read("$.id", Long.class);
+    }
+
+    private AdminAccessLog auditFor(String action, Long adminId) {
+        return auditRepository.findAll().stream()
+                .filter(log -> action.equals(log.getAction()) && String.valueOf(adminId).equals(log.getTargetId()))
+                .findFirst().orElseThrow();
+    }
+
+    private HttpResponse<String> post(String username, String body, boolean withCsrf) throws Exception {
+        var request = request(API, username, PASSWORD)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (withCsrf) {
+            addCsrf(request, username);
+        }
+        return send(request);
+    }
+
+    private HttpResponse<String> put(String username, Long id, String body, boolean withCsrf) throws Exception {
+        var request = request(API + "/" + id, username, PASSWORD)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .PUT(HttpRequest.BodyPublishers.ofString(body));
+        if (withCsrf) {
+            addCsrf(request, username);
+        }
+        return send(request);
+    }
+
+    private HttpResponse<String> delete(String username, Long id, boolean withCsrf) throws Exception {
+        var request = request(API + "/" + id, username, PASSWORD).DELETE();
+        if (withCsrf) {
+            addCsrf(request, username);
+        }
+        return send(request);
+    }
+
+    private void addCsrf(HttpRequest.Builder request, String username) throws Exception {
+        var cookie = send(request("/v3/api-docs", username, PASSWORD)).headers().allValues("Set-Cookie").stream()
+                .flatMap(value -> HttpCookie.parse(value).stream())
+                .filter(candidate -> candidate.getName().equals("XSRF-TOKEN"))
+                .findFirst().orElseThrow();
+        request.header("Cookie", "XSRF-TOKEN=" + cookie.getValue())
+                .header("X-XSRF-TOKEN", cookie.getValue());
+    }
+
+    private void login(HttpClient client, String username) throws Exception {
+        var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
+        var csrf = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(loginPage.body());
+        assertThat(csrf.find()).isTrue();
+        var response = client.send(htmlRequest("/login")
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=" + PASSWORD
+                        + "&_csrf=" + URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8)))
+                .build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(302);
+    }
+
+    private HttpRequest.Builder htmlRequest(String path) {
+        return request(path, null, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE);
+    }
+
+    private HttpRequest.Builder request(String path, String username, String password) {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header(HttpHeaders.ACCEPT, "application/json")
+                .header(HttpHeaders.USER_AGENT, "Javaboard-Integration-Test")
+                .timeout(Duration.ofSeconds(10));
+        if (username != null) {
+            var token = Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
+            request.header(HttpHeaders.AUTHORIZATION, "Basic " + token);
+        }
+        return request;
+    }
+
+    private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        }
+    }
+
+    private void assertProblem(HttpResponse<String> response, int status, String path, String detail) {
+        assertThat(assertProblemAt(response, status, path).read("$.detail", String.class)).isEqualTo(detail);
+    }
+
+    private DocumentContext assertProblemAt(HttpResponse<String> response, int status, String path) {
+        assertThat(response.statusCode()).isEqualTo(status);
+        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(value ->
+                assertThat(value).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
+        var problem = JsonPath.parse(response.body());
+        assertThat(problem.read("$.status", Integer.class)).isEqualTo(status);
+        assertThat(problem.read("$.instance", String.class)).isEqualTo(path);
+        return problem;
+    }
+}
