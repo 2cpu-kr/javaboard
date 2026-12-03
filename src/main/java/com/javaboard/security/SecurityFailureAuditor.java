@@ -58,10 +58,10 @@ public class SecurityFailureAuditor {
     private void record(HttpServletRequest request, String action, String path, String reason) {
         String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
         if (userAgent != null) {
-            userAgent = userAgent.codePoints().limit(MAX_USER_AGENT_LENGTH)
+            int[] codePoints = userAgent.codePoints().limit(MAX_USER_AGENT_LENGTH)
                     .filter(codePoint -> !Character.isISOControl(codePoint))
-                    .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append)
-                    .toString();
+                    .toArray();
+            userAgent = new String(codePoints, 0, codePoints.length);
         }
         try {
             auditService.recordSecurityFailure(action, path, reason, request.getRemoteAddr(), userAgent);
@@ -73,10 +73,9 @@ public class SecurityFailureAuditor {
 
     private static String authenticationReason(AuthenticationException exception) {
         return switch (exception) {
-            case BadCredentialsException ignored -> "BAD_CREDENTIALS";
-            case UsernameNotFoundException ignored -> "BAD_CREDENTIALS";
-            case DisabledException ignored -> "ACCOUNT_DISABLED";
-            case LockedException ignored -> "ACCOUNT_LOCKED";
+            case BadCredentialsException _, UsernameNotFoundException _ -> "BAD_CREDENTIALS";
+            case DisabledException _ -> "ACCOUNT_DISABLED";
+            case LockedException _ -> "ACCOUNT_LOCKED";
             default -> "AUTHENTICATION_FAILED";
         };
     }

@@ -40,7 +40,7 @@ class SiteSettingInitializerTest {
         runInitializer();
 
         assertThat(repository.findAll())
-                .extracting(SiteSetting::getSettingKey)
+                .extracting(setting -> setting.getSettingKey())
                 .containsExactlyInAnyOrder("site.title", "site.description", "point.enabled", "analytics.script");
         assertThat(setting("site.title").getSettingValue()).isEqualTo("Javaboard");
         assertThat(setting("site.description").getSettingValue()).isNotBlank();
@@ -60,7 +60,7 @@ class SiteSettingInitializerTest {
         runInitializer();
 
         assertThat(repository.findAll())
-                .extracting(SiteSetting::getSettingKey)
+                .extracting(setting -> setting.getSettingKey())
                 .containsExactlyInAnyOrder("site.title", "site.description", "point.enabled", "analytics.script",
                         "site.logo_url");
         assertThat(originalTitle.getUpdatedAt()).isNotNull();
