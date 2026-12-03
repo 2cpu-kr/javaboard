@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./gradlew test)",
+      "Bash(./gradlew test --rerun-tasks)",
+      "Bash(./gradlew compileJava)",
+      "Bash(./gradlew compileJava compileTestJava)"
+    ]
+  }
+}
