@@ -41,26 +41,25 @@ SPRING_DATASOURCE_PASSWORD=실제_DB_비밀번호
 EOF
 
 
-## 1. 완료된 핵심 작업 (Completed)
+# 1. 완료된 핵심 작업 (Completed)
 - [x] Spring Boot 4.0 / Java 25 환경 구성
 - [x] Flyway 도입 및 V1__init_schema.sql 적용 완료
 - [x] Swagger UI 연동 확인 완료
 - [x] SiteSetting 관리자 GET/PUT REST API 구현 완료
-- [x] DeepSeek 리뷰 반영 1탄: 클래스 레벨 Security, settingKey/valueType 검증, description 보존
-- [x] DeepSeek 리뷰 반영 2탄: RestExceptionHandler 전역 예외 처리 및 ProblemDetail 도입
-- [x] DeepSeek 리뷰 반영 3탄: ResponseEntityExceptionHandler 상속 전환, settingKey 소문자 정규화, 500 예외 방어
-- [x] DeepSeek 리뷰 반영 4탄: 401/403 Security 예외 ProblemDetail 통일, settingValue 1만자 제한 및 description null 정규화 (총 30개 테스트 PASS)
-- [x] SiteSetting PUT API 감사 로그(Audit Log) 연동 및 트랜잭션 롤백 보장 구현 (총 32개 테스트 PASS)
-- [x] DB 기반 운영 계정 연동(users & admin_users, BCrypt 해시, is_active 차단) 및 감사 로그 FK 매핑 완비 (총 37개 테스트 PASS)
+- [x] DeepSeek 리뷰 반영 1~4탄 (보안, 검증, ProblemDetail, DTO 제약 완비)
+- [x] SiteSetting PUT API 감사 로그(Audit Log) 연동 및 트랜잭션 롤백 보장 구현
+- [x] DB 기반 운영 계정 연동(users & admin_users, BCrypt 해시, is_active 차단) 및 감사 로그 FK 매핑 완비
 - [x] Admin Web UI 구축 (사이트 설정 목록 조회, 추가/수정 폼, CSRF 자동 첨부, ProblemDetail 에러 처리, 총 39개 테스트 PASS)
 - [x] 인증/인가 실패(401/403/로그인 실패) 감사 로그 확장 (REQUIRES_NEW 독립 트랜잭션, 민감 정보 제외, 총 42개 테스트 PASS)
+- [x] DB 기반 admin 계정 비밀번호 해시 동기화 (`pgcrypto` 활용 `admin123!` 수동 갱신) 및 BAD_CREDENTIALS 해결
+- [x] Form Login 성공 시 `/admin/settings` 이동 및 실패 시 `/login?error=true` 에러 메시지 표출 완료 (총 42개 테스트 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
-- DB: PostgreSQL (`app_db`) - Flyway v1 적용 완료
-- Security: ROLE_ADMIN 기반 접근 제어 및 401/403 ProblemDetail 표준화 완료
-- Exception: RestExceptionHandler & Security Handlers (RFC 7807 ProblemDetail 규격 100% 통일)
-- API Module: SiteSetting Admin REST API & 운영 보안/감사 체계 구축 완전 통과 (Production Ready)
-- Audit: admin_access_logs 성공 이력 및 실패 이력(REQUIRES_NEW) 무결성 기록 완비
-- Web UI: 관리자 전용 사이트 설정 관리 화면 구축 완료
+- DB: PostgreSQL (`app_db`) - `admin` 계정 BCrypt 해시 정상 동기화 완료
+- Security: Form Login 성공 시 `/admin/settings` 정상 이동, 실패 시 `/login?error=true` 리다이렉트 및 UI 에러 안내 표출 완비
+- Audit: `admin_access_logs` 성공/실패 이력(REQUIRES_NEW) 무결성 기록 완비
+- Web UI: 관리자 설정 관리 화면 로그인 연결 및 예외 핸들링 처리 완비
 - Total Quality Gate: 42개 단위/통합 테스트 전원 통과, Production Ready 완비
-- Active Task: 실제 관리자 계정 로그인 검증 및 다음 관리자 모듈 개발
+
+## 3. 다음 진행 작업 (Next Step Prompt)
+- 실제 관리자 계정 로그인 검증 및 다음 관리자 모듈 기능 개발
