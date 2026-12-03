@@ -55,7 +55,8 @@ User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문�
 설정 유효성 검사 같은 일반 API 처리 실패는 이 감사 범위에 포함되지 않습니다.
 
 ## 문서 안내
-- AGENTS.md: 코딩/작업 원칙 및 Codex 협업 가이드
+- AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드
+- docs/WORK_GUIDE.md: 작업 단위 및 완료 기준
 - docs/ARCHITECTURE.md: 아키텍처 및 패키지 구조
 - docs/DB_DESIGN.md: 17개 테이블 설계 및 DB 이관 기준
 - docs/DOMAIN_RULES.md: 도메인 핵심 규칙
