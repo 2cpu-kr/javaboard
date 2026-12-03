@@ -83,7 +83,7 @@ public class SecurityConfig {
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
                 .formLogin(form -> form
                         .loginPage("/login")
-                        .defaultSuccessUrl("/admin/settings", true)
+                        .defaultSuccessUrl("/admin/dashboard", true)
                         .failureUrl(LOGIN_FAILURE_URL)
                         // The audited handler preserves the configured failure redirect.
                         .failureHandler(auditor.formLogin(new SimpleUrlAuthenticationFailureHandler(LOGIN_FAILURE_URL)))

@@ -68,6 +68,7 @@ class SiteSettingAdminControllerTest {
 
     private static final String PATH = "/api/admin/settings";
     private static final String PAGE = "/admin/settings";
+    private static final String DASHBOARD = "/admin/dashboard";
     private static final String PUT_BODY = """
             {"settingKey":"site.put-test","settingValue":"","valueType":"STRING","description":"New setting"}
             """;
@@ -92,6 +93,12 @@ class SiteSettingAdminControllerTest {
 
     @Autowired
     private AdminAuditLogController auditLogController;
+
+    @Autowired
+    private AdminDashboardController dashboardController;
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @MockitoSpyBean
     private SiteSettingService service;
@@ -404,6 +411,93 @@ class SiteSettingAdminControllerTest {
     }
 
     @Test
+    void loginLandsOnTheDashboard() throws Exception {
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
+            var response = submitLogin(client, "/login", loginPage.body(), "test-admin", "test-password");
+            assertThat(response.statusCode()).isEqualTo(302);
+            var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
+            assertThat(location.getPath()).isEqualTo(DASHBOARD);
+
+            var dashboard = client.send(htmlRequest(location.getPath()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(dashboard.statusCode()).isEqualTo(200);
+            assertThat(dashboard.body()).contains("<title>대시보드 | Javaboard</title>", "님, 환영합니다.");
+        }
+    }
+
+    @Test
+    void dashboardShowsSummaryCountsAndRecentLogs() throws Exception {
+        var success = auditRepository.save(new AdminAccessLog(admin.getUser(), admin, "SITE_SETTING_UPDATE", "PUT",
+                "/api/admin/settings", "SITE_SETTING", "site.dashboard", true, "10.0.3.1", null, "username=test-admin"));
+        var failure = auditRepository.save(new AdminAccessLog(null, null, "LOGIN_FAILURE", null,
+                "/login", null, null, false, "10.0.3.2", null, "BAD_CREDENTIALS"));
+        var old = auditRepository.save(new AdminAccessLog(null, null, "ACCESS_DENIED", null,
+                "/admin/**", null, null, false, "10.0.3.3", null, "INSUFFICIENT_PRIVILEGE"));
+        // Move one failure outside the 24-hour window.
+        jdbcTemplate.update("UPDATE admin_access_logs SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(2))), old.getId());
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "test-admin");
+            var page = client.send(htmlRequest(DASHBOARD).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(page.statusCode()).isEqualTo(200);
+            var html = page.body();
+
+            var since = Instant.now().minus(Duration.ofHours(24));
+            var logs = auditRepository.findAll();
+            long recentSuccess = logs.stream().filter(log -> log.getSuccess() && !log.getCreatedAt().isBefore(since)).count();
+            long recentFailure = logs.stream().filter(log -> !log.getSuccess() && !log.getCreatedAt().isBefore(since)).count();
+            assertThat(logs.stream().filter(log -> log.getId().equals(old.getId())).findFirst().orElseThrow()
+                    .getCreatedAt()).isBefore(since);
+            assertThat(statValue(html, "stat-settings")).isEqualTo(repository.count());
+            assertThat(statValue(html, "stat-audit")).isEqualTo(logs.size());
+            assertThat(statValue(html, "stat-success")).isEqualTo(recentSuccess).isPositive();
+            assertThat(statValue(html, "stat-failure")).isEqualTo(recentFailure).isPositive();
+
+            var items = Pattern.compile("<li class=\"recent-log .*?</li>", Pattern.DOTALL).matcher(html).results()
+                    .map(java.util.regex.MatchResult::group).toList();
+            assertThat(items).hasSizeBetween(2, 5);
+            assertThat(items.get(0)).contains(">LOGIN_FAILURE</span>", ">실패</span>", ">BAD_CREDENTIALS</span>");
+            assertThat(items.get(1)).contains(">SITE_SETTING_UPDATE</span>", ">성공</span>", ">test-admin</span>");
+            assertThat(html).contains("href=\"/admin/settings\"", "href=\"/admin/audit-logs\"")
+                    .doesNotContain("username=test-admin");
+        } finally {
+            auditRepository.deleteAll(List.of(success, failure, old));
+        }
+    }
+
+    private static long statValue(String html, String cardId) {
+        var matcher = Pattern.compile("id=\"" + cardId + "\".*?class=\"stat-value[^\"]*\">(\\d+)<", Pattern.DOTALL)
+                .matcher(html);
+        assertThat(matcher.find()).as("stat card %s", cardId).isTrue();
+        return Long.parseLong(matcher.group(1));
+    }
+
+    @Test
+    void dashboardRequiresAnActiveAdministrator() throws Exception {
+        var anonymous = send(htmlRequest(DASHBOARD));
+        assertThat(anonymous.statusCode()).isEqualTo(302);
+        assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
+                assertThat(value).endsWith("/login"));
+        for (String username : List.of("test-member", "test-inactive-admin")) {
+            var denied = send(request(DASHBOARD, username).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE));
+            assertThat(denied.statusCode()).isEqualTo(403);
+        }
+        var member = org.springframework.security.core.userdetails.User.withUsername("test-member")
+                .password("unused").roles("USER").build();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(member, null, member.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        try {
+            assertThatThrownBy(() -> dashboardController.dashboard(new org.springframework.ui.ExtendedModelMap()))
+                    .isInstanceOf(AccessDeniedException.class);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    @Test
     void auditLogPageRequiresAnActiveAdministrator() throws Exception {
         var anonymous = send(htmlRequest("/admin/audit-logs"));
         assertThat(anonymous.statusCode()).isEqualTo(302);
@@ -433,7 +527,7 @@ class SiteSettingAdminControllerTest {
         var response = submitLogin(client, "/login", loginPage.body(), username, "test-password");
         assertThat(response.statusCode()).isEqualTo(302);
         assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                assertThat(URI.create(value).getPath()).isEqualTo(PAGE));
+                assertThat(URI.create(value).getPath()).isEqualTo(DASHBOARD));
     }
 
     private HttpRequest.Builder htmlRequest(String path) {

@@ -1,0 +1,72 @@
+`javaboard` 프로젝트의 관리자 로그인 성공 시 첫 이동 페이지(Default Success URL)를 `/admin/dashboard`로 변경해줘.
+
+[요구사항]
+1. Spring Security 로그인 성공 URL 변경:
+   - SecurityConfig 설정에서 Form Login 성공 시 기본 이동 경로(defaultSuccessUrl)를 `/admin/settings`에서 `/admin/dashboard`로 수정
+
+2. Dashboard Controller 및 View 연결:
+   - AdminDashboardController (또는 기존 Controller)에서 GET `/admin/dashboard` 요청 처리
+   - `templates/admin/dashboard.html` 뷰 생성 및 기존 공통 Layout(사이드바/상단 헤더) 적용
+   - 좌측 사이드바 메뉴의 '대시보드' (`/admin/dashboard`) 메뉴가 Active 하이라이트 되도록 처리
+   - 대시보드 메인 영역에 간단한 환영 메시지 및 주요 통계 요약 카드(예: 사이트 설정 수, 최근 감사 로그 요약 등) 구성
+
+3. 검증:
+   - `/login` 성공 후 화면이 `/admin/dashboard`로 자동 이동하는지 확인
+   - 기존 통합 테스트(Security 및 Controller Test) 중 성공 URL을 `/admin/settings`로 검증하던 테스트 코드 갱신
+   - 전체 테스트 (`./gradlew test`) 전원 통과 유지 및 `docs/prompts/README.md` 스냅샷 자동 갱신
+
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+로그인 성공 시 `/admin/dashboard`로 이동하도록 바꾸고, "준비 중"이던 대시보드를 실제 화면으로 만들었습니다.
+
+[로그인 성공 URL]
+- SecurityConfig: `defaultSuccessUrl("/admin/settings", true)` → `defaultSuccessUrl("/admin/dashboard", true)`
+
+[대시보드]
+- `AdminDashboardController`: `GET /admin/dashboard`, `@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")`로 메서드 보안 적용
+- `templates/admin/dashboard.html`: 공통 레이아웃 적용, 사이드바 "대시보드" 강조
+  - 환영 메시지: "<로그인 계정>님, 환영합니다."
+  - 통계 카드 4개: 사이트 설정 수(설정 관리로 이동), 전체 감사 로그 수(감사 로그로 이동),
+    최근 24시간 성공 작업 수, 최근 24시간 실패 수(1건 이상이면 빨간색)
+  - 최근 감사 로그 5건: 작업 구분·성공 여부 뱃지, 계정, 실패 사유, 일시, "전체 보기" 링크
+- 조회 메서드 추가
+  - `SiteSettingService.count()`
+  - `AdminAccessLogService.findRecent(n)`, `countAll()`, `countSince(since, success)`
+  - `AdminAccessLogRepository.countBySuccessAndCreatedAtGreaterThanEqual(...)` (Spring Data 메서드 이름 쿼리, DB 방언 무관)
+- 감사 로그 화면과 대시보드가 같은 뱃지를 쓰도록 공통 조각 `templates/admin/badges.html`로 분리
+- 마지막 "준비 중" 화면이 없어져 `AdminPageController`, `coming-soon.html` 삭제
+
+[변경 파일]
+- 수정: src/main/java/com/javaboard/config/SecurityConfig.java
+- 추가: src/main/java/com/javaboard/controller/admin/AdminDashboardController.java
+- 삭제: src/main/java/com/javaboard/controller/admin/AdminPageController.java
+- 수정: src/main/java/com/javaboard/controller/admin/AdminLayoutAdvice.java
+- 수정: src/main/java/com/javaboard/service/settings/SiteSettingService.java
+- 수정: src/main/java/com/javaboard/service/audit/AdminAccessLogService.java
+- 수정: src/main/java/com/javaboard/repository/audit/AdminAccessLogRepository.java
+- 추가: src/main/resources/templates/admin/dashboard.html
+- 추가: src/main/resources/templates/admin/badges.html
+- 수정: src/main/resources/templates/admin/audit-logs.html (공통 뱃지 사용)
+- 삭제: src/main/resources/templates/admin/coming-soon.html
+- 수정: src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java
+- 수정: README.md, CLAUDE.md (로그인 후 이동 경로, 관리자 화면 안내)
+
+[테스트]
+- 기존 테스트 갱신: 로그인 도우미(login)가 성공 후 이동 경로를 `/admin/settings` 대신 `/admin/dashboard`로 확인
+- 새 테스트 3개
+  - loginLandsOnTheDashboard: 로그인 성공 → `/admin/dashboard` 리다이렉트 → 대시보드 200, 환영 메시지
+  - dashboardShowsSummaryCountsAndRecentLogs: 카드 4개 숫자가 DB와 일치, 2일 전 로그는 24시간 집계에서 제외,
+    최근 로그가 최신순(실패 → 성공)으로 표시, 성공 행 detail 비노출
+  - dashboardRequiresAnActiveAdministrator: 비로그인 → 로그인 화면, 일반 회원·비활성 관리자 403, 메서드 보안 거부
+- `./gradlew test --rerun-tasks`: 59개 테스트 전원 통과 (기존 56개 + 신규 3개)
+
+[실제 서버 확인]
+- admin 로그인 → `/admin/dashboard`로 이동, 200
+- 사이드바 강조는 대시보드 하나만, 환영 메시지에 admin 표시
+- 카드: 사이트 설정 5, 전체 감사 로그 18, 최근 24시간 성공 6, 실패 12 / 최근 감사 로그 5건 최신순 표시
+- `/admin/settings`, `/admin/audit-logs`도 200
+
+[남은 일 / 확인하지 못한 점]
+- 브라우저 확장이 연결되지 않아 화면 모양은 눈으로 확인하지 못함. 사용자가 브라우저에서 확인 필요
+- "최근 24시간"은 요청 시점 기준이며, 로그인 성공은 감사 로그에 기록되지 않아 성공 작업 수는 설정 변경 등 관리자 작업만 셈
+- 방문 통계·회원 수 등은 해당 기능이 아직 없어 카드에 넣지 않음

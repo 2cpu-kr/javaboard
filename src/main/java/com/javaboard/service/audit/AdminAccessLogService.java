@@ -6,7 +6,9 @@ import com.javaboard.repository.audit.AdminAccessLogRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import java.time.Instant;
 import java.time.ZoneId;
+import java.util.List;
 import java.time.format.DateTimeFormatter;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.settings.AdminListSettings;
@@ -46,6 +48,23 @@ public class AdminAccessLogService {
     public Page<AdminAccessLogView> findPage(int page) {
         var pageable = PageRequest.of(Math.max(page, 1) - 1, listSettings.pageSize(), NEWEST_FIRST);
         return repository.findAllBy(pageable).map(AdminAccessLogService::toView);
+    }
+
+    /** The {@code limit} most recent audit logs, newest first. */
+    @Transactional(readOnly = true)
+    public List<AdminAccessLogView> findRecent(int limit) {
+        return repository.findAllBy(PageRequest.of(0, limit, NEWEST_FIRST)).map(AdminAccessLogService::toView).getContent();
+    }
+
+    @Transactional(readOnly = true)
+    public long countAll() {
+        return repository.count();
+    }
+
+    /** Number of logs created at or after {@code since} with the given outcome. */
+    @Transactional(readOnly = true)
+    public long countSince(Instant since, boolean success) {
+        return repository.countBySuccessAndCreatedAtGreaterThanEqual(success, since);
     }
 
     private static AdminAccessLogView toView(AdminAccessLog log) {

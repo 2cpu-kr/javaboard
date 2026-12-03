@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 /**
  * Supplies the values shared by the admin layout header.
  */
-@ControllerAdvice(assignableTypes = {SiteSettingPageController.class, AdminPageController.class,
+@ControllerAdvice(assignableTypes = {SiteSettingPageController.class, AdminDashboardController.class,
         AdminAuditLogController.class})
 public class AdminLayoutAdvice {
 

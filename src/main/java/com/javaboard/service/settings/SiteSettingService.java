@@ -29,6 +29,11 @@ public class SiteSettingService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public long count() {
+        return repository.count();
+    }
+
     @Transactional
     public SiteSettingResponse updateSetting(SiteSettingUpdateRequest request) {
         SiteSetting setting = repository.findById(request.settingKey()).orElseGet(() ->
