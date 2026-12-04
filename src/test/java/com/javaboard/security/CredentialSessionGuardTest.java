@@ -4,6 +4,7 @@ import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -35,6 +36,12 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
 class CredentialSessionGuardTest {
+
+    /** Each form sign-in records LOGIN_SUCCESS; drop those so audit rows do not build up across tests. */
+    @AfterEach
+    void deleteLoginAudits() {
+        jdbcTemplate.update("DELETE FROM admin_access_logs WHERE action = 'LOGIN_SUCCESS'");
+    }
 
     private static final String PASSWORD = "test-password";
     private static final String NEW_PASSWORD = "N3w!password";

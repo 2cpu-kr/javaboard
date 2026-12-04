@@ -12,6 +12,7 @@ import com.javaboard.security.DatabaseUserDetailsService;
 import com.javaboard.service.admin.AdminUserService;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -51,6 +52,15 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 })
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AdminUserManagementTest {
+
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate loginAuditJdbc;
+
+    /** Each form sign-in records LOGIN_SUCCESS; drop those so audit rows do not build up across tests. */
+    @AfterEach
+    void deleteLoginAudits() {
+        loginAuditJdbc.update("DELETE FROM admin_access_logs WHERE action = 'LOGIN_SUCCESS'");
+    }
 
     private static final String API = "/api/admin/users";
     private static final String PAGE = "/admin/users";

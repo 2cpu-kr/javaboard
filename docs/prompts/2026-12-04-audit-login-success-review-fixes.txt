@@ -1,0 +1,25 @@
+버그가 없는지 코드를 리뷰해줘
+(리뷰 결과 2건에 대한 답) Fix both
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 코드 리뷰 (로그인 성공 감사 커밋 7f2ccca) → 실제 버그 없음, 사소한 2건 모두 수정
+1. 완전 삭제된 회원의 LOGIN_SUCCESS 행은 계정 연결이 비워져 "—"로 보이는데, 마우스를 올리면 "실패 이력에는 계정을 기록하지 않습니다"라는 실패용 안내가 나옴
+   → 성공 행은 "완전 삭제된 회원이라 계정 정보가 없습니다", 실패 행은 기존 문구로 결과에 맞게 표시.
+2. 통합 테스트에서 로그인할 때마다 생기는 LOGIN_SUCCESS 행이 지워지지 않고 쌓여, 이후 "가장 최근 감사 로그"나 전체 개수를 보는 테스트가 실행 순서에 영향을 받을 수 있음
+   → 폼 로그인을 하는 통합 테스트 4개 클래스에 테스트마다 LOGIN_SUCCESS 행을 지우는 @AfterEach 추가.
+
+## 변경 파일
+- src/main/resources/templates/admin/audit-logs.html
+- src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java (계정 없는 성공·실패 행의 안내 문구 테스트 추가, LOGIN_SUCCESS 정리)
+- src/test/java/com/javaboard/controller/admin/AdminUserManagementTest.java, MemberManagementTest.java
+- src/test/java/com/javaboard/security/CredentialSessionGuardTest.java
+- docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 120개 PASS, 1개 SKIP(PostgresFlywayMigrationTest: 환경변수 없을 때 건너뜀)
+- 서버 재시작 후 admin 로그인, 감사 로그 화면에서 실패 행 안내 문구 정상 표시 확인
+
+## 미확인
+- 실제 DB에 완전 삭제된 회원의 로그인 성공 행이 없어, 성공 행의 새 안내 문구는 테스트로만 확인
+- 브라우저에서 직접 확인하지 않았습니다.

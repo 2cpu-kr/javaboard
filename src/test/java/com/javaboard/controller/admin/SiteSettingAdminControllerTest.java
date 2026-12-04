@@ -14,6 +14,7 @@ import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.service.settings.SiteSettingService;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -65,6 +66,12 @@ import static org.mockito.Mockito.doThrow;
 })
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SiteSettingAdminControllerTest {
+
+    /** Each form sign-in records LOGIN_SUCCESS; drop those so audit rows do not build up across tests. */
+    @AfterEach
+    void deleteLoginAudits() {
+        jdbcTemplate.update("DELETE FROM admin_access_logs WHERE action = 'LOGIN_SUCCESS'");
+    }
 
     private static final String PATH = "/api/admin/settings";
     private static final String PAGE = "/admin/settings";
@@ -440,6 +447,25 @@ class SiteSettingAdminControllerTest {
 
             var logs = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString());
             assertThat(logs.body()).containsSubsequence(">test-admin<", ">LOGIN_SUCCESS</span>", ">/login</div>");
+        }
+    }
+
+    @Test
+    void auditLogExplainsAMissingAccountByOutcome() throws Exception {
+        // A purged member's rows keep the outcome but lose the account link.
+        var purged = auditRepository.save(new AdminAccessLog(null, null, "LOGIN_SUCCESS", "POST",
+                "/login", null, null, true, "10.0.4.1", null, null));
+        var failure = auditRepository.save(new AdminAccessLog(null, null, "LOGIN_FAILURE", null,
+                "/login", null, null, false, "10.0.4.2", null, "BAD_CREDENTIALS"));
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "test-admin");
+            var html = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString()).body();
+            assertThat(html).containsSubsequence(
+                    "title=\"실패 이력에는 계정을 기록하지 않습니다\"", ">10.0.4.2</td>",
+                    "title=\"완전 삭제된 회원이라 계정 정보가 없습니다\"", ">10.0.4.1</td>");
+        } finally {
+            auditRepository.deleteAll(List.of(purged, failure));
         }
     }
 

@@ -35,7 +35,8 @@
                         <td class="px-4 py-3 font-mono text-xs text-slate-500" th:text="${log.id}">1</td>
                         <td class="px-4 py-3">
                             <span th:if="${log.username != null}" class="font-medium text-slate-900" th:text="${log.username}">admin</span>
-                            <span th:unless="${log.username != null}" class="text-slate-400" title="실패 이력에는 계정을 기록하지 않습니다">—</span>
+                            <span th:unless="${log.username != null}" class="no-username text-slate-400"
+                                  th:title="${log.success} ? '완전 삭제된 회원이라 계정 정보가 없습니다' : '실패 이력에는 계정을 기록하지 않습니다'">—</span>
                         </td>
                         <td class="px-4 py-3">
                             <span th:replace="~{admin/badges :: action(${log.action})}"></span>
