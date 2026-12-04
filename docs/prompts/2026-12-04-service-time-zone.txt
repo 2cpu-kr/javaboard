@@ -1,0 +1,41 @@
+서버의 타임존과 서비스의 타임존이 다를 수 있어. 서비스의 타임존을 별도로 설정할 수 있게 해줘
+
+(추가 질문 답변) 설정 방식: Admin setting (Recommended) — 사이트 설정 `site.time_zone`(예: Asia/Seoul)으로 관리, 사이트 설정 화면에서 바꾸면 재시작 없이 반영, 잘못된 시간대는 저장 거부, 기본값 Asia/Seoul로 시드
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 서비스 시간대를 사이트 설정 `site.time_zone`으로 분리(서버 JVM 시간대와 무관)
+  → service/settings/ServiceTimeZone(신규): 설정 값을 ZoneId로 읽음. 값이 없거나 잘못되면 기본값 Asia/Seoul.
+    60초 메모리 캐시(`javaboard.site.time-zone-cache-ttl`), 설정 화면에서 저장하면 커밋 직후 즉시 반영(다른 서버 인스턴스는 최대 60초 뒤)
+  → 허용 형식: `Asia/Seoul`, `UTC`, `+09:00` 같은 시간대 ID. `KST` 같은 세 글자 약어는 거부(대부분 모호함)
+- 저장 시 검증: SiteSettingService가 `site.time_zone` 값이 올바른 시간대가 아니면 400
+  "올바른 시간대가 아닙니다. 예: Asia/Seoul, UTC", 앞뒤 공백을 지운 표준 ID로 저장. 목록 건수 캐시 비우기와 함께 커밋 후 캐시 비우기 공통화
+- 시드: SiteSettingInitializer가 `site.time_zone` = `Asia/Seoul`(STRING, "서비스 시간대: 화면에 보이는 시각의 기준") 추가. 이미 있으면 그대로 둠
+  → 실제 DB(app_db)에 서버 재시작으로 `site.time_zone|Asia/Seoul|STRING` 생성 확인
+- 화면 시각 표시: DisplayTime을 dto/common의 정적 도우미 → service/settings의 빈으로 바꾸고, 서버 시간대 대신 서비스 시간대로
+  `yyyy-MM-dd HH:mm:ss` 표시. 관리자 목록·회원·탈퇴 회원·회원그룹·감사 로그 모두 적용
+- 감사 로그 화면 안내 문구: "시간은 서버 시간대 기준" → "시간은 서비스 시간대(Asia/Seoul) 기준"(현재 설정 값 표시, AdminLayoutAdvice의 `serviceTimeZone`)
+- 문서: CLAUDE.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 변경 파일
+- src/main: service/settings/ServiceTimeZone.java(신규), service/settings/DisplayTime.java(dto/common에서 이동·빈으로 변경),
+  service/settings/SiteSettingService.java, initializer/settings/SiteSettingInitializer.java, controller/admin/AdminLayoutAdvice.java,
+  service/admin/AdminUserService.java, service/member/MemberAdminService.java·MemberGroupAdminService.java, service/audit/AdminAccessLogService.java,
+  dto/admin/AdminUserView·dto/member/MemberView·WithdrawnMemberView·dto/audit/AdminAccessLogView(Javadoc), templates/admin/audit-logs.html
+- src/test: service/settings/ServiceTimeZoneTest.java(신규), controller/admin/AdminWebTestSupport·SiteSettingAdminControllerTest·AdminDashboardAndAuditLogTest,
+  initializer/settings/SiteSettingInitializerTest, service/audit/AdminAccessLogServiceTotalTest, resources/config/application.yml(캐시 0s)
+
+## 테스트
+- 신규: 시간대 해석(공백·UTC·오프셋 허용, KST·없는 지역·빈 값 거부), 값이 없거나 잘못되면 기본값, 캐시·비우기, 같은 시각이 UTC/Asia/Seoul에서 다르게 표시
+- 신규(HTTP): 잘못된 시간대 저장 400·기존 값 유지, " UTC " → "UTC"로 저장·즉시 반영,
+  서버와 다른 시간대(Pacific/Kiritimati)로 바꾸면 감사 로그 시각과 안내 문구가 그 시간대로 바뀜
+- ./gradlew test: 총 183개 중 177개 PASS, 6개 SKIP(PostgreSQL 2개·브라우저 4개)
+- JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest': 4개 PASS
+- 서버 재시작 후 로그인 화면 200, 설정 API 비로그인 401, 오류 로그 없음
+
+## 미확인·후속
+- 사이트 설정 화면에서 직접 `site.time_zone`을 바꿔 보는 브라우저 확인은 하지 않음(관리자 로그인 필요)
+- 저장 방식은 그대로: DB 컬럼은 시간대 없는 TIMESTAMP이고 서버(JVM) 시간대로 기록됨. 서버 시간대를 바꾸면 기존 행의 시각이 어긋나므로,
+  저장 기준을 UTC로 고정(`hibernate.jdbc.time_zone`)할지는 기존 데이터 변환과 함께 협의 필요
+- 로그 파일(애플리케이션 로그)의 시각은 여전히 서버 시간대

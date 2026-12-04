@@ -12,6 +12,8 @@ javaboard:
   admin:
     page-size-cache-ttl: 0s
     audit-total-cache-ttl: 0s
+  site:
+    time-zone-cache-ttl: 0s
 spring:
   # One in-memory database per Spring context (random name), built by Hibernate. Test classes with the same
   # configuration share a context; FlywayMigrationTest and PostgresFlywayMigrationTest set their own database.

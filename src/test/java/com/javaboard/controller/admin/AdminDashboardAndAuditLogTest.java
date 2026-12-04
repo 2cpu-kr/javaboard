@@ -1,8 +1,10 @@
 package com.javaboard.controller.admin;
 
 import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.audit.AdminAccessLogView;
 import com.javaboard.service.settings.AdminListSettings;
+import com.javaboard.service.settings.ServiceTimeZone;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
@@ -103,7 +105,7 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
             var html = page.body();
             assertThat(html).contains("감사 로그", "<th scope=\"col\" class=\"px-4 py-3\">작업 구분</th>",
                     "전체 " + auditRepository.count() + "건");
-            var format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+            var format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(serviceTimeZone.zone());
             // The failure was saved last, so it is listed first; it has no account but shows its reason.
             assertThat(html).containsSubsequence(
                     ">" + failure.getId() + "</td>", "text-slate-400", "—",
@@ -118,6 +120,34 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
             assertThat(html).doesNotContain("username=test-admin");
         } finally {
             auditRepository.deleteAll(List.of(success, failure));
+        }
+    }
+
+    @Test
+    void auditTimesFollowTheServiceTimeZoneSettingNotTheServerZone() throws Exception {
+        var original = repository.findById(ServiceTimeZone.KEY).map(SiteSetting::getSettingValue).orElse(null);
+        var log = auditRepository.save(new AdminAccessLog(null, null, "LOGIN_FAILURE", null,
+                "/login", null, null, false, "10.0.0.3", "test-agent", "BAD_CREDENTIALS"));
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "test-admin");
+            // A zone other than the server's, so the check cannot pass by accident.
+            var zone = ZoneId.systemDefault().getId().equals("Pacific/Kiritimati") ? "America/Adak" : "Pacific/Kiritimati";
+            var saved = client.send(request(PATH).header("X-XSRF-TOKEN", csrfToken(cookies))
+                    .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                    .PUT(HttpRequest.BodyPublishers.ofString("""
+                            {"settingKey":"site.time_zone","settingValue":"%s","valueType":"STRING"}
+                            """.formatted(zone))).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+
+            var html = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString()).body();
+            var format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+            assertThat(html).contains("서비스 시간대(" + zone + ") 기준",
+                    ">" + format.withZone(ZoneId.of(zone)).format(log.getCreatedAt()) + "</td>");
+            assertThat(html).doesNotContain(">" + format.withZone(ZoneId.systemDefault()).format(log.getCreatedAt()) + "</td>");
+        } finally {
+            auditRepository.delete(log);
+            restoreTimeZone(original);
         }
     }
 

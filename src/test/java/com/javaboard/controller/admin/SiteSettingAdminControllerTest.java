@@ -2,6 +2,7 @@ package com.javaboard.controller.admin;
 
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
+import com.javaboard.service.settings.ServiceTimeZone;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +15,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -35,7 +37,7 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
         var json = JsonPath.parse(response.body());
         List<String> keys = json.read("$[*].settingKey");
         assertThat(keys).containsExactly("admin.page_size", "analytics.script", "point.enabled", "site.custom", "site.description",
-                "site.title");
+                "site.time_zone", "site.title");
         Map<String, Object> item = json.read("$[3]");
         assertThat(item).containsOnlyKeys("settingKey", "settingValue", "valueType", "description", "updatedAt")
                 .containsEntry("settingKey", "site.custom")
@@ -144,6 +146,30 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
             assertThat(repository.findById(key).orElseThrow().getDescription()).isEqualTo("New setting");
         } finally {
             repository.deleteById(key);
+        }
+    }
+
+    @Test
+    void theServiceTimeZoneMustBeAValidZoneIdAndIsStoredNormalized() throws Exception {
+        var original = repository.findById(ServiceTimeZone.KEY).map(SiteSetting::getSettingValue).orElse(null);
+        try {
+            for (var invalid : List.of("KST", "Mars/Olympus", " ")) {
+                var refused = put("test-admin", """
+                        {"settingKey":"site.time_zone","settingValue":"%s","valueType":"STRING"}
+                        """.formatted(invalid), true);
+                assertProblem(refused, 400, "올바른 시간대가 아닙니다. 예: Asia/Seoul, UTC");
+            }
+            assertThat(repository.findById(ServiceTimeZone.KEY).map(SiteSetting::getSettingValue).orElse(null))
+                    .isEqualTo(original);
+
+            var saved = put("test-admin", """
+                    {"settingKey":"site.time_zone","settingValue":" UTC ","valueType":"STRING"}
+                    """, true);
+            assertThat(saved.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.parse(saved.body()).read("$.settingValue", String.class)).isEqualTo("UTC");
+            assertThat(serviceTimeZone.zone()).isEqualTo(ZoneId.of("UTC"));
+        } finally {
+            restoreTimeZone(original);
         }
     }
 

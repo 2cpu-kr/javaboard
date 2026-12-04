@@ -3,6 +3,7 @@ package com.javaboard.service.audit;
 import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.settings.AdminListSettings;
+import com.javaboard.service.settings.DisplayTime;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
@@ -22,7 +23,7 @@ class AdminAccessLogServiceTotalTest {
     private final AdminAccessLogRepository repository = mock(AdminAccessLogRepository.class);
     private final AdminListSettings listSettings = mock(AdminListSettings.class);
     private final AdminAccessLogService service = new AdminAccessLogService(repository, mock(CurrentAdmin.class),
-            listSettings, mock(EntityManager.class), Duration.ofSeconds(30));
+            listSettings, mock(EntityManager.class), Duration.ofSeconds(30), mock(DisplayTime.class));
 
     @Test
     void pagesReuseTheTotalInsteadOfCountingTheTableEachTime() {

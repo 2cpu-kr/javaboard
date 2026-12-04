@@ -3,14 +3,17 @@ package com.javaboard.service.settings;
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingResponse;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
+import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.audit.AdminAccessLogService;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.time.ZoneId;
 import java.util.List;
 
 @Service
@@ -19,12 +22,14 @@ public class SiteSettingService {
     private final SiteSettingRepository repository;
     private final AdminAccessLogService auditService;
     private final AdminListSettings listSettings;
+    private final ServiceTimeZone serviceTimeZone;
 
     public SiteSettingService(SiteSettingRepository repository, AdminAccessLogService auditService,
-                              AdminListSettings listSettings) {
+                              AdminListSettings listSettings, ServiceTimeZone serviceTimeZone) {
         this.repository = repository;
         this.auditService = auditService;
         this.listSettings = listSettings;
+        this.serviceTimeZone = serviceTimeZone;
     }
 
     @Transactional(readOnly = true)
@@ -41,9 +46,10 @@ public class SiteSettingService {
 
     @Transactional
     public SiteSettingResponse updateSetting(SiteSettingUpdateRequest request) {
+        String value = normalizedValue(request.settingKey(), request.settingValue());
         SiteSetting setting = repository.findById(request.settingKey()).orElseGet(() ->
-                new SiteSetting(request.settingKey(), request.settingValue(), request.valueType(), request.description()));
-        setting.setSettingValue(request.settingValue());
+                new SiteSetting(request.settingKey(), value, request.valueType(), request.description()));
+        setting.setSettingValue(value);
         setting.setValueType(request.valueType());
         if (request.description() != null) {
             setting.setDescription(request.description());
@@ -51,15 +57,30 @@ public class SiteSettingService {
         SiteSetting saved = repository.saveAndFlush(setting);
         auditService.recordSiteSettingUpdate(saved.getSettingKey());
         if (AdminListSettings.PAGE_SIZE_KEY.equals(saved.getSettingKey())) {
-            // After commit, so a parallel request cannot cache the old value again in between.
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    listSettings.evict();
-                }
-            });
+            evictAfterCommit(listSettings::evict);
+        } else if (ServiceTimeZone.KEY.equals(saved.getSettingKey())) {
+            evictAfterCommit(serviceTimeZone::evict);
         }
         return toResponse(saved);
+    }
+
+    /** The value to store: the service time zone must be a valid zone ID and is stored in its normal form. */
+    private static String normalizedValue(String key, String value) {
+        if (ServiceTimeZone.KEY.equals(key)) {
+            return ServiceTimeZone.parse(value).map(ZoneId::getId).orElseThrow(() ->
+                    new BusinessException(HttpStatus.BAD_REQUEST, "올바른 시간대가 아닙니다. 예: Asia/Seoul, UTC"));
+        }
+        return value;
+    }
+
+    /** After commit, so a parallel request cannot cache the old value again in between. */
+    private static void evictAfterCommit(Runnable evict) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                evict.run();
+            }
+        });
     }
 
     private SiteSettingResponse toResponse(SiteSetting setting) {

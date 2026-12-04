@@ -1,6 +1,5 @@
 package com.javaboard.service.admin;
 
-import com.javaboard.dto.common.DisplayTime;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.audit.AuditAction;
@@ -17,6 +16,7 @@ import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.settings.DisplayTime;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -47,11 +47,12 @@ public class AdminUserService {
     private final AdminAccessLogService auditService;
     private final EntityManager entityManager;
     private final SessionAccountGuard sessionAccountGuard;
+    private final DisplayTime displayTime;
 
     public AdminUserService(AdminUserRepository adminUserRepository, UserRepository userRepository,
                             UserProfileRepository profileRepository, PasswordEncoder passwordEncoder,
                             CurrentAdmin currentAdmin, AdminAccessLogService auditService, EntityManager entityManager,
-                            SessionAccountGuard sessionAccountGuard) {
+                            SessionAccountGuard sessionAccountGuard, DisplayTime displayTime) {
         this.adminUserRepository = adminUserRepository;
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
@@ -60,6 +61,7 @@ public class AdminUserService {
         this.auditService = auditService;
         this.entityManager = entityManager;
         this.sessionAccountGuard = sessionAccountGuard;
+        this.displayTime = displayTime;
     }
 
     /** Admin accounts that are not deleted, oldest first. */
@@ -166,11 +168,11 @@ public class AdminUserService {
         return AdminRoles.SUPER_ADMIN.equals(admin.getAdminRole());
     }
 
-    private static AdminUserView toView(AdminUser admin, String email) {
+    private AdminUserView toView(AdminUser admin, String email) {
         var user = admin.getUser();
         boolean active = Boolean.TRUE.equals(admin.getIsActive()) && MemberStatus.ACTIVE.name().equals(user.getStatus());
         return new AdminUserView(admin.getId(), user.getUsername(), email, admin.getAdminRole(), active,
-                isProtected(admin), DisplayTime.format(admin.getCreatedAt()),
-                DisplayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
+                isProtected(admin), displayTime.format(admin.getCreatedAt()),
+                displayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
     }
 }

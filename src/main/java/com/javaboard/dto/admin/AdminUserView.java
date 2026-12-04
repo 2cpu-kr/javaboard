@@ -7,7 +7,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  *
  * @param id        {@code admin_users.id}, used by the delete API
  * @param protectedAccount true for SUPER_ADMIN accounts, which cannot be deleted
- * @param createdAt creation time formatted as {@code yyyy-MM-dd HH:mm:ss} in the server time zone
+ * @param createdAt creation time formatted as {@code yyyy-MM-dd HH:mm:ss} in the service time zone
  * @param lastLoginAt last form sign-in in the same format, or {@code null} if the account never signed in
  * @param lastLoginIp address of that sign-in
  */

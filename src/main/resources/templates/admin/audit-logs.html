@@ -9,7 +9,8 @@
     <div class="mx-auto max-w-6xl">
         <header class="mb-6">
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">관리자 감사 로그</h1>
-            <p class="mt-1 text-sm text-slate-500">관리자 작업과 인증·인가 실패 이력을 최신순으로 보여줍니다. 시간은 서버 시간대 기준입니다.</p>
+            <p id="log-time-zone" class="mt-1 text-sm text-slate-500"
+               th:text="|관리자 작업과 인증·인가 실패 이력을 최신순으로 보여줍니다. 시간은 서비스 시간대(${serviceTimeZone}) 기준입니다.|">관리자 작업과 인증·인가 실패 이력을 최신순으로 보여줍니다. 시간은 서비스 시간대 기준입니다.</p>
         </header>
 
         <section class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="log-title">

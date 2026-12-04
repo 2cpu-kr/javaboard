@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * One withdrawn member in the admin withdrawn-member list.
  *
  * @param id          {@code users.id}
- * @param createdAt   join time formatted as {@code yyyy-MM-dd HH:mm:ss} in the server time zone
+ * @param createdAt   join time formatted as {@code yyyy-MM-dd HH:mm:ss} in the service time zone
  * @param withdrawnAt withdrawal time in the same format, or {@code null} when it was not recorded
  * @param lastLoginAt last form sign-in in the same format, or {@code null} if the member never signed in
  * @param lastLoginIp address of that sign-in

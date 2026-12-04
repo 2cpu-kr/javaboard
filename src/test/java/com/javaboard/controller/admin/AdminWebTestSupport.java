@@ -2,11 +2,13 @@ package com.javaboard.controller.admin;
 
 import com.javaboard.domain.audit.AdminAccessLog;
 import com.javaboard.domain.security.AdminUser;
+import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.settings.ServiceTimeZone;
 import com.javaboard.support.WebIntegrationTest;
 import com.jayway.jsonpath.DocumentContext;
 import org.junit.jupiter.api.BeforeAll;
@@ -68,6 +70,9 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
 
     @Autowired
     protected AdminDashboardController dashboardController;
+
+    @Autowired
+    protected ServiceTimeZone serviceTimeZone;
 
     @Autowired
     protected UserRepository userRepository;
@@ -146,6 +151,16 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
         assertThat(audit.getUser()).isNull();
         assertThat(audit.getAdminUser()).isNull();
         assertThat(audit.getTargetId()).isNull();
+    }
+
+    /** Puts the service time zone setting back (null: the seeded default) and drops the audits of changing it. */
+    protected void restoreTimeZone(String value) {
+        var setting = repository.findById(ServiceTimeZone.KEY).orElseGet(() ->
+                new SiteSetting(ServiceTimeZone.KEY, "", "STRING", null));
+        setting.setSettingValue(value != null ? value : ServiceTimeZone.DEFAULT.getId());
+        repository.save(setting);
+        serviceTimeZone.evict();
+        auditRepository.deleteAll(auditLogsFor(ServiceTimeZone.KEY));
     }
 
     protected List<AdminAccessLog> auditLogsFor(String key) {

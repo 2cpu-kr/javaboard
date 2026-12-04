@@ -1,6 +1,5 @@
 package com.javaboard.service.audit;
 
-import com.javaboard.dto.common.DisplayTime;
 import com.javaboard.domain.audit.AdminAccessLog;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.User;
@@ -17,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.security.CurrentAdmin;
+import com.javaboard.service.settings.DisplayTime;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Service;
@@ -35,6 +35,7 @@ public class AdminAccessLogService {
     private final AdminListSettings listSettings;
     private final EntityManager entityManager;
     private final Duration totalCacheTtl;
+    private final DisplayTime displayTime;
     private volatile CachedTotal cachedTotal;
 
     private record CachedTotal(long total, Instant until) {
@@ -46,12 +47,14 @@ public class AdminAccessLogService {
      */
     public AdminAccessLogService(AdminAccessLogRepository repository, CurrentAdmin currentAdmin,
                                  AdminListSettings listSettings, EntityManager entityManager,
-                                 @Value("${javaboard.admin.audit-total-cache-ttl:30s}") Duration totalCacheTtl) {
+                                 @Value("${javaboard.admin.audit-total-cache-ttl:30s}") Duration totalCacheTtl,
+                                 DisplayTime displayTime) {
         this.repository = repository;
         this.currentAdmin = currentAdmin;
         this.listSettings = listSettings;
         this.entityManager = entityManager;
         this.totalCacheTtl = totalCacheTtl;
+        this.displayTime = displayTime;
     }
 
     /**
@@ -62,14 +65,14 @@ public class AdminAccessLogService {
     public Page<AdminAccessLogView> findPage(int page) {
         var pageable = PageRequest.of(Math.max(page, 1) - 1, listSettings.pageSize(), NEWEST_FIRST);
         // The rows are always current; the total (page numbers) may lag by up to the cache TTL.
-        var content = repository.findPageContentBy(pageable).stream().map(AdminAccessLogService::toView).toList();
+        var content = repository.findPageContentBy(pageable).stream().map(this::toView).toList();
         return new PageImpl<>(content, pageable, countAll());
     }
 
     /** The {@code limit} most recent audit logs, newest first. */
     @Transactional(readOnly = true)
     public List<AdminAccessLogView> findRecent(int limit) {
-        return repository.findPageContentBy(PageRequest.of(0, limit, NEWEST_FIRST)).stream().map(AdminAccessLogService::toView).toList();
+        return repository.findPageContentBy(PageRequest.of(0, limit, NEWEST_FIRST)).stream().map(this::toView).toList();
     }
 
     /** Total number of logs, reused for {@code audit-total-cache-ttl}. */
@@ -93,13 +96,13 @@ public class AdminAccessLogService {
         return repository.countBySuccessAndCreatedAtGreaterThanEqual(success, since);
     }
 
-    private static AdminAccessLogView toView(AdminAccessLog log) {
+    private AdminAccessLogView toView(AdminAccessLog log) {
         boolean success = Boolean.TRUE.equals(log.getSuccess());
         return new AdminAccessLogView(log.getId(),
                 log.getUser() != null ? log.getUser().getUsername() : null,
                 log.getAction(), log.getPath(), log.getIpAddress(), success,
                 success ? null : log.getDetail(),
-                DisplayTime.format(log.getCreatedAt()));
+                displayTime.format(log.getCreatedAt()));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

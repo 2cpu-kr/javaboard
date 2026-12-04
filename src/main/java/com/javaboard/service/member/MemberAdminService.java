@@ -1,6 +1,5 @@
 package com.javaboard.service.member;
 
-import com.javaboard.dto.common.DisplayTime;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
@@ -20,6 +19,7 @@ import com.javaboard.repository.security.UserGroupRepository;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.settings.AdminListSettings;
+import com.javaboard.service.settings.DisplayTime;
 import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -62,12 +62,14 @@ public class MemberAdminService {
     private final AdminAccessLogService auditService;
     private final AdminListSettings listSettings;
     private final EntityManager entityManager;
+    private final DisplayTime displayTime;
 
     public MemberAdminService(UserRepository userRepository, UserProfileRepository profileRepository,
                               AdminUserRepository adminUserRepository, UserGroupRepository groupRepository,
                               UserGroupMemberRepository membershipRepository, PasswordEncoder passwordEncoder,
                               CurrentAdmin currentAdmin, AdminAccessLogService auditService,
-                              AdminListSettings listSettings, EntityManager entityManager) {
+                              AdminListSettings listSettings, EntityManager entityManager,
+                              DisplayTime displayTime) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.adminUserRepository = adminUserRepository;
@@ -78,6 +80,7 @@ public class MemberAdminService {
         this.auditService = auditService;
         this.listSettings = listSettings;
         this.entityManager = entityManager;
+        this.displayTime = displayTime;
     }
 
     /**
@@ -105,8 +108,8 @@ public class MemberAdminService {
             var profile = profiles.get(user.getId());
             return new WithdrawnMemberView(user.getId(), user.getUsername(),
                     profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
-                    DisplayTime.format(user.getCreatedAt()), DisplayTime.format(user.getWithdrawnAt()),
-                    DisplayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
+                    displayTime.format(user.getCreatedAt()), displayTime.format(user.getWithdrawnAt()),
+                    displayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
         });
     }
 
@@ -278,11 +281,11 @@ public class MemberAdminService {
         return groups;
     }
 
-    private static MemberView toView(User user, UserProfile profile, List<UserGroup> groups) {
+    private MemberView toView(User user, UserProfile profile, List<UserGroup> groups) {
         return new MemberView(user.getId(), user.getUsername(),
                 profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
                 groups.stream().map(MemberAdminService::toGroupView).toList(),
-                user.getStatus(), DisplayTime.format(user.getCreatedAt()), DisplayTime.format(user.getLastLoginAt()),
+                user.getStatus(), displayTime.format(user.getCreatedAt()), displayTime.format(user.getLastLoginAt()),
                 user.getLastLoginIp());
     }
 
