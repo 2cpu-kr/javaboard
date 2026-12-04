@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* One entry of the admin menu (admin/layout.html): path, the page's active key, label, and its inline Heroicons
+       (MIT) outline icon as path data (several paths separated by |). active is the current page's key. */-->
+<li th:fragment="item(path, key, label, icons, active)">
+    <a th:href="@{${path}}"
+       class="flex items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium"
+       th:classappend="${active == key} ? 'active bg-indigo-600 text-white' : 'text-slate-300 hover:bg-slate-800 hover:text-white'"
+       th:aria-current="${active == key} ? 'page'">
+        <svg class="h-5 w-5 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path th:each="d : ${#strings.arraySplit(icons, '|')}" stroke-linecap="round" stroke-linejoin="round" th:attr="d=${d}"/></svg>
+        <th:block th:text="${label}">메뉴</th:block>
+    </a>
+</li>
+</body>
+</html>

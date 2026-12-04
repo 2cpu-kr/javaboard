@@ -48,7 +48,7 @@ class AdminPageConventionTest extends AdminWebTestSupport {
     @Test
     void everyAdminPageLoadsTheSharedScriptsAndGetsTheCsrfCookie() throws Exception {
         for (var page : new String[] {DASHBOARD, PAGE, "/admin/audit-logs", "/admin/members", "/admin/member-groups",
-                "/admin/withdrawn-members", "/admin/users"}) {
+                "/admin/withdrawn-members", "/admin/users", "/admin/policies"}) {
             var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
             try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
                 login(client, "test-admin");

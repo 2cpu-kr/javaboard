@@ -217,6 +217,38 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         }
     }
 
+    @Test
+    void thePolicyTextIsWrittenOnItsAdminScreenAndShownOnThePublicPageWithItsLineBreaks() {
+        try {
+            page.navigate("/admin/dashboard");
+            page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/policies']").click();
+            page.waitForURL("**/admin/policies");
+            assertThat(page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/policies']")).hasAttribute("aria-current", "page");
+            assertThat(page.locator("#policy-terms-updated")).hasText("아직 등록되지 않음");
+
+            var terms = page.locator("#policy-terms-content");
+            terms.fill("제1조 (목적)\n이 약관은 <b>서비스</b> 이용 조건을 정합니다.");
+            assertThat(page.locator("#policy-terms .policy-count")).hasText("38");
+            page.locator("#policy-terms button[type=submit]").click();
+
+            expectNotice("이용약관을 저장했습니다.");
+            assertThat(page.locator("#policy-terms-updated")).hasText(java.util.regex.Pattern.compile("^최종 수정 \\d{4}-\\d{2}-\\d{2}$"));
+            screenshot("admin-policies");
+
+            page.navigate("/policies/terms");
+            var content = page.locator(".policy-content");
+            assertThat(content).hasText("제1조 (목적)\n이 약관은 <b>서비스</b> 이용 조건을 정합니다.");
+            assertThat(content.locator("b")).hasCount(0);
+            assertThat(((Number) content.evaluate("element => element.getBoundingClientRect().height")).doubleValue())
+                    .as("two lines").isGreaterThan(40);
+            assertThat(page.locator("#site-footer a[href='/policies/privacy']")).hasText("개인정보처리방침");
+        } finally {
+            var terms = settingRepository.findById("policy.terms").orElseThrow();
+            terms.setSettingValue("");
+            settingRepository.save(terms);
+        }
+    }
+
     private java.util.stream.Stream<String> groupCodes() {
         return groupRepository.findAllByOrderByIdAsc().stream().map(UserGroup::getCode);
     }

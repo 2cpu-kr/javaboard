@@ -1,0 +1,43 @@
+footer 영역의 개인정보 처리방침, 이용약관을 관리자 환경에서 입력 수정할 수 있게 해줘
+
+(확인한 결정)
+- 저장 방식: "현재 본문만 (Recommended)" — 문서마다 지금 본문 하나, DB 변경 없이 기존 사이트 설정 테이블에 저장, 관리자 전용 화면에서 수정, 이전 버전 보관은 나중에
+- 본문 형식: "일반 텍스트 (Recommended)" — 줄바꿈 그대로, HTML은 글자로 표시
+
+(공개 화면 캡처: "최종 수정 2026-12-04 21:32:08"의 시각 부분에 빨간 줄)
+이용약관, 개인정보처리방침은 날짜 까지만 보여주면 되. 시간은 필요 없슴
+
+(공개 화면 캡처: 제목 아래 "최종 수정" 줄을 본문 아래로 옮기라는 화살표)
+최종수정 정보는 가장 밑으로
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 약관·방침 문서 2개(이용약관 `policy.terms`, 개인정보처리방침 `policy.privacy`)를 사이트 설정에 일반 텍스트로 저장(기본 빈 값, 시드 자동). 스키마 변경 없음(`site_settings.setting_value`는 TEXT)
+- 관리자 "약관·방침" 화면 `/admin/policies`(관리자 메뉴 "사이트 설정" 아래): 문서마다 큰 입력칸(최대 30,000자, 글자 수 표시), 최종 수정 시각, "공개 화면 보기", 저장 버튼. 저장은 `PUT /api/admin/policies/{id}`(ADMIN·SUPER_ADMIN, CSRF) → `SiteSettingService`를 거쳐 `SITE_SETTING_UPDATE`(대상 키)로 감사 기록, 줄바꿈은 `\n`으로 통일
+- 공개 화면 `/policies/terms`, `/policies/privacy`(누구나): 줄바꿈 그대로, HTML은 글자로 표시(이스케이프), 최종 수정 날짜(서비스 시간대, `yyyy-MM-dd`, 시각 없음 — 추가 요청 반영, 관리자 화면도 같음)를 본문 맨 아래 구분선 밑에 표시, 비어 있으면 "아직 등록되지 않았습니다". 없는 문서는 404
+- 푸터: "(준비 중)" 표시 대신 두 문서로 가는 링크(개인정보처리방침은 굵게)
+- 사이트 설정 목록 화면은 긴 값(약관 본문 등)을 200자에서 잘라 보여 줌(수정 폼에는 전체)
+- 관리자 메뉴: 항목마다 9줄씩 반복되던 마크업을 공통 조각 `admin/nav :: item(경로, 키, 이름, 아이콘)`으로 분리하고 새 메뉴를 한 줄로 추가(기존 7개 항목도 함께 변경)
+- 결정해서 진행한 것: 공개 주소를 `/policies/{id}`로(문서 추가 시 컨트롤러 변경 없음), 최대 30,000자(일반 설정 API의 10,000자보다 길게, 전용 API에서 검사)
+
+## 변경 파일
+- 추가(Java): `service/policy/PolicyDocument.java`, `PolicyDocuments.java`(문서 목록 + 설정 정의), `PolicyDocumentService.java`, `dto/policy/PolicyDocumentView.java`, `PolicyUpdateRequest.java`, `controller/site/PolicyPageController.java`, `controller/admin/policy/PolicyPageAdminController.java`, `PolicyAdminController.java`
+- 수정(Java): `config/SecurityConfig.java`(`GET /policies/*` 공개)
+- 템플릿·스크립트: 추가 `policy.html`, `admin/policies.html`, `admin/nav.html`, `static/admin/policies-ui/policies.js`. 수정 `fragments/footer.html`, `admin/layout.html`, `static/admin/settings-ui/settings.js`. CSS 재빌드(`admin.css`, `site.css`)
+- 테스트: 추가 `controller/admin/PolicyDocumentWebTest.java`(4개: 푸터 링크·빈 문서 안내·404, 관리자 저장 → 공개 화면 이스케이프·줄바꿈·감사 기록, 30,000자 초과·없는 문서·일반 회원 거부, 관리자 화면 폼). 수정 `browser/AdminScreensBrowserTest.java`(메뉴 → 약관 입력·글자 수·저장 알림 → 공개 화면 줄바꿈·HTML 글자 표시), `controller/admin/AdminPageConventionTest.java`(새 화면 포함), `controller/admin/SiteSettingAdminControllerTest.java`(설정 목록에 2개 추가)
+- 문서: README.md, CLAUDE.md, AGENTS.md, docs/ARCHITECTURE.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 재사용·분리한 공통 코드
+- 날짜만 표시: `DisplayTime.formatDate`(서비스 시간대 `yyyy-MM-dd`) 추가
+- 재사용: `SiteSettingDefinitions`·`SiteSettingDefinition.text`(시드), `SiteSettingService.updateSetting`(저장·감사·변경 이벤트), `DisplayTime`, `@SitePage`·`layouts/narrow`, `@AdminPage`·`admin/layout`, `admin/dialogs :: errors`, `adminApi.client`·`adminApi.showErrors`·`adminNotice.show`
+- 새로 분리: `admin/nav :: item`(관리자 메뉴 항목), `PolicyDocuments`(문서 목록 레지스트리)
+
+## 테스트 결과
+- `./gradlew test`: 총 260개 — 246개 PASS, 14개 SKIP(opt-in: PostgreSQL 3개·브라우저 11개)
+- 브라우저 테스트 12개 PASS(약관 화면 1개 추가)
+- 개발 서버(`bootRunFakeSns`) 재기동: 푸터에 두 링크, `/policies/terms`·`/policies/privacy` 200 + "아직 등록되지 않았습니다" 확인(개발 DB 본문은 비어 있음)
+
+## 확인하지 못한 것·남은 일
+- 관리자 화면에서 개발 DB에 직접 저장해 보지는 않음(관리자 비밀번호를 쓰지 않음). 같은 흐름은 브라우저 테스트로 확인
+- 약관·방침 이전 버전·시행일 보관과 공개(개인정보처리방침 변경 고지)는 하지 않음 — 필요하면 새 테이블(V4)로 추가
+- 회원가입 화면의 약관 동의 체크는 없음

@@ -114,6 +114,7 @@ EOF
 - [x] 키 없이 SNS 버튼 확인: 개발 전용 `./gradlew bootRunFakeSns`(가짜 네이버·카카오·구글·애플을 127.0.0.1:8089에 띄워 연결, 입력한 사람으로 가입·로그인, prod 거부, `FakeSocialServer`를 `src/testFixtures`로 옮겨 테스트와 공유·운영 jar 제외) (총 255개: 242개 PASS, 13개 SKIP)
 - [x] 사이드바 로그인 카드 정리: 버튼 문구 "로그인"(javaboard 제거), 카드의 SNS 버튼 삭제(SNS는 로그인·회원가입 화면에만), 쓰지 않게 된 SNS 조각의 2열 변형 삭제 (총 255개: 242개 PASS, 13개 SKIP; 브라우저 11개 PASS)
 - [x] 헤더 메뉴 정리: "홈"(로고가 홈 링크)과 "게시판 (준비 중)" 삭제, 비로그인 헤더는 로고만(햄버거도 숨김), 로그인 회원은 계정 링크·모바일 햄버거 유지 (총 255개: 242개 PASS, 13개 SKIP; 브라우저 11개 PASS)
+- [x] 이용약관·개인정보처리방침 관리: 관리자 "약관·방침" 화면(`/admin/policies`)에서 일반 텍스트 본문 입력·수정(사이트 설정 `policy.terms`·`policy.privacy`, 최대 30,000자, `SITE_SETTING_UPDATE` 감사), 공개 화면 `/policies/{terms|privacy}`(최종 수정은 날짜만)와 푸터 링크, 관리자 메뉴 항목 공통 조각 `admin/nav :: item` (총 260개: 246개 PASS, 14개 SKIP; 브라우저 12개 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V3까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -124,7 +125,7 @@ EOF
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 공개 화면: 홈(`/`)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드. 게시판은 아직 없음(자리만)
 - 회원: 회원가입(`/register`)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 255개 테스트 중 242개 통과, 13개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 10개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 11개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 260개 테스트 중 246개 통과, 14개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 11개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 12개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
@@ -175,3 +176,4 @@ EOF
 - [ ] 방문 기록·일별 통계(`visit_date`, `stat_date`)를 구현할 때 날짜 기준 시간대 결정(저장 시간대 또는 서비스 시간대) — 서버 시간대는 쓰지 않음
 - [ ] 템플릿이 참조하는 정적 파일(`th:src`·`th:href`)이 실제로 있는지 검사하는 테스트 추가 여부 — 지금은 경로가 틀려도 opt-in 브라우저 테스트에서만 드러남
 - [ ] CI에서 PostgreSQL 마이그레이션 테스트를 돌릴지(PostgreSQL 서비스 또는 Docker/Testcontainers 준비) 결정
+- [ ] 약관·방침 이전 버전·시행일 보관과 변경 고지(지금은 현재 본문만, 필요하면 새 테이블 V4), 회원가입 화면의 약관 동의 체크 여부 결정

@@ -148,6 +148,7 @@ public class SecurityConfig {
                         // need the SNS account waiting in the session, see SocialSignupController.
                         .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/policies/*").permitAll()
                         // Page scripts and styles hold no data: any signed-in user may load them, without the
                         // per-request administrator lookup below.
                         .requestMatchers(adminAssets).authenticated()

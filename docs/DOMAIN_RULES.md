@@ -50,4 +50,5 @@
 - DB에 저장하는 시각은 화면용 서비스 시간대와 별개인 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 `Asia/Seoul`) 기준. 서버 시간대가 바뀌어도 저장·조회 시각이 어긋나지 않음. 잘못된 시간대 ID면 기동 실패
 - 모든 페이지의 문서 언어(`<html lang>`)는 사이트 설정 `site.language`(기본 `ko`). BCP 47 언어 태그(`ko`, `en`, `en-US` 등)만 저장되고 표준 표기로 바뀜. 60초 캐시이지만 설정 화면에서 저장하면 즉시 반영(`javaboard.site.language-cache-ttl`)
 - 앱이 아는 설정(목록 건수·포인트 사용·시간대·문서 언어 등)은 저장 시 검증하고 정해진 값 유형으로 저장(클라이언트가 보낸 유형은 무시): `admin.page_size`는 1~100 정수, `point.enabled`는 true/false(소문자로 저장). 그 밖의 키는 입력한 값·유형 그대로 저장
+- 이용약관·개인정보처리방침(`PolicyDocuments`): 현재 본문 하나씩만 사이트 설정 `policy.terms`·`policy.privacy`에 일반 텍스트로 저장(기본 빈 값, 최대 30,000자, 줄바꿈은 `\n`으로 통일). 관리자 "약관·방침" 화면(`/admin/policies`)에서 수정하고 `SITE_SETTING_UPDATE`(대상 키)로 감사 기록. 공개 화면 `/policies/{terms|privacy}`는 누구나 볼 수 있고 줄바꿈을 그대로, HTML은 글자로 표시하며 최종 수정 날짜(서비스 시간대, 시각 없이 `yyyy-MM-dd`)를 보여줌. 비어 있으면 "아직 등록되지 않았습니다". 이전 버전·시행일은 보관하지 않음
 - 사이트 설정은 `site_settings` 키-값 테이블로 관리하며 초기 시드는 앱 기동 시 멱등하게 처리

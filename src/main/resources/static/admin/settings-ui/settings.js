@@ -35,6 +35,12 @@ function showError(error, fallback) {
     }
 }
 
+// Long values (such as the policy texts, edited on their own page) are cut in the table; the form shows them whole.
+function shortened(value) {
+    const text = value ?? "—";
+    return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+}
+
 function renderSettings(settings) {
     rows.replaceChildren();
     for (const setting of settings) {
@@ -44,7 +50,7 @@ function renderSettings(settings) {
         values.forEach((value, index) => {
             const cell = row.insertCell();
             cell.className = cellClasses[index];
-            cell.textContent = value ?? "—";
+            cell.textContent = index === 1 ? shortened(value) : value ?? "—";
         });
         const button = document.createElement("button");
         button.type = "button";

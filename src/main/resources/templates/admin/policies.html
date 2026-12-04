@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'policies')}">
+<head>
+    <title>약관·방침 관리 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/policies-ui/policies.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-4xl">
+        <header class="mb-6">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">약관·방침 관리</h1>
+            <p class="mt-1 text-sm text-slate-500">사이트 하단(푸터)에 링크되는 이용약관과 개인정보처리방침의 본문을 입력하고 수정합니다.
+                저장하면 공개 화면에 바로 반영됩니다.</p>
+        </header>
+
+        <div class="space-y-6">
+            <!--/* One form per document (PolicyDocuments); policies.js saves it through PUT /api/admin/policies/{id}. */-->
+            <section th:each="policy : ${policies}" th:id="|policy-${policy.id()}|"
+                     class="rounded-xl border border-slate-200 bg-white shadow-sm" th:aria-labelledby="|policy-${policy.id()}-title|">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                    <div>
+                        <h2 th:id="|policy-${policy.id()}-title|" class="text-base font-semibold text-slate-900" th:text="${policy.title()}">이용약관</h2>
+                        <p th:id="|policy-${policy.id()}-updated|" class="policy-updated mt-0.5 text-sm text-slate-500"
+                           th:text="${policy.updatedAt() != null} ? |최종 수정 ${policy.updatedAt()}| : '아직 등록되지 않음'">아직 등록되지 않음</p>
+                    </div>
+                    <a th:href="@{/policies/{id}(id=${policy.id()})}" target="_blank" rel="noopener"
+                       class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+                        공개 화면 보기
+                    </a>
+                </div>
+                <form class="policy-form space-y-3 px-5 py-4" th:attr="data-policy-id=${policy.id()}">
+                    <label th:for="|policy-${policy.id()}-content|" class="block text-sm font-medium text-slate-700">본문</label>
+                    <textarea th:id="|policy-${policy.id()}-content|" name="content" rows="16" th:maxlength="${maxLength}"
+                              th:attr="aria-describedby=|policy-${policy.id()}-help|" th:text="${policy.content()}"
+                              class="block w-full resize-y rounded-md border border-slate-300 px-3 py-2 text-sm leading-6 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+                    <p th:id="|policy-${policy.id()}-help|" class="flex flex-wrap justify-between gap-2 text-xs text-slate-500">
+                        <span>일반 텍스트로 입력합니다. 줄바꿈은 그대로 보이고, HTML은 글자 그대로 표시됩니다. 비워 두면 "아직 등록되지 않았습니다"가 나옵니다.</span>
+                        <span><span class="policy-count" th:text="${#strings.length(policy.content())}">0</span> / <span th:text="${#numbers.formatInteger(maxLength, 1, 'COMMA')}">30,000</span>자</span>
+                    </p>
+                    <div th:replace="~{admin/dialogs :: errors(|policy-${policy.id()}-errors|)}"></div>
+                    <div class="flex justify-end">
+                        <button type="submit"
+                                class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                th:text="|${policy.title()} 저장|">저장</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+        <noscript><p class="mt-6 text-sm text-red-700">약관·방침을 저장하려면 JavaScript를 활성화하세요.</p></noscript>
+    </div>
+</main>
+</body>
+</html>
