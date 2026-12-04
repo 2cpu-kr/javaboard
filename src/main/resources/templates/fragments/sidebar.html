@@ -2,17 +2,17 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
 <!--/* The right-hand sidebar of layouts/default.html: a login card for visitors, a profile card once signed in
-       (siteMember from SiteLayoutAdvice). On small screens it comes first, above the page content. */-->
+       (siteMember from SiteLayoutAdvice). On small screens it comes first, above the page content. The SNS buttons are
+       on the login and sign-up pages, not in the card. */-->
 <aside th:fragment="sidebar" id="site-sidebar" aria-label="로그인 및 내 정보" class="space-y-4">
     <section th:if="${siteMember == null}" id="login-card" class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
         <a th:href="@{/login}"
-           class="block w-full rounded-lg bg-indigo-600 px-4 py-3 text-center text-base font-bold text-white hover:bg-indigo-500">javaboard 로그인</a>
+           class="block w-full rounded-lg bg-indigo-600 px-4 py-3 text-center text-base font-bold text-white hover:bg-indigo-500">로그인</a>
         <div class="mt-3 flex items-center justify-between gap-2 text-sm">
             <!--/* Account recovery is not built yet; shown without a link until it is. */-->
             <span class="text-slate-400" aria-disabled="true">아이디·비밀번호 찾기 <span class="text-xs">(준비 중)</span></span>
             <a th:href="@{/register}" class="shrink-0 whitespace-nowrap py-2 font-semibold text-indigo-600 hover:text-indigo-500">회원가입</a>
         </div>
-        <div th:replace="~{fragments/social :: buttons('로그인', true)}"></div>
     </section>
 
     <section th:if="${siteMember != null}" id="profile-card" class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">

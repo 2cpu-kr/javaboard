@@ -40,6 +40,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * the client credentials, and for Apple verifies the ES256 client secret JWT against the test key it handed out.
  * Tests say who signs in next with {@link #nextUser}; {@link #register} points the app's settings here. One server
  * serves the whole test run ({@link #shared}); tests use distinct provider user ids.
+ * <p>
+ * The dev-only {@code bootRunFakeSns} task starts an {@link #interactive} one instead: with nobody queued, its
+ * authorization page asks who signs in (id, email, nickname), so the SNS buttons can be tried in a browser without
+ * real keys. It lives in the test fixtures and is never packaged into the application.
  */
 public final class FakeSocialServer {
 
@@ -65,19 +69,26 @@ public final class FakeSocialServer {
     private final Map<String, Grant> codes = new ConcurrentHashMap<>();
     private final Map<String, Grant> accessTokens = new ConcurrentHashMap<>();
     private final Map<String, Map<String, String>> lastAuthorizations = new ConcurrentHashMap<>();
+    private final boolean interactive;
     private volatile boolean appleSecretVerified;
 
     private static FakeSocialServer shared;
 
-    /** The server of this test run, started on first use; it stops with the test JVM. */
+    /** The server of this test run, started on first use (any free port); it stops with the test JVM. */
     public static synchronized FakeSocialServer shared() {
         if (shared == null) {
-            shared = new FakeSocialServer();
+            shared = new FakeSocialServer(0, false);
         }
         return shared;
     }
 
-    private FakeSocialServer() {
+    /** A server for a person at a browser, on {@code port} of 127.0.0.1, asking who signs in (dev only). */
+    public static FakeSocialServer interactive(int port) {
+        return new FakeSocialServer(port, true);
+    }
+
+    private FakeSocialServer(int port, boolean interactive) {
+        this.interactive = interactive;
         try {
             idTokenKey = new RSAKeyGenerator(2048).keyID("test-rsa").generate();
             appleKey = new ECKeyGenerator(Curve.P_256).keyID(APPLE_KEY_ID).generate();
@@ -86,7 +97,7 @@ public final class FakeSocialServer {
             var pkcs8 = Base64.getMimeEncoder(64, "\n".getBytes(StandardCharsets.US_ASCII))
                     .encodeToString(appleKey.toECPrivateKey().getEncoded());
             Files.writeString(appleKeyFile, "-----BEGIN PRIVATE KEY-----\n" + pkcs8 + "\n-----END PRIVATE KEY-----\n");
-            server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -105,26 +116,33 @@ public final class FakeSocialServer {
     }
 
     /** The app settings that point every provider at this server. */
-    public void register(DynamicPropertyRegistry registry) {
+    public Map<String, String> properties() {
+        var properties = new LinkedHashMap<String, String>();
         for (var provider : PROVIDERS) {
             var prefix = "javaboard.oauth." + provider + ".";
             var base = baseUrl() + "/" + provider;
-            registry.add(prefix + "client-id", () -> provider + "-client");
-            registry.add(prefix + "authorization-uri", () -> base + "/authorize");
-            registry.add(prefix + "token-uri", () -> base + "/token");
+            properties.put(prefix + "client-id", provider + "-client");
+            properties.put(prefix + "authorization-uri", base + "/authorize");
+            properties.put(prefix + "token-uri", base + "/token");
             if (provider.equals("apple")) {
-                registry.add(prefix + "team-id", () -> APPLE_TEAM);
-                registry.add(prefix + "key-id", () -> APPLE_KEY_ID);
-                registry.add(prefix + "private-key-path", appleKeyFile::toString);
+                properties.put(prefix + "team-id", APPLE_TEAM);
+                properties.put(prefix + "key-id", APPLE_KEY_ID);
+                properties.put(prefix + "private-key-path", appleKeyFile.toString());
             } else {
-                registry.add(prefix + "client-secret", () -> CLIENT_SECRET);
-                registry.add(prefix + "user-info-uri", () -> base + "/userinfo");
+                properties.put(prefix + "client-secret", CLIENT_SECRET);
+                properties.put(prefix + "user-info-uri", base + "/userinfo");
             }
             if (provider.equals("google") || provider.equals("apple")) {
-                registry.add(prefix + "jwk-set-uri", () -> base + "/jwks");
-                registry.add(prefix + "issuer-uri", () -> base);
+                properties.put(prefix + "jwk-set-uri", base + "/jwks");
+                properties.put(prefix + "issuer-uri", base);
             }
         }
+        return properties;
+    }
+
+    /** Points the app's settings at this server in a Spring test. */
+    public void register(DynamicPropertyRegistry registry) {
+        properties().forEach((name, value) -> registry.add(name, () -> value));
     }
 
     public void nextUser(String provider, User user) {
@@ -172,24 +190,46 @@ public final class FakeSocialServer {
      * fields the provider's page would post back, as JSON for the test to post itself.
      */
     private void authorize(HttpExchange exchange, String provider) throws IOException {
+        if (interactive && "POST".equals(exchange.getRequestMethod())) {
+            var form = parse(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            var user = new User(blankToNull(form.get("id")), blankToNull(form.get("email")), blankToNull(form.get("nickname")));
+            answer(exchange, provider, form, user.id() == null ? null : user);
+            return;
+        }
         var query = parse(exchange.getRequestURI().getRawQuery());
         lastAuthorizations.put(provider, query);
+        if (interactive && !nextUsers.containsKey(provider) && !nextErrors.containsKey(provider)) {
+            send(exchange, 200, "text/html; charset=utf-8", InteractivePage.signIn(provider, query));
+            return;
+        }
+        answer(exchange, provider, query, nextUsers.get(provider));
+    }
+
+    /** Sends the browser back to the app with a code for {@code user} (or the queued error, or access_denied). */
+    private void answer(HttpExchange exchange, String provider, Map<String, String> request, User user) throws IOException {
         var answer = new LinkedHashMap<String, String>();
         var error = nextErrors.remove(provider);
+        if (error == null && user == null && interactive) {
+            error = "access_denied";
+        }
         if (error != null) {
             answer.put("error", error);
         } else {
             var code = UUID.randomUUID().toString();
-            codes.put(code, new Grant(provider, query.get("nonce"), nextUsers.get(provider)));
+            codes.put(code, new Grant(provider, request.get("nonce"), user));
             answer.put("code", code);
         }
-        answer.put("state", query.get("state"));
-        if ("form_post".equals(query.get("response_mode"))) {
-            answer.put("redirect_uri", query.get("redirect_uri"));
+        answer.put("state", request.get("state"));
+        if ("form_post".equals(request.get("response_mode"))) {
+            if (interactive) {
+                send(exchange, 200, "text/html; charset=utf-8", InteractivePage.formPost(request.get("redirect_uri"), answer));
+                return;
+            }
+            answer.put("redirect_uri", request.get("redirect_uri"));
             send(exchange, 200, "application/json", JSON.writeValueAsString(answer));
             return;
         }
-        var location = new StringBuilder(query.get("redirect_uri"));
+        var location = new StringBuilder(request.get("redirect_uri"));
         char separator = '?';
         for (var entry : answer.entrySet()) {
             location.append(separator).append(entry.getKey()).append('=')
@@ -291,6 +331,10 @@ public final class FakeSocialServer {
             }
         }
         return map;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     private static Map<String, String> parse(String encoded) {

@@ -10,7 +10,7 @@
 
 ## Commands
 - Build & Test: `./gradlew test`
-- Run Server: `./gradlew bootRun` (requires PostgreSQL and `.env`; tests do not)
+- Run Server: `./gradlew bootRun` (requires PostgreSQL and `.env`; tests do not). `./gradlew bootRunFakeSns` runs the same server with an interactive fake Naver/Kakao/Google/Apple on 127.0.0.1:8089 (`dev/FakeSnsDevServer`, `support/FakeSocialServer` in `src/testFixtures`, never packaged; refuses the prod profile) to try SNS sign-in without real keys
 - Tests run on in-memory H2. Most use a Hibernate-generated schema (one random database per Spring context, set in `src/test/resources/config/application.yml`); HTTP tests extend `support/WebIntegrationTest` for the shared request, login and CSRF helpers, and classes with the same configuration share one context, so use distinct usernames per class; `FlywayMigrationTest` applies the real Flyway migrations to H2 in PostgreSQL mode and validates the entities against them. H2's compatibility mode is not PostgreSQL.
 - Real PostgreSQL migration check (opt-in, skipped otherwise): set `JAVABOARD_PG_TEST_URL`, `JAVABOARD_PG_TEST_USERNAME`, `JAVABOARD_PG_TEST_PASSWORD` and run `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`. It migrates a throwaway `javaboard_migration_test_*` schema and drops it. Run it after changing a migration.
 - Browser tests of the admin page scripts (opt-in, skipped otherwise): once per machine `./gradlew playwrightInstall` (headless Chromium into `~/.cache/ms-playwright`), then `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`. They run on the H2 test server and also fail on browser console errors (script errors, CSP violations). Run them after changing admin templates or scripts.

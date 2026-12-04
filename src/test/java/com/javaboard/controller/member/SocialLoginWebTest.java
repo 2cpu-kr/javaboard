@@ -163,7 +163,7 @@ class SocialLoginWebTest extends WebIntegrationTest {
     void aProviderTurnedOffByAdministratorsIsNeitherOfferedNorStartedUntilTurnedOnAgain() throws Exception {
         allow("kakao", "false");
         try {
-            for (var path : new String[] {"/login", "/register", "/"}) {
+            for (var path : new String[] {"/login", "/register"}) {
                 var html = get(browser(), path).body();
                 assertThat(html).as(path).contains("href=\"/oauth2/authorization/naver\"")
                         .doesNotContain("href=\"/oauth2/authorization/kakao\"", "카카오로");
@@ -201,8 +201,8 @@ class SocialLoginWebTest extends WebIntegrationTest {
     }
 
     @Test
-    void theLoginSignUpAndHomePagesOfferTheConfiguredProviders() throws Exception {
-        for (var path : new String[] {"/login", "/register", "/"}) {
+    void theLoginAndSignUpPagesOfferTheConfiguredProvidersButTheSidebarCardDoesNot() throws Exception {
+        for (var path : new String[] {"/login", "/register"}) {
             var html = get(browser(), path).body();
             assertThat(html).as(path).contains("또는 SNS 계정으로", "href=\"/oauth2/authorization/naver\"",
                     "href=\"/oauth2/authorization/kakao\"", "href=\"/oauth2/authorization/google\"",
@@ -210,8 +210,10 @@ class SocialLoginWebTest extends WebIntegrationTest {
         }
         assertThat(get(browser(), "/login").body()).contains("네이버로 로그인", "애플로 로그인");
         assertThat(get(browser(), "/register").body()).contains("또는 SNS 계정으로 가입", "카카오로 가입");
-        // The sidebar puts them two per row with names only.
-        assertThat(get(browser(), "/").body()).contains("grid-cols-2");
+        // The sidebar login card only links to the login page, where the SNS buttons are.
+        var home = get(browser(), "/").body();
+        assertThat(home).contains("id=\"login-card\"", "href=\"/login\"")
+                .doesNotContain("social-login", "/oauth2/authorization/");
         var css = get(browser(), "/site-ui/site.css").body();
         assertThat(css).contains(".social-naver{background-color:#03c75a", ".social-kakao{background-color:#fee500",
                 ".social-apple{background-color:#000");

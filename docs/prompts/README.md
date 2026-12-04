@@ -111,6 +111,8 @@ EOF
 - [x] SNS 회원가입·로그인·연동(네이버·카카오·구글·애플, Spring Security OAuth2 Client): 설정된 SNS만 버튼 표시(로그인·회원가입·사이드바), 처음이면 바로 가입(이메일·닉네임이 없거나 쓰이면 `/register/social`에서 입력), 같은 이메일 계정은 그 비밀번호 확인 후 연동, 마이페이지 연동·해제, 자동 아이디(`<SNS>_xxxxxxxx`) 1회 변경, 비밀번호 없는 계정(V3: `password_hash` NULL 허용, `username_generated`), 로그인 화면을 사이트 레이아웃으로 이동, 감사 `SOCIAL_LOGIN_SUCCESS`·`MEMBER_SOCIAL_REGISTER/LINK/UNLINK`·`MEMBER_USERNAME_CHANGE` (총 249개: 236개 PASS, 13개 SKIP; 브라우저 11개 PASS; PostgreSQL 마이그레이션 3개 PASS)
 - [x] README에 SNS 로그인 설정 안내 추가: `.env`에 넣을 `JAVABOARD_OAUTH_*` 예시(값 없음)와 작성 규칙(따옴표·`export` 금지, `.p8` 파일 권한), SNS별 콜백 주소·동의 항목, 재시작 후 확인 방법, 키를 관리자 화면·DB가 아닌 `.env`에 두는 이유, 환경변수 표·줄바꿈 등 README 가독성 정리 (문서만 변경, 테스트 변화 없음: 총 249개)
 - [x] 관리자에서 사용할 SNS 선택: 사이트 설정 `social.<id>.enabled`(BOOLEAN, 기본 true, SNS마다 `SocialLoginSettings`가 자동 정의·시드), 키 설정 + 사용인 SNS만 버튼·로그인 시작·콜백 허용, 저장 즉시 적용 (총 252개: 239개 PASS, 13개 SKIP; 브라우저 11개 PASS)
+- [x] 키 없이 SNS 버튼 확인: 개발 전용 `./gradlew bootRunFakeSns`(가짜 네이버·카카오·구글·애플을 127.0.0.1:8089에 띄워 연결, 입력한 사람으로 가입·로그인, prod 거부, `FakeSocialServer`를 `src/testFixtures`로 옮겨 테스트와 공유·운영 jar 제외) (총 255개: 242개 PASS, 13개 SKIP)
+- [x] 사이드바 로그인 카드 정리: 버튼 문구 "로그인"(javaboard 제거), 카드의 SNS 버튼 삭제(SNS는 로그인·회원가입 화면에만), 쓰지 않게 된 SNS 조각의 2열 변형 삭제 (총 255개: 242개 PASS, 13개 SKIP; 브라우저 11개 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V3까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -121,7 +123,7 @@ EOF
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 공개 화면: 홈(`/`)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드. 게시판은 아직 없음(자리만)
 - 회원: 회원가입(`/register`)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 252개 테스트 중 239개 통과, 13개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 10개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 11개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 255개 테스트 중 242개 통과, 13개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 10개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 11개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
@@ -138,7 +140,7 @@ EOF
 - [ ] 게시판 구현(다음 작업): 헤더의 "게시판 (준비 중)" 메뉴, 홈의 최근 게시글·게시판 위젯 자리(지금은 고정 이름 4개)를 실제 게시판 데이터로 교체
 - [ ] 아이디·비밀번호 찾기, 이용약관·개인정보처리방침 화면(지금은 링크 없이 "준비 중")
 - [ ] 마이페이지 현재 비밀번호·탈퇴 비밀번호 확인 실패 횟수 제한 여부(지금은 로그인 시도 제한만 적용)
-- [ ] SNS 로그인 실제 키로 확인: 각 SNS 개발자 콘솔에 앱·콜백 주소 등록 후 `.env`에 `JAVABOARD_OAUTH_*` 설정. 지금은 가짜 SNS 서버로만 검증(실제 네이버·카카오·구글·애플과의 통신은 미확인). 애플은 https 주소와 Services ID·키(.p8) 필요, 카카오 이메일은 비즈 앱 동의 항목 필요
+- [ ] SNS 로그인 실제 키로 확인(개발 중에는 실제 키를 쓸 수 없어 live 오픈 때 진행, 그전까지는 `bootRunFakeSns`로 확인): 각 SNS 개발자 콘솔에 앱·콜백 주소 등록 후 `.env`에 `JAVABOARD_OAUTH_*` 설정. 지금은 가짜 SNS 서버로만 검증(실제 네이버·카카오·구글·애플과의 통신은 미확인). 애플은 https 주소와 Services ID·키(.p8) 필요, 카카오 이메일은 비즈 앱 동의 항목 필요
 - [ ] SNS 버튼의 공식 로고·문구 가이드 적용(지금은 브랜드 색 + 글자 표시 N·K·G·A)
 - [ ] 관리자 회원 목록·상세에 연동된 SNS 표시, 관리자가 SNS 연동 해제할 수 있게 할지 결정
 - [ ] SNS를 끌 때 그 SNS로만 로그인하는(비밀번호 없는) 회원 수 경고, 마이페이지 "마지막 로그인 수단" 검사에서 꺼진 SNS 연동을 뺄지 결정

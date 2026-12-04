@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The SNS buttons in headless Chromium with the four providers configured ({@link FakeSocialServer}): their place and
- * size on the login page (phone) and in the sidebar card (desktop), and a whole Naver sign-up clicked through to the
- * member's page. Screenshots go to build/browser-screenshots.
+ * size on the login page (phone), the sidebar card leading there without SNS buttons of its own (desktop), and a
+ * whole Naver sign-up clicked through to the member's page. Screenshots go to build/browser-screenshots.
  */
 @BrowserTest
 class SocialScreensBrowserTest extends BrowserTestSupport {
@@ -48,20 +48,17 @@ class SocialScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
-    void onADesktopTheSidebarCardShowsTheProvidersTwoPerRow() {
+    void onADesktopTheSidebarCardHasOnlyTheLoginButtonWhichLeadsToTheProviders() {
         openPage(new Browser.NewContextOptions().setViewportSize(1280, 800));
         page.navigate("/");
         screenshot("home-social-desktop");
 
-        var buttons = page.locator("#login-card .social-login a.social-button");
-        assertThat(buttons).hasCount(4);
-        var first = buttons.nth(0).boundingBox();
-        var second = buttons.nth(1).boundingBox();
-        var third = buttons.nth(2).boundingBox();
-        assertThat(second.y).as("two per row").isEqualTo(first.y);
-        assertThat(third.y).isGreaterThan(first.y);
-        var card = page.locator("#login-card").boundingBox();
-        assertThat(second.x + second.width).as("inside the card").isLessThanOrEqualTo(card.x + card.width);
+        assertThat(page.locator("#login-card .social-button")).hasCount(0);
+        var login = page.locator("#login-card a[href='/login']");
+        assertThat(login).hasText("로그인");
+        login.click();
+        page.waitForURL("**/login");
+        assertThat(page.locator(".social-login a.social-button")).hasCount(4);
     }
 
     @Test

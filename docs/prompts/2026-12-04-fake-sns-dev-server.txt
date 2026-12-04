@@ -1,0 +1,33 @@
+로그인 화면과 회원 가입 화면에도 sns를 넣어줘. 지금은 없어
+
+(확인한 결정) SNS 버튼은 이미 두 화면에 있으나 .env에 SNS 키가 하나도 없어 "키 없는 SNS는 숨김" 규칙으로 안 보였음. 선택지 중 "개발 서버만 가짜 키"를 선택
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 원인: 버튼 코드는 로그인·회원가입·사이드바에 이미 있음. `.env`에 `JAVABOARD_OAUTH_*`가 없어 숨겨졌던 것(코드 문제 아님). 운영 규칙(키 없는 SNS 숨김)은 그대로 둠
+- 개발 전용 실행 작업 `./gradlew bootRunFakeSns` 추가
+  - `bootRun`과 같은 DB·`.env`로 앱을 띄우면서, 127.0.0.1:8089(`JAVABOARD_FAKE_SNS_PORT`)에 가짜 네이버·카카오·구글·애플 서버를 함께 띄우고 앱의 SNS 설정을 그쪽으로 연결 → 4개 버튼이 모두 나옴
+  - 버튼을 누르면 가짜 SNS 화면("개발용 가짜 네이버 로그인", 실제 계정이 아니라는 경고)에서 SNS 사용자 ID·이메일·닉네임을 입력해 가입·로그인·연동을 시험. 취소는 access_denied, 애플은 실제처럼 사이트로 POST하는 폼
+  - 안전장치: `prod` 프로필이면 시작 거부, 가짜 서버는 127.0.0.1에만 열림, 코드가 Gradle `testFixtures`에 있어 운영용 jar(bootJar)에 들어가지 않음(jar 내용 확인)
+- 테스트용 가짜 SNS 서버 `FakeSocialServer`를 `src/test`에서 `src/testFixtures`로 옮겨 테스트와 개발 서버가 같이 사용. 대화형 모드(`interactive(port)`)와 설정 목록 `properties()` 추가(`register`는 이것을 사용)
+
+## 변경 파일
+- `build.gradle`: `java-test-fixtures` 플러그인, testFixtures 의존성, `bootRunFakeSns` 작업
+- 이동·수정: `src/testFixtures/java/com/javaboard/support/FakeSocialServer.java`(← src/test)
+- 추가: `src/testFixtures/java/com/javaboard/support/InteractivePage.java`(가짜 SNS 입력 화면·애플 form_post 화면, 모든 값 HTML 이스케이프), `src/testFixtures/java/com/javaboard/dev/FakeSnsDevServer.java`(개발 서버 시작), `src/test/java/com/javaboard/support/FakeSocialServerInteractiveTest.java`(3개)
+- 문서: README.md("키 없이 개발 서버에서 확인하기"), CLAUDE.md, AGENTS.md, docs/prompts/README.md
+
+## 재사용·분리한 공통 코드
+- 재사용: `FakeSocialServer`(테스트용 가짜 SNS를 개발 서버에서도 그대로 사용), `JavaboardApplication.main`, build.gradle의 `.env` 읽기
+- 새로 분리: `FakeSocialServer.properties()`(테스트의 `register`와 개발 서버가 같은 설정 목록 사용)
+
+## 테스트 결과
+- `./gradlew test`: 총 255개 — 242개 PASS, 13개 SKIP(opt-in)
+- 대화형 가짜 SNS(3개): 입력 화면·경고·값 이스케이프·카카오 숫자 ID, 입력한 사람으로 코드 → 토큰 → 사용자 정보, 취소 시 access_denied, 애플 form_post 폼
+- 개발 서버를 `bootRunFakeSns`로 재기동: 로그인·회원가입·홈 화면에 네이버·카카오·구글·애플 버튼 4개 표시, 네이버 버튼 → 가짜 네이버 로그인 화면 열림 확인
+- `bootJar` 결과물에 가짜 서버 클래스가 없음 확인
+
+## 확인하지 못한 것·남은 일
+- 개발 서버에서 가짜 SNS로 실제 가입까지는 제출하지 않음(개발 DB에 계정이 생기므로). 같은 흐름은 SocialLoginWebTest·브라우저 테스트가 검증
+- Windows 브라우저에서 WSL의 127.0.0.1:8089 접속 여부는 사용자 확인 필요(localhost:8080과 같은 방식으로 전달됨)
+- 실제 SNS 키로의 확인은 여전히 남음

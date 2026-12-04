@@ -101,8 +101,10 @@ class HomePageWebTest extends WebIntegrationTest {
     @Test
     void visitorsSeeTheLoginCardWithSignUp() throws Exception {
         var html = get(browser(), "/").body();
-        assertThat(html).contains("id=\"login-card\"", "href=\"/login\"", "javaboard 로그인", "href=\"/register\"",
-                "아이디·비밀번호 찾기").doesNotContain("id=\"profile-card\"", "action=\"/logout\"");
+        assertThat(html).contains("id=\"login-card\"", "href=\"/login\"", "href=\"/register\"",
+                "아이디·비밀번호 찾기").doesNotContain("id=\"profile-card\"", "action=\"/logout\"", "javaboard 로그인");
+        var card = html.substring(html.indexOf("id=\"login-card\""), html.indexOf("</section>", html.indexOf("id=\"login-card\"")));
+        assertThat(card).containsPattern(">\\s*로그인\\s*</a>");
     }
 
     @Test
