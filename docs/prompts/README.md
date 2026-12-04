@@ -109,6 +109,7 @@ EOF
 - [x] 필수/선택 표시 하나로 정리: 관리자 폼 선택 항목의 "(선택)" 문구 삭제(`*` 없는 항목이 선택), 관리자 비밀번호 변경 칸 도움말에 "바꾸지 않으려면 비워 두세요", `RequiredFieldMarkTest`가 "(선택)" 재등장 검사 (총 232개: 222개 PASS, 10개 SKIP; 브라우저 8개 PASS)
 - [x] 홈 화면 정리: 헤더의 비로그인 로그인·회원가입 링크와 사이드바 로그인 카드의 안내 문구 삭제(로그인·회원가입은 사이드바 카드에서만), 카드의 "회원가입" 줄바꿈 방지 (총 233개: 223개 PASS, 10개 SKIP; 브라우저 8개 PASS)
 - [x] SNS 회원가입·로그인·연동(네이버·카카오·구글·애플, Spring Security OAuth2 Client): 설정된 SNS만 버튼 표시(로그인·회원가입·사이드바), 처음이면 바로 가입(이메일·닉네임이 없거나 쓰이면 `/register/social`에서 입력), 같은 이메일 계정은 그 비밀번호 확인 후 연동, 마이페이지 연동·해제, 자동 아이디(`<SNS>_xxxxxxxx`) 1회 변경, 비밀번호 없는 계정(V3: `password_hash` NULL 허용, `username_generated`), 로그인 화면을 사이트 레이아웃으로 이동, 감사 `SOCIAL_LOGIN_SUCCESS`·`MEMBER_SOCIAL_REGISTER/LINK/UNLINK`·`MEMBER_USERNAME_CHANGE` (총 249개: 236개 PASS, 13개 SKIP; 브라우저 11개 PASS; PostgreSQL 마이그레이션 3개 PASS)
+- [x] README에 SNS 로그인 설정 안내 추가: `.env`에 넣을 `JAVABOARD_OAUTH_*` 예시(값 없음)와 작성 규칙(따옴표·`export` 금지, `.p8` 파일 권한), SNS별 콜백 주소·동의 항목, 재시작 후 확인 방법, 키를 관리자 화면·DB가 아닌 `.env`에 두는 이유, 환경변수 표·줄바꿈 등 README 가독성 정리 (문서만 변경, 테스트 변화 없음: 총 249개)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V3까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)

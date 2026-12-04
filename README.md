@@ -9,28 +9,98 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 - Database: PostgreSQL (1차), MariaDB / MySQL (이관 대상)
 
 ## 환경변수 및 실행
-src/main/resources/application.yml은 아래 환경변수를 사용합니다.
 
-- SPRING_DATASOURCE_URL (기본값: jdbc:postgresql://127.0.0.1:5432/app_db)
-- SPRING_DATASOURCE_USERNAME (기본값: app_user)
-- SPRING_DATASOURCE_PASSWORD
-- JAVABOARD_STORAGE_TIME_ZONE (선택, 기본값: Asia/Seoul) — DB `TIMESTAMP` 컬럼에 저장하는 시각의 시간대. 서버 시간대와 무관하며, 잘못된 시간대 ID면 기동이 실패합니다. 데이터가 있는 DB에서 바꾸면 기존 행을 먼저 변환해야 합니다.
-- SNS 로그인(선택, 값이 있는 SNS만 로그인·가입 화면에 버튼이 나옴). 각 SNS 개발자 콘솔에 콜백 주소 `<사이트 주소>/login/oauth2/code/<naver|kakao|google|apple>`를 등록합니다. 값은 `.env`나 환경변수로만 넣고 문서·코드에 적지 마세요.
-  - 네이버: JAVABOARD_OAUTH_NAVER_CLIENT_ID, JAVABOARD_OAUTH_NAVER_CLIENT_SECRET
-  - 카카오: JAVABOARD_OAUTH_KAKAO_CLIENT_ID(REST API 키), JAVABOARD_OAUTH_KAKAO_CLIENT_SECRET — 이메일은 카카오 비즈 앱의 `account_email` 동의 항목이 있어야 받을 수 있고, 없으면 가입 때 회원이 입력
-  - 구글: JAVABOARD_OAUTH_GOOGLE_CLIENT_ID, JAVABOARD_OAUTH_GOOGLE_CLIENT_SECRET
-  - 애플: JAVABOARD_OAUTH_APPLE_CLIENT_ID(Services ID), JAVABOARD_OAUTH_APPLE_TEAM_ID, JAVABOARD_OAUTH_APPLE_KEY_ID, JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH(Sign in with Apple 키 `.p8` 파일 경로). 애플은 https 콜백 주소만 허용
+`src/main/resources/application.yml`은 아래 환경변수를 사용합니다.
+값은 프로젝트 루트의 `.env`나 서버 환경변수로 넣습니다.
 
-빈 PostgreSQL DB를 준비한 뒤 앱을 기동하면 Flyway가 `src/main/resources/db/migration`의
-마이그레이션을 적용하고, Hibernate가 스키마를 검증합니다(`ddl-auto=validate`).
-스키마의 유일한 기준은 이 마이그레이션이며, 이후 스키마 변경은 새 버전의 마이그레이션으로 추가합니다.
+| 환경변수 | 필수 | 기본값 | 설명 |
+|---|---|---|---|
+| `SPRING_DATASOURCE_URL` | | `jdbc:postgresql://127.0.0.1:5432/app_db` | DB 주소 |
+| `SPRING_DATASOURCE_USERNAME` | | `app_user` | DB 계정 |
+| `SPRING_DATASOURCE_PASSWORD` | 필수 | | DB 비밀번호 |
+| `JAVABOARD_STORAGE_TIME_ZONE` | | `Asia/Seoul` | DB에 저장하는 시각의 시간대 (아래 참고) |
+| `JAVABOARD_OAUTH_*` | | | SNS 로그인 키 ([SNS 로그인 설정](#sns-로그인-설정) 참고) |
+
+`JAVABOARD_STORAGE_TIME_ZONE` 참고:
+
+- DB `TIMESTAMP` 컬럼에 저장하는 시각의 시간대이며, 서버 시간대와 무관합니다.
+- 잘못된 시간대 ID면 기동이 실패합니다.
+- 데이터가 있는 DB에서 바꾸면 기존 행을 먼저 변환해야 합니다.
+
+### 실행
+
+빈 PostgreSQL DB를 준비한 뒤 앱을 기동하면:
+
+1. Flyway가 `src/main/resources/db/migration`의 마이그레이션을 적용하고,
+2. Hibernate가 스키마를 검증합니다(`ddl-auto=validate`).
+
+스키마의 유일한 기준은 이 마이그레이션입니다. 이후 스키마 변경은 새 버전의 마이그레이션으로 추가합니다.
 
 ```sh
-SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun
+./gradlew bootRun
 ```
 
-예전 `schema.sql`(현재 삭제됨)로 생성한 DB를 전환할 때는 먼저 백업하고 실제 스키마가 V1과 일치하는지
-확인한 뒤 Flyway에서 버전 `1`로 명시적으로 baseline 하세요. 자동 baseline은 사용하지 않습니다.
+> 예전 `schema.sql`(현재 삭제됨)로 생성한 DB를 전환할 때는
+> 먼저 백업하고 실제 스키마가 V1과 일치하는지 확인한 뒤,
+> Flyway에서 버전 `1`로 명시적으로 baseline 하세요. 자동 baseline은 사용하지 않습니다.
+
+## SNS 로그인 설정
+
+- 네이버·카카오·구글·애플 로그인은 **키를 넣은 SNS만** 켜집니다.
+  로그인·회원가입 화면과 사이드바에 그 SNS 버튼만 나옵니다.
+- 키는 관리자 화면이나 DB가 아니라 **`.env`(또는 서버 환경변수)에만** 넣습니다.
+  DB 백업이나 관리자 계정이 유출돼도 키가 새지 않게 하기 위해서입니다.
+- 키 값은 README, 문서, 코드, 커밋, 채팅 어디에도 적지 마세요.
+  `.env`는 git 추적에서 제외되어 있습니다.
+
+### 1. `.env`에 추가
+
+프로젝트 루트의 `.env`에 쓰는 SNS의 줄만 추가합니다.
+
+```sh
+# 네이버
+JAVABOARD_OAUTH_NAVER_CLIENT_ID=네이버_Client_ID
+JAVABOARD_OAUTH_NAVER_CLIENT_SECRET=네이버_Client_Secret
+
+# 카카오 (Client ID 자리에 "REST API 키")
+JAVABOARD_OAUTH_KAKAO_CLIENT_ID=카카오_REST_API_키
+JAVABOARD_OAUTH_KAKAO_CLIENT_SECRET=카카오_Client_Secret
+
+# 구글
+JAVABOARD_OAUTH_GOOGLE_CLIENT_ID=구글_Client_ID
+JAVABOARD_OAUTH_GOOGLE_CLIENT_SECRET=구글_Client_Secret
+
+# 애플 (Secret 대신 키 파일 경로)
+JAVABOARD_OAUTH_APPLE_CLIENT_ID=애플_Services_ID
+JAVABOARD_OAUTH_APPLE_TEAM_ID=애플_Team_ID
+JAVABOARD_OAUTH_APPLE_KEY_ID=애플_Key_ID
+JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH=/home/<사용자>/secrets/AuthKey_XXXXXXXXXX.p8
+```
+
+작성 규칙:
+
+- 값에 따옴표를 붙이지 말고 `export`도 쓰지 않습니다.
+  `build.gradle`의 `.env` 읽기는 따옴표를 벗기지 않아 따옴표까지 값이 됩니다.
+- 한 줄에 `이름=값` 하나씩 씁니다. 주석은 줄 맨 앞의 `#`로만 씁니다.
+- 애플 `.p8` 파일은 저장소 밖에 두고 권한을 좁힙니다(`chmod 600 <파일>`).
+
+### 2. 각 SNS 개발자 콘솔에 콜백 주소 등록
+
+콜백 주소 형식은 `<사이트 주소>/login/oauth2/code/<SNS>`입니다.
+
+| SNS | 콜백 주소 (개발 서버 기준) | 참고 |
+|---|---|---|
+| 네이버 | `http://localhost:8080/login/oauth2/code/naver` | 이메일·별명 제공 항목 선택 |
+| 카카오 | `http://localhost:8080/login/oauth2/code/kakao` | 이메일을 받으려면 비즈 앱의 `account_email` 동의 항목이 필요. 없으면 가입할 때 회원이 직접 입력 |
+| 구글 | `http://localhost:8080/login/oauth2/code/google` | OAuth 동의 화면에 email·profile 범위 |
+| 애플 | `https://<도메인>/login/oauth2/code/apple` | https만 허용해 localhost로는 확인 불가. 실제 도메인이나 https 터널 필요 |
+
+운영 서버에서는 `<사이트 주소>`를 실제 도메인(https)으로 등록합니다.
+
+### 3. 적용
+
+1. `.env`는 기동할 때만 읽으므로, 저장한 뒤 서버(`./gradlew bootRun`)를 재시작합니다.
+2. [로그인 화면](http://localhost:8080/login)에 키를 넣은 SNS 버튼이 나오면 적용된 것입니다.
 
 ## API 문서
 
