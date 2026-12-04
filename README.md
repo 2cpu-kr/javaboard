@@ -46,7 +46,7 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 
 ## SNS 로그인 설정
 
-- 네이버·카카오·구글·애플 로그인은 **키를 넣은 SNS만** 켜집니다.
+- 네이버·카카오·구글·애플 로그인은 **키를 넣고 관리자가 사용으로 둔 SNS만** 켜집니다.
   로그인·회원가입 화면과 사이드바에 그 SNS 버튼만 나옵니다.
 - 키는 관리자 화면이나 DB가 아니라 **`.env`(또는 서버 환경변수)에만** 넣습니다.
   DB 백업이나 관리자 계정이 유출돼도 키가 새지 않게 하기 위해서입니다.
@@ -101,6 +101,22 @@ JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH=/home/<사용자>/secrets/AuthKey_XXXXXXX
 
 1. `.env`는 기동할 때만 읽으므로, 저장한 뒤 서버(`./gradlew bootRun`)를 재시작합니다.
 2. [로그인 화면](http://localhost:8080/login)에 키를 넣은 SNS 버튼이 나오면 적용된 것입니다.
+
+### 4. 관리자 화면에서 사용할 SNS 선택
+
+[사이트 설정 관리](http://localhost:8080/admin/settings)에서 SNS별 설정을 `true`(사용) / `false`(사용 안 함)로 바꿉니다.
+
+| 설정 키 | 기본값 |
+|---|---|
+| `social.naver.enabled` | `true` |
+| `social.kakao.enabled` | `true` |
+| `social.google.enabled` | `true` |
+| `social.apple.enabled` | `true` |
+
+- 키가 있어도 `false`면 버튼이 사라지고, 그 SNS로는 로그인·가입·연동을 시작할 수 없습니다.
+- 서버 재시작 없이 저장 즉시 적용됩니다(다른 서버 인스턴스는 최대 1분 뒤).
+- 그 SNS로만 가입해 비밀번호가 없는 회원은 끄는 동안 로그인할 수 없으니 주의하세요.
+- 키가 없는 SNS는 `true`여도 나오지 않습니다.
 
 ## API 문서
 

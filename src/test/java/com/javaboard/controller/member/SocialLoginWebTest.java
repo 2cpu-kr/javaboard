@@ -9,7 +9,10 @@ import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.repository.member.UserOAuthAccountRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.security.social.SocialLoginSettings;
 import com.javaboard.service.member.SignupGroups;
+import com.javaboard.service.settings.SiteSettingRegistry;
 import com.javaboard.support.FakeSocialServer;
 import com.javaboard.support.WebIntegrationTest;
 import com.jayway.jsonpath.JsonPath;
@@ -61,6 +64,12 @@ class SocialLoginWebTest extends WebIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private SiteSettingRepository settings;
+
+    @Autowired
+    private SiteSettingRegistry settingRegistry;
 
     /**
      * Starts the provider's sign-in like the browser, lets the fake provider answer for {@code user} and returns where
@@ -127,6 +136,68 @@ class SocialLoginWebTest extends WebIntegrationTest {
 
     private long userCount() {
         return userRepository.count();
+    }
+
+    /** Saves an SNS provider's admin setting straight to the table, as the settings screen would store it. */
+    private void allow(String provider, String value) {
+        var setting = settings.findById(SocialLoginSettings.key(provider)).orElseThrow();
+        setting.setSettingValue(value);
+        settings.saveAndFlush(setting);
+    }
+
+    @Test
+    void everyProviderHasAnAdminSettingThatIsSeededOn() {
+        for (var provider : new String[] {"naver", "kakao", "google", "apple"}) {
+            var key = "social." + provider + ".enabled";
+            var definition = settingRegistry.find(key).orElseThrow();
+            assertThat(definition.valueType()).isEqualTo("BOOLEAN");
+            assertThat(definition.normalize("yes")).as("only true or false").isEmpty();
+            var seeded = settings.findById(key).orElseThrow();
+            assertThat(seeded.getSettingValue()).isEqualTo("true");
+            assertThat(seeded.getValueType()).isEqualTo("BOOLEAN");
+        }
+        assertThat(settings.findById("social.naver.enabled").orElseThrow().getDescription()).contains("네이버");
+    }
+
+    @Test
+    void aProviderTurnedOffByAdministratorsIsNeitherOfferedNorStartedUntilTurnedOnAgain() throws Exception {
+        allow("kakao", "false");
+        try {
+            for (var path : new String[] {"/login", "/register", "/"}) {
+                var html = get(browser(), path).body();
+                assertThat(html).as(path).contains("href=\"/oauth2/authorization/naver\"")
+                        .doesNotContain("href=\"/oauth2/authorization/kakao\"", "카카오로");
+            }
+            var start = send(htmlRequest("/oauth2/authorization/kakao").GET());
+            assertThat(start.headers().firstValue(HttpHeaders.LOCATION).orElse(""))
+                    .as("no sign-in is started at the provider").doesNotStartWith(PROVIDERS.baseUrl());
+
+            var member = browser();
+            memberWithPassword("social-off-member");
+            loginMember(member, "social-off-member", PASSWORD);
+            var page = get(member, "/my/profile").body();
+            assertThat(page).contains("id=\"social-naver\"").doesNotContain("id=\"social-kakao\"");
+        } finally {
+            allow("kakao", "true");
+        }
+        assertThat(get(browser(), "/login").body()).contains("href=\"/oauth2/authorization/kakao\"");
+        assertThat(signInWith(browser(), "kakao", user("770001", "kakao.back.on@example.com", "다시켜짐")))
+                .isEqualTo("/");
+    }
+
+    @Test
+    void allProvidersTurnedOffHideTheSnsSection() throws Exception {
+        var all = new String[] {"naver", "kakao", "google", "apple"};
+        try {
+            for (var provider : all) {
+                allow(provider, "false");
+            }
+            assertThat(get(browser(), "/login").body()).doesNotContain("또는 SNS 계정으로", "/oauth2/authorization/");
+        } finally {
+            for (var provider : all) {
+                allow(provider, "true");
+            }
+        }
     }
 
     @Test

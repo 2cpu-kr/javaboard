@@ -16,7 +16,7 @@
   - 공통(`@AdminPage`, `AdminLayoutAdvice`, `AdminListPage`, 로그인 화면)은 `controller.admin`
 - 공개 화면 공통(`@SitePage`, `SiteLayoutAdvice`, 홈 `/`): `com.javaboard.controller.site`. 템플릿은 `layouts/`(default·narrow)와 `fragments/`(head·header·sidebar·footer·form)로 나눔
 - 로그인 화면(`/login`, `templates/login.html`, 사이트 레이아웃 사용): `controller.site.LoginPageController`
-- SNS 로그인(OAuth2 Client): `com.javaboard.security.social` — SNS마다 `SocialProvider` 구현 빈(`NaverProvider` 등, `ConfiguredSocialProvider` 상속)을 추가하면 `SocialProviders`(ClientRegistrationRepository)가 설정된 것만 연결. 돌아온 뒤 처리는 `SocialLoginHandler`, 애플의 cross-site POST 콜백은 `FormPostCallbackBridge`가 GET으로 바꿈. 회원 쪽 처리는 `service.member`의 `MemberSocialService`(가입·연동·해제), `SocialLinkConfirmService`(같은 이메일 계정 비밀번호 확인 연동), `SocialAccountQueryService`(마이페이지 목록)
+- SNS 로그인(OAuth2 Client): `com.javaboard.security.social` — SNS마다 `SocialProvider` 구현 빈(`NaverProvider` 등, `ConfiguredSocialProvider` 상속)을 추가하면 `SocialProviders`(ClientRegistrationRepository)가 키가 설정되고 관리자 설정 `social.<id>.enabled`가 켜진 것만 연결(설정 정의·값 읽기는 `SocialLoginSettings`, SNS마다 자동 생성). 돌아온 뒤 처리는 `SocialLoginHandler`, 애플의 cross-site POST 콜백은 `FormPostCallbackBridge`가 GET으로 바꿈. 회원 쪽 처리는 `service.member`의 `MemberSocialService`(가입·연동·해제), `SocialLinkConfirmService`(같은 이메일 계정 비밀번호 확인 연동), `SocialAccountQueryService`(마이페이지 목록)
 - 회원 화면 컨트롤러(회원가입 `/register`, SNS 가입·연동 화면 `/register/social`·`/login/social/link`, 마이페이지 `/my/**`): `com.javaboard.controller.member`. 서버 렌더링 폼 공통(`FormErrors`)은 `controller`
 - 화면 자원: 관리자 `static/admin/*-ui`(로그인 필요), 공개·회원 화면 `static/site-ui`(누구나), 각각 Tailwind로 따로 빌드(`admin.css`, `site.css`)
 - 서비스: `com.javaboard.service.{member,admin,audit,settings,point,analytics}` 기능별 패키지, 조회(`*QueryService`)와 변경 서비스를 나눔

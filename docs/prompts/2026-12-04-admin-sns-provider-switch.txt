@@ -1,0 +1,30 @@
+관리자에서 어떤 sns 로그인을 사용할지 선택할 수 있게 해줘
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- SNS별 관리자 사용 설정 추가: `social.naver.enabled`, `social.kakao.enabled`, `social.google.enabled`, `social.apple.enabled` (BOOLEAN, 기본 true)
+  - 새 `security/social/SocialLoginSettings`(`SiteSettingDefinitions` 구현)가 `SocialProvider` 빈마다 설정을 자동으로 만듦 → 기존 시드 로더가 없는 설정만 넣고, 관리자 "사이트 설정 관리" 화면에서 기존 true/false 선택으로 바꿈. 새 SNS를 추가하면 설정도 자동으로 생김
+  - 값은 `CachedSetting`으로 읽고(TTL `javaboard.social.settings-cache-ttl`, 기본 60초), 저장하면 `SiteSettingChangedEvent`로 바로 캐시를 비움 → 서버 재시작 없이 적용
+- `SocialProviders`: "키가 설정됨 + 관리자 사용"인 SNS만 `enabled()`(버튼·마이페이지 연동 목록)와 `findByRegistrationId`(OAuth2 로그인 시작·콜백)에 나옴 → 꺼진 SNS는 버튼이 사라지고 로그인·가입·연동을 시작할 수 없음. 이미 연동된 계정은 마이페이지 "사용 중지된 SNS" 목록에서 해제만 가능(기존 동작)
+- 기본값 true라 키가 있는 SNS는 지금처럼 그대로 나옴(기존 동작 유지)
+- 결정해서 진행한 것: 별도 관리자 화면 대신 기존 사이트 설정 화면(BOOLEAN 라디오 선택)을 사용. 설정 설명에 ".env에 키가 있어야 버튼이 나옴"을 적음
+
+## 변경 파일
+- 추가: `security/social/SocialLoginSettings.java`
+- 수정: `security/social/SocialProviders.java`, `service/settings/CachedSetting.java`(다른 패키지에서 쓰도록 public)
+- 테스트: `controller/member/SocialLoginWebTest.java`(3개 추가: 4개 설정이 BOOLEAN true로 시드, 카카오를 끄면 로그인·가입·홈·마이페이지에서 사라지고 로그인 시작 불가·다시 켜면 가입 가능, 모두 끄면 SNS 영역 숨김), `controller/admin/SiteSettingAdminControllerTest.java`(설정 목록에 4개 추가), `src/test/resources/config/application.yml`(캐시 TTL 0)
+- 문서: README.md("4. 관리자 화면에서 사용할 SNS 선택"), CLAUDE.md, AGENTS.md, docs/ARCHITECTURE.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 재사용·분리한 공통 코드
+- 재사용: `SiteSettingDefinitions`·`SiteSettingDefinition.bool`(검증·시드), `SiteSettingRegistry`·`SiteSettingInitializer`, `CachedSetting`, `SiteSettingChangedEvent`, 관리자 사이트 설정 화면(BOOLEAN 라디오), `FakeSocialServer`
+- 새로 분리: 없음(`CachedSetting`을 public으로 열어 `security/social`에서도 사용)
+
+## 테스트 결과
+- `./gradlew test`: 총 252개 — 239개 PASS, 13개 SKIP(opt-in)
+- 브라우저 테스트 11개 PASS
+- 개발 서버 재기동 후 개발 DB에 `social.*.enabled` 4개가 true로 들어간 것 확인
+
+## 확인하지 못한 것·남은 일
+- 관리자 화면에서 직접 바꿔 보는 것은 하지 않음(관리자 비밀번호를 쓰지 않음). 저장 경로는 기존 사이트 설정 테스트가 검증
+- 그 SNS로만 가입한(비밀번호 없는) 회원은 SNS를 끄는 동안 로그인할 수 없음 — 관리자 화면에 경고·영향 회원 수 표시는 없음
+- 마이페이지 "마지막 로그인 수단" 해제 검사는 꺼진 SNS 연동도 로그인 수단으로 셈

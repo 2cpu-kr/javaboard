@@ -110,17 +110,18 @@ EOF
 - [x] 홈 화면 정리: 헤더의 비로그인 로그인·회원가입 링크와 사이드바 로그인 카드의 안내 문구 삭제(로그인·회원가입은 사이드바 카드에서만), 카드의 "회원가입" 줄바꿈 방지 (총 233개: 223개 PASS, 10개 SKIP; 브라우저 8개 PASS)
 - [x] SNS 회원가입·로그인·연동(네이버·카카오·구글·애플, Spring Security OAuth2 Client): 설정된 SNS만 버튼 표시(로그인·회원가입·사이드바), 처음이면 바로 가입(이메일·닉네임이 없거나 쓰이면 `/register/social`에서 입력), 같은 이메일 계정은 그 비밀번호 확인 후 연동, 마이페이지 연동·해제, 자동 아이디(`<SNS>_xxxxxxxx`) 1회 변경, 비밀번호 없는 계정(V3: `password_hash` NULL 허용, `username_generated`), 로그인 화면을 사이트 레이아웃으로 이동, 감사 `SOCIAL_LOGIN_SUCCESS`·`MEMBER_SOCIAL_REGISTER/LINK/UNLINK`·`MEMBER_USERNAME_CHANGE` (총 249개: 236개 PASS, 13개 SKIP; 브라우저 11개 PASS; PostgreSQL 마이그레이션 3개 PASS)
 - [x] README에 SNS 로그인 설정 안내 추가: `.env`에 넣을 `JAVABOARD_OAUTH_*` 예시(값 없음)와 작성 규칙(따옴표·`export` 금지, `.p8` 파일 권한), SNS별 콜백 주소·동의 항목, 재시작 후 확인 방법, 키를 관리자 화면·DB가 아닌 `.env`에 두는 이유, 환경변수 표·줄바꿈 등 README 가독성 정리 (문서만 변경, 테스트 변화 없음: 총 249개)
+- [x] 관리자에서 사용할 SNS 선택: 사이트 설정 `social.<id>.enabled`(BOOLEAN, 기본 true, SNS마다 `SocialLoginSettings`가 자동 정의·시드), 키 설정 + 사용인 SNS만 버튼·로그인 시작·콜백 허용, 저장 즉시 적용 (총 252개: 239개 PASS, 13개 SKIP; 브라우저 11개 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V3까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
-- Security: Form Login(관리자·회원 공통 `/login`) 성공 시 관리자는 `/admin/dashboard`, 회원은 홈 `/`, 실패 시 `/login?error=true`. `/`·`/register`는 누구나, `/my/**`는 회원만(관리자 제외). SNS 로그인(네이버·카카오·구글·애플)은 `JAVABOARD_OAUTH_*` 키가 설정된 SNS만 동작(관리자는 SNS 로그인 불가). `POST /logout` 후 `/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
+- Security: Form Login(관리자·회원 공통 `/login`) 성공 시 관리자는 `/admin/dashboard`, 회원은 홈 `/`, 실패 시 `/login?error=true`. `/`·`/register`는 누구나, `/my/**`는 회원만(관리자 제외). SNS 로그인(네이버·카카오·구글·애플)은 `JAVABOARD_OAUTH_*` 키가 설정되고 관리자 사이트 설정 `social.<id>.enabled`(기본 true)가 켜진 SNS만 동작(관리자는 SNS 로그인 불가). `POST /logout` 후 `/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 공개 화면: 홈(`/`)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드. 게시판은 아직 없음(자리만)
 - 회원: 회원가입(`/register`)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 249개 테스트 중 236개 통과, 13개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 10개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 11개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 252개 테스트 중 239개 통과, 13개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 10개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 11개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
@@ -140,6 +141,7 @@ EOF
 - [ ] SNS 로그인 실제 키로 확인: 각 SNS 개발자 콘솔에 앱·콜백 주소 등록 후 `.env`에 `JAVABOARD_OAUTH_*` 설정. 지금은 가짜 SNS 서버로만 검증(실제 네이버·카카오·구글·애플과의 통신은 미확인). 애플은 https 주소와 Services ID·키(.p8) 필요, 카카오 이메일은 비즈 앱 동의 항목 필요
 - [ ] SNS 버튼의 공식 로고·문구 가이드 적용(지금은 브랜드 색 + 글자 표시 N·K·G·A)
 - [ ] 관리자 회원 목록·상세에 연동된 SNS 표시, 관리자가 SNS 연동 해제할 수 있게 할지 결정
+- [ ] SNS를 끌 때 그 SNS로만 로그인하는(비밀번호 없는) 회원 수 경고, 마이페이지 "마지막 로그인 수단" 검사에서 꺼진 SNS 연동을 뺄지 결정
 - [ ] 관리자 API 요청 DTO(`MemberCreateRequest`, `AdminUserCreateRequest`/`UpdateRequest`)의 아이디·이메일·닉네임 검증 애너테이션 중복을 `@UsernameField` 등으로 정리할지(오류 메시지가 바뀌므로 협의 필요)
 - [ ] SNS 가입 대기 정보(이메일·닉네임)가 DB 세션에 최대 10분 남는 점 검토, 탈퇴 시 SNS 연동을 바로 지울지(지금은 완전 삭제 때 삭제) 결정
 - [ ] 회원가입 이메일 인증, 약관 동의(`user_consents`), 가입 방지(CAPTCHA 등) 필요 여부 결정

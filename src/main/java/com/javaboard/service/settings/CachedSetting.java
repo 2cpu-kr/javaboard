@@ -12,7 +12,7 @@ import java.util.function.Function;
  * One {@code site_settings} value read straight from the repository and kept in memory for a while. A missing value,
  * or one the parser rejects, gives the fallback. A zero TTL reads the database every time (tests use that).
  */
-final class CachedSetting<T> {
+public final class CachedSetting<T> {
 
     private record Entry<T>(T value, Instant until) {
     }
@@ -24,7 +24,7 @@ final class CachedSetting<T> {
     private final Duration ttl;
     private volatile Entry<T> cached;
 
-    CachedSetting(SiteSettingRepository repository, String key, Function<String, Optional<T>> parser, T fallback,
+    public CachedSetting(SiteSettingRepository repository, String key, Function<String, Optional<T>> parser, T fallback,
                   Duration ttl) {
         this.repository = repository;
         this.key = key;
@@ -34,7 +34,7 @@ final class CachedSetting<T> {
     }
 
     /** Call inside a read-only transaction. */
-    T get() {
+    public T get() {
         var now = Instant.now();
         var current = cached;
         if (current != null && now.isBefore(current.until())) {
@@ -48,7 +48,7 @@ final class CachedSetting<T> {
     }
 
     /** Drops the remembered value, so the next call reads the database again. */
-    void evict() {
+    public void evict() {
         cached = null;
     }
 }
