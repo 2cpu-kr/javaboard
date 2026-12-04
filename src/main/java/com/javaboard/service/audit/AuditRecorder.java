@@ -15,7 +15,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * Writes audit rows ({@code admin_access_logs}). Successful admin actions join the caller's transaction, so the log
+ * Writes audit rows ({@code admin_access_logs}). Successful admin and member actions join the caller's transaction, so the log
  * and the change commit or roll back together; sign-ins and security failures are written in their own. No
  * credentials, request bodies or query strings are stored. Reading the logs is {@link AuditLogQueryService}.
  */
@@ -39,13 +39,25 @@ public class AuditRecorder {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAdminAction(AuditAction action, String targetId) {
         var admin = currentAdmin.require();
+        save(admin.getUser(), admin, action, targetId);
+    }
+
+    /**
+     * Records a successful action a member took on their own account (sign-up, profile change, withdrawal) in the
+     * caller's transaction. The member is both the actor and the target; there is no administrator.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordMemberAction(AuditAction action, User member) {
+        save(member, null, action, String.valueOf(member.getId()));
+    }
+
+    private void save(User actor, AdminUser admin, AuditAction action, String targetId) {
         var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
                 ? attributes.getRequest() : null;
         String ipAddress = request != null ? request.getRemoteAddr() : null;
         String userAgent = request != null ? request.getHeader(HttpHeaders.USER_AGENT) : null;
-
-        repository.save(new AdminAccessLog(admin.getUser(), admin, action.name(), action.httpMethod(), action.path(),
-                action.targetType(), targetId, true, ipAddress, userAgent, "username=" + admin.getUser().getUsername()));
+        repository.save(new AdminAccessLog(actor, admin, action.name(), action.httpMethod(), action.path(),
+                action.targetType(), targetId, true, ipAddress, userAgent, "username=" + actor.getUsername()));
     }
 
     /**

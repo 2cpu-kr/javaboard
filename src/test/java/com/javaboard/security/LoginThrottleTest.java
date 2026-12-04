@@ -220,7 +220,7 @@ class LoginThrottleTest extends WebIntegrationTest {
     void anySignedInUserLoadsAdminAssetsWithoutTheAdministratorCheck() throws Exception {
         userRepository.save(new User("asset-member", passwordEncoder.encode(PASSWORD)));
         try (var browser = browser()) {
-            assertThat(loginRedirect(browser, "asset-member", PASSWORD)).isEqualTo("/admin/dashboard");
+            loginMember(browser, "asset-member", PASSWORD);
             assertThat(get(browser, "/admin/dashboard").statusCode()).isEqualTo(403);
             assertThat(get(browser, "/admin/common-ui/notice.js").statusCode()).isEqualTo(200);
         }

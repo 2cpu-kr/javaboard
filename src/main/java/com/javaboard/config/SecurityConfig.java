@@ -2,8 +2,10 @@ package com.javaboard.config;
 
 import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
+import com.javaboard.security.LandingPageSuccessHandler;
 import com.javaboard.security.LastLoginSuccessHandler;
 import com.javaboard.security.LoginAttemptLimiter;
+import com.javaboard.security.MemberAuthorizationManager;
 import com.javaboard.security.ProblemAccessDeniedHandler;
 import com.javaboard.security.ProblemAuthenticationEntryPoint;
 import com.javaboard.security.RecentAuthenticationCache;
@@ -30,7 +32,6 @@ import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.ExceptionMappingAuthenticationFailureHandler;
-import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
@@ -95,13 +96,17 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
                                             SecurityFailureAuditor auditor, LastLoginService lastLoginService,
-                                            AuditRecorder auditRecorder, SessionAccountGuard sessionAccountGuard)
+                                            AuditRecorder auditRecorder, SessionAccountGuard sessionAccountGuard,
+                                            MemberAuthorizationManager memberAuthorization)
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
+        var memberPages = PathPatternRequestMatcher.withDefaults().matcher("/my/**");
         var paths = PathPatternRequestMatcher.withDefaults();
         // Served from src/main/resources/static, also under their content-hashed names (admin-<md5>.css).
         RequestMatcher adminAssets = paths.matcher(HttpMethod.GET, "/admin/*-ui/**");
         RequestMatcher loginStyles = paths.matcher(HttpMethod.GET, "/login*.css");
+        // Styles and scripts of the public pages (sign-up, member pages); they hold no data.
+        RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
         var html = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
@@ -120,12 +125,15 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
-                        .requestMatchers(loginStyles).permitAll()
+                        .requestMatchers(loginStyles, siteAssets).permitAll()
+                        .requestMatchers("/register").permitAll()
                         // Page scripts and styles hold no data: any signed-in user may load them, without the
                         // per-request administrator lookup below.
                         .requestMatchers(adminAssets).authenticated()
                         .requestMatchers(swaggerUi).permitAll()
                         .requestMatchers("/admin/**").access(adminAuthorization)
+                        // Members only: administrators manage their account in the admin area.
+                        .requestMatchers(memberPages).access(memberAuthorization)
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
                 // Only this app's own scripts and styles may run on its pages, so a stray injected tag cannot
@@ -138,30 +146,25 @@ public class SecurityConfig {
                         // handler (their URLs change with their content).
                         .cacheControl(cache -> cache.disable())
                         .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
-                                new NegatedRequestMatcher(new OrRequestMatcher(adminAssets, loginStyles)),
+                                new NegatedRequestMatcher(new OrRequestMatcher(adminAssets, loginStyles, siteAssets)),
                                 new CacheControlHeadersWriter())))
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(auditor.entryPoint(new LoginUrlAuthenticationEntryPoint("/login")),
-                                new AndRequestMatcher(adminPages, html))
+                                new AndRequestMatcher(new OrRequestMatcher(adminPages, memberPages), html))
                         .defaultAuthenticationEntryPointFor(auditedBasic, adminPages)
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
                 .formLogin(form -> form
                         .loginPage("/login")
-                        // Always land on the dashboard, after recording the last login time and address.
+                        // Administrators land on the dashboard and members on their own page, after recording the
+                        // last login time and address.
                         // A sign-in whose session cannot remember the password fingerprint fails like a bad password.
                         .successHandler(sessionAccountGuard.rememberOnLogin(
-                                new LastLoginSuccessHandler(lastLoginService, auditRecorder, dashboardRedirect()), loginFailure))
+                                new LastLoginSuccessHandler(lastLoginService, auditRecorder, new LandingPageSuccessHandler()), loginFailure))
                         .failureUrl(LOGIN_FAILURE_URL)
                         // The audited handler preserves the configured failure redirect.
                         .failureHandler(loginFailure)
                         .permitAll())
                 .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
                 .build();
-    }
-
-    private static SimpleUrlAuthenticationSuccessHandler dashboardRedirect() {
-        var handler = new SimpleUrlAuthenticationSuccessHandler("/admin/dashboard");
-        handler.setAlwaysUseDefaultTargetUrl(true);
-        return handler;
     }
 }

@@ -1,0 +1,69 @@
+package com.javaboard.support;
+
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.Playwright;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.TestInstance;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Headless Chromium against the test server, for tests that drive the pages the way people use them.
+ * Opt-in: needs the browser from {@code ./gradlew playwrightInstall}, and each subclass carries {@link BrowserTest}
+ * (runs only with {@code JAVABOARD_BROWSER_TESTS=true}).
+ * Every test fails on a script error or a Content-Security-Policy violation in the browser console.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+public abstract class BrowserTestSupport extends WebIntegrationTest {
+
+    private Playwright playwright;
+    protected Browser browser;
+    protected BrowserContext context;
+    protected Page page;
+    private final List<String> consoleErrors = new ArrayList<>();
+
+    @BeforeAll
+    void launchBrowser() {
+        playwright = Playwright.create();
+        browser = playwright.chromium().launch();
+    }
+
+    @AfterAll
+    void closeBrowser() {
+        if (playwright != null) {
+            playwright.close();
+        }
+    }
+
+    /** A fresh browser context (no cookies) and page on this server, with the given screen options. */
+    protected Page openPage(Browser.NewContextOptions options) {
+        consoleErrors.clear();
+        context = browser.newContext(options.setBaseURL("http://localhost:" + port).setLocale("ko-KR"));
+        page = context.newPage();
+        page.onConsoleMessage(message -> {
+            // Chrome also logs the 400 answers some tests provoke on purpose (field errors); those are expected.
+            if ("error".equals(message.type()) && !message.text().contains("status of 400")) {
+                consoleErrors.add(message.text());
+            }
+        });
+        page.onPageError(consoleErrors::add);
+        page.onDialog(dialog -> dialog.accept());
+        return page;
+    }
+
+    @AfterEach
+    void closePageAndCheckTheConsole() {
+        if (context != null) {
+            context.close();
+            context = null;
+        }
+        assertThat(consoleErrors).as("browser console errors (scripts or Content-Security-Policy)").isEmpty();
+    }
+}

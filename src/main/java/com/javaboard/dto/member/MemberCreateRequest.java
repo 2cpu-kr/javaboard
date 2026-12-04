@@ -9,7 +9,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
-import java.util.Locale;
 
 @Schema(description = "회원 수동 등록 요청")
 public record MemberCreateRequest(
@@ -21,10 +20,10 @@ public record MemberCreateRequest(
         @Pattern(regexp = AccountRules.PASSWORD_PATTERN, message = AccountRules.PASSWORD_MESSAGE)
         @Schema(description = "비밀번호. 저장 시 BCrypt로 암호화합니다.", example = "S3cure!pass", accessMode = Schema.AccessMode.WRITE_ONLY)
         String password,
-        @NotBlank @Email(message = "올바른 이메일 형식이 아닙니다.") @Size(max = 120)
+        @NotBlank @Email(message = AccountRules.EMAIL_MESSAGE) @Size(max = 120)
         @Schema(description = "이메일. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "member01@example.com")
         String email,
-        @NotBlank @Size(min = 2, max = 30, message = "닉네임은 2~30자여야 합니다.")
+        @NotBlank @Size(min = 2, max = 30, message = AccountRules.NICKNAME_MESSAGE)
         @Schema(description = "닉네임. 앞뒤 공백을 제거합니다.", example = "회원01")
         String nickname,
         @Size(max = 20)
@@ -32,15 +31,9 @@ public record MemberCreateRequest(
         List<@NotBlank String> groupCodes
 ) {
     public MemberCreateRequest {
-        if (username != null) {
-            username = username.strip().toLowerCase(Locale.ROOT);
-        }
-        if (email != null) {
-            email = email.strip().toLowerCase(Locale.ROOT);
-        }
-        if (nickname != null) {
-            nickname = nickname.strip();
-        }
+        username = AccountRules.normalizeUsername(username);
+        email = AccountRules.normalizeEmail(email);
+        nickname = AccountRules.normalizeNickname(nickname);
         groupCodes = groupCodes == null ? List.of() : List.copyOf(groupCodes);
     }
 

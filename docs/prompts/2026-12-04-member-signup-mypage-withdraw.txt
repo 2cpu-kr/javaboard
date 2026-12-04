@@ -1,0 +1,73 @@
+`javaboard` 프로젝트에 일반 사용자의 가입, 회원정보 수정(마이페이지), 회원 탈퇴 기능 및 Spring Security 연동을 통합 구현해줘.
+
+[요구사항]
+1. 백엔드 (Controller, Service, DTO):
+   - GET/POST `/register`: 회원가입 (아이디, 비밀번호, 닉네임, 이메일 Validation 및 비밀번호 암호화, 기본 회원그룹 `INDIVIDUAL`, 상태 `ACTIVE` 지정)
+   - GET/POST `/mypage/profile`: 회원정보 수정 (닉네임, 이메일, 비밀번호 변경 / 본인 인증 정보 기반)
+   - POST `/mypage/withdraw`: 회원 탈퇴 (비밀번호 재확인 후 상태를 `WITHDRAWN`으로 변경하는 Soft Delete 처리, 로그아웃 처리 및 세션 파기)
+   - 아이디/이메일 중복 체크 및 탈퇴한 계정의 재가입/로그인 차단 로직 포함
+
+2. 프론트엔드 반응형 UI (Thymeleaf + Tailwind CSS):
+   - `templates/register.html`: 회원가입 폼
+   - `templates/mypage/profile.html`: 회원정보 수정 및 탈퇴 신청 모달/버튼이 포함된 마이페이지 폼
+   - **모바일/데스크톱 최적화 (Mobile-First Responsive Design):**
+     * 뷰포트 설정 (`<meta name="viewport" content="width=device-width, initial-scale=1.0">`)
+     * 작은 모바일 화면(360px~)부터 반응형 Card 레이아웃 구성 (`max-w-md w-full mx-auto px-4 sm:px-6`)
+     * 터치 편의성을 고려한 입력 필드 및 버튼 높이 (`py-3 text-base`)
+
+3. Security & 감사 로그 연동:
+   - `/register`는 permitAll, `/mypage/**` 경로는 인증된 회원만 접근 허용
+   - 가입/수정/탈퇴 시 감사 로그(`admin_access_logs`)에 `MEMBER_REGISTER`, `MEMBER_UPDATE`, `MEMBER_WITHDRAW` Action으로 기록 (`REQUIRES_NEW`)
+
+4. 검증:
+   - 모바일 및 데스크톱 환경에서 회원가입 -> 정보 수정 -> 탈퇴 전 과정 UI/동작 검증
+   - 탈퇴 처리된 계정(`WITHDRAWN`)은 관리자 회원 목록에서 상태가 정상 반영되고 로그인이 차단되는지 확인
+   - 전체 테스트 (`./gradlew test`) 전원 통과 유지 및 `docs/prompts/README.md` 스냅샷 자동 갱신
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 협의 결과 (프롬프트와 프로젝트 규칙이 다른 부분)
+- 기본 회원그룹 `INDIVIDUAL`: 프로젝트 규칙은 "기본·고정 그룹 없음"이므로, 관리자가 코드 `INDIVIDUAL` 그룹을 만들어 두고 활성일 때만 가입 회원을 넣음. 없으면 그룹 없이 가입(가입 처리에서 그룹을 만들지 않음)
+- 감사 트랜잭션: 프롬프트의 `REQUIRES_NEW` 대신 프로젝트 규칙대로 업무와 같은 트랜잭션(`MANDATORY`). 가입·수정·탈퇴가 롤백되면 감사 기록도 함께 롤백되어 거짓 기록이 남지 않음
+- 로그인 후 이동: 회원은 일반 사용자이므로 관리자 화면으로 가지 않고 마이페이지로 이동, 관리자는 대시보드
+  - 답변에는 `/my/profile`로 적혀 있었으나 프롬프트 전체가 `/mypage/**`(`/mypage/profile`, `/mypage/withdraw`, `templates/mypage/profile.html`)라서 `/mypage/profile`로 구현함. `/my/**`로 바꿀지는 확인 필요
+
+## 변경 내용
+- 회원가입 `GET/POST /register`(누구나): 아이디·비밀번호·비밀번호 확인·닉네임·이메일 검증, BCrypt 저장, `ACTIVE`, 아이디·이메일·닉네임 중복(탈퇴 회원 포함) 시 해당 항목 옆에 오류, 성공하면 `/login?registered`
+- 마이페이지 `GET/POST /mypage/profile`: 닉네임·이메일·새 비밀번호(비우면 유지) 변경, 현재 비밀번호 확인 필수. 비밀번호를 바꾸면 이 세션은 유지되고 다른 세션은 끊김. 바뀐 것이 없으면 감사 기록 없음
+- 회원 탈퇴 `POST /mypage/withdraw`: 대화상자에서 비밀번호 확인 후 `WITHDRAWN`·`withdrawn_at`, 로그아웃하고 세션 삭제(`/login?withdrawn`). 비밀번호가 틀리면 대화상자가 오류와 함께 다시 열림. 이후 로그인 불가(기존 차단 로직), 재가입 불가(중복 확인)
+- 보안: `/register`·`/site-ui/**` 누구나, `/mypage/**`는 로그인한 회원만(관리자는 403, 로그아웃 상태는 로그인 화면으로). 로그인 성공 시 관리자→`/admin/dashboard`, 회원→`/mypage/profile`
+- 감사: `MEMBER_REGISTER`, `MEMBER_UPDATE`, `MEMBER_WITHDRAW` 추가(배지 색 포함), 회원이 행위자·대상, 관리자 없음
+- 화면: 모바일 우선 카드 레이아웃(`max-w-md w-full mx-auto px-4 sm:px-6`), 뷰포트 메타, 입력·버튼 `py-3 text-base`(44px 이상). 공개·회원 화면용 Tailwind를 관리자와 따로 빌드(`static/site-ui/site.css`, 로그인 없이 받을 수 있어야 하므로). 로그인 화면 제목을 "로그인"으로 바꾸고 가입·탈퇴 안내와 회원가입 링크 추가
+- 관리자 CSS 빌드 대상은 관리자 템플릿만으로 좁힘(새 감사 배지 색만 추가됨)
+
+## 변경 파일
+- 추가(Java): `controller/FormErrors.java`, `controller/member/RegisterPageController.java`, `controller/member/MyPageController.java`, `service/member/MemberSelfService.java`, `security/LandingPageSuccessHandler.java`, `security/MemberAuthorizationManager.java`, `dto/member/RegisterForm.java`, `dto/member/ProfileForm.java`, `dto/member/WithdrawForm.java`, `dto/member/MemberProfileView.java`, `dto/common/FieldsMatch.java`, `dto/common/FieldsMatchValidator.java`
+- 수정(Java): `config/SecurityConfig.java`, `domain/audit/AuditAction.java`, `controller/admin/audit/AuditActionBadges.java`, `service/audit/AuditRecorder.java`, `service/member/AccountService.java`, `service/admin/AdminUserService.java`, `exception/BusinessException.java`, `dto/common/AccountRules.java`, `dto/member/MemberCreateRequest.java`, `dto/admin/AdminUserCreateRequest.java`, `dto/admin/AdminUserUpdateRequest.java`
+- 화면: `templates/register.html`, `templates/mypage/profile.html`, `templates/site/layout.html`, `templates/site/form.html`, `templates/admin/login.html`, `static/site-ui/mypage.js`, `static/site-ui/site.css`, `static/login.css`, `static/admin/common-ui/admin.css`, `src/main/tailwind/site.css`, `tailwind.site.config.js`, `tailwind.config.js`, `scripts/build-admin-css.sh`
+- 테스트: 추가 `controller/member/MemberSelfServiceWebTest.java`(10개), `browser/MemberScreensBrowserTest.java`(모바일·데스크톱), `support/BrowserTestSupport.java`. 수정 `support/WebIntegrationTest.java`(`submitForm`, `loginMember`), `browser/AdminScreensBrowserTest.java`, `security/SessionAccountGuardTest.java`·`security/LoginThrottleTest.java`(회원 로그인 후 이동 위치가 바뀜), `controller/admin/AdminPageConventionTest.java`(관리자 패키지만 검사)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 재사용·분리한 공통 코드
+- 재사용: `AccountService.create`(계정 생성·중복 확인), `MemberLookup`, `SessionAccountGuard.refreshCurrentSession`, `DatabaseUserDetailsService`의 비활성 계정 로그인 차단, `LastLoginSuccessHandler`(회원 로그인도 마지막 로그인·감사 기록), `AccountRules`, `DisplayTime`, `SourceRules`·CSP·언어 검사 테스트
+- 새로 분리
+  - `AccountService.changeEmail`·`changeNickname`·`changePassword`·`passwordMatches`: 관리자 수정(`AdminUserService`)에 있던 이메일·비밀번호 변경 코드를 옮겨 회원 본인 수정과 함께 사용
+  - `AccountRules` 정규화(`normalizeUsername`·`normalizeEmail`·`normalizeNickname`·`emptyToNull`)와 메시지: 관리자·회원 요청 DTO와 폼이 함께 사용
+  - `AuditRecorder.recordMemberAction`(요청 IP·User-Agent 기록 부분을 관리자 기록과 공유)
+  - `BusinessException`의 입력 항목(`field`) + `FormErrors`: 서버 렌더링 폼에서 업무 오류를 항목 옆에 표시
+  - `@FieldsMatch`: 비밀번호 확인 같은 확인 필드 검증
+  - `site/layout.html`, `site/form.html`(입력 항목·전체 오류·버튼 조각)
+  - 테스트: `WebIntegrationTest.submitForm`(로그인 제출도 이것을 사용), `loginMember`, `BrowserTestSupport`(관리자 브라우저 테스트에 있던 Playwright 시작·콘솔 오류 검사를 옮김)
+
+## 테스트 결과
+- `./gradlew test`: 총 220개 — 212개 PASS, 8개 SKIP(opt-in: PostgreSQL 3개·브라우저 5개)
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 6개 PASS — 관리자 4개, 회원 가입→정보 수정→탈퇴 전 과정을 360px 모바일(터치)·1280px 데스크톱에서 각각 실행. 가로 스크롤 없음, 입력·버튼 높이 44px 이상, 콘솔 오류·CSP 위반 없음 확인. 스크린샷은 `build/browser-screenshots/`
+- HTTP 통합 테스트에서 확인: 탈퇴 계정 로그인 차단, 같은 아이디·이메일 재가입 차단, 관리자 회원 목록에서 빠지고 탈퇴 회원 목록에 표시, 탈퇴 시 세션 행 삭제·다른 세션 종료, 감사 기록(행위자·대상·경로, 비밀번호 미기록)
+- 개발 서버 재기동 후 로그아웃 상태 확인: `/register` 200, `/site-ui/site-*.css` 200(1년 private 캐시), `/mypage/profile` → `/login`. 실제 DB에는 테스트 계정을 만들지 않음
+
+## 확인하지 못한 것·남은 일
+- `/mypage` 경로를 `/my`로 바꿀지 확인 필요
+- 자동 테스트 스크린샷은 WSL headless Chromium에 한글 글꼴이 없어 한글이 네모로 보임 — 실제 브라우저에서 한글 표시는 확인하지 않음
+- 마이페이지의 현재 비밀번호·탈퇴 비밀번호 확인에는 실패 횟수 제한이 없음
+- 이메일 인증·약관 동의·가입 방지(CAPTCHA)는 범위 밖
+- 게시판(다음 작업)이 생기면 회원 로그인 후 이동 위치와 공개 화면 메뉴 결정
+- PostgreSQL 마이그레이션 테스트는 스키마 변경이 없어 다시 돌리지 않음

@@ -22,6 +22,8 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,7 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public abstract class WebIntegrationTest {
 
     public static final String USER_AGENT = "Javaboard-Integration-Test";
-    private static final Pattern LOGIN_FORM_CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
+    private static final Pattern FORM_CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
 
     @LocalServerPort
     protected int port;
@@ -115,15 +117,29 @@ public abstract class WebIntegrationTest {
     /** Opens the login page and submits its form; returns the answer to the submit. */
     protected HttpResponse<String> submitLogin(HttpClient client, String username, String password)
             throws IOException, InterruptedException {
-        var loginPage = get(client, "/login");
-        assertThat(loginPage.statusCode()).isEqualTo(200);
-        var csrf = LOGIN_FORM_CSRF.matcher(loginPage.body());
-        assertThat(csrf.find()).isTrue();
-        return client.send(htmlRequest("/login")
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("username", username);
+        fields.put("password", password);
+        return submitForm(client, "/login", "/login", fields);
+    }
+
+    /**
+     * Opens {@code pagePath} like a browser, takes the CSRF token from its form and posts the fields to
+     * {@code actionPath}; returns the answer to the post (redirects are not followed).
+     */
+    protected HttpResponse<String> submitForm(HttpClient client, String pagePath, String actionPath,
+                                              Map<String, String> fields) throws IOException, InterruptedException {
+        var page = get(client, pagePath);
+        assertThat(page.statusCode()).as(pagePath).isEqualTo(200);
+        var csrf = FORM_CSRF.matcher(page.body());
+        assertThat(csrf.find()).as("CSRF field on " + pagePath).isTrue();
+        var body = new StringBuilder();
+        fields.forEach((name, value) -> body.append(URLEncoder.encode(name, StandardCharsets.UTF_8)).append('=')
+                .append(URLEncoder.encode(value, StandardCharsets.UTF_8)).append('&'));
+        body.append("_csrf=").append(URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8));
+        return client.send(htmlRequest(actionPath)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-                .POST(HttpRequest.BodyPublishers.ofString("username=" + URLEncoder.encode(username, StandardCharsets.UTF_8)
-                        + "&password=" + URLEncoder.encode(password, StandardCharsets.UTF_8)
-                        + "&_csrf=" + URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8)))
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build(), HttpResponse.BodyHandlers.ofString());
     }
 
@@ -139,6 +155,11 @@ public abstract class WebIntegrationTest {
     /** Signs the client in with the login form; fails unless it lands on the dashboard. */
     protected void login(HttpClient client, String username, String password) throws IOException, InterruptedException {
         assertThat(loginRedirect(client, username, password)).isEqualTo("/admin/dashboard");
+    }
+
+    /** Signs a member in with the login form; fails unless it lands on the member's own page. */
+    protected void loginMember(HttpClient client, String username, String password) throws IOException, InterruptedException {
+        assertThat(loginRedirect(client, username, password)).isEqualTo("/my/profile");
     }
 
     /** Asserts an RFC 9457 problem answer and returns it for further checks. */

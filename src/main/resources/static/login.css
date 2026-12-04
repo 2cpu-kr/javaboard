@@ -5,3 +5,6 @@ form { display: grid; gap: .6rem; }
 input, button { font: inherit; padding: .55rem; }
 button { color: white; background: #214b80; border: 1px solid #214b80; border-radius: .35rem; cursor: pointer; }
 .login-error { color: #9a2424; background: #fff1f1; border-radius: .35rem; padding: .65rem; }
+.login-notice { color: #155e3b; background: #ecfdf3; border-radius: .35rem; padding: .65rem; }
+.login-links { margin: 1rem 0 0; text-align: center; font-size: .95rem; }
+.login-links a { color: #214b80; font-weight: 600; }

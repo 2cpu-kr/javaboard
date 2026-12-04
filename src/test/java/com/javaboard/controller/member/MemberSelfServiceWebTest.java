@@ -1,0 +1,293 @@
+package com.javaboard.controller.member;
+
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserGroup;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.member.UserGroupRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.member.MemberSelfService;
+import com.javaboard.support.WebIntegrationTest;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Sign-up, the member's own page and withdrawal over HTTP, with the browser-like client: pages, CSRF, sessions,
+ * audit rows and the sign-in block after withdrawal. Usernames start with "self-" (contexts are shared).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class MemberSelfServiceWebTest extends WebIntegrationTest {
+
+    private static final String PASSWORD = "Member!pass1";
+    private static final String NEW_PASSWORD = "Changed!pass2";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private UserGroupRepository groupRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private static Map<String, String> signUp(String username) {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("username", username);
+        fields.put("password", PASSWORD);
+        fields.put("passwordConfirm", PASSWORD);
+        fields.put("nickname", username + "-nick");
+        fields.put("email", username + "@example.com");
+        return fields;
+    }
+
+    private HttpResponse<String> register(HttpClient client, Map<String, String> fields) throws Exception {
+        return submitForm(client, "/register", "/register", fields);
+    }
+
+    private static String location(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(302);
+        var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
+        return location.getPath() + (location.getQuery() != null ? "?" + location.getQuery() : "");
+    }
+
+    private User registered(String username) throws Exception {
+        assertThat(location(register(browser(), signUp(username)))).isEqualTo("/login?registered");
+        return userRepository.findByUsername(username).orElseThrow();
+    }
+
+    private HttpClient signedIn(String username, String password) throws Exception {
+        var client = browser();
+        loginMember(client, username, password);
+        return client;
+    }
+
+    private Map<String, Object> lastAudit(String action) {
+        return jdbcTemplate.queryForMap("SELECT * FROM admin_access_logs WHERE action = ? ORDER BY id DESC LIMIT 1", action);
+    }
+
+    @Test
+    void theSignUpPageIsOpenAndBuiltForSmallScreens() throws Exception {
+        var page = get(browser(), "/register");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">",
+                "max-w-md", "w-full", "mx-auto", "px-4", "sm:px-6", "py-3", "text-base", "/site-ui/site-");
+        var login = get(browser(), "/login");
+        assertThat(login.body()).contains("href=\"/register\"");
+    }
+
+    @Test
+    void signingUpCreatesAnActiveMemberWithAnEncodedPasswordAndAnAudit() throws Exception {
+        var user = registered("self-signup");
+
+        assertThat(user.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(user.getPasswordHash()).isNotEqualTo(PASSWORD);
+        assertThat(passwordEncoder.matches(PASSWORD, user.getPasswordHash())).isTrue();
+        var profile = jdbcTemplate.queryForMap("SELECT nickname, email FROM user_profiles WHERE user_id = ?", user.getId());
+        assertThat(profile).containsEntry("NICKNAME", "self-signup-nick").containsEntry("EMAIL", "self-signup@example.com");
+        // No INDIVIDUAL group has been created by an administrator in this context: no membership.
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_group_members WHERE user_id = ?",
+                Integer.class, user.getId())).isZero();
+
+        var audit = lastAudit("MEMBER_REGISTER");
+        assertThat(audit).containsEntry("USER_ID", user.getId()).containsEntry("TARGET_ID", String.valueOf(user.getId()))
+                .containsEntry("TARGET_TYPE", "MEMBER").containsEntry("SUCCESS", true).containsEntry("PATH", "/register");
+        assertThat(audit.get("ADMIN_USER_ID")).isNull();
+        assertThat(String.valueOf(audit.get("DETAIL"))).isEqualTo("username=self-signup").doesNotContain(PASSWORD);
+    }
+
+    @Test
+    void newMembersJoinTheIndividualGroupOnlyWhenAnAdministratorCreatedItAndItIsActive() throws Exception {
+        var group = groupRepository.findAll().stream()
+                .filter(candidate -> MemberSelfService.SIGNUP_GROUP_CODE.equals(candidate.getCode())).findFirst()
+                .orElseGet(() -> groupRepository.save(new UserGroup(MemberSelfService.SIGNUP_GROUP_CODE, "개인", null)));
+        try {
+            var joined = registered("self-group-on");
+            assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_group_members WHERE user_id = ? AND group_id = ?",
+                    Integer.class, joined.getId(), group.getId())).isEqualTo(1);
+
+            group.setIsActive(false);
+            groupRepository.save(group);
+            var notJoined = registered("self-group-off");
+            assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_group_members WHERE user_id = ?",
+                    Integer.class, notJoined.getId())).isZero();
+        } finally {
+            jdbcTemplate.update("DELETE FROM user_group_members WHERE group_id = ?", group.getId());
+            groupRepository.delete(group);
+        }
+    }
+
+    @Test
+    void invalidOrTakenInputComesBackOnTheFormWithoutCreatingAnAccount() throws Exception {
+        registered("self-taken");
+
+        var invalid = signUp("Bad Name!");
+        invalid.put("password", "short");
+        invalid.put("passwordConfirm", "different");
+        invalid.put("email", "not-an-email");
+        var response = register(browser(), invalid);
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body()).contains("아이디는 영문 소문자", "비밀번호는 공백 없이", "올바른 이메일 형식이 아닙니다.",
+                "aria-invalid=\"true\"").doesNotContain("value=\"short\"");
+
+        var mismatch = signUp("self-mismatch");
+        mismatch.put("passwordConfirm", "Other!pass9");
+        assertThat(register(browser(), mismatch).body()).contains("비밀번호 확인이 일치하지 않습니다.");
+
+        var sameUsername = signUp("self-taken");
+        sameUsername.put("email", "other-address@example.com");
+        sameUsername.put("nickname", "other-nick");
+        assertThat(register(browser(), sameUsername).body()).contains("이미 사용 중인 아이디입니다.", "id=\"username-error\"");
+
+        var sameEmail = signUp("self-other");
+        sameEmail.put("email", "SELF-TAKEN@example.com ");
+        assertThat(register(browser(), sameEmail).body()).contains("이미 사용 중인 이메일입니다.", "id=\"email-error\"");
+
+        assertThat(userRepository.findByUsername("self-mismatch")).isEmpty();
+        assertThat(userRepository.findByUsername("self-other")).isEmpty();
+    }
+
+    @Test
+    void membersLandOnTheirOwnPageAndNeverInTheAdminArea() throws Exception {
+        registered("self-landing");
+        var client = signedIn("self-landing", PASSWORD);
+
+        var page = get(client, "/my/profile");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("self-landing", "value=\"self-landing-nick\"", "value=\"self-landing@example.com\"");
+        assertThat(get(client, "/admin/dashboard").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void theMemberPageNeedsASignedInMemberNotAnAdministrator() throws Exception {
+        var anonymous = get(browser(), "/my/profile");
+        assertThat(location(anonymous)).isEqualTo("/login");
+
+        var user = new User("self-admin", passwordEncoder.encode(PASSWORD));
+        adminUserRepository.save(new AdminUser(userRepository.save(user), AdminRole.ADMIN));
+        var admin = browser();
+        login(admin, "self-admin", PASSWORD);
+        assertThat(get(admin, "/my/profile").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void theProfileChangesOnlyWithTheCurrentPasswordAndIsAudited() throws Exception {
+        var user = registered("self-profile");
+        var client = signedIn("self-profile", PASSWORD);
+
+        var wrong = new LinkedHashMap<String, String>();
+        wrong.put("nickname", "self-profile-new");
+        wrong.put("email", "self-profile-new@example.com");
+        wrong.put("newPassword", "");
+        wrong.put("newPasswordConfirm", "");
+        wrong.put("currentPassword", "Wrong!pass3");
+        var refused = submitForm(client, "/my/profile", "/my/profile", wrong);
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains(MemberSelfService.WRONG_PASSWORD, "id=\"currentPassword-error\"");
+        assertThat(jdbcTemplate.queryForObject("SELECT nickname FROM user_profiles WHERE user_id = ?", String.class,
+                user.getId())).isEqualTo("self-profile-nick");
+
+        var right = new LinkedHashMap<>(wrong);
+        right.put("currentPassword", PASSWORD);
+        assertThat(location(submitForm(client, "/my/profile", "/my/profile", right))).isEqualTo("/my/profile?updated");
+        assertThat(get(client, "/my/profile?updated").body()).contains("회원정보를 저장했습니다.", "value=\"self-profile-new\"");
+        var profile = jdbcTemplate.queryForMap("SELECT nickname, email, nickname_changed_at FROM user_profiles WHERE user_id = ?",
+                user.getId());
+        assertThat(profile).containsEntry("NICKNAME", "self-profile-new").containsEntry("EMAIL", "self-profile-new@example.com");
+        assertThat(profile.get("NICKNAME_CHANGED_AT")).isNotNull();
+        assertThat(lastAudit("MEMBER_UPDATE")).containsEntry("USER_ID", user.getId()).containsEntry("PATH", "/my/profile");
+    }
+
+    @Test
+    void changingThePasswordKeepsThisSessionAndEndsTheOthers() throws Exception {
+        registered("self-password");
+        var editor = signedIn("self-password", PASSWORD);
+        var other = signedIn("self-password", PASSWORD);
+
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("nickname", "self-password-nick");
+        fields.put("email", "self-password@example.com");
+        fields.put("newPassword", NEW_PASSWORD);
+        fields.put("newPasswordConfirm", NEW_PASSWORD);
+        fields.put("currentPassword", PASSWORD);
+        assertThat(location(submitForm(editor, "/my/profile", "/my/profile", fields))).isEqualTo("/my/profile?updated");
+
+        assertThat(get(editor, "/my/profile").statusCode()).isEqualTo(200);
+        assertThat(location(get(other, "/my/profile"))).isEqualTo("/login");
+        assertThat(loginRedirect(browser(), "self-password", PASSWORD)).isEqualTo("/login?error=true");
+        assertThat(loginRedirect(browser(), "self-password", NEW_PASSWORD)).isEqualTo("/my/profile");
+
+        var mismatch = new LinkedHashMap<>(fields);
+        mismatch.put("currentPassword", NEW_PASSWORD);
+        mismatch.put("newPasswordConfirm", "Other!pass9");
+        assertThat(submitForm(editor, "/my/profile", "/my/profile", mismatch).body())
+                .contains("비밀번호 확인이 일치하지 않습니다.");
+    }
+
+    @Test
+    void withdrawingNeedsThePasswordThenSignsOutAndBlocksSignInAndSignUp() throws Exception {
+        var user = registered("self-withdraw");
+        var client = signedIn("self-withdraw", PASSWORD);
+        var otherSession = signedIn("self-withdraw", PASSWORD);
+
+        var refused = submitForm(client, "/my/profile", "/my/withdraw", Map.of("password", "Wrong!pass3"));
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains(MemberSelfService.WRONG_PASSWORD, "data-open=\"true\"");
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
+
+        var sessionsBefore = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'self-withdraw'", Integer.class);
+        assertThat(location(submitForm(client, "/my/profile", "/my/withdraw", Map.of("password", PASSWORD))))
+                .isEqualTo("/login?withdrawn");
+        assertThat(get(browser(), "/login?withdrawn").body()).contains("회원 탈퇴가 처리되었습니다.");
+
+        var withdrawn = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(withdrawn.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
+        assertThat(withdrawn.getWithdrawnAt()).isNotNull();
+        assertThat(lastAudit("MEMBER_WITHDRAW")).containsEntry("USER_ID", user.getId()).containsEntry("PATH", "/my/withdraw");
+        // This session's row is gone; the other session ends on its next request.
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'self-withdraw'",
+                Integer.class)).isEqualTo(sessionsBefore - 1);
+        assertThat(location(get(client, "/my/profile"))).isEqualTo("/login");
+        assertThat(location(get(otherSession, "/my/profile"))).isEqualTo("/login");
+
+        assertThat(loginRedirect(browser(), "self-withdraw", PASSWORD)).isEqualTo("/login?error=true");
+        var again = signUp("self-withdraw");
+        assertThat(register(browser(), again).body()).contains("이미 사용 중인 아이디입니다.");
+        var sameEmail = signUp("self-withdraw-2");
+        sameEmail.put("email", "self-withdraw@example.com");
+        assertThat(register(browser(), sameEmail).body()).contains("이미 사용 중인 이메일입니다.");
+    }
+
+    @Test
+    void administratorsSeeTheWithdrawnMemberInTheWithdrawnListNotTheMemberList() throws Exception {
+        registered("self-listed");
+        var member = signedIn("self-listed", PASSWORD);
+        assertThat(location(submitForm(member, "/my/profile", "/my/withdraw", Map.of("password", PASSWORD))))
+                .isEqualTo("/login?withdrawn");
+
+        if (userRepository.findByUsername("self-list-admin").isEmpty()) {
+            var user = new User("self-list-admin", passwordEncoder.encode(PASSWORD));
+            adminUserRepository.save(new AdminUser(userRepository.save(user), AdminRole.ADMIN));
+        }
+        var admin = browser();
+        login(admin, "self-list-admin", PASSWORD);
+        assertThat(get(admin, "/admin/members").body()).doesNotContain("self-listed");
+        assertThat(get(admin, "/admin/withdrawn-members").body()).contains("self-listed");
+    }
+}

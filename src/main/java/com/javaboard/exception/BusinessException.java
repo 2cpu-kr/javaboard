@@ -9,13 +9,25 @@ import org.springframework.http.HttpStatus;
 public class BusinessException extends RuntimeException {
 
     private final HttpStatus status;
+    private final String field;
 
     public BusinessException(HttpStatus status, String message) {
+        this(status, null, message);
+    }
+
+    /** A rule broken by one input field (e.g. {@code email}), so form pages can show the message next to it. */
+    public BusinessException(HttpStatus status, String field, String message) {
         super(message);
         this.status = status;
+        this.field = field;
     }
 
     public HttpStatus getStatus() {
         return status;
+    }
+
+    /** The input field the message belongs to, or {@code null} for the request as a whole. */
+    public String getField() {
+        return field;
     }
 }

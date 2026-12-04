@@ -8,25 +8,16 @@ import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
-import com.javaboard.support.WebIntegrationTest;
+import com.javaboard.support.BrowserTest;
+import com.javaboard.support.BrowserTestSupport;
 import com.microsoft.playwright.Browser;
-import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.Locator;
-import com.microsoft.playwright.Page;
-import com.microsoft.playwright.Playwright;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.util.ArrayList;
-import java.util.List;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -34,13 +25,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Drives the admin screens in headless Chromium against the test server, so the page scripts (dialogs, fetch calls
  * with the CSRF header, error lists, the shared notice) are exercised the way an administrator uses them.
- * Opt-in: needs the browser from {@code ./gradlew playwrightInstall} and {@code JAVABOARD_BROWSER_TESTS=true}.
- * Every test also fails on a script error or a Content-Security-Policy violation in the browser console.
+ * Opt-in, like every {@link BrowserTestSupport} test.
  */
-@Tag("browser")
-@EnabledIfEnvironmentVariable(named = "JAVABOARD_BROWSER_TESTS", matches = "true")
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class AdminScreensBrowserTest extends WebIntegrationTest {
+@BrowserTest
+class AdminScreensBrowserTest extends BrowserTestSupport {
 
     private static final String PASSWORD = "Br0wser!pass";
     private static final String SUPER_ADMIN = "browser-super";
@@ -60,14 +48,8 @@ class AdminScreensBrowserTest extends WebIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
-    private Playwright playwright;
-    private Browser browser;
-    private BrowserContext context;
-    private Page page;
-    private final List<String> consoleErrors = new ArrayList<>();
-
     @BeforeAll
-    void startBrowser() {
+    void seedAccounts() {
         if (userRepository.findByUsername(SUPER_ADMIN).isEmpty()) {
             adminUserRepository.save(new AdminUser(
                     userRepository.save(new User(SUPER_ADMIN, passwordEncoder.encode(PASSWORD))), AdminRole.SUPER_ADMIN));
@@ -75,42 +57,16 @@ class AdminScreensBrowserTest extends WebIntegrationTest {
         if (groupCodes().noneMatch("BROWSER_BASE"::equals)) {
             groupRepository.save(new UserGroup("BROWSER_BASE", "브라우저기본", null));
         }
-        playwright = Playwright.create();
-        browser = playwright.chromium().launch();
-    }
-
-    @AfterAll
-    void stopBrowser() {
-        if (playwright != null) {
-            playwright.close();
-        }
     }
 
     @BeforeEach
     void signIn() {
-        consoleErrors.clear();
-        context = browser.newContext(new Browser.NewContextOptions().setBaseURL("http://localhost:" + port).setLocale("ko-KR"));
-        page = context.newPage();
-        page.onConsoleMessage(message -> {
-            // Chrome also logs the 400 answers these tests provoke on purpose (field errors); those are expected.
-            if ("error".equals(message.type()) && !message.text().contains("status of 400")) {
-                consoleErrors.add(message.text());
-            }
-        });
-        page.onPageError(error -> consoleErrors.add(error));
-        page.onDialog(dialog -> dialog.accept());
-
+        openPage(new Browser.NewContextOptions());
         page.navigate("/login");
         page.locator("#username").fill(SUPER_ADMIN);
         page.locator("#password").fill(PASSWORD);
         page.locator("button[type=submit]").click();
         page.waitForURL("**/admin/dashboard");
-    }
-
-    @AfterEach
-    void closePage() {
-        context.close();
-        assertThat(consoleErrors).as("browser console errors (scripts or Content-Security-Policy)").isEmpty();
     }
 
     @Test

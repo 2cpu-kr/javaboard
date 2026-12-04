@@ -14,6 +14,8 @@
 - 상태·역할 값은 enum으로 저장(`@Enumerated(EnumType.STRING)`, 컬럼은 VARCHAR 그대로): `users.status` → `MemberStatus`, `admin_users.admin_role` → `AdminRole`. enum에 없는 값이 DB에 있으면 그 행을 읽을 때 오류가 나므로, 새 값은 enum에 먼저 추가
 - 관리자 화면·API 컨트롤러: `com.javaboard.controller.admin.{member,account,settings,audit,dashboard}` 기능별 패키지
   - 공통(`@AdminPage`, `AdminLayoutAdvice`, `AdminListPage`, 로그인 화면)은 `controller.admin`
+- 회원 화면 컨트롤러(회원가입 `/register`, 마이페이지 `/my/**`): `com.javaboard.controller.member`. 서버 렌더링 폼 공통(`FormErrors`)은 `controller`
+- 화면 자원: 관리자 `static/admin/*-ui`(로그인 필요), 공개·회원 화면 `static/site-ui`(누구나), 각각 Tailwind로 따로 빌드(`admin.css`, `site.css`)
 - 서비스: `com.javaboard.service.{member,admin,audit,settings,point,analytics}` 기능별 패키지, 조회(`*QueryService`)와 변경 서비스를 나눔
 - 세션 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`): V1 마이그레이션이 만들고 Spring Session JDBC가 사용하며(쿠키 이름 `SESSION`, 30분 유휴 만료), 별도 JPA 엔티티를 두지 않음. 세션이 DB에 있으므로 재시작 후에도 로그인이 유지되고 여러 서버가 세션을 공유함
 

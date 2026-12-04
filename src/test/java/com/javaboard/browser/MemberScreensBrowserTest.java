@@ -1,0 +1,125 @@
+package com.javaboard.browser;
+
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.support.BrowserTest;
+import com.javaboard.support.BrowserTestSupport;
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Page;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.nio.file.Path;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The member journey in headless Chromium on a small phone (360px, touch) and on a desktop screen: sign up, sign in,
+ * change the profile, withdraw through the dialog, and the blocked sign-in afterwards. Checks that nothing scrolls
+ * sideways and that inputs and buttons are tall enough to tap. Screenshots go to build/browser-screenshots.
+ * Opt-in, like every {@link BrowserTestSupport} test.
+ */
+@BrowserTest
+class MemberScreensBrowserTest extends BrowserTestSupport {
+
+    private static final String PASSWORD = "Br0wser!pass";
+    private static final String NEW_PASSWORD = "Br0wser!new2";
+    private static final Path SCREENSHOTS = Path.of("build/browser-screenshots");
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mobile", "desktop"})
+    void aMemberSignsUpEditsTheProfileAndWithdraws(String screen) {
+        boolean mobile = screen.equals("mobile");
+        openPage(mobile
+                ? new Browser.NewContextOptions().setViewportSize(360, 740).setIsMobile(true).setHasTouch(true)
+                : new Browser.NewContextOptions().setViewportSize(1280, 800));
+        var username = "browser-self-" + screen;
+
+        page.navigate("/login");
+        page.locator("a[href='/register']").click();
+        page.waitForURL("**/register");
+        expectFitsTheScreen(screen + "-register");
+        page.locator("#username").fill(username);
+        page.locator("#password").fill(PASSWORD);
+        page.locator("#passwordConfirm").fill("Mismatch!9x");
+        page.locator("#nickname").fill(username + "-nick");
+        page.locator("#email").fill(username + "@example.com");
+        page.locator("button[type=submit]").click();
+        assertThat(page.locator("#passwordConfirm-error")).hasText("비밀번호 확인이 일치하지 않습니다.");
+        screenshot(screen + "-register-error");
+
+        // Password fields are not filled back in after an error.
+        page.locator("#password").fill(PASSWORD);
+        page.locator("#passwordConfirm").fill(PASSWORD);
+        page.locator("button[type=submit]").click();
+        page.waitForURL("**/login?registered");
+        assertThat(page.locator(".login-notice")).containsText("회원가입이 완료되었습니다.");
+
+        page.locator("#username").fill(username);
+        page.locator("#password").fill(PASSWORD);
+        page.locator("button[type=submit]").click();
+        page.waitForURL("**/my/profile");
+        expectFitsTheScreen(screen + "-profile");
+        assertThat(page.locator("#nickname")).hasValue(username + "-nick");
+
+        page.locator("#nickname").fill(username + "-new");
+        page.locator("#newPassword").fill(NEW_PASSWORD);
+        page.locator("#newPasswordConfirm").fill(NEW_PASSWORD);
+        page.locator("#currentPassword").fill(PASSWORD);
+        page.locator("form[action='/my/profile'] button[type=submit]").click();
+        page.waitForURL("**/my/profile?updated");
+        assertThat(page.locator("#profile-notice")).hasText("회원정보를 저장했습니다.");
+        assertThat(page.locator("#nickname")).hasValue(username + "-new");
+
+        page.locator("#open-withdraw").click();
+        var dialog = page.locator("#withdraw-dialog");
+        assertThat(dialog).isVisible();
+        dialog.locator("[data-close]").click();
+        assertThat(dialog).isHidden();
+
+        page.locator("#open-withdraw").click();
+        dialog.locator("#password").fill(PASSWORD);
+        page.locator("#withdraw-confirm").click();
+        // The old password no longer works: the dialog opens again with the error.
+        page.waitForURL("**/my/withdraw");
+        assertThat(dialog).isVisible();
+        assertThat(page.locator("#password-error")).hasText("비밀번호가 올바르지 않습니다.");
+        screenshot(screen + "-withdraw-error");
+        expectFitsTheScreen(screen + "-withdraw-dialog");
+
+        dialog.locator("#password").fill(NEW_PASSWORD);
+        page.locator("#withdraw-confirm").click();
+        page.waitForURL("**/login?withdrawn");
+        assertThat(page.locator(".login-notice")).containsText("회원 탈퇴가 처리되었습니다.");
+        assertThat(userRepository.findByUsername(username).orElseThrow().getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
+
+        page.navigate("/my/profile");
+        page.waitForURL("**/login");
+        page.locator("#username").fill(username);
+        page.locator("#password").fill(NEW_PASSWORD);
+        page.locator("button[type=submit]").click();
+        page.waitForURL("**/login?error=true");
+        assertThat(page.locator(".login-error")).isVisible();
+    }
+
+    /** No sideways scrolling, and every visible input and button is at least 44px tall (touch target). */
+    private void expectFitsTheScreen(String name) {
+        screenshot(name);
+        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+                .as(name + ": no horizontal scroll").isTrue();
+        var controls = page.locator("input:visible:not([type=hidden]), button:visible");
+        for (int i = 0; i < controls.count(); i++) {
+            var box = controls.nth(i).boundingBox();
+            assertThat(box.height).as(name + ": height of control " + i).isGreaterThanOrEqualTo(44);
+        }
+    }
+
+    private void screenshot(String name) {
+        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve(name + ".png")).setFullPage(true));
+    }
+}

@@ -5,12 +5,15 @@ import com.javaboard.domain.member.UserProfile;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.member.UserRepository;
+import com.javaboard.security.SessionAccountGuard;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
 
 /**
  * Creating sign-in accounts ({@code users} with their {@code user_profiles} row) and the uniqueness rules they share,
@@ -33,13 +36,16 @@ public class AccountService {
     private final UserProfileRepository profileRepository;
     private final PasswordEncoder passwordEncoder;
     private final EntityManager entityManager;
+    private final SessionAccountGuard sessionAccountGuard;
 
     public AccountService(UserRepository userRepository, UserProfileRepository profileRepository,
-                          PasswordEncoder passwordEncoder, EntityManager entityManager) {
+                          PasswordEncoder passwordEncoder, EntityManager entityManager,
+                          SessionAccountGuard sessionAccountGuard) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.passwordEncoder = passwordEncoder;
         this.entityManager = entityManager;
+        this.sessionAccountGuard = sessionAccountGuard;
     }
 
     /**
@@ -48,7 +54,7 @@ public class AccountService {
      */
     public NewAccount create(String username, String rawPassword, String nickname, String email, String nicknameTaken) {
         if (userRepository.findByUsername(username).isPresent()) {
-            throw new BusinessException(HttpStatus.CONFLICT, USERNAME_TAKEN);
+            throw new BusinessException(HttpStatus.CONFLICT, "username", USERNAME_TAKEN);
         }
         requireEmailFree(email);
         requireNicknameFree(nickname, nicknameTaken);
@@ -64,13 +70,51 @@ public class AccountService {
 
     public void requireEmailFree(String email) {
         if (profileRepository.existsByEmail(email)) {
-            throw new BusinessException(HttpStatus.CONFLICT, EMAIL_TAKEN);
+            throw new BusinessException(HttpStatus.CONFLICT, "email", EMAIL_TAKEN);
         }
+    }
+
+    /** Sets a new email when it differs (it must be free), which makes it unverified again; true when it changed. */
+    public boolean changeEmail(UserProfile profile, String email) {
+        if (email.equals(profile.getEmail())) {
+            return false;
+        }
+        requireEmailFree(email);
+        profile.setEmail(email);
+        profile.setEmailVerified(false);
+        profile.setEmailVerifiedAt(null);
+        return true;
+    }
+
+    /** Sets a new nickname when it differs (it must be free) and remembers when; true when it changed. */
+    public boolean changeNickname(UserProfile profile, String nickname) {
+        if (nickname.equals(profile.getNickname())) {
+            return false;
+        }
+        requireNicknameFree(nickname, NICKNAME_TAKEN);
+        profile.setNickname(nickname);
+        profile.setNicknameChangedAt(Instant.now());
+        return true;
+    }
+
+    /**
+     * Stores a new password. Other sessions of the account end on their next request; the current session stays
+     * signed in when it belongs to this account (someone changing their own password).
+     */
+    public void changePassword(User user, String rawPassword) {
+        var hash = passwordEncoder.encode(rawPassword);
+        user.setPasswordHash(hash);
+        sessionAccountGuard.refreshCurrentSession(user.getId(), hash);
+    }
+
+    /** Whether the raw password is the account's current one (re-confirming before a sensitive change). */
+    public boolean passwordMatches(User user, String rawPassword) {
+        return rawPassword != null && passwordEncoder.matches(rawPassword, user.getPasswordHash());
     }
 
     private void requireNicknameFree(String nickname, String message) {
         if (profileRepository.existsByNickname(nickname)) {
-            throw new BusinessException(HttpStatus.CONFLICT, message);
+            throw new BusinessException(HttpStatus.CONFLICT, "nickname", message);
         }
     }
 

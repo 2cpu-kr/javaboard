@@ -29,7 +29,7 @@ class AdminPageConventionTest extends AdminWebTestSupport {
     void everyPageControllerIsAnAdminPage() {
         var pages = context.getBeansWithAnnotation(Controller.class).values().stream()
                 .map(bean -> ClassUtils.getUserClass(bean.getClass()))
-                .filter(type -> type.getPackageName().startsWith("com.javaboard.controller"))
+                .filter(type -> type.getPackageName().startsWith("com.javaboard.controller.admin"))
                 .filter(type -> !type.isAnnotationPresent(RestController.class))
                 .filter(type -> type != AdminLoginPageController.class)
                 .toList();

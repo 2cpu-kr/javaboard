@@ -8,7 +8,6 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-import java.util.Locale;
 
 @Schema(description = "신규 관리자 계정 등록 요청. 새 계정은 ADMIN 역할로 만들어집니다.")
 public record AdminUserCreateRequest(
@@ -20,17 +19,13 @@ public record AdminUserCreateRequest(
         @Pattern(regexp = AccountRules.PASSWORD_PATTERN, message = AccountRules.PASSWORD_MESSAGE)
         @Schema(description = "비밀번호. 저장 시 BCrypt로 암호화합니다.", example = "S3cure!pass", accessMode = Schema.AccessMode.WRITE_ONLY)
         String password,
-        @NotBlank @Email(message = "올바른 이메일 형식이 아닙니다.") @Size(max = 120)
+        @NotBlank @Email(message = AccountRules.EMAIL_MESSAGE) @Size(max = 120)
         @Schema(description = "이메일. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "manager01@example.com")
         String email
 ) {
     public AdminUserCreateRequest {
-        if (username != null) {
-            username = username.strip().toLowerCase(Locale.ROOT);
-        }
-        if (email != null) {
-            email = email.strip().toLowerCase(Locale.ROOT);
-        }
+        username = AccountRules.normalizeUsername(username);
+        email = AccountRules.normalizeEmail(email);
     }
 
     /** Never expose the password in logs or exception messages. */

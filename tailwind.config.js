@@ -1,7 +1,7 @@
 /** Tailwind CSS 3.4.17 build for the admin pages (scripts/build-admin-css.sh). */
 module.exports = {
     content: [
-        './src/main/resources/templates/**/*.html',
+        './src/main/resources/templates/admin/**/*.html',
         './src/main/resources/static/admin/**/*.js',
         // Badge colors kept in Java (AuditActionBadges). Its Java keywords add one unused rule (.static).
         './src/main/java/**/*Badges.java',

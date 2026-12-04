@@ -22,18 +22,19 @@
 ### 먼저 찾아볼 공통 코드
 - Java
   - 상수·enum: `AuditAction`(+ `AuditActionBadges`), `MemberStatus`·`AdminRole`(엔티티에 enum으로 저장), `AdminRoles`(애너테이션용 문자열)
-  - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호 규칙과 메시지)
+  - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호·닉네임·이메일 규칙과 메시지, 입력값 정규화), 확인 필드 일치는 `@FieldsMatch`
   - 페이징: `dto/common/PageNavigation`
   - 시각 표시: `service/settings/DisplayTime`(서비스 시간대), 저장 시간대: `config/StorageTimeZone`
   - 설정: 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음
-  - 계정 생성: `service/member/AccountService`(users+user_profiles 생성, 아이디·이메일·닉네임 중복 확인)
-  - 회원: 조회는 `MemberQueryService`, 변경은 `MemberAdminService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
+  - 계정: `service/member/AccountService`(users+user_profiles 생성, 아이디·이메일·닉네임 중복 확인, 이메일·닉네임·비밀번호 변경, 비밀번호 확인)
+  - 회원: 조회는 `MemberQueryService`, 관리자 변경은 `MemberAdminService`, 회원 본인(가입·정보 수정·탈퇴)은 `MemberSelfService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
   - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`
-  - 감사: 기록은 `service/audit/AuditRecorder`(`recordAdminAction` 등), 화면 조회는 `AuditLogQueryService`
+  - 감사: 기록은 `service/audit/AuditRecorder`(`recordAdminAction`, 회원 본인 작업은 `recordMemberAction` 등), 화면 조회는 `AuditLogQueryService`
   - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
-  - 오류 응답: `BusinessException`(ProblemDetail로 변환)
+  - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
-  - 공통 레이아웃: `admin/layout.html`
+  - 공통 레이아웃: `admin/layout.html`(관리자), `site/layout.html`(공개·회원 화면)
+  - 공개·회원 화면 폼 조각: `site/form.html`(`field`, `globalErrors`, `submit`)
   - 조각: `admin/pagination.html`, `admin/badges.html`, `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
@@ -42,7 +43,7 @@
     - `notice.js`: `adminNotice.show`/`reloadWith`
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트
-  - `support/WebIntegrationTest`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(소스 규칙 검사는 `support/SourceRules`)
+  - `support/WebIntegrationTest`(폼 제출 `submitForm`, 회원 로그인 `loginMember` 포함), `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)
 
 ### 규칙
 1. 복사·붙여넣기 금지: 다른 파일의 코드 블록(대략 5줄 이상)을 그대로 옮겨 쓰지 않습니다.

@@ -101,16 +101,18 @@ EOF
 - [x] 아키텍처 리뷰 나머지 반영: `MemberAdminService`를 조회(`MemberQueryService`)·화면 변환(`MemberViews`)과 분리(299줄·의존성 11개 → 164줄·8개), 회원 상태·관리자 역할을 enum으로 저장(`MemberStatus`, `AdminRole`, 컬럼 그대로), 회원그룹 엔티티·저장소를 `member` 패키지로 이동, 관리자 컨트롤러를 기능별 패키지로 분리, 대화상자 오류 상자·버튼 줄 템플릿 조각(`admin/dialogs.html`) (총 202개: 196개 PASS, 6개 SKIP)
 - [x] DB 저장 시간대 설정: 시각을 서버(JVM) 시간대가 아닌 환경변수 `JAVABOARD_STORAGE_TIME_ZONE`(기본 Asia/Seoul, 잘못된 값은 기동 실패) 기준으로 저장·조회(`StorageTimeZone` → Hibernate `hibernate.jdbc.time_zone`, `Instant`를 일반 TIMESTAMP로 바인딩), H2·실제 PostgreSQL에서 저장 값 검증 (총 207개: 200개 PASS, 7개 SKIP)
 - [x] 시각 기록 규칙: 모든 작업에서 시각·날짜를 서버 시간대가 아닌 환경설정 시간대로 기록(서버는 미국, 서비스는 한국 같은 경우 대비) — `AGENTS.md` 핵심 원칙 7·`CLAUDE.md`에 규칙 추가, 서버 시간대 API(`LocalDate.now()`, `ZoneId.systemDefault()`, `new Date()`, `CURRENT_TIMESTAMP` 등) 사용을 막는 소스 검사 테스트(`ServerTimeZoneUsageTest`), 소스 검사 도우미 공통화(`support/SourceRules`) (총 209개: 202개 PASS, 7개 SKIP)
+- [x] 회원가입·마이페이지·회원 탈퇴: `/register`(누구나, 관리자가 만든 활성 `INDIVIDUAL` 그룹이 있을 때만 소속), `/my/profile`(닉네임·이메일·비밀번호 변경, 현재 비밀번호 확인), `/my/withdraw`(비밀번호 확인 후 `WITHDRAWN`, 로그아웃·세션 삭제), 로그인 후 관리자는 대시보드·회원은 마이페이지로 이동, `/my/**`는 회원만, 감사 `MEMBER_REGISTER`·`MEMBER_UPDATE`·`MEMBER_WITHDRAW`(같은 트랜잭션), 모바일 우선 Tailwind 화면(`site.css` 별도 빌드), 360px·데스크톱 브라우저 테스트 (총 220개: 212개 PASS, 8개 SKIP; 브라우저 6개 PASS)
+- [x] 마이페이지 경로를 `/mypage/**`에서 `/my/**`로 변경(`/my/profile`, `/my/withdraw`, 템플릿 `templates/my/profile.html`, 감사 경로 포함)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
-- Security: Form Login 성공 시 `/admin/dashboard`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
+- Security: Form Login(관리자·회원 공통 `/login`) 성공 시 관리자는 `/admin/dashboard`, 회원은 `/my/profile`, 실패 시 `/login?error=true`. `/register`는 누구나, `/my/**`는 회원만(관리자 제외). `POST /logout` 후 `/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
-- 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 209개 테스트 중 202개 통과, 7개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 4개). 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- 회원: 회원가입(`/register`)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
+- Total Quality Gate: 220개 테스트 중 212개 통과, 8개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 5개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 6개 실행). 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
@@ -124,7 +126,11 @@ EOF
 - [ ] 탈퇴 회원 복구(탈퇴 취소) 필요 여부 결정, 여러 회원 한 번에 삭제·완전 삭제(스팸 일괄 처리), 오래된 탈퇴 회원 자동 완전 삭제 정책
 - [ ] 회원 삭제·완전 삭제 화면 브라우저 확인
 - [ ] 같은 IP를 쓰는 회원 찾기(IP로 회원 검색·필터, 다중 계정 확인) 필요 여부 검토
-- [ ] 회원용 로그인 화면이 생기면 같은 `LastLoginSuccessHandler`·`SessionAccountGuard`를 연결(마지막 로그인 기록, 비밀번호 변경 시 세션 종료)
+- [ ] 게시판 구현(다음 작업). 게시판이 생기면 회원 로그인 후 이동 위치(`LandingPageSuccessHandler.MEMBER_HOME`, 지금은 `/my/profile`)와 공개 화면 헤더 메뉴(게시판·마이페이지·로그아웃) 결정
+- [ ] 마이페이지 현재 비밀번호·탈퇴 비밀번호 확인 실패 횟수 제한 여부(지금은 로그인 시도 제한만 적용)
+- [ ] 회원가입 이메일 인증, 약관 동의(`user_consents`), 가입 방지(CAPTCHA 등) 필요 여부 결정
+- [ ] 로그인 화면을 공개 화면 디자인(`site.css`)으로 바꿀지 결정 — 지금은 별도 `login.css`, 템플릿은 `admin/login.html`
+- [ ] 회원 화면 실제 브라우저(한글 글꼴 포함) 확인 — 자동 테스트 스크린샷은 WSL headless Chromium에 한글 글꼴이 없어 글자가 네모로 보임
 - [ ] 세션이 끊겨 로그인 화면으로 갈 때 안내 문구 표시 여부
 - [ ] 동시 요청 시 그룹 삭제·부여 경합(삭제 확인과 삭제 사이에 부여된 소속이 함께 지워질 수 있음) 처리 여부
 - [ ] 회원 정보 수정(이메일·닉네임·비밀번호 초기화), 탈퇴 처리, 회원 검색·필터(아이디·그룹·상태)
@@ -149,4 +155,5 @@ EOF
 - [ ] 저장 시간대를 바꿔야 할 때(예: UTC로 전환) 기존 행 시각 변환 절차·스크립트 마련 — 지금은 기본 Asia/Seoul이 기존 데이터와 같아 변환 불필요
 - [ ] MariaDB/MySQL 이관 시 같은 저장 시간대 설정으로 시각이 그대로 읽히는지 확인
 - [ ] 방문 기록·일별 통계(`visit_date`, `stat_date`)를 구현할 때 날짜 기준 시간대 결정(저장 시간대 또는 서비스 시간대) — 서버 시간대는 쓰지 않음
+- [ ] 템플릿이 참조하는 정적 파일(`th:src`·`th:href`)이 실제로 있는지 검사하는 테스트 추가 여부 — 지금은 경로가 틀려도 opt-in 브라우저 테스트에서만 드러남
 - [ ] CI에서 PostgreSQL 마이그레이션 테스트를 돌릴지(PostgreSQL 서비스 또는 Docker/Testcontainers 준비) 결정

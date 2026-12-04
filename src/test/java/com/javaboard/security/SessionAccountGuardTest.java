@@ -81,7 +81,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
     void changingAMemberPasswordEndsTheMembersSession() throws Exception {
         var member = userRepository.save(new User("guard-member", passwordEncoder.encode(PASSWORD)));
         try (var browser = browser()) {
-            login(browser, "guard-member", PASSWORD);
+            loginMember(browser, "guard-member", PASSWORD);
             // Signed in but not an administrator.
             assertThat(get(browser, "/admin/dashboard").statusCode()).isEqualTo(403);
 
@@ -98,7 +98,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
         for (var status : List.of("BLOCKED", "WITHDRAWN")) {
             var member = userRepository.save(new User("guard-" + status.toLowerCase(), passwordEncoder.encode(PASSWORD)));
             try (var browser = browser()) {
-                login(browser, member.getUsername(), PASSWORD);
+                loginMember(browser, member.getUsername(), PASSWORD);
                 assertThat(get(browser, "/admin/dashboard").statusCode()).isEqualTo(403);
 
                 jdbcTemplate.update("update users set status = ? where id = ?", status, member.getId());

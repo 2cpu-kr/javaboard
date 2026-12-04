@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Form parts of the public and member pages. Use them inside a form with th:object; field names are properties of
+       that object. Inputs and buttons are tall (py-3, text-base) for touch screens. */-->
+
+<!--/* A labelled input with its validation errors below. */-->
+<div th:fragment="field(name, label, type, autocomplete)" class="space-y-1.5">
+    <label th:for="${name}" th:text="${label}" class="block text-sm font-medium text-slate-700">항목</label>
+    <input th:id="${name}" th:type="${type}" th:field="*{__${name}__}" th:autocomplete="${autocomplete}"
+           th:attr="aria-invalid=${#fields.hasErrors(name)}, aria-describedby=${#fields.hasErrors(name)} ? ${name + '-error'}"
+           class="block w-full rounded-lg border px-3 py-3 text-base text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+           th:classappend="${#fields.hasErrors(name)} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+    <ul th:if="${#fields.hasErrors(name)}" th:id="${name + '-error'}" class="space-y-0.5 text-sm text-rose-700">
+        <li th:each="message : ${#fields.errors(name)}" th:text="${message}">오류</li>
+    </ul>
+</div>
+
+<!--/* Errors of the form as a whole (e.g. a rule not tied to one field). */-->
+<div th:fragment="globalErrors" th:if="${#fields.hasGlobalErrors()}" role="alert"
+     class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800">
+    <p th:each="message : ${#fields.globalErrors()}" th:text="${message}">오류</p>
+</div>
+
+<!--/* The main button of a form, full width. */-->
+<button th:fragment="submit(label)" type="submit" th:text="${label}"
+        class="w-full rounded-lg bg-indigo-600 px-4 py-3 text-base font-semibold text-white hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-300">저장</button>
+</body>
+</html>

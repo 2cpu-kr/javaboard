@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko" th:lang="${@siteLanguage.tag()}" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="layout(title, assets, content)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:replace="${title}">Javaboard</title>
+    <!-- Tailwind CSS for the public and member pages, built from src/main/tailwind/site.css
+         (scripts/build-admin-css.sh); open to everyone, unlike the admin stylesheet. -->
+    <link rel="stylesheet" th:href="@{/site-ui/site.css}">
+    <th:block th:replace="${assets}"></th:block>
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-800 antialiased">
+<header class="border-b border-slate-200 bg-white">
+    <div class="mx-auto flex h-14 w-full max-w-md items-center px-4 sm:px-6">
+        <a th:href="@{/login}" class="flex items-center gap-2 text-lg font-bold tracking-tight text-slate-900">
+            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-extrabold text-white">J</span>
+            <span>javaboard</span>
+        </a>
+    </div>
+</header>
+<main id="content" th:replace="${content}"></main>
+</body>
+</html>

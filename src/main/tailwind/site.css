@@ -1,0 +1,5 @@
+/* Source for src/main/resources/static/site-ui/site.css (public and member pages). Rebuild with
+   scripts/build-admin-css.sh. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

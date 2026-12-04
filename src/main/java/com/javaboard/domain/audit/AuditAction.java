@@ -26,6 +26,11 @@ public enum AuditAction {
     MEMBER_DELETE("DELETE", "/api/admin/members/{id}", "MEMBER"),
     MEMBER_PURGE("DELETE", "/api/admin/withdrawn-members/{id}", "MEMBER"),
 
+    /** Actions members take on their own account (sign-up, profile page). */
+    MEMBER_REGISTER("POST", "/register", "MEMBER"),
+    MEMBER_UPDATE("POST", "/my/profile", "MEMBER"),
+    MEMBER_WITHDRAW("POST", "/my/withdraw", "MEMBER"),
+
     GROUP_CREATE("POST", "/api/admin/member-groups", "MEMBER_GROUP"),
     GROUP_UPDATE("PUT", "/api/admin/member-groups/{id}", "MEMBER_GROUP"),
     GROUP_DELETE("DELETE", "/api/admin/member-groups/{id}", "MEMBER_GROUP");

@@ -10,13 +10,11 @@ import com.javaboard.dto.admin.AdminUserView;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.security.AdminUserRepository;
-import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.AccountService;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,23 +37,18 @@ public class AdminUserService {
     private final AdminUserRepository adminUserRepository;
     private final UserProfileRepository profileRepository;
     private final AccountService accountService;
-    private final PasswordEncoder passwordEncoder;
     private final CurrentAdmin currentAdmin;
     private final AuditRecorder auditRecorder;
-    private final SessionAccountGuard sessionAccountGuard;
     private final DisplayTime displayTime;
 
     public AdminUserService(AdminUserRepository adminUserRepository, UserProfileRepository profileRepository,
-                            AccountService accountService, PasswordEncoder passwordEncoder,
-                            CurrentAdmin currentAdmin, AuditRecorder auditRecorder,
-                            SessionAccountGuard sessionAccountGuard, DisplayTime displayTime) {
+                            AccountService accountService, CurrentAdmin currentAdmin, AuditRecorder auditRecorder,
+                            DisplayTime displayTime) {
         this.adminUserRepository = adminUserRepository;
         this.profileRepository = profileRepository;
         this.accountService = accountService;
-        this.passwordEncoder = passwordEncoder;
         this.currentAdmin = currentAdmin;
         this.auditRecorder = auditRecorder;
-        this.sessionAccountGuard = sessionAccountGuard;
         this.displayTime = displayTime;
     }
 
@@ -92,23 +85,17 @@ public class AdminUserService {
 
         var user = target.getUser();
         var profile = profileRepository.findById(user.getId()).orElse(null);
-        if (profile == null || !request.email().equals(profile.getEmail())) {
+        if (profile == null) {
+            // Accounts created outside this screen (e.g. the seeded admin) may have no profile yet.
             accountService.requireEmailFree(request.email());
-            if (profile == null) {
-                // Accounts created outside this screen (e.g. the seeded admin) may have no profile yet.
-                accountService.createProfile(user, user.getUsername(), request.email(),
-                        "아이디가 다른 회원의 닉네임과 같아 이메일을 저장할 수 없습니다.");
-            } else {
-                profile.setEmail(request.email());
-                profile.setEmailVerified(false);
-                profile.setEmailVerifiedAt(null);
-            }
+            accountService.createProfile(user, user.getUsername(), request.email(),
+                    "아이디가 다른 회원의 닉네임과 같아 이메일을 저장할 수 없습니다.");
+        } else {
+            accountService.changeEmail(profile, request.email());
         }
         if (request.password() != null) {
-            var hash = passwordEncoder.encode(request.password());
-            user.setPasswordHash(hash);
             // Other sessions of this account end on their next request; the editor's own session stays.
-            sessionAccountGuard.refreshCurrentSession(user.getId(), hash);
+            accountService.changePassword(user, request.password());
         }
 
         auditRecorder.recordAdminAction(AuditAction.ADMIN_USER_UPDATE, String.valueOf(target.getId()));
