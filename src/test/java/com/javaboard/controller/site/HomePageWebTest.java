@@ -105,6 +105,14 @@ class HomePageWebTest extends WebIntegrationTest {
     }
 
     @Test
+    void visitorsHaveNoSignInLinksInTheHeaderOnlyOnTheLoginCard() throws Exception {
+        var html = get(browser(), "/").body();
+        var header = html.substring(html.indexOf("id=\"site-header\""), html.indexOf("</header>"));
+        assertThat(header).doesNotContain("href=\"/login\"", "href=\"/register\"", "로그인", "회원가입");
+        assertThat(html).containsOnlyOnce("href=\"/register\"").doesNotContain("더 안전하고 편리하게");
+    }
+
+    @Test
     void signedInMembersSeeTheirProfileCardWithActiveGroups() throws Exception {
         var client = browser();
         loginMember(client, "home-member", PASSWORD);

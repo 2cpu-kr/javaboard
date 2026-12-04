@@ -31,8 +31,8 @@ class HomeScreensBrowserTest extends BrowserTestSupport {
         assertThat(sidebar.x).as("sidebar right of the content").isGreaterThan(content.x + content.width - 1);
         assertThat(sidebar.width / (content.width + sidebar.width)).as("sidebar share").isBetween(0.2, 0.27);
         assertThat(page.locator("#menu-toggle")).isHidden();
-        // The inline menu is the nav inside the header bar; the folded phone menu is a separate nav below it.
-        assertThat(page.locator("#site-header > div nav a[href='/register']")).isVisible();
+        // Visitors sign in and sign up from the sidebar login card only, not from the header.
+        assertThat(page.locator("#site-header a[href='/login'], #site-header a[href='/register']")).hasCount(0);
         assertThat(page.locator("#login-card a[href='/register']")).isVisible();
     }
 
@@ -52,8 +52,11 @@ class HomeScreensBrowserTest extends BrowserTestSupport {
         page.locator("#menu-toggle").click();
         assertThat(menu).isVisible();
         assertThat(page.locator("#menu-toggle")).hasAttribute("aria-expanded", "true");
+        assertThat(menu.locator("a[href='/']")).isVisible();
         screenshot("home-mobile-menu");
-        menu.locator("a[href='/register']").click();
+        page.locator("#menu-toggle").click();
+        assertThat(menu).isHidden();
+        page.locator("#login-card a[href='/register']").click();
         page.waitForURL("**/register");
         assertThat(page.locator("h1")).hasText("회원가입");
     }

@@ -107,6 +107,7 @@ EOF
 - [x] 입력 폼 필수 항목 표시: 라벨 옆 작은 빨간 `*`(화면 낭독기 "필수", `aria-required`), 폼 위 안내 문구, 도움말을 입력칸 바로 아래로(오류는 그 아래) — 회원가입·마이페이지·탈퇴 대화상자 (총 231개: 221개 PASS, 10개 SKIP; 브라우저 8개 PASS)
 - [x] 관리자 폼 필수 항목 표시: 회원 등록, 관리자 추가·수정, 회원그룹 등록·수정, 사이트 설정 폼의 필수 항목 13개에 같은 `*`와 안내(공통 조각 `fragments/form :: requiredMark`·`requiredNote`), 누락 검사 테스트 (총 232개: 222개 PASS, 10개 SKIP; 브라우저 8개 PASS)
 - [x] 필수/선택 표시 하나로 정리: 관리자 폼 선택 항목의 "(선택)" 문구 삭제(`*` 없는 항목이 선택), 관리자 비밀번호 변경 칸 도움말에 "바꾸지 않으려면 비워 두세요", `RequiredFieldMarkTest`가 "(선택)" 재등장 검사 (총 232개: 222개 PASS, 10개 SKIP; 브라우저 8개 PASS)
+- [x] 홈 화면 정리: 헤더의 비로그인 로그인·회원가입 링크와 사이드바 로그인 카드의 안내 문구 삭제(로그인·회원가입은 사이드바 카드에서만), 카드의 "회원가입" 줄바꿈 방지 (총 233개: 223개 PASS, 10개 SKIP; 브라우저 8개 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -117,7 +118,7 @@ EOF
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 공개 화면: 홈(`/`)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드. 게시판은 아직 없음(자리만)
 - 회원: 회원가입(`/register`)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 232개 테스트 중 222개 통과, 10개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 7개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 8개 실행). 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 233개 테스트 중 223개 통과, 10개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 7개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 8개 실행). 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
