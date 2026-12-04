@@ -5,10 +5,10 @@ import com.javaboard.dto.common.EmailField;
 import com.javaboard.dto.common.NicknameField;
 
 /**
- * The details an SNS sign-up needs ({@code POST /register/social}), filled from what the provider shared. When the
- * provider shared both and they are valid and free, sign-up finishes without showing this form.
+ * The details an SNS sign-up needs ({@code POST /register/social}), filled from what the provider shared, with the
+ * required agreements. Every new SNS member goes through this form, so nobody signs up without agreeing.
  */
-public class SocialSignupForm {
+public class SocialSignupForm extends PolicyConsentForm {
 
     @NicknameField
     private String nickname;

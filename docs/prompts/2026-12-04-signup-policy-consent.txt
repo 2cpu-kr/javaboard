@@ -1,0 +1,38 @@
+회원가입 화면에 약관 동의 체크 추가해주고, 개인정보처리방침도 동의 추가 해줘
+
+(확인한 결정)
+- 동의 기록: "DB에 동의 시각 저장 (Recommended)" — 새 마이그레이션 V4로 `users`에 이용약관·개인정보처리방침 동의 시각 컬럼 추가
+- SNS 가입: "항상 동의 화면 거치기 (Recommended)" — 처음 SNS로 들어온 사람은 정보가 다 있어도 바로 가입하지 않고 가입 화면(`/register/social`)에서 동의 후 가입
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 회원가입(`/register`)과 SNS 가입(`/register/social`) 화면의 가입 버튼 위에 "약관 동의" 묶음 추가
+  - "전체 동의" 체크: 누르면 두 항목을 한 번에 체크·해제하고, 두 항목이 모두 체크된 동안만 체크 상태(화면 도우미일 뿐 서버로 보내지 않음, `site-ui/consent.js`, CSP 준수)
+  - "(필수) 이용약관에 동의합니다", "(필수) 개인정보처리방침에 동의합니다" + 각 "보기" 링크(`/policies/terms`, `/policies/privacy`를 새 창으로)
+  - 체크하지 않고 가입하면 각 항목 아래 오류("이용약관에 동의해 주세요." / "개인정보처리방침에 동의해 주세요."), 계정은 만들지 않음. 다른 항목 오류로 돌아와도 체크 상태 유지
+  - 휴대폰에서 누르기 쉽게 체크 줄(라벨)·"보기" 링크 높이 44px 이상
+- 동의 시각 저장: V4 마이그레이션 `users.terms_agreed_at`, `users.privacy_agreed_at`(TIMESTAMP NULL, 표준 SQL). 가입할 때 `Instant.now()`로 둘 다 기록(저장 시간대 기준). 기존 회원·관리자가 등록한 회원은 NULL
+- SNS 가입 흐름 변경: 새 SNS 사용자는 항상 가입 화면으로 이동(SNS가 준 닉네임·이메일을 미리 채우고, 없거나 이미 쓰이면 빈칸). 정보가 다 있으면 바로 가입하던 처리(`MemberSocialService.registerIfComplete`)와 그에 쓰던 `Validator` 의존성 제거. 가입 화면 안내 문구를 "닉네임과 이메일을 확인하고 약관에 동의하세요."로 변경
+- 기존 테이블 `user_consents`(V1, 미사용)는 쓰지 않음: 결정대로 `users` 컬럼으로 저장하고, 약관 버전별 재동의가 필요해질 때 협의하도록 문서에 남김
+
+## 변경 파일
+- 추가: `db/migration/V4__policy_agreements.sql`, `dto/member/PolicyConsentForm.java`, `static/site-ui/consent.js`
+- 수정(Java): `domain/member/User.java`(동의 시각 2개, `agreeToPolicies`), `dto/member/RegisterForm.java`·`SocialSignupForm.java`(`PolicyConsentForm` 상속), `service/member/MemberSelfService.java`·`MemberSocialService.java`(동의 시각 기록, 즉시 가입 제거), `security/social/SocialLoginHandler.java`(새 사용자는 항상 가입 화면)
+- 템플릿: `fragments/form.html`(`policyConsent`·`consentItem` 조각), `register.html`, `register-social.html`(조각 + `consent.js`). CSS 재빌드(`site.css`)
+- 테스트: 수정 `controller/member/MemberSelfServiceWebTest.java`(새 테스트: 동의 화면·"보기" 링크·미동의 오류·계정 미생성·동의 시각 저장, 가입 입력에 동의 추가), `controller/member/SocialLoginWebTest.java`(SNS 새 회원은 가입 화면에서 동의 후 가입 — 공통 도우미 `signUpWith`·`socialSignUp`, 네이버 테스트에 미동의 거부·동의 시각 확인), `browser/MemberScreensBrowserTest.java`("전체 동의" 체크·해제 연동, 체크박스는 라벨 높이로 44px 검사), `browser/SocialScreensBrowserTest.java`(네이버 가입이 가입 화면에서 전체 동의 후 홈으로, 모바일 스크린샷)
+- 문서: README.md, CLAUDE.md, AGENTS.md, docs/DB_DESIGN.md(V4), docs/DOMAIN_RULES.md(약관 동의, SNS 가입은 항상 가입 화면), docs/prompts/README.md
+
+## 재사용·분리한 공통 코드
+- 재사용: `fragments/form`의 필수 표시·오류 목록 방식, 레이아웃 `assets` 자리(페이지 스크립트 로드), `FormErrors`/Bean Validation 흐름, `PolicyDocuments`의 공개 주소 `/policies/{id}`, `support/WebIntegrationTest.submitForm`, `FakeSocialServer`
+- 새로 분리: `PolicyConsentForm`(두 가입 폼이 같은 동의 필드·검증을 상속), `fragments/form :: policyConsent`·`consentItem`(두 가입 화면 공용, 항목은 한 줄로 추가), `User.agreeToPolicies`(두 가입 서비스 공용), 테스트 도우미 `SocialLoginWebTest.signUpWith`(SNS 새 회원 가입 6곳 공용)
+
+## 테스트 결과
+- `./gradlew test`: 261개 중 247개 PASS, 14개 SKIP(opt-in), 실패 0
+- 브라우저: `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'` 12개 PASS
+- PostgreSQL: `PostgresFlywayMigrationTest` 3개 PASS(V4 포함, 임시 스키마)
+
+## 하지 않은 것·확인 안 된 것
+- 약관이 바뀌었을 때 기존 회원 재동의, 약관 버전별 동의 기록(`user_consents` 사용 여부는 협의 필요)
+- 관리자 화면에 동의 일시 표시, 관리자가 등록한 회원·기존 회원(동의 시각 NULL) 처리 방침
+- 선택 동의 항목(마케팅 수신 등)은 없음
+- 실제 브라우저(한글 글꼴) 확인은 안 함 — 자동 테스트 스크린샷은 headless Chromium에 한글 글꼴이 없음

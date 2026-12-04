@@ -47,6 +47,14 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         page.locator("#passwordConfirm").fill("Mismatch!9x");
         page.locator("#nickname").fill(username + "-nick");
         page.locator("#email").fill(username + "@example.com");
+        // "전체 동의" checks both required agreements and follows them.
+        page.locator("#agreeAll").check();
+        assertThat(page.locator("#agreeTerms")).isChecked();
+        assertThat(page.locator("#agreePrivacy")).isChecked();
+        page.locator("#agreePrivacy").uncheck();
+        assertThat(page.locator("#agreeAll")).not().isChecked();
+        page.locator("#agreePrivacy").check();
+        assertThat(page.locator("#agreeAll")).isChecked();
         page.locator("button[type=submit]").click();
         assertThat(page.locator("#passwordConfirm-error")).hasText("비밀번호 확인이 일치하지 않습니다.");
         screenshot(screen + "-register-error");
@@ -126,13 +134,15 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
 
     /**
      * No sideways scrolling, and every visible input and button of the page's forms is at least 44px tall (touch
-     * target). The desktop header's menu links are smaller on purpose; on phones the header has the 44px hamburger.
+     * target); for a checkbox that is its label, which is what a finger taps. The desktop header's menu links are
+     * smaller on purpose; on phones the header has the 44px hamburger.
      */
     private void expectFitsTheScreen(String name) {
         screenshot(name);
         assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
                 .as(name + ": no horizontal scroll").isTrue();
-        var controls = page.locator("main input:visible:not([type=hidden]), main button:visible, #menu-toggle:visible");
+        var controls = page.locator("main input:visible:not([type=hidden]):not([type=checkbox]), "
+                + "main label:has(input[type=checkbox]):visible, main button:visible, #menu-toggle:visible");
         for (int i = 0; i < controls.count(); i++) {
             var box = controls.nth(i).boundingBox();
             assertThat(box.height).as(name + ": height of control " + i).isGreaterThanOrEqualTo(44);

@@ -1,17 +1,21 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layouts/narrow :: layout(~{::title}, ~{}, ~{::main})}">
+      th:replace="~{layouts/narrow :: layout(~{::title}, ~{::assets}, ~{::main})}">
 <head>
     <title>SNS 회원가입 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/site-ui/consent.js}"></script>
+    </th:block>
 </head>
 <body>
-<!--/* Shown when the SNS provider did not share a usable email or nickname, or one is already in use. */-->
+<!--/* Every new SNS member signs up here: the nickname and email the provider shared (left empty when missing or
+       taken) and the required agreements. */-->
 <main id="content" class="mx-auto w-full max-w-md px-4 py-8 sm:px-6 sm:py-12">
     <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
         <h1 class="text-2xl font-bold text-slate-900">SNS 회원가입</h1>
         <p class="mt-1 text-sm text-slate-600">
             <strong th:text="${providerLabel}" class="font-semibold text-slate-900">네이버</strong> 계정으로 가입합니다.
-            닉네임과 이메일을 확인하세요.
+            닉네임과 이메일을 확인하고 약관에 동의하세요.
         </p>
         <p class="mt-2 text-xs text-slate-500">아이디는 자동으로 만들어지며, 가입 후 마이페이지에서 한 번 바꿀 수 있습니다.</p>
 
@@ -20,6 +24,7 @@
             <div th:replace="~{fragments/form :: globalErrors}"></div>
             <div th:replace="~{fragments/form :: field('nickname', '닉네임', 'text', 'nickname', true, '2~30자')}"></div>
             <div th:replace="~{fragments/form :: field('email', '이메일', 'email', 'email', true, null)}"></div>
+            <fieldset th:replace="~{fragments/form :: policyConsent}"></fieldset>
             <button th:replace="~{fragments/form :: submit('가입하기')}"></button>
         </form>
 

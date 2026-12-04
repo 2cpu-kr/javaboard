@@ -4,6 +4,8 @@ import com.javaboard.support.BrowserTest;
 import com.javaboard.support.BrowserTestSupport;
 import com.javaboard.support.FakeSocialServer;
 import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.AriaRole;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -62,11 +64,18 @@ class SocialScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
-    void aNaverSignUpClickedThroughEndsOnTheHomePageAndShowsTheLinkOnTheMembersPage() {
+    void aNaverSignUpClickedThroughAgreesAndEndsOnTheHomePageAndShowsTheLinkOnTheMembersPage() {
         PROVIDERS.nextUser("naver", new FakeSocialServer.User("naver-browser-1", "naver.browser@example.com", "브라우저회원"));
         openPage(new Browser.NewContextOptions().setViewportSize(360, 740).setIsMobile(true).setHasTouch(true));
         page.navigate("/login");
         page.locator(".social-login a[href='/oauth2/authorization/naver']").click();
+        // The sign-up page shows what Naver shared and asks for the required agreements.
+        page.waitForURL("**/register/social");
+        assertThat(page.locator("#email")).hasValue("naver.browser@example.com");
+        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        screenshot("register-social-mobile");
+        page.locator("#agreeAll").check();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("가입하기")).click();
         page.waitForURL("**/");
 
         assertThat(page.locator("#profile-card")).containsText("브라우저회원");

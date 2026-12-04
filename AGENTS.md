@@ -29,6 +29,7 @@
   - 계정: `service/member/AccountService`(users+user_profiles 생성(SNS 가입은 자동 아이디·비밀번호 없음), 아이디·이메일·닉네임 중복 확인, 이메일·닉네임·비밀번호 변경, 자동 아이디 1회 변경, 비밀번호 확인), 가입 그룹 소속은 `SignupGroups`
   - SNS 로그인: 새 SNS는 `security/social`에 `ConfiguredSocialProvider` 구현 빈 + application.yml 설정 + `site.css`의 `.social-<id>` 색만 추가(관리자 사용 설정 `social.<id>.enabled`는 `SocialLoginSettings`가 자동 생성). 화면 버튼은 `fragments/social :: buttons(동사)`(로그인·회원가입 화면에만, 사이드바 카드에는 없음), 비밀번호 없이 로그인시키기는 `security/SessionSignIn`, 회원 쪽 처리는 `MemberSocialService`·`SocialLinkConfirmService`·`SocialAccountQueryService`
   - 입력 규칙 애너테이션(공개·회원 폼): `@UsernameField`, `@NicknameField`, `@EmailField`(`dto/common`, 한국어 메시지 포함)
+  - 가입 약관 동의: 가입 폼 DTO는 `dto/member/PolicyConsentForm`을 상속(이용약관·개인정보처리방침 `@AssertTrue`), 화면은 `fragments/form :: policyConsent` + 페이지 assets에 `site-ui/consent.js`("전체 동의"), 저장은 `User.agreeToPolicies(Instant)`
   - 회원: 조회는 `MemberQueryService`, 관리자 변경은 `MemberAdminService`, 회원 본인(가입·정보 수정·탈퇴)은 `MemberSelfService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
   - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`, 관리자 메뉴 항목은 `admin/layout.html`에 `admin/nav :: item(경로, 키, 이름, 아이콘)` 한 줄
   - 약관·방침: 문서 목록은 `service/policy/PolicyDocuments`(항목 추가 시 설정·공개 화면·푸터 링크·관리자 폼이 자동 연결), 읽기·저장은 `PolicyDocumentService`
@@ -38,7 +39,7 @@
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
   - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음)
-  - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `submit`)
+  - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `policyConsent`(가입 약관 동의), `submit`)
   - 조각: `admin/nav.html`(관리자 메뉴 항목), `admin/pagination.html`, `admin/badges.html`, `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)

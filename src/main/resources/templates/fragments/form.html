@@ -36,6 +36,36 @@
     <p th:each="message : ${#fields.globalErrors()}" th:text="${message}">오류</p>
 </div>
 
+<!--/* The required agreements of a sign-up form (PolicyConsentForm): "agree to all" (site-ui/consent.js checks both;
+       it is not sent), then the terms of service and the privacy policy. Pages that use it load site-ui/consent.js. */-->
+<fieldset th:fragment="policyConsent" class="policy-consent rounded-lg border border-slate-200 p-4">
+    <legend class="px-1 text-sm font-medium text-slate-700">약관 동의</legend>
+    <label class="flex min-h-11 cursor-pointer items-center gap-3 border-b border-slate-200 pb-2 text-base font-semibold text-slate-900">
+        <input type="checkbox" id="agreeAll" class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+        전체 동의
+    </label>
+    <div th:replace="~{fragments/form :: consentItem('agreeTerms', 'terms', '이용약관')}"></div>
+    <div th:replace="~{fragments/form :: consentItem('agreePrivacy', 'privacy', '개인정보처리방침')}"></div>
+</fieldset>
+
+<!--/* One required agreement: its checkbox (form property name), a link to read the policy (/policies/<document>) in a
+       new window, and its error. */-->
+<div th:fragment="consentItem(name, document, title)" class="pt-2">
+    <div class="flex items-center justify-between gap-3">
+        <label th:for="${name}" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-slate-700">
+            <input type="checkbox" th:id="${name}" th:field="*{__${name}__}"
+                   class="consent-item h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                   th:attr="aria-required='true', aria-invalid=${#fields.hasErrors(name)}, aria-describedby=${#fields.hasErrors(name)} ? ${name + '-error'} : null">
+            <span><span class="text-rose-600">(필수)</span> <span th:text="${title}">이용약관</span>에 동의합니다</span>
+        </label>
+        <a th:href="@{/policies/{id}(id=${document})}" target="_blank" rel="noopener" th:attr="aria-label=|${title} 보기 (새 창)|"
+           class="inline-flex min-h-11 shrink-0 items-center px-1 text-sm text-slate-500 underline hover:text-slate-800">보기</a>
+    </div>
+    <ul th:if="${#fields.hasErrors(name)}" th:id="${name + '-error'}" class="mt-1 space-y-0.5 pl-8 text-sm text-rose-700">
+        <li th:each="message : ${#fields.errors(name)}" th:text="${message}">오류</li>
+    </ul>
+</div>
+
 <!--/* The main button of a form, full width. */-->
 <button th:fragment="submit(label)" type="submit" th:text="${label}"
         class="w-full rounded-lg bg-indigo-600 px-4 py-3 text-base font-semibold text-white hover:bg-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-300">저장</button>

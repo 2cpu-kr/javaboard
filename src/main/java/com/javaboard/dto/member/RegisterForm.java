@@ -8,9 +8,12 @@ import com.javaboard.dto.common.UsernameField;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 
-/** The sign-up form ({@code POST /register}). Bound by Spring MVC, so it has setters; they normalize the input. */
+/**
+ * The sign-up form ({@code POST /register}), with the required agreements. Bound by Spring MVC, so it has setters;
+ * they normalize the input.
+ */
 @FieldsMatch(field = "password", confirmation = "passwordConfirm")
-public class RegisterForm {
+public class RegisterForm extends PolicyConsentForm {
 
     @UsernameField
     private String username;

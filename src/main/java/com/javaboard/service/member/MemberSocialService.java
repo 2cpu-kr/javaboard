@@ -10,13 +10,11 @@ import com.javaboard.repository.member.UserOAuthAccountRepository;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.security.social.SocialProfile;
 import com.javaboard.service.audit.AuditRecorder;
-import jakarta.validation.Validator;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.Optional;
 
 /**
  * SNS sign-up and links ({@code user_oauth_accounts}): what a provider's answer leads to, signing up with it, and
@@ -52,18 +50,16 @@ public class MemberSocialService {
     private final UserProfileRepository profileRepository;
     private final SignupGroups signupGroups;
     private final AuditRecorder auditRecorder;
-    private final Validator validator;
 
     public MemberSocialService(AccountService accountService, MemberLookup members, UserOAuthAccountRepository links,
                                UserProfileRepository profileRepository, SignupGroups signupGroups,
-                               AuditRecorder auditRecorder, Validator validator) {
+                               AuditRecorder auditRecorder) {
         this.accountService = accountService;
         this.members = members;
         this.links = links;
         this.profileRepository = profileRepository;
         this.signupGroups = signupGroups;
         this.auditRecorder = auditRecorder;
-        this.validator = validator;
     }
 
     @Transactional(readOnly = true)
@@ -82,20 +78,6 @@ public class MemberSocialService {
         return new Resolution(Outcome.NEW, null);
     }
 
-    /**
-     * Signs up at once when the provider shared a valid email and nickname that are both free; empty when the member
-     * has to fill in the sign-up form first.
-     */
-    @Transactional
-    public Optional<User> registerIfComplete(SocialProfile profile) {
-        var form = new SocialSignupForm(profile.nickname(), profile.email());
-        if (!validator.validate(form).isEmpty() || profileRepository.existsByEmail(form.getEmail())
-                || profileRepository.existsByNickname(form.getNickname())) {
-            return Optional.empty();
-        }
-        return Optional.of(register(profile, form));
-    }
-
     /** The sign-up form filled with what the provider shared, leaving out an email or nickname already in use. */
     @Transactional(readOnly = true)
     public SocialSignupForm suggestedForm(SocialProfile profile) {
@@ -110,13 +92,14 @@ public class MemberSocialService {
     }
 
     /**
-     * Creates an ACTIVE member without a password and with a generated username, joins the sign-up group and links
-     * the SNS account. 409 with the field when the email or nickname is taken.
+     * Creates an ACTIVE member without a password and with a generated username, records the agreements of the form,
+     * joins the sign-up group and links the SNS account. 409 with the field when the email or nickname is taken.
      */
     @Transactional
     public User register(SocialProfile profile, SocialSignupForm form) {
         requireUnlinked(profile);
         var user = accountService.createWithGeneratedUsername(profile.provider(), form.getNickname(), form.getEmail()).user();
+        user.agreeToPolicies(Instant.now());
         signupGroups.join(user);
         links.save(new UserOAuthAccount(user, profile.provider(), profile.providerUserId(), profile.email()));
         auditRecorder.recordMemberAction(AuditAction.MEMBER_SOCIAL_REGISTER, user, detail(profile.provider()));

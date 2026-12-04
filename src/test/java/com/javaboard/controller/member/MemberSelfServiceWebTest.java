@@ -20,6 +20,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +57,8 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         fields.put("passwordConfirm", PASSWORD);
         fields.put("nickname", username + "-nick");
         fields.put("email", username + "@example.com");
+        fields.put("agreeTerms", "true");
+        fields.put("agreePrivacy", "true");
         return fields;
     }
 
@@ -131,6 +135,33 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
                 .containsEntry("TARGET_TYPE", "MEMBER").containsEntry("SUCCESS", true).containsEntry("PATH", "/register");
         assertThat(audit.get("ADMIN_USER_ID")).isNull();
         assertThat(String.valueOf(audit.get("DETAIL"))).isEqualTo("username=self-signup").doesNotContain(PASSWORD);
+    }
+
+    @Test
+    void signingUpNeedsBothAgreementsAndRecordsWhenTheyWereGiven() throws Exception {
+        var page = get(browser(), "/register").body();
+        assertThat(page).contains("약관 동의", "id=\"agreeAll\"", "id=\"agreeTerms\"", "id=\"agreePrivacy\"",
+                "href=\"/policies/terms\"", "href=\"/policies/privacy\"", "target=\"_blank\"", "/site-ui/consent-");
+        // "전체 동의" only helps on the page; it is not a form field.
+        assertThat(page).doesNotContain("name=\"agreeAll\"");
+
+        var withoutAgreements = signUp("self-no-consent");
+        withoutAgreements.remove("agreeTerms");
+        withoutAgreements.remove("agreePrivacy");
+        var refused = register(browser(), withoutAgreements);
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains("이용약관에 동의해 주세요.", "개인정보처리방침에 동의해 주세요.",
+                "aria-describedby=\"agreeTerms-error\"", "id=\"agreePrivacy-error\"");
+        var onlyTerms = signUp("self-no-consent");
+        onlyTerms.remove("agreePrivacy");
+        assertThat(register(browser(), onlyTerms).body()).contains("개인정보처리방침에 동의해 주세요.")
+                .doesNotContain("이용약관에 동의해 주세요.");
+        assertThat(userRepository.findByUsername("self-no-consent")).isEmpty();
+
+        var before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        var user = registered("self-consent");
+        assertThat(user.getTermsAgreedAt()).isAfterOrEqualTo(before);
+        assertThat(user.getPrivacyAgreedAt()).isEqualTo(user.getTermsAgreedAt());
     }
 
     @Test

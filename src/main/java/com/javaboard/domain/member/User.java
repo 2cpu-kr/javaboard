@@ -55,6 +55,12 @@ public class User {
     @Column(name = "last_login_ip", length = 45)
     private String lastLoginIp;
 
+    @Column(name = "terms_agreed_at")
+    private Instant termsAgreedAt;
+
+    @Column(name = "privacy_agreed_at")
+    private Instant privacyAgreedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -100,6 +106,8 @@ public class User {
     public Instant getLockedUntil() { return lockedUntil; }
     public Instant getLastLoginAt() { return lastLoginAt; }
     public String getLastLoginIp() { return lastLoginIp; }
+    public Instant getTermsAgreedAt() { return termsAgreedAt; }
+    public Instant getPrivacyAgreedAt() { return privacyAgreedAt; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
@@ -120,6 +128,12 @@ public class User {
         this.username = username;
         this.usernameGenerated = false;
     }
+    /** Records that the member agreed to the terms of service and the privacy policy (at sign-up). */
+    public void agreeToPolicies(Instant agreedAt) {
+        this.termsAgreedAt = agreedAt;
+        this.privacyAgreedAt = agreedAt;
+    }
+
     public void setMemberLevel(Integer memberLevel) { this.memberLevel = memberLevel; }
     public void setPoints(Long points) { this.points = points; }
     public void setStatus(MemberStatus status) { this.status = status; }

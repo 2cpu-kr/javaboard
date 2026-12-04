@@ -1,8 +1,11 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layouts/narrow :: layout(~{::title}, ~{}, ~{::main})}">
+      th:replace="~{layouts/narrow :: layout(~{::title}, ~{::assets}, ~{::main})}">
 <head>
     <title>회원가입 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/site-ui/consent.js}"></script>
+    </th:block>
 </head>
 <body>
 <main id="content" class="mx-auto w-full max-w-md px-4 py-8 sm:px-6 sm:py-12">
@@ -18,6 +21,7 @@
             <div th:replace="~{fragments/form :: field('passwordConfirm', '비밀번호 확인', 'password', 'new-password', true, null)}"></div>
             <div th:replace="~{fragments/form :: field('nickname', '닉네임', 'text', 'nickname', true, '2~30자')}"></div>
             <div th:replace="~{fragments/form :: field('email', '이메일', 'email', 'email', true, null)}"></div>
+            <fieldset th:replace="~{fragments/form :: policyConsent}"></fieldset>
             <button th:replace="~{fragments/form :: submit('가입하기')}"></button>
         </form>
 

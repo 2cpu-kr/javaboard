@@ -30,6 +30,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -117,6 +119,25 @@ class SocialLoginWebTest extends WebIntegrationTest {
         return location(back);
     }
 
+    /** The sign-up page's fields: nickname, email and both required agreements. */
+    private static Map<String, String> socialSignUp(String nickname, String email) {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("nickname", nickname);
+        fields.put("email", email);
+        fields.put("agreeTerms", "true");
+        fields.put("agreePrivacy", "true");
+        return fields;
+    }
+
+    /**
+     * A new SNS user's whole sign-up: the provider's answer always leads to the sign-up page, sent back with what the
+     * provider shared and both agreements. Returns where the site sends the browser after it.
+     */
+    private String signUpWith(HttpClient browser, String provider, FakeSocialServer.User user) throws Exception {
+        assertThat(signInWith(browser, provider, user)).isEqualTo("/register/social");
+        return location(submitForm(browser, "/register/social", "/register/social", socialSignUp(user.nickname(), user.email())));
+    }
+
     private static FakeSocialServer.User user(String id, String email, String nickname) {
         return new FakeSocialServer.User(id, email, nickname);
     }
@@ -181,7 +202,7 @@ class SocialLoginWebTest extends WebIntegrationTest {
             allow("kakao", "true");
         }
         assertThat(get(browser(), "/login").body()).contains("href=\"/oauth2/authorization/kakao\"");
-        assertThat(signInWith(browser(), "kakao", user("770001", "kakao.back.on@example.com", "다시켜짐")))
+        assertThat(signUpWith(browser(), "kakao", user("770001", "kakao.back.on@example.com", "다시켜짐")))
                 .isEqualTo("/");
     }
 
@@ -220,15 +241,33 @@ class SocialLoginWebTest extends WebIntegrationTest {
     }
 
     @Test
-    void aNewNaverUserIsSignedUpAtOnceWithAGeneratedUsernameAndSignsInAgainLater() throws Exception {
+    void aNewNaverUserSignsUpAfterAgreeingWithAGeneratedUsernameAndSignsInAgainLater() throws Exception {
         var group = groupRepository.findAll().stream().filter(candidate -> SignupGroups.CODE.equals(candidate.getCode()))
                 .findFirst().orElseGet(() -> groupRepository.save(new UserGroup(SignupGroups.CODE, "개인", null)));
         var naver = user("naver-1001", "Naver.New@Example.com", "네이버새회원");
         var browser = browser();
 
-        assertThat(signInWith(browser, "naver", naver)).isEqualTo("/");
+        // Even with everything the provider shared, the sign-up page asks for the required agreements.
+        var users = userCount();
+        assertThat(signInWith(browser, "naver", naver)).isEqualTo("/register/social");
+        var page = get(browser, "/register/social").body();
+        assertThat(page).contains("value=\"naver.new@example.com\"", "value=\"네이버새회원\"", "id=\"agreeAll\"",
+                "id=\"agreeTerms\"", "id=\"agreePrivacy\"", "href=\"/policies/terms\"", "href=\"/policies/privacy\"");
+        var withoutAgreements = new LinkedHashMap<String, String>();
+        withoutAgreements.put("nickname", "네이버새회원");
+        withoutAgreements.put("email", "naver.new@example.com");
+        var refused = submitForm(browser, "/register/social", "/register/social", withoutAgreements);
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains("이용약관에 동의해 주세요.", "개인정보처리방침에 동의해 주세요.");
+        assertThat(userCount()).isEqualTo(users);
+
+        var before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        assertThat(location(submitForm(browser, "/register/social", "/register/social",
+                socialSignUp("네이버새회원", "naver.new@example.com")))).isEqualTo("/");
 
         var member = userByEmail("naver.new@example.com");
+        assertThat(member.getTermsAgreedAt()).isAfterOrEqualTo(before);
+        assertThat(member.getPrivacyAgreedAt()).isEqualTo(member.getTermsAgreedAt());
         assertThat(member.getUsername()).matches("naver_[a-z0-9]{8}");
         assertThat(member.hasPassword()).isFalse();
         assertThat(member.getUsernameGenerated()).isTrue();
@@ -247,7 +286,7 @@ class SocialLoginWebTest extends WebIntegrationTest {
         // The session keeps working on later requests (the guard's fingerprint of an account without a password).
         assertThat(get(browser, "/my/profile").statusCode()).isEqualTo(200);
 
-        var users = userCount();
+        users = userCount();
         var again = browser();
         assertThat(signInWith(again, "naver", naver)).isEqualTo("/");
         assertThat(userCount()).isEqualTo(users);
@@ -273,10 +312,8 @@ class SocialLoginWebTest extends WebIntegrationTest {
         assertThat(answer.statusCode()).isEqualTo(200);
         assertThat(answer.body()).contains("올바른 이메일 형식이 아닙니다.");
 
-        var fields = new LinkedHashMap<String, String>();
-        fields.put("nickname", "카카오회원");
-        fields.put("email", "kakao.member@example.com");
-        assertThat(location(submitForm(browser, "/register/social", "/register/social", fields))).isEqualTo("/");
+        assertThat(location(submitForm(browser, "/register/social", "/register/social",
+                socialSignUp("카카오회원", "kakao.member@example.com")))).isEqualTo("/");
         var member = userByEmail("kakao.member@example.com");
         assertThat(member.getUsername()).startsWith("kakao_");
         assertThat(get(browser, "/").body()).contains("카카오회원");
@@ -354,10 +391,8 @@ class SocialLoginWebTest extends WebIntegrationTest {
         assertThat(PROVIDERS.appleSecretVerified()).isTrue();
         assertThat(get(browser, "/register/social").body()).contains("애플", "value=\"relay123@privaterelay.appleid.com\"");
 
-        var fields = new LinkedHashMap<String, String>();
-        fields.put("nickname", "애플회원");
-        fields.put("email", "relay123@privaterelay.appleid.com");
-        assertThat(location(submitForm(browser, "/register/social", "/register/social", fields))).isEqualTo("/");
+        assertThat(location(submitForm(browser, "/register/social", "/register/social",
+                socialSignUp("애플회원", "relay123@privaterelay.appleid.com")))).isEqualTo("/");
         assertThat(userByEmail("relay123@privaterelay.appleid.com").getUsername()).startsWith("apple_");
         assertThat(lastAudit("MEMBER_SOCIAL_REGISTER")).containsEntry("detail",
                 "username=" + userByEmail("relay123@privaterelay.appleid.com").getUsername() + ", provider=apple");
@@ -394,7 +429,7 @@ class SocialLoginWebTest extends WebIntegrationTest {
 
     @Test
     void anSnsAccountOfAnotherMemberCannotBeLinkedAndACancelledLinkLeavesTheMemberSignedIn() throws Exception {
-        signInWith(browser(), "naver", user("naver-owned", "naver.owned@example.com", "다른회원"));
+        signUpWith(browser(), "naver", user("naver-owned", "naver.owned@example.com", "다른회원"));
         memberWithPassword("second-linker");
         var browser = browser();
         loginMember(browser, "second-linker", PASSWORD);
@@ -413,7 +448,7 @@ class SocialLoginWebTest extends WebIntegrationTest {
     @Test
     void anAccountWithoutAPasswordConfirmsWithItsUsernameKeepsOneWayToSignInAndRenamesOnce() throws Exception {
         var browser = browser();
-        assertThat(signInWith(browser, "naver", user("naver-solo", "naver.solo@example.com", "혼자회원"))).isEqualTo("/");
+        assertThat(signUpWith(browser, "naver", user("naver-solo", "naver.solo@example.com", "혼자회원"))).isEqualTo("/");
         var member = userByEmail("naver.solo@example.com");
         var page = get(browser, "/my/profile").body();
         assertThat(page).contains("id=\"username-section\"", "비밀번호 설정", "id=\"confirmUsername\"", "id=\"withdrawUsername\"")
@@ -461,14 +496,14 @@ class SocialLoginWebTest extends WebIntegrationTest {
     @Test
     void aWithdrawnOrBlockedMemberCannotSignInThroughSns() throws Exception {
         var browser = browser();
-        assertThat(signInWith(browser, "naver", user("naver-leaving", "naver.leaving@example.com", "떠날회원"))).isEqualTo("/");
+        assertThat(signUpWith(browser, "naver", user("naver-leaving", "naver.leaving@example.com", "떠날회원"))).isEqualTo("/");
         var member = userByEmail("naver.leaving@example.com");
         var withdraw = submitForm(browser, "/my/profile", "/my/withdraw", Map.of("withdrawUsername", member.getUsername()));
         assertThat(location(withdraw)).isEqualTo("/login?withdrawn");
         assertThat(signInWith(browser(), "naver", user("naver-leaving", "naver.leaving@example.com", "떠날회원")))
                 .isEqualTo("/login?error=social-unavailable");
 
-        signInWith(browser(), "kakao", user("4004", "kakao.blocked@example.com", "막힌회원"));
+        signUpWith(browser(), "kakao", user("4004", "kakao.blocked@example.com", "막힌회원"));
         var blocked = userByEmail("kakao.blocked@example.com");
         blocked.setStatus(MemberStatus.BLOCKED);
         userRepository.save(blocked);

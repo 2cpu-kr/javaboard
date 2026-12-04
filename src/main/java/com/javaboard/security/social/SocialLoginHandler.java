@@ -32,7 +32,7 @@ import java.io.IOException;
  *   <li>a member linking from their page: the SNS account is linked, the member stays signed in;</li>
  *   <li>linked: sign in, unless the account is not ACTIVE or is an administrator ({@code /login?error=social-unavailable});</li>
  *   <li>an account has the same email: the link page asks for its password;</li>
- *   <li>new: sign up at once when the provider shared a usable email and nickname, else the sign-up page asks.</li>
+ *   <li>new: the sign-up page, filled with what the provider shared, asks for the required agreements.</li>
  * </ul>
  * A provider error or a cancelled sign-in goes back to the login page ({@code ?error=social}), or to the member's page
  * when they were linking.
@@ -89,13 +89,9 @@ public class SocialLoginHandler implements AuthenticationSuccessHandler, Authent
                 redirects.sendRedirect(request, response, LINK_PAGE);
             }
             case NEW -> {
-                var member = memberSocialService.registerIfComplete(profile);
-                if (member.isPresent()) {
-                    redirects.sendRedirect(request, response, signIn(request, response, member.get().getId(), profile));
-                } else {
-                    SocialSession.hold(request, profile);
-                    redirects.sendRedirect(request, response, SIGNUP_PAGE);
-                }
+                // Every new member signs up on the page, which asks for the required agreements.
+                SocialSession.hold(request, profile);
+                redirects.sendRedirect(request, response, SIGNUP_PAGE);
             }
         }
     }

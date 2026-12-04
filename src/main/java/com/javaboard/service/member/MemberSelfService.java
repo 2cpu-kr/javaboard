@@ -57,6 +57,7 @@ public class MemberSelfService {
         var account = accountService.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail(),
                 AccountService.NICKNAME_TAKEN);
         var user = account.user();
+        user.agreeToPolicies(Instant.now());
         signupGroups.join(user);
         auditRecorder.recordMemberAction(AuditAction.MEMBER_REGISTER, user);
         return user;
