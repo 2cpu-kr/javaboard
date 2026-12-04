@@ -1,6 +1,6 @@
 "use strict";
 
-// The hamburger button of the site header shows or hides the menu on small screens.
+// The hamburger button of the site header shows or hides the account menu on small screens (signed-in only).
 const menuToggle = document.querySelector("#menu-toggle");
 const mobileMenu = document.querySelector("#mobile-menu");
 

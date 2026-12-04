@@ -1,0 +1,27 @@
+(홈 화면 헤더 캡처: "홈"과 "게시판 (준비 중)"에 빨간 줄)
+홈의 기능=사이트 로고 누르면 홈, 게시판은 불필요한 언급. 2개를 지워줘
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 사이트 헤더의 메뉴 "홈"과 "게시판 (준비 중)" 삭제. 홈으로 가기는 사이트 로고(javaboard)가 담당
+- 메뉴 항목이 없어져 비로그인 방문자 헤더는 로고만 남김. 휴대폰에서 빈 메뉴만 여는 햄버거 버튼도 비로그인 때는 표시하지 않음
+- 로그인 회원은 그대로 헤더에 계정 링크(마이페이지 또는 관리자 포털, 로그아웃). 휴대폰에서는 햄버거 버튼 안에 접힘
+- 결정해서 진행한 것: 메뉴 목록 조각(`fragments/header :: menu`)이 쓰이지 않게 되어 삭제, 헤더 내비게이션 이름을 "주 메뉴" → "계정 메뉴"
+
+## 변경 파일
+- 템플릿·스크립트: `fragments/header.html`, `static/site-ui/header.js`(주석만)
+- CSS 재빌드: `static/site-ui/site.css`(쓰지 않게 된 클래스 빠짐)
+- 테스트: `controller/site/HomePageWebTest.java`(방문자 헤더는 로고 링크 하나뿐·홈/게시판/햄버거 없음, 회원 헤더는 계정 링크·햄버거 있고 홈/게시판 없음), `browser/HomeScreensBrowserTest.java`(방문자 헤더 링크는 로고 하나, 햄버거 없음), `browser/MemberScreensBrowserTest.java`(로그인 후 휴대폰 햄버거 열고 닫기·데스크톱 헤더 마이페이지 링크로 옮김)
+- 문서: AGENTS.md, docs/prompts/README.md
+
+## 재사용·분리한 공통 코드
+- 재사용: `fragments/header :: account`(데스크톱·휴대폰 계정 링크), `site-ui/header.js`(햄버거)
+- 새로 분리: 없음(쓰지 않게 된 `menu` 조각 삭제)
+
+## 테스트 결과
+- `./gradlew test`: 총 255개 — 242개 PASS, 13개 SKIP(opt-in)
+- 브라우저 테스트 11개 PASS
+- 개발 서버(`bootRunFakeSns`) 재기동 후 홈 헤더: 링크는 로고 하나, "홈"·"게시판"·햄버거 없음 확인
+
+## 확인하지 못한 것·남은 일
+- 게시판이 생기면 헤더 메뉴를 다시 둘지는 그때 결정

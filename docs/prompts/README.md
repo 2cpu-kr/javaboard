@@ -113,6 +113,7 @@ EOF
 - [x] 관리자에서 사용할 SNS 선택: 사이트 설정 `social.<id>.enabled`(BOOLEAN, 기본 true, SNS마다 `SocialLoginSettings`가 자동 정의·시드), 키 설정 + 사용인 SNS만 버튼·로그인 시작·콜백 허용, 저장 즉시 적용 (총 252개: 239개 PASS, 13개 SKIP; 브라우저 11개 PASS)
 - [x] 키 없이 SNS 버튼 확인: 개발 전용 `./gradlew bootRunFakeSns`(가짜 네이버·카카오·구글·애플을 127.0.0.1:8089에 띄워 연결, 입력한 사람으로 가입·로그인, prod 거부, `FakeSocialServer`를 `src/testFixtures`로 옮겨 테스트와 공유·운영 jar 제외) (총 255개: 242개 PASS, 13개 SKIP)
 - [x] 사이드바 로그인 카드 정리: 버튼 문구 "로그인"(javaboard 제거), 카드의 SNS 버튼 삭제(SNS는 로그인·회원가입 화면에만), 쓰지 않게 된 SNS 조각의 2열 변형 삭제 (총 255개: 242개 PASS, 13개 SKIP; 브라우저 11개 PASS)
+- [x] 헤더 메뉴 정리: "홈"(로고가 홈 링크)과 "게시판 (준비 중)" 삭제, 비로그인 헤더는 로고만(햄버거도 숨김), 로그인 회원은 계정 링크·모바일 햄버거 유지 (총 255개: 242개 PASS, 13개 SKIP; 브라우저 11개 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V3까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
