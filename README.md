@@ -141,7 +141,7 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 브라우저에서 [관리자 화면](http://localhost:8080/login)에 DB 관리자 계정으로 로그인하면
 [대시보드](http://localhost:8080/admin/dashboard)로 이동합니다. 대시보드에서 설정 수, 감사 로그 요약, 최근 감사 로그를 확인할 수 있습니다.
 [사이트 설정 관리](http://localhost:8080/admin/settings)에서는 설정을 조회·추가·수정하고,
-[약관·방침 관리](http://localhost:8080/admin/policies)에서는 푸터에 링크되는 이용약관·개인정보처리방침 본문(일반 텍스트, 최대 30,000자)을 입력·수정합니다. 공개 화면은 `/policies/terms`, `/policies/privacy`입니다. 회원가입·SNS 가입 화면에서는 두 문서 동의가 필수이며, 각 항목의 "보기"가 이 공개 화면을 새 창으로 엽니다.
+[약관·방침 관리](http://localhost:8080/admin/policies)에서는 푸터에 링크되는 이용약관·개인정보처리방침 본문(일반 텍스트, 최대 30,000자)을 입력·수정합니다. 공개 화면은 `/policies/terms`, `/policies/privacy`입니다. 회원가입·SNS 가입 화면에서는 두 문서 동의가 필수이며, 각 항목의 "보기"를 누르면 같은 본문이 가입 화면 위 팝업으로 열립니다.
 [감사 로그](http://localhost:8080/admin/audit-logs)에서는 관리자 작업과 인증·인가 실패 이력을 최신순으로 볼 수 있습니다.
 화면은 로그인 세션을 사용하고 저장 요청에 CSRF 토큰을 자동으로 붙입니다.
 

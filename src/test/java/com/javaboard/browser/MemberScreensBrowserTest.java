@@ -47,6 +47,20 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         page.locator("#passwordConfirm").fill("Mismatch!9x");
         page.locator("#nickname").fill(username + "-nick");
         page.locator("#email").fill(username + "@example.com");
+        // "보기" opens the document in a popup on the same page, closed with its button or Esc.
+        var registerUrl = page.url();
+        page.locator("a[data-policy-dialog='policy-dialog-terms']").click();
+        var terms = page.locator("#policy-dialog-terms");
+        assertThat(terms).isVisible();
+        assertThat(terms.locator("h2")).hasText("이용약관");
+        assertThat(page).hasURL(registerUrl);
+        screenshot(screen + "-register-terms");
+        terms.locator(".border-t button[data-close]").click();
+        assertThat(terms).isHidden();
+        page.locator("a[data-policy-dialog='policy-dialog-privacy']").click();
+        assertThat(page.locator("#policy-dialog-privacy")).isVisible();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#policy-dialog-privacy")).isHidden();
         // "전체 동의" checks both required agreements and follows them.
         page.locator("#agreeAll").check();
         assertThat(page.locator("#agreeTerms")).isChecked();

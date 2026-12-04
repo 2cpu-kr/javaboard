@@ -116,6 +116,7 @@ EOF
 - [x] 헤더 메뉴 정리: "홈"(로고가 홈 링크)과 "게시판 (준비 중)" 삭제, 비로그인 헤더는 로고만(햄버거도 숨김), 로그인 회원은 계정 링크·모바일 햄버거 유지 (총 255개: 242개 PASS, 13개 SKIP; 브라우저 11개 PASS)
 - [x] 이용약관·개인정보처리방침 관리: 관리자 "약관·방침" 화면(`/admin/policies`)에서 일반 텍스트 본문 입력·수정(사이트 설정 `policy.terms`·`policy.privacy`, 최대 30,000자, `SITE_SETTING_UPDATE` 감사), 공개 화면 `/policies/{terms|privacy}`(최종 수정은 날짜만)와 푸터 링크, 관리자 메뉴 항목 공통 조각 `admin/nav :: item` (총 260개: 246개 PASS, 14개 SKIP; 브라우저 12개 PASS)
 - [x] 회원가입 약관 동의: 일반 가입(`/register`)과 SNS 가입(`/register/social`)에 이용약관·개인정보처리방침 필수 동의 체크("전체 동의", 각 문서 "보기" 새 창), 동의 시각을 `users.terms_agreed_at`·`privacy_agreed_at`(V4)에 저장, 새 SNS 회원은 항상 가입 화면에서 동의 후 가입 (총 261개: 247개 PASS, 14개 SKIP; 브라우저 12개 PASS; PostgreSQL 마이그레이션 3개 PASS)
+- [x] 가입 화면 약관 "보기"를 새 창 대신 같은 화면의 팝업으로 표시(닫기·Esc·바깥 누르기로 닫음, 뒤 화면 스크롤 고정), 약관 본문 마크업을 공개 화면과 공용 조각 `fragments/policy :: document`로 분리 (총 261개: 247개 PASS, 14개 SKIP; 브라우저 12개 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V4까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -180,4 +181,4 @@ EOF
 - [ ] 약관·방침 이전 버전·시행일 보관과 변경 고지, 약관이 바뀌었을 때 기존 회원 재동의 받기(필요하면 V1의 `user_consents`로 버전별 동의 기록 — 협의 필요)
 - [ ] 관리자 회원 상세·목록에 약관 동의 일시 표시 여부, 관리자가 등록한 회원(동의 시각 NULL)과 기존 회원의 동의 처리 방침 결정
 - [ ] 마케팅 수신 등 선택 동의 항목이 필요한지 결정(지금은 필수 2개만)
-- [ ] 회원가입·SNS 가입 화면 약관 동의 실제 브라우저(한글 글꼴) 확인
+- [ ] 회원가입·SNS 가입 화면 약관 동의·"보기" 팝업 실제 브라우저(한글 글꼴, 긴 본문 스크롤, iOS Safari 뒤 화면 스크롤) 확인

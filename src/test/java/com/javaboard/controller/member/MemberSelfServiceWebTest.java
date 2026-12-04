@@ -141,7 +141,11 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
     void signingUpNeedsBothAgreementsAndRecordsWhenTheyWereGiven() throws Exception {
         var page = get(browser(), "/register").body();
         assertThat(page).contains("약관 동의", "id=\"agreeAll\"", "id=\"agreeTerms\"", "id=\"agreePrivacy\"",
-                "href=\"/policies/terms\"", "href=\"/policies/privacy\"", "target=\"_blank\"", "/site-ui/consent-");
+                "href=\"/policies/terms\"", "href=\"/policies/privacy\"", "/site-ui/consent-",
+                // "보기" opens each document in a popup on the page rather than in a new window.
+                "data-policy-dialog=\"policy-dialog-terms\"", "<dialog id=\"policy-dialog-terms\"",
+                "data-policy-dialog=\"policy-dialog-privacy\"", "<dialog id=\"policy-dialog-privacy\"")
+                .doesNotContain("target=\"_blank\"");
         // "전체 동의" only helps on the page; it is not a form field.
         assertThat(page).doesNotContain("name=\"agreeAll\"");
 

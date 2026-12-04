@@ -1,0 +1,29 @@
+개인정보 처리방침, 약관을 클릭하면 새창이 열리는데, 그렇게 하면 실제는 모바일이나 웹이나 아주 불편해. 팝업으로 뜨게 해줘
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 회원가입(`/register`)·SNS 가입(`/register/social`) 화면의 약관 "보기"를 누르면 새 창 대신 같은 화면 위에 팝업(HTML `<dialog>`)으로 본문을 보여 줌
+  - 제목, 닫기(×) 버튼, 본문(길면 팝업 안에서만 스크롤, 화면 높이의 85%까지), 아래쪽 "닫기" 버튼
+  - Esc, 팝업 바깥(어두운 배경) 누르기로도 닫힘. 열려 있는 동안 뒤 화면은 스크롤되지 않고, 닫으면 "보기" 링크로 초점이 돌아옴
+  - 휴대폰에서는 화면 폭에 맞춰(양옆 1rem 여백) 표시, 닫기 버튼은 44px
+  - 본문은 가입 화면을 그릴 때 함께 넣어 두므로 누를 때 추가 요청 없음. 스크립트가 꺼진 경우에는 링크대로 `/policies/{id}` 화면으로 이동(새 창 아님)
+- 약관 본문 마크업(본문·"아직 등록되지 않았습니다"·최종 수정 날짜)을 공개 화면(`policy.html`)과 팝업이 같이 쓰도록 `fragments/policy :: document(policy)`로 분리
+- 항목 조각 `consentItem(이름, 문서 id)`: 제목은 `PolicyDocuments`의 문서 제목을 그대로 사용(템플릿에서 따로 적지 않음)
+
+## 변경 파일
+- 추가: `templates/fragments/policy.html`
+- 수정: `templates/fragments/form.html`(`consentItem`에 팝업), `templates/policy.html`(공용 조각 사용), `static/site-ui/consent.js`(팝업 열기·닫기), CSS 재빌드(`site.css`)
+- 테스트: `controller/member/MemberSelfServiceWebTest.java`(팝업 2개와 연결 확인, 새 창 속성 없음), `browser/MemberScreensBrowserTest.java`("보기" → 팝업 표시·주소 그대로·닫기 버튼·Esc로 닫힘, 스크린샷 `*-register-terms`)
+- 문서: README.md, CLAUDE.md, AGENTS.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 재사용·분리한 공통 코드
+- 재사용: 마이페이지 탈퇴 대화상자와 같은 `<dialog>` 모양(둥근 모서리·그림자·반투명 배경)과 `data-close` 방식, `PolicyDocumentService.find`(템플릿에서 빈 호출), `PolicyDocumentView`
+- 새로 분리: `fragments/policy :: document`(공개 화면과 가입 팝업 공용 본문)
+
+## 테스트 결과
+- `./gradlew test`: 261개 중 247개 PASS, 14개 SKIP(opt-in), 실패 0
+- 브라우저: `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'` 12개 PASS(모바일·데스크톱 팝업 열기·닫기 포함)
+
+## 하지 않은 것·확인 안 된 것
+- 실제 브라우저(한글 글꼴)·긴 본문 스크롤·iOS Safari에서 뒤 화면 스크롤 고정은 직접 확인하지 않음(자동 테스트는 headless Chromium)
+- 팝업 안에 "동의" 버튼(읽고 바로 체크)은 넣지 않음 — 필요하면 추가 가능
