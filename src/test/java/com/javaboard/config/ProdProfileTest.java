@@ -2,11 +2,13 @@ package com.javaboard.config;
 
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.support.WebIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,7 +23,7 @@ import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** The production profile: API documentation off, and the session cookie only sent over HTTPS. */
+/** The production profile: API documentation off, the session cookie only sent over HTTPS, and proxy headers trusted. */
 @ActiveProfiles("prod")
 class ProdProfileTest extends WebIntegrationTest {
 
@@ -35,6 +37,9 @@ class ProdProfileTest extends WebIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private AdminAccessLogRepository auditRepository;
 
     @Test
     void apiDocumentationIsOff() throws Exception {
@@ -70,4 +75,20 @@ class ProdProfileTest extends WebIntegrationTest {
         }
     }
 
+    @Test
+    void theClientAddressAndSchemeComeFromTheInternalProxy() throws Exception {
+        // The test connects from 127.0.0.1, one of the internal proxy addresses Tomcat trusts.
+        var refused = send(request("/api/admin/settings", "prod-nobody", "Wrong!pass1")
+                .header("X-Forwarded-For", "203.0.113.50")
+                .header("X-Forwarded-Proto", "https"));
+        assertThat(refused.statusCode()).isEqualTo(401);
+        var audit = auditRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).getFirst();
+        assertThat(audit.getAction()).isEqualTo("LOGIN_FAILURE");
+        assertThat(audit.getIpAddress()).isEqualTo("203.0.113.50");
+
+        // HTTPS behind the proxy: browsers are told to keep using HTTPS. Plain HTTP gets no such header.
+        assertThat(send(htmlRequest("/login").header("X-Forwarded-Proto", "https")).headers()
+                .firstValue("Strict-Transport-Security")).isPresent();
+        assertThat(send(htmlRequest("/login")).headers().firstValue("Strict-Transport-Security")).isEmpty();
+    }
 }

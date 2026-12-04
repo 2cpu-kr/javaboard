@@ -29,7 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Sign-in attempt limits and the security headers, in a context with low limits of its own. */
 @TestPropertySource(properties = {
         "javaboard.security.login.max-failures-per-username=3",
-        "javaboard.security.login.max-failures-per-ip=1000"
+        // Above the most failures any other test here makes from 127.0.0.1 (the limiter is cleared after each test).
+        "javaboard.security.login.max-failures-per-ip=6"
 })
 class LoginThrottleTest extends WebIntegrationTest {
 
@@ -91,6 +92,24 @@ class LoginThrottleTest extends WebIntegrationTest {
     }
 
     @Test
+    void manyFailuresFromOneAddressRefuseEveryAccountFromIt() throws Exception {
+        saveAdmin("ip-target");
+        try (var browser = browser()) {
+            // One failure per username, so no account reaches its own limit; the address does.
+            for (int i = 0; i < 6; i++) {
+                assertThat(loginRedirect(browser, "ip-guess-" + i, "Wrong!pass1")).isEqualTo("/login?error=true");
+            }
+            assertThat(loginRedirect(browser, "ip-target", PASSWORD)).isEqualTo("/login?error=locked");
+        }
+        assertThat(basic("ip-target", PASSWORD).statusCode()).isEqualTo(401);
+        // The account itself is not locked: the refusal came from the address.
+        assertThat(userRepository.findByUsername("ip-target").orElseThrow().getLockedUntil()).isNull();
+
+        limiter.clear();
+        assertThat(basic("ip-target", PASSWORD).statusCode()).isEqualTo(200);
+    }
+
+    @Test
     void accountsWithoutALockAreNotLocked() {
         // locked_until is null for an account that was never locked, and there is no row for an unknown name.
         saveAdmin("throttle-never-locked");
@@ -100,6 +119,25 @@ class LoginThrottleTest extends WebIntegrationTest {
         jdbcTemplate.update("update users set locked_until = ? where username = 'throttle-never-locked'",
                 java.sql.Timestamp.from(Instant.now().minusSeconds(60)));
         assertThat(accountLockService.isLocked("throttle-never-locked", Instant.now())).isFalse();
+    }
+
+    @Test
+    void afterTheLockEndsTheRightPasswordSignsInAndClearsTheLock() throws Exception {
+        saveAdmin("throttle-expired");
+        try (var browser = browser()) {
+            for (int i = 0; i < 3; i++) {
+                loginRedirect(browser, "throttle-expired", "Wrong!pass1");
+            }
+            assertThat(loginRedirect(browser, "throttle-expired", PASSWORD)).isEqualTo("/login?error=locked");
+
+            // Fifteen minutes later (moved back in the database rather than waited for).
+            jdbcTemplate.update("update users set locked_until = ? where username = 'throttle-expired'",
+                    java.sql.Timestamp.from(Instant.now().minusSeconds(1)));
+            assertThat(loginRedirect(browser, "throttle-expired", PASSWORD)).isEqualTo("/admin/dashboard");
+        }
+        var user = userRepository.findByUsername("throttle-expired").orElseThrow();
+        assertThat(user.getLockedUntil()).isNull();
+        assertThat(user.getFailedLoginCount()).isZero();
     }
 
     @Test

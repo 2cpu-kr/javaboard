@@ -1,10 +1,12 @@
 package com.javaboard.db;
 
+import com.javaboard.support.SessionStoreCheck;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -29,6 +31,9 @@ class FlywayMigrationTest {
     @Autowired
     private Flyway flyway;
 
+    @Autowired
+    private JdbcIndexedSessionRepository sessions;
+
     @Test
     void migrationsApplyInOrderAndMatchTheEntities() {
         var versions = jdbcTemplate.queryForList(
@@ -37,6 +42,11 @@ class FlywayMigrationTest {
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied() && !migration.getState().isFailed());
         assertThat(versions).containsSubsequence("1", "2");
+    }
+
+    @Test
+    void theSessionStoreWorksOnTheMigratedSessionTables() {
+        SessionStoreCheck.saveFindExpireAndDelete(sessions);
     }
 
     @Test

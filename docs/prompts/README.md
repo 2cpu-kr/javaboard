@@ -90,6 +90,7 @@ EOF
 - [x] 보안 리뷰 반영: 문서의 개발용 관리자 비밀번호 삭제, 로그인 시도 제한(계정 연속 5회 실패 시 15분 잠금 — `users.failed_login_count`/`locked_until`, IP별 15분 20회), 보안 실패 감사 IP별 분당 30건 제한, Tailwind Play CDN → 직접 빌드한 CSS + CSP, 비밀번호 규칙(영문·숫자·특수문자 필수), 차단·탈퇴 시 기존 세션 종료, 운영 프로필(`prod`: Secure 쿠키, 프록시 헤더, Swagger 끔) (총 132개 PASS, 1개 SKIP)
 - [x] 성능 리뷰 반영: 정적 파일 내용 해시 URL + 1년 캐시, 관리자 정적 파일은 DB 권한 조회 생략, 요청마다 사용자 조회 2회 → 1회, HTTP Basic 성공 5분 기억(BCrypt 생략, 매번 비밀번호·상태 확인), 감사 로그 전체 건수 30초·목록 건수 설정 60초 캐시, 카운터 정리 1초에 1회로 제한, gzip 압축 (총 144개 PASS, 1개 SKIP)
 - [x] 유지보수 리뷰 반영: 계정 잠금 확인 NPE 수정, 세션을 실제로 PostgreSQL(`SPRING_SESSION`)에 저장(Spring Session JDBC, 안 쓰던 Redis·Bucket4j 제거), `schema.sql` 삭제(마이그레이션이 유일한 스키마 기준), 역할·상태·감사 작업 이름 상수화(`AdminRoles`, `MemberStatus`, `AuditAction`), 로그인 화면 Thymeleaf 템플릿화, `CredentialSessionGuard` → `SessionAccountGuard`, 날짜 표시 형식 공통화(`DisplayTime`), 통합 테스트 공통 기반(`WebIntegrationTest`)으로 중복 제거·Spring 컨텍스트 약 9개 → 5개 (총 148개 PASS, 1개 SKIP)
+- [x] 테스트 리뷰 반영: 세션 저장소를 마이그레이션 테이블(H2·실제 PostgreSQL)에서 검증·로그아웃 시 세션 행 삭제, IP별 로그인 제한·잠금 해제 후 로그인을 HTTP로 검증, 운영 프로필 프록시 헤더(X-Forwarded-For/Proto) 검증, 비밀번호·아이디 규칙 공통화(`AccountRules`)와 모든 요청 검증, 템플릿·관리자 스크립트 CSP 검사 테스트, 관리자 화면 브라우저 테스트(Playwright, opt-in), 설정 테스트 1,100줄을 4개 클래스로 분리 (총 177개: 171개 PASS, 6개 SKIP — PostgreSQL 2·브라우저 4)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -99,7 +100,7 @@ EOF
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 148개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 177개 테스트 중 171개 통과, 6개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 2개·브라우저 4개). 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
@@ -123,7 +124,8 @@ EOF
 - [ ] 운영 배포 시 `SPRING_PROFILES_ACTIVE=prod` 설정, 프록시(Nginx 등)가 `X-Forwarded-Proto`·`X-Forwarded-For`를 보내도록 구성
 - [ ] 로그아웃 후 로그인 화면 안내 문구 표시, 로그아웃 감사 로그 기록 여부 결정
 - [ ] 설정 저장 시 값 검증 여부 결정: BOOLEAN(true/false), NUMBER(숫자), `admin.page_size`(1~100). 현재는 저장 시 검증 없음
-- [ ] 관리자 화면 JavaScript 동작(라디오 전환·저장) 브라우저 테스트 방안 검토
+- [ ] 브라우저 테스트 확장: 오류 응답 표시(401로 로그인 안내), 페이지 이동, 모바일 폭, 관리자 화면 모양 비교(스크린샷) 여부
+- [ ] CI에서 브라우저 테스트(Chromium 설치 포함)를 돌릴지 결정
 - [ ] JDBC 세션 브라우저 확인: 관리자 로그인 후 `spring_session`에 행이 생기는지, 서버 재시작 후에도 로그인이 유지되는지, 로그아웃 시 행이 지워지는지
 - [ ] 만료된 세션 행 정리(Spring Session 기본: 1분마다 만료 행 삭제) 동작 확인, 여러 서버 운영 시 세션 공유 확인
 - [ ] CI에서 PostgreSQL 마이그레이션 테스트를 돌릴지(PostgreSQL 서비스 또는 Docker/Testcontainers 준비) 결정

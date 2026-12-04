@@ -1,5 +1,6 @@
 package com.javaboard.dto.member;
 
+import com.javaboard.dto.common.AccountRules;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -13,13 +14,11 @@ import java.util.Locale;
 @Schema(description = "회원 수동 등록 요청")
 public record MemberCreateRequest(
         @NotBlank
-        @Pattern(regexp = "^[a-z0-9][a-z0-9._-]{3,49}$",
-                message = "아이디는 영문 소문자 또는 숫자로 시작하고, 영문 소문자·숫자·점·밑줄·하이픈으로 4~50자여야 합니다.")
+        @Pattern(regexp = AccountRules.USERNAME_PATTERN, message = AccountRules.USERNAME_MESSAGE)
         @Schema(description = "로그인 아이디. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "member01")
         String username,
         @NotNull
-        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*[0-9])(?=.*[\\x21-\\x2F\\x3A-\\x40\\x5B-\\x60\\x7B-\\x7E])[\\x21-\\x7E]{8,72}$",
-                message = "비밀번호는 공백 없이 8~72자로, 영문·숫자·특수문자를 각각 1자 이상 포함해야 합니다.")
+        @Pattern(regexp = AccountRules.PASSWORD_PATTERN, message = AccountRules.PASSWORD_MESSAGE)
         @Schema(description = "비밀번호. 저장 시 BCrypt로 암호화합니다.", example = "S3cure!pass", accessMode = Schema.AccessMode.WRITE_ONLY)
         String password,
         @NotBlank @Email(message = "올바른 이메일 형식이 아닙니다.") @Size(max = 120)

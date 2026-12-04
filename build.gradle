@@ -62,10 +62,26 @@ dependencies {
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+    // Browser tests of the admin page scripts (opt-in, see AdminScreensBrowserTest).
+    testImplementation 'com.microsoft.playwright:playwright:1.65.2'
     testRuntimeOnly 'com.h2database:h2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 tasks.named('test') {
     useJUnitPlatform()
+    // The opt-in tests depend on these variables, so a change must not reuse an earlier, cached result.
+    inputs.property('browserTests', System.getenv('JAVABOARD_BROWSER_TESTS') ?: '')
+    inputs.property('postgresTests', System.getenv('JAVABOARD_PG_TEST_URL') ? 'on' : '')
+}
+
+// Downloads the headless Chromium the browser tests use into ~/.cache/ms-playwright (once per machine):
+//   ./gradlew playwrightInstall
+// Then run them with: JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'
+tasks.register('playwrightInstall', JavaExec) {
+    group = 'verification'
+    description = 'Downloads the headless Chromium used by the opt-in browser tests.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.microsoft.playwright.CLI'
+    args 'install', '--only-shell', 'chromium'
 }

@@ -142,6 +142,18 @@ class AdminUserManagementTest extends WebIntegrationTest {
         assertThat(problem.read("$.errors", java.util.Map.class)).containsKeys("username", "password", "email");
         assertThat(problem.jsonString()).doesNotContain("short");
         assertThat(userRepository.findByUsername("ab")).isEmpty();
+
+        // Long enough but without a digit or symbol: refused on create and on a password change alike.
+        var weakCreate = assertProblemAt(post("users-super", """
+                {"username":"weak-admin","password":"password1","email":"weak-admin@example.com"}
+                """, true), 400, API);
+        assertThat(weakCreate.read("$.errors", java.util.Map.class)).containsOnlyKeys("password");
+        var target = createAdmin("weak-change");
+        var weakChange = assertProblemAt(put("users-super", target, """
+                {"email":"weak-change@example.com","password":"12345678"}
+                """, true), 400, API + "/" + target);
+        assertThat(weakChange.read("$.errors", java.util.Map.class)).containsOnlyKeys("password");
+        assertThat(send(request("/api/admin/settings", "weak-change", "S3cure!pass")).statusCode()).isEqualTo(200);
     }
 
     @Test

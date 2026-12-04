@@ -1,0 +1,51 @@
+테스트 관점에서 코드를 리뷰해줘
+(리뷰 결과 8건에 대한 답) Fix all eight
+(질문에 대한 답) 관리자 JavaScript 테스트용 브라우저 다운로드: Playwright, opt-in (Recommended)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 테스트 리뷰 8건 → 모두 수정
+1. V1 마이그레이션이 만든 SPRING_SESSION 테이블을 세션 코드가 쓰는지 테스트가 없음(H2 테스트는 Spring Session 자체 스크립트로 테이블 생성)
+   → support/SessionStoreCheck: 세션 저장·조회·사용자별 조회·속성 변경·유휴 만료·만료 정리·삭제를 마이그레이션 테이블에서 실행
+   → FlywayMigrationTest(H2 PostgreSQL 모드)와 PostgresFlywayMigrationTest(실제 PostgreSQL)에서 실행, 둘 다 PASS
+   → SessionAccountGuardTest: 로그아웃하면 spring_session 행이 지워지는지 확인
+2. IP별 로그인 제한이 단위 테스트뿐
+   → LoginThrottleTest의 IP 한도를 6으로 낮추고, 서로 다른 아이디로 6번 실패하면 올바른 비밀번호도 폼(?error=locked)·HTTP Basic(401) 모두 거부, 계정 자체는 잠기지 않음, 제한이 풀리면 다시 로그인되는지 확인
+3. 운영 프로필의 프록시 헤더 처리(forward-headers-strategy: native) 미검증
+   → ProdProfileTest: 내부 프록시(127.0.0.1)에서 온 X-Forwarded-For가 감사 로그 IP로 기록되고, X-Forwarded-Proto: https일 때만 HSTS 헤더가 붙는지 확인
+4. 약한 비밀번호 규칙을 회원 등록에서만 테스트, 정규식이 세 DTO에 복사됨
+   → dto/common/AccountRules로 아이디·비밀번호 규칙과 메시지를 한 곳에 모음
+   → AccountRulesTest: 관리자 추가·관리자 비밀번호 변경·회원 등록 세 요청 모두에 약한 비밀번호·공백·한글·72자 경계·잘못된 아이디 검증
+   → AdminUserManagementTest: 관리자 추가(password1)·비밀번호 변경(12345678)이 HTTP에서 400인지 확인
+5. 잠금 시간이 지난 뒤 로그인·잠금 정리 미검증
+   → 잠긴 계정의 locked_until을 과거로 바꾼 뒤 올바른 비밀번호로 대시보드에 들어가고 locked_until·실패 횟수가 비워지는지 확인
+6. CSP 규칙(인라인 스크립트·스타일·on* 속성 금지, th:src/th:href로 자원 연결)을 두 화면에서만 확인
+   → TemplateContentSecurityPolicyTest: 모든 템플릿과 관리자 스크립트를 검사(위반 시 파일:줄 표시), 규칙 자체도 예시로 검증
+7. 관리자 JavaScript(6개 파일 855줄) 자동 테스트 없음
+   → Playwright(Java) 브라우저 테스트 AdminScreensBrowserTest(opt-in): H2 테스트 서버에서 headless Chromium으로
+     회원그룹 등록(입력 오류 표시 포함)·수정·삭제, 회원 등록(약한 비밀번호 오류 포함)·그룹 변경·차단(확인창)·삭제·완전 삭제,
+     관리자 추가·수정(비밀번호 확인 불일치 포함)·삭제, BOOLEAN 설정 추가(라디오 전환)를 실제로 클릭해 확인.
+     브라우저 콘솔 오류(스크립트 오류·CSP 위반)가 있으면 실패(의도한 400 응답 로그만 제외)
+   → build.gradle: playwright 1.65.2 테스트 의존성, ./gradlew playwrightInstall 작업(Chromium headless shell을 ~/.cache/ms-playwright에 설치)
+   → JAVABOARD_BROWSER_TESTS=true일 때만 실행, 테스트 작업 입력에 환경변수를 넣어 이전 결과를 잘못 재사용하지 않게 함
+8. SiteSettingAdminControllerTest 하나에 50개 테스트·1,100줄, 스파이 빈 때문에 전용 컨텍스트
+   → AdminWebTestSupport(공통 계정·도우미, 계정은 있으면 재사용) + SiteSettingAdminControllerTest(설정 API·화면) / AdminDashboardAndAuditLogTest(대시보드·감사 로그·레이아웃·로그아웃) / AdminSecurityFailureTest(인증·인가 실패, CSRF, 메서드 보안) / SiteSettingErrorHandlingTest(스파이 필요한 4개만)
+   → 스파이 없는 세 클래스는 공통 컨텍스트를 공유(웹 컨텍스트 4개)
+
+## 변경 파일
+- build.gradle, CLAUDE.md, docs/prompts/README.md
+- src/main: dto/common/AccountRules.java(신규), dto/admin/AdminUserCreateRequest·AdminUserUpdateRequest, dto/member/MemberCreateRequest
+- src/test: support/SessionStoreCheck(신규), db/FlywayMigrationTest·PostgresFlywayMigrationTest, security/SessionAccountGuardTest·LoginThrottleTest,
+  config/ProdProfileTest·TemplateContentSecurityPolicyTest(신규), dto/common/AccountRulesTest(신규), controller/admin/AdminUserManagementTest,
+  controller/admin/AdminWebTestSupport·AdminDashboardAndAuditLogTest·AdminSecurityFailureTest·SiteSettingErrorHandlingTest(신규, 기존 클래스에서 분리)·SiteSettingAdminControllerTest,
+  browser/AdminScreensBrowserTest(신규)
+
+## 테스트
+- ./gradlew test: 총 177개 중 171개 PASS, 6개 SKIP(PostgreSQL 2개·브라우저 4개, 환경변수 없을 때 건너뜀)
+- JAVABOARD_BROWSER_TESTS=true ./gradlew test: 175개 PASS, 2개 SKIP(PostgreSQL) — 브라우저 테스트 4개 PASS
+- PostgresFlywayMigrationTest(실제 PostgreSQL, 세션 저장소 검사 포함) 2개 PASS
+- 서버 재시작 후 로그인 화면 200, 오류 로그 없음
+
+## 미확인
+- 브라우저 테스트는 이 PC(WSL)에서만 실행. CI에서 돌릴지(Chromium 설치) 결정 필요
+- 브라우저 테스트는 동작만 확인하고 화면 모양(디자인)은 비교하지 않음

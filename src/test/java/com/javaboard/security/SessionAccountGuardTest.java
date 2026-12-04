@@ -123,7 +123,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
     }
 
     @Test
-    void signedInSessionsAreKeptInTheDatabaseWithoutThePasswordHash() throws Exception {
+    void signedInSessionsAreKeptInTheDatabaseWithoutThePasswordHashUntilSignOut() throws Exception {
         saveAdmin("guard-stored", "ADMIN");
         try (var browser = browser()) {
             login(browser, "guard-stored", PASSWORD);
@@ -136,6 +136,13 @@ class SessionAccountGuardTest extends WebIntegrationTest {
             assertThat(attributes).isNotEmpty();
             assertThat(attributes).allSatisfy(bytes ->
                     assertThat(new String(bytes, StandardCharsets.ISO_8859_1)).doesNotContain(hash));
+
+            // Signing out removes the stored session.
+            var logout = browser.send(htmlRequest("/logout").header("X-XSRF-TOKEN", xsrfToken(browser))
+                    .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(logout.statusCode()).isEqualTo(302);
+            assertThat(jdbcTemplate.queryForObject("select count(*) from spring_session where principal_name = ?",
+                    Integer.class, "guard-stored")).isZero();
         }
     }
 

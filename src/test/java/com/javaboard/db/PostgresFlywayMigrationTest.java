@@ -1,5 +1,6 @@
 package com.javaboard.db;
 
+import com.javaboard.support.SessionStoreCheck;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -41,6 +43,9 @@ class PostgresFlywayMigrationTest {
     @Autowired
     private Flyway flyway;
 
+    @Autowired
+    private JdbcIndexedSessionRepository sessions;
+
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
         String url = System.getenv("JAVABOARD_PG_TEST_URL");
@@ -55,6 +60,11 @@ class PostgresFlywayMigrationTest {
     @AfterAll
     void dropSchema() {
         jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+    }
+
+    @Test
+    void theSessionStoreWorksOnTheMigratedSessionTables() {
+        SessionStoreCheck.saveFindExpireAndDelete(sessions);
     }
 
     @Test
