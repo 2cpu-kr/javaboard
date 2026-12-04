@@ -1,0 +1,28 @@
+package com.javaboard.dto.common;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.Constraint;
+import jakarta.validation.Payload;
+
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/** The 닉네임 rule of the site's member forms ({@link AccountRules}), with its Korean messages. */
+@NotBlank(message = "닉네임을 입력하세요.")
+@Size(min = 2, max = 30, message = AccountRules.NICKNAME_MESSAGE)
+@Constraint(validatedBy = {})
+@Documented
+@Target({ElementType.FIELD, ElementType.METHOD, ElementType.PARAMETER})
+@Retention(RetentionPolicy.RUNTIME)
+public @interface NicknameField {
+
+    String message() default "";
+
+    Class<?>[] groups() default {};
+
+    Class<? extends Payload>[] payload() default {};
+}

@@ -79,9 +79,7 @@ public class SessionAccountGuard {
         return (request, response, authentication) -> {
             if (authentication.getPrincipal() instanceof DatabaseUserPrincipal principal) {
                 try {
-                    var hash = userRepository.findPasswordHashById(principal.getUserId())
-                            .orElseThrow(() -> new IllegalStateException("The signed-in user no longer exists"));
-                    request.getSession().setAttribute(FINGERPRINT_ATTRIBUTE, fingerprint(hash));
+                    remember(request, principal.getUserId());
                 } catch (RuntimeException e) {
                     log.warn("Could not remember the password fingerprint for user id {}; sign-in undone",
                             principal.getUserId(), e);
@@ -101,6 +99,17 @@ public class SessionAccountGuard {
             }
             delegate.onAuthenticationSuccess(request, response, authentication);
         };
+    }
+
+    /**
+     * Makes the request's session remember the user's password fingerprint, so a later password change ends it.
+     * Every sign-in calls this (form login through {@link #rememberOnLogin}, SNS sign-in through {@link SessionSignIn}).
+     * An account without a password (SNS sign-up) has the fingerprint of {@code ""}; setting a password changes it.
+     */
+    public void remember(HttpServletRequest request, Long userId) {
+        var hash = userRepository.findPasswordHashById(userId)
+                .orElseThrow(() -> new IllegalStateException("The signed-in user no longer exists"));
+        request.getSession().setAttribute(FINGERPRINT_ATTRIBUTE, fingerprint(hash));
     }
 
     /**

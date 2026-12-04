@@ -36,6 +36,6 @@ class TemplateLanguageTest {
                 pages++;
             }
         }
-        assertThat(pages).as("the admin layout and the login page").isGreaterThanOrEqualTo(2);
+        assertThat(pages).as("the admin layout (site pages, the login page included, use layouts/ with fragments/head)").isGreaterThanOrEqualTo(1);
     }
 }

@@ -58,6 +58,26 @@ javaboard:
     # Time zone of the wall-clock times stored in TIMESTAMP columns (not the server's zone). Asia/Seoul matches the
     # rows written so far; changing it on a database with data needs those rows converted. See StorageTimeZone.
     time-zone: ${JAVABOARD_STORAGE_TIME_ZONE:Asia/Seoul}
+  # SNS sign-up and sign-in (SocialProviders). A provider is offered only when its credentials are set; keep them in
+  # .env or the environment, never in this file. Register this site's callback at each provider:
+  # <site address>/login/oauth2/code/<naver|kakao|google|apple>
+  oauth:
+    naver:
+      client-id: ${JAVABOARD_OAUTH_NAVER_CLIENT_ID:}
+      client-secret: ${JAVABOARD_OAUTH_NAVER_CLIENT_SECRET:}
+    kakao:
+      client-id: ${JAVABOARD_OAUTH_KAKAO_CLIENT_ID:}
+      client-secret: ${JAVABOARD_OAUTH_KAKAO_CLIENT_SECRET:}
+    google:
+      client-id: ${JAVABOARD_OAUTH_GOOGLE_CLIENT_ID:}
+      client-secret: ${JAVABOARD_OAUTH_GOOGLE_CLIENT_SECRET:}
+    apple:
+      # The Services ID, the developer team id, and the Sign in with Apple key (id and .p8 file path). Apple needs
+      # an https callback address.
+      client-id: ${JAVABOARD_OAUTH_APPLE_CLIENT_ID:}
+      team-id: ${JAVABOARD_OAUTH_APPLE_TEAM_ID:}
+      key-id: ${JAVABOARD_OAUTH_APPLE_KEY_ID:}
+      private-key-path: ${JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH:}
 
 logging:
   level:

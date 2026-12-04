@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.time.Instant;
 
 /**
@@ -27,10 +28,17 @@ public class AccountService {
     public static final String USERNAME_TAKEN = "이미 사용 중인 아이디입니다.";
     public static final String EMAIL_TAKEN = "이미 사용 중인 이메일입니다.";
     public static final String NICKNAME_TAKEN = "이미 사용 중인 닉네임입니다.";
+    public static final String USERNAME_FIXED = "아이디는 SNS로 가입할 때 정해진 것을 한 번만 바꿀 수 있습니다.";
+
+    private static final String USERNAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
+    private static final int GENERATED_SUFFIX_LENGTH = 8;
+    private static final int GENERATE_ATTEMPTS = 20;
 
     /** A new account and its profile. */
     public record NewAccount(User user, UserProfile profile) {
     }
+
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
     private final UserProfileRepository profileRepository;
@@ -60,6 +68,41 @@ public class AccountService {
         requireNicknameFree(nickname, nicknameTaken);
         var user = userRepository.save(new User(username, passwordEncoder.encode(rawPassword)));
         return new NewAccount(user, addProfile(user, nickname, email));
+    }
+
+    /**
+     * Creates an account without a password for an SNS sign-up, with a generated username ({@code <prefix>_} and 8
+     * random letters or digits, e.g. {@code naver_k3j9x2ab}) the member may change once; email and nickname must be free.
+     */
+    public NewAccount createWithGeneratedUsername(String prefix, String nickname, String email) {
+        requireEmailFree(email);
+        requireNicknameFree(nickname, NICKNAME_TAKEN);
+        var user = userRepository.save(User.withGeneratedUsername(generateUsername(prefix)));
+        return new NewAccount(user, addProfile(user, nickname, email));
+    }
+
+    /** Replaces a generated username (once); 409 when it is taken, 400 when the username is no longer generated. */
+    public void changeGeneratedUsername(User user, String username) {
+        if (!Boolean.TRUE.equals(user.getUsernameGenerated())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "username", USERNAME_FIXED);
+        }
+        if (!username.equals(user.getUsername()) && userRepository.existsByUsername(username)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "username", USERNAME_TAKEN);
+        }
+        user.changeGeneratedUsername(username);
+    }
+
+    private String generateUsername(String prefix) {
+        for (int attempt = 0; attempt < GENERATE_ATTEMPTS; attempt++) {
+            var candidate = new StringBuilder(prefix).append('_');
+            for (int i = 0; i < GENERATED_SUFFIX_LENGTH; i++) {
+                candidate.append(USERNAME_CHARACTERS.charAt(RANDOM.nextInt(USERNAME_CHARACTERS.length())));
+            }
+            if (!userRepository.existsByUsername(candidate.toString())) {
+                return candidate.toString();
+            }
+        }
+        throw new IllegalStateException("Could not generate a free username");
     }
 
     /** Gives an account without a profile (e.g. the seeded admin) one; the nickname must be free. */
@@ -98,7 +141,7 @@ public class AccountService {
     }
 
     /**
-     * Stores a new password. Other sessions of the account end on their next request; the current session stays
+     * Stores a new password (an account made through SNS sign-up may get its first one). Other sessions of the account end on their next request; the current session stays
      * signed in when it belongs to this account (someone changing their own password).
      */
     public void changePassword(User user, String rawPassword) {
@@ -107,9 +150,13 @@ public class AccountService {
         sessionAccountGuard.refreshCurrentSession(user.getId(), hash);
     }
 
-    /** Whether the raw password is the account's current one (re-confirming before a sensitive change). */
+    /**
+     * Whether the raw password is the account's current one (re-confirming before a sensitive change). Reads nothing
+     * from the database, so it also runs outside a transaction (the SNS link check keeps its failure count apart).
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
     public boolean passwordMatches(User user, String rawPassword) {
-        return rawPassword != null && passwordEncoder.matches(rawPassword, user.getPasswordHash());
+        return rawPassword != null && user.hasPassword() && passwordEncoder.matches(rawPassword, user.getPasswordHash());
     }
 
     private void requireNicknameFree(String nickname, String message) {

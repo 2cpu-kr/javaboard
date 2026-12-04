@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 public abstract class BrowserTestSupport extends WebIntegrationTest {
+
+    private static final Path SCREENSHOTS = Path.of("build/browser-screenshots");
 
     private Playwright playwright;
     protected Browser browser;
@@ -56,6 +59,11 @@ public abstract class BrowserTestSupport extends WebIntegrationTest {
         page.onPageError(consoleErrors::add);
         page.onDialog(dialog -> dialog.accept());
         return page;
+    }
+
+    /** Saves a full-page screenshot as build/browser-screenshots/{@code name}.png. */
+    protected void screenshot(String name) {
+        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve(name + ".png")).setFullPage(true));
     }
 
     @AfterEach

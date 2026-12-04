@@ -39,7 +39,7 @@ public class AuditRecorder {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAdminAction(AuditAction action, String targetId) {
         var admin = currentAdmin.require();
-        save(admin.getUser(), admin, action, targetId);
+        save(admin.getUser(), admin, action, targetId, null);
     }
 
     /**
@@ -48,29 +48,37 @@ public class AuditRecorder {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordMemberAction(AuditAction action, User member) {
-        save(member, null, action, String.valueOf(member.getId()));
+        save(member, null, action, String.valueOf(member.getId()), null);
     }
 
-    private void save(User actor, AdminUser admin, AuditAction action, String targetId) {
+    /** {@link #recordMemberAction(AuditAction, User)} with more detail, e.g. {@code provider=naver} for SNS links. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordMemberAction(AuditAction action, User member, String detail) {
+        save(member, null, action, String.valueOf(member.getId()), detail);
+    }
+
+    private void save(User actor, AdminUser admin, AuditAction action, String targetId, String extraDetail) {
         var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
                 ? attributes.getRequest() : null;
         String ipAddress = request != null ? request.getRemoteAddr() : null;
         String userAgent = request != null ? request.getHeader(HttpHeaders.USER_AGENT) : null;
         repository.save(new AdminAccessLog(actor, admin, action.name(), action.httpMethod(), action.path(),
-                action.targetType(), targetId, true, ipAddress, userAgent, "username=" + actor.getUsername()));
+                action.targetType(), targetId, true, ipAddress, userAgent,
+                "username=" + actor.getUsername() + (extraDetail != null ? ", " + extraDetail : "")));
     }
 
     /**
-     * Records a successful form sign-in (who, from where) in its own transaction; there is no business change to
-     * join. {@code adminUserId} is {@code null} for a member.
+     * Records a successful sign-in (who, from where) in its own transaction; there is no business change to join.
+     * {@code action} is LOGIN_SUCCESS (form) or SOCIAL_LOGIN_SUCCESS (SNS, {@code detail} names the provider).
+     * {@code adminUserId} is {@code null} for a member.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordLoginSuccess(Long userId, Long adminUserId, String ipAddress, String userAgent) {
+    public void recordLoginSuccess(AuditAction action, Long userId, Long adminUserId, String ipAddress, String userAgent,
+                                   String detail) {
         var user = entityManager.getReference(User.class, userId);
         var admin = adminUserId != null ? entityManager.getReference(AdminUser.class, adminUserId) : null;
-        var action = AuditAction.LOGIN_SUCCESS;
         repository.save(new AdminAccessLog(user, admin, action.name(), action.httpMethod(), action.path(), null, null,
-                true, ipAddress, userAgent, null));
+                true, ipAddress, userAgent, detail));
     }
 
     /** Records an authentication or authorization failure in its own transaction, so it stays when the request fails. */

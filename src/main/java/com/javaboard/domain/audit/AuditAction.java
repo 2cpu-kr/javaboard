@@ -9,6 +9,8 @@ public enum AuditAction {
 
     /** A successful form sign-in. */
     LOGIN_SUCCESS("POST", "/login", null),
+    /** A successful sign-in through an SNS provider (detail: {@code provider=<id>}). */
+    SOCIAL_LOGIN_SUCCESS("GET", "/login/oauth2/code/{provider}", null),
     /** A refused sign-in (form or HTTP Basic). */
     LOGIN_FAILURE(null, null, null),
     /** A request refused for missing sign-in or rights. */
@@ -30,6 +32,15 @@ public enum AuditAction {
     MEMBER_REGISTER("POST", "/register", "MEMBER"),
     MEMBER_UPDATE("POST", "/my/profile", "MEMBER"),
     MEMBER_WITHDRAW("POST", "/my/withdraw", "MEMBER"),
+    /** The generated username of an SNS sign-up replaced by the member (allowed once). */
+    MEMBER_USERNAME_CHANGE("POST", "/my/username", "MEMBER"),
+    /**
+     * SNS sign-up and links (detail: {@code provider=<id>}). Both finish where the provider sends the browser back, or
+     * on the page that asks what was missing (sign-up details, or the existing account's password).
+     */
+    MEMBER_SOCIAL_REGISTER("GET", "/login/oauth2/code/{provider}", "MEMBER"),
+    MEMBER_SOCIAL_LINK("GET", "/login/oauth2/code/{provider}", "MEMBER"),
+    MEMBER_SOCIAL_UNLINK("POST", "/my/social/{provider}/unlink", "MEMBER"),
 
     GROUP_CREATE("POST", "/api/admin/member-groups", "MEMBER_GROUP"),
     GROUP_UPDATE("PUT", "/api/admin/member-groups/{id}", "MEMBER_GROUP"),

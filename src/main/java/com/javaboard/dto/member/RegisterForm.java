@@ -2,18 +2,17 @@ package com.javaboard.dto.member;
 
 import com.javaboard.dto.common.AccountRules;
 import com.javaboard.dto.common.FieldsMatch;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
+import com.javaboard.dto.common.EmailField;
+import com.javaboard.dto.common.NicknameField;
+import com.javaboard.dto.common.UsernameField;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 
 /** The sign-up form ({@code POST /register}). Bound by Spring MVC, so it has setters; they normalize the input. */
 @FieldsMatch(field = "password", confirmation = "passwordConfirm")
 public class RegisterForm {
 
-    @NotBlank(message = "아이디를 입력하세요.")
-    @Pattern(regexp = AccountRules.USERNAME_PATTERN, message = AccountRules.USERNAME_MESSAGE)
+    @UsernameField
     private String username;
 
     @NotNull(message = "비밀번호를 입력하세요.")
@@ -22,13 +21,10 @@ public class RegisterForm {
 
     private String passwordConfirm;
 
-    @NotBlank(message = "닉네임을 입력하세요.")
-    @Size(min = 2, max = 30, message = AccountRules.NICKNAME_MESSAGE)
+    @NicknameField
     private String nickname;
 
-    @NotBlank(message = "이메일을 입력하세요.")
-    @Email(message = AccountRules.EMAIL_MESSAGE)
-    @Size(max = 120, message = AccountRules.EMAIL_MESSAGE)
+    @EmailField
     private String email;
 
     public String getUsername() { return username; }

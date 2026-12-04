@@ -1,0 +1,69 @@
+package com.javaboard.security;
+
+import com.javaboard.repository.member.UserRepository;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextHolderStrategy;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+
+/**
+ * Signs a browser in as an account without a password check, for sign-ins proven another way (an SNS provider), and
+ * refreshes the signed-in account after it changed (a new username). The session ends up exactly like after a form
+ * login: a {@link DatabaseUserPrincipal}, a new session id and the password fingerprint {@link SessionAccountGuard}
+ * checks.
+ */
+@Component
+public class SessionSignIn {
+
+    private final UserRepository userRepository;
+    private final DatabaseUserDetailsService userDetailsService;
+    private final SessionAccountGuard sessionAccountGuard;
+    private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
+    private final SecurityContextHolderStrategy holder = SecurityContextHolder.getContextHolderStrategy();
+
+    public SessionSignIn(UserRepository userRepository, DatabaseUserDetailsService userDetailsService,
+                         SessionAccountGuard sessionAccountGuard) {
+        this.userRepository = userRepository;
+        this.userDetailsService = userDetailsService;
+        this.sessionAccountGuard = sessionAccountGuard;
+    }
+
+    /** The account as it would sign in now, or empty when it no longer exists. Check {@code isEnabled()} (ACTIVE). */
+    public Optional<DatabaseUserPrincipal> principal(Long userId) {
+        return userRepository.findById(userId)
+                .map(user -> (DatabaseUserPrincipal) userDetailsService.loadUserByUsername(user.getUsername()));
+    }
+
+    /** Signs the browser in as {@code principal} with a new session id (no session fixation). */
+    public void signIn(HttpServletRequest request, HttpServletResponse response, DatabaseUserPrincipal principal) {
+        request.getSession(true);
+        request.changeSessionId();
+        save(request, response, principal);
+        sessionAccountGuard.remember(request, principal.getUserId());
+    }
+
+    /** Replaces the signed-in principal with the account's current state, keeping the session (e.g. a new username). */
+    public void refresh(HttpServletRequest request, HttpServletResponse response, Long userId) {
+        principal(userId).ifPresent(principal -> save(request, response, principal));
+    }
+
+    /** Leaves the browser signed out (the session itself stays, with anything else it holds). */
+    public void signOut(HttpServletRequest request, HttpServletResponse response) {
+        var empty = holder.createEmptyContext();
+        holder.setContext(empty);
+        contextRepository.saveContext(empty, request, response);
+    }
+
+    private void save(HttpServletRequest request, HttpServletResponse response, DatabaseUserPrincipal principal) {
+        var context = holder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities()));
+        holder.setContext(context);
+        contextRepository.saveContext(context, request, response);
+    }
+}

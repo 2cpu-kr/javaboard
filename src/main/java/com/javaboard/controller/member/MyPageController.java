@@ -3,10 +3,13 @@ package com.javaboard.controller.member;
 import com.javaboard.controller.FormErrors;
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.member.ProfileForm;
+import com.javaboard.dto.member.UsernameForm;
 import com.javaboard.dto.member.WithdrawForm;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.security.SessionSignIn;
 import com.javaboard.service.member.MemberSelfService;
+import com.javaboard.service.member.SocialAccountQueryService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -21,8 +24,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * The member's own page ({@code templates/my/profile.html}): change the profile, or withdraw (which signs the
- * member out and ends the session). Only signed-in members reach it ({@code MemberAuthorizationManager}).
+ * The member's own page ({@code templates/my/profile.html}): change the profile, replace a username generated at SNS
+ * sign-up (once), see and change SNS links ({@link MySocialController}), or withdraw (which signs the member out and
+ * ends the session). Only signed-in members reach it ({@code MemberAuthorizationManager}).
  */
 @SitePage
 @RequestMapping("/my")
@@ -31,33 +35,50 @@ public class MyPageController {
     private static final String VIEW = "my/profile";
 
     private final MemberSelfService memberSelfService;
+    private final SocialAccountQueryService socialAccounts;
+    private final SessionSignIn sessionSignIn;
 
-    public MyPageController(MemberSelfService memberSelfService) {
+    public MyPageController(MemberSelfService memberSelfService, SocialAccountQueryService socialAccounts,
+                            SessionSignIn sessionSignIn) {
         this.memberSelfService = memberSelfService;
+        this.socialAccounts = socialAccounts;
+        this.sessionSignIn = sessionSignIn;
     }
 
     @GetMapping("/profile")
     public String profilePage(@AuthenticationPrincipal DatabaseUserPrincipal principal, Model model) {
-        var profile = memberSelfService.profile(principal.getUserId());
-        model.addAttribute("form", new ProfileForm(profile.nickname(), profile.email()));
-        model.addAttribute("withdrawForm", new WithdrawForm());
+        return show(principal, model);
+    }
+
+    @PostMapping("/username")
+    public String changeUsername(@AuthenticationPrincipal DatabaseUserPrincipal principal,
+                                 @Valid @ModelAttribute("usernameForm") UsernameForm form, BindingResult result, Model model,
+                                 HttpServletRequest request, HttpServletResponse response) {
+        if (!result.hasErrors()) {
+            try {
+                memberSelfService.changeUsername(principal.getUserId(), form.getUsername());
+                // The session's sign-in carries the username; show the new one from now on.
+                sessionSignIn.refresh(request, response, principal.getUserId());
+                return "redirect:/my/profile?usernameChanged";
+            } catch (BusinessException e) {
+                FormErrors.reject(result, e);
+            }
+        }
         return show(principal, model);
     }
 
     @PostMapping("/profile")
     public String updateProfile(@AuthenticationPrincipal DatabaseUserPrincipal principal,
                                 @Valid @ModelAttribute("form") ProfileForm form, BindingResult result, Model model) {
-        model.addAttribute("withdrawForm", new WithdrawForm());
-        if (result.hasErrors()) {
-            return show(principal, model);
+        if (!result.hasErrors()) {
+            try {
+                memberSelfService.updateProfile(principal.getUserId(), form);
+                return "redirect:/my/profile?updated";
+            } catch (BusinessException e) {
+                FormErrors.reject(result, e);
+            }
         }
-        try {
-            memberSelfService.updateProfile(principal.getUserId(), form);
-        } catch (BusinessException e) {
-            FormErrors.reject(result, e);
-            return show(principal, model);
-        }
-        return "redirect:/my/profile?updated";
+        return show(principal, model);
     }
 
     @PostMapping("/withdraw")
@@ -66,7 +87,7 @@ public class MyPageController {
                            Authentication authentication, HttpServletRequest request, HttpServletResponse response) {
         if (!result.hasErrors()) {
             try {
-                memberSelfService.withdraw(principal.getUserId(), form.getPassword());
+                memberSelfService.withdraw(principal.getUserId(), form);
                 // Signs out and ends the session (the session row is removed from the store).
                 new SecurityContextLogoutHandler().logout(request, response, authentication);
                 return "redirect:/login?withdrawn";
@@ -74,15 +95,25 @@ public class MyPageController {
                 FormErrors.reject(result, e);
             }
         }
-        var profile = memberSelfService.profile(principal.getUserId());
-        model.addAttribute("form", new ProfileForm(profile.nickname(), profile.email()));
         // The page opens the withdrawal dialog again to show the error.
         model.addAttribute("withdrawOpen", true);
         return show(principal, model);
     }
 
+    /** The page with every form; a form that was just submitted keeps what was entered and its errors. */
     private String show(DatabaseUserPrincipal principal, Model model) {
-        model.addAttribute("profile", memberSelfService.profile(principal.getUserId()));
+        var profile = memberSelfService.profile(principal.getUserId());
+        model.addAttribute("profile", profile);
+        if (!model.containsAttribute("form")) {
+            model.addAttribute("form", new ProfileForm(profile.nickname(), profile.email()));
+        }
+        if (!model.containsAttribute("usernameForm")) {
+            model.addAttribute("usernameForm", new UsernameForm());
+        }
+        if (!model.containsAttribute("withdrawForm")) {
+            model.addAttribute("withdrawForm", new WithdrawForm());
+        }
+        model.addAttribute("socialLinks", socialAccounts.links(principal.getUserId()));
         return VIEW;
     }
 }

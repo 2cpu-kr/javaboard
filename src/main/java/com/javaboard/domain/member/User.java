@@ -16,8 +16,13 @@ public class User {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    /** {@code null} for an account made through SNS sign-up until the member sets a password. */
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
+
+    /** Whether the username was generated at SNS sign-up and may still be changed (once). */
+    @Column(name = "username_generated", nullable = false)
+    private Boolean usernameGenerated = false;
 
     @Column(name = "member_level", nullable = false)
     private Integer memberLevel = 1;
@@ -83,6 +88,8 @@ public class User {
     public Long getId() { return id; }
     public String getUsername() { return username; }
     public String getPasswordHash() { return passwordHash; }
+    public boolean hasPassword() { return passwordHash != null; }
+    public Boolean getUsernameGenerated() { return usernameGenerated; }
     public Integer getMemberLevel() { return memberLevel; }
     public Long getPoints() { return points; }
     public MemberStatus getStatus() { return status; }
@@ -97,6 +104,22 @@ public class User {
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    /** A username generated at SNS sign-up; the member may replace it once ({@link #changeGeneratedUsername}). */
+    public static User withGeneratedUsername(String username) {
+        var user = new User(username, null);
+        user.usernameGenerated = true;
+        return user;
+    }
+
+    /** Replaces the generated username; afterwards it is fixed like any other. */
+    public void changeGeneratedUsername(String username) {
+        if (!Boolean.TRUE.equals(usernameGenerated)) {
+            throw new IllegalStateException("Only a generated username can be changed");
+        }
+        this.username = username;
+        this.usernameGenerated = false;
+    }
     public void setMemberLevel(Integer memberLevel) { this.memberLevel = memberLevel; }
     public void setPoints(Long points) { this.points = points; }
     public void setStatus(MemberStatus status) { this.status = status; }

@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.LastLoginService;
 import org.junit.jupiter.api.Test;
@@ -33,7 +34,7 @@ class LastLoginSuccessHandlerTest {
         handler.onAuthenticationSuccess(request, response, authentication);
 
         verify(lastLoginService).record(7L, "198.51.100.23");
-        verify(auditService).recordLoginSuccess(7L, 3L, "198.51.100.23", "Mozilla/5.0 test");
+        verify(auditService).recordLoginSuccess(AuditAction.LOGIN_SUCCESS, 7L, 3L, "198.51.100.23", "Mozilla/5.0 test", null);
         verify(delegate).onAuthenticationSuccess(request, response, authentication);
     }
 
@@ -53,7 +54,7 @@ class LastLoginSuccessHandlerTest {
     @Test
     void aFailedAuditDoesNotBlockTheSignIn() throws Exception {
         doThrow(new IllegalStateException("database unavailable")).when(auditService)
-                .recordLoginSuccess(anyLong(), any(), any(), any());
+                .recordLoginSuccess(any(), anyLong(), any(), any(), any(), any());
         var request = request();
         var response = new MockHttpServletResponse();
         var authentication = authentication();

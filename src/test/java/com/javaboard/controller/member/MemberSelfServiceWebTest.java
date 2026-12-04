@@ -9,6 +9,7 @@ import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.member.MemberSelfService;
+import com.javaboard.service.member.SignupGroups;
 import com.javaboard.support.WebIntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,12 +62,6 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         return submitForm(client, "/register", "/register", fields);
     }
 
-    private static String location(HttpResponse<String> response) {
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(302);
-        var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
-        return location.getPath() + (location.getQuery() != null ? "?" + location.getQuery() : "");
-    }
-
     private User registered(String username) throws Exception {
         assertThat(location(register(browser(), signUp(username)))).isEqualTo("/login?registered");
         return userRepository.findByUsername(username).orElseThrow();
@@ -76,10 +71,6 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         var client = browser();
         loginMember(client, username, password);
         return client;
-    }
-
-    private Map<String, Object> lastAudit(String action) {
-        return jdbcTemplate.queryForMap("SELECT * FROM admin_access_logs WHERE action = ? ORDER BY id DESC LIMIT 1", action);
     }
 
     @Test
@@ -145,8 +136,8 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
     @Test
     void newMembersJoinTheIndividualGroupOnlyWhenAnAdministratorCreatedItAndItIsActive() throws Exception {
         var group = groupRepository.findAll().stream()
-                .filter(candidate -> MemberSelfService.SIGNUP_GROUP_CODE.equals(candidate.getCode())).findFirst()
-                .orElseGet(() -> groupRepository.save(new UserGroup(MemberSelfService.SIGNUP_GROUP_CODE, "개인", null)));
+                .filter(candidate -> SignupGroups.CODE.equals(candidate.getCode())).findFirst()
+                .orElseGet(() -> groupRepository.save(new UserGroup(SignupGroups.CODE, "개인", null)));
         try {
             var joined = registered("self-group-on");
             assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_group_members WHERE user_id = ? AND group_id = ?",

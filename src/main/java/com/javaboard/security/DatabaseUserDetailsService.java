@@ -40,7 +40,9 @@ public class DatabaseUserDetailsService implements UserDetailsService {
         if (admin != null) {
             authorities.add(new SimpleGrantedAuthority(admin.getAdminRole().authority()));
         }
+        // An account made through SNS sign-up has no password until the member sets one: an empty hash matches no
+        // password, so username/password sign-in fails for it like a wrong password.
         return new DatabaseUserPrincipal(user.getId(), admin != null ? admin.getId() : null,
-                user.getUsername(), user.getPasswordHash(), enabled, authorities);
+                user.getUsername(), user.hasPassword() ? user.getPasswordHash() : "", enabled, authorities);
     }
 }

@@ -13,7 +13,23 @@ import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.LastLoginService;
+import com.javaboard.security.social.FormPostCallbackBridge;
+import com.javaboard.security.social.SocialLoginHandler;
+import com.javaboard.security.social.SocialProperties;
+import com.javaboard.security.social.SocialProviders;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
+import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
+import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -48,6 +64,7 @@ import java.util.Set;
 
 @Configuration(proxyBeanMethods = false)
 @EnableMethodSecurity
+@EnableConfigurationProperties(SocialProperties.class)
 public class SecurityConfig {
 
     private static final String LOGIN_FAILURE_URL = "/login?error=true";
@@ -97,15 +114,15 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
                                             SecurityFailureAuditor auditor, LastLoginService lastLoginService,
                                             AuditRecorder auditRecorder, SessionAccountGuard sessionAccountGuard,
-                                            MemberAuthorizationManager memberAuthorization)
+                                            MemberAuthorizationManager memberAuthorization, SocialProviders socialProviders,
+                                            SocialLoginHandler socialLoginHandler)
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
         var memberPages = PathPatternRequestMatcher.withDefaults().matcher("/my/**");
         var paths = PathPatternRequestMatcher.withDefaults();
         // Served from src/main/resources/static, also under their content-hashed names (admin-<md5>.css).
         RequestMatcher adminAssets = paths.matcher(HttpMethod.GET, "/admin/*-ui/**");
-        RequestMatcher loginStyles = paths.matcher(HttpMethod.GET, "/login*.css");
-        // Styles and scripts of the public pages (sign-up, member pages); they hold no data.
+        // Styles and scripts of the public pages (login, sign-up, member pages); they hold no data.
         RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
@@ -125,8 +142,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
-                        .requestMatchers(loginStyles, siteAssets).permitAll()
+                        .requestMatchers(siteAssets).permitAll()
                         .requestMatchers("/register").permitAll()
+                        // Finishing an SNS sign-in (sign-up details, link to the account with the same email): they
+                        // need the SNS account waiting in the session, see SocialSignupController.
+                        .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
                         // Page scripts and styles hold no data: any signed-in user may load them, without the
                         // per-request administrator lookup below.
@@ -147,7 +167,7 @@ public class SecurityConfig {
                         // handler (their URLs change with their content).
                         .cacheControl(cache -> cache.disable())
                         .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
-                                new NegatedRequestMatcher(new OrRequestMatcher(adminAssets, loginStyles, siteAssets)),
+                                new NegatedRequestMatcher(new OrRequestMatcher(adminAssets, siteAssets)),
                                 new CacheControlHeadersWriter())))
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(auditor.entryPoint(new LoginUrlAuthenticationEntryPoint("/login")),
@@ -165,7 +185,74 @@ public class SecurityConfig {
                         // The audited handler preserves the configured failure redirect.
                         .failureHandler(loginFailure)
                         .permitAll())
+                // SNS sign-in: /oauth2/authorization/<id> sends the browser to the provider, which sends it back to
+                // /login/oauth2/code/<id>. Only configured providers exist (SocialProviders). Access tokens are not
+                // kept: the provider is only asked who signed in.
+                .oauth2Login(oauth -> oauth
+                        .loginPage("/login")
+                        .clientRegistrationRepository(socialProviders)
+                        .authorizedClientRepository(new NoStoredClients())
+                        .authorizationEndpoint(authorization -> authorization
+                                .authorizationRequestResolver(authorizationRequests(socialProviders)))
+                        .successHandler(socialLoginHandler)
+                        .failureHandler(auditor.formLogin(socialLoginHandler)))
+                .addFilterBefore(new FormPostCallbackBridge(socialProviders), CsrfFilter.class)
                 .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
                 .build();
+    }
+
+    /**
+     * Authorization requests with each provider's extra parameters (Apple's {@code response_mode=form_post}). A provider
+     * that is not configured gets no request: the address is then like any other unknown page instead of a 500.
+     */
+    private static OAuth2AuthorizationRequestResolver authorizationRequests(SocialProviders providers) {
+        var resolver = new DefaultOAuth2AuthorizationRequestResolver(providers,
+                OAuth2AuthorizationRequestRedirectFilter.DEFAULT_AUTHORIZATION_REQUEST_BASE_URI);
+        resolver.setAuthorizationRequestCustomizer(request -> request.attributes(attributes -> {
+            var registrationId = (String) attributes.get(OAuth2ParameterNames.REGISTRATION_ID);
+            providers.find(registrationId).ifPresent(provider -> request.additionalParameters(parameters ->
+                    parameters.putAll(provider.authorizationParameters())));
+        }));
+        return new OAuth2AuthorizationRequestResolver() {
+            @Override
+            public OAuth2AuthorizationRequest resolve(HttpServletRequest request) {
+                try {
+                    return resolver.resolve(request);
+                } catch (IllegalArgumentException unknownProvider) {
+                    return null;
+                }
+            }
+
+            @Override
+            public OAuth2AuthorizationRequest resolve(HttpServletRequest request, String clientRegistrationId) {
+                try {
+                    return resolver.resolve(request, clientRegistrationId);
+                } catch (IllegalArgumentException unknownProvider) {
+                    return null;
+                }
+            }
+        };
+    }
+
+    /** Keeps no access tokens: the site only needs to know who signed in, never calls the provider afterwards. */
+    private static final class NoStoredClients implements OAuth2AuthorizedClientRepository {
+
+        @Override
+        public <T extends OAuth2AuthorizedClient> T loadAuthorizedClient(String clientRegistrationId,
+                Authentication principal, HttpServletRequest request) {
+            return null;
+        }
+
+        @Override
+        public void saveAuthorizedClient(OAuth2AuthorizedClient authorizedClient, Authentication principal,
+                                         HttpServletRequest request, HttpServletResponse response) {
+            // Nothing to keep.
+        }
+
+        @Override
+        public void removeAuthorizedClient(String clientRegistrationId, Authentication principal,
+                                           HttpServletRequest request, HttpServletResponse response) {
+            // Nothing kept.
+        }
     }
 }

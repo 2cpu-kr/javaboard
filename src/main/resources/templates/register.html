@@ -21,6 +21,8 @@
             <button th:replace="~{fragments/form :: submit('가입하기')}"></button>
         </form>
 
+        <div th:replace="~{fragments/social :: buttons('가입', false)}"></div>
+
         <p class="mt-6 text-center text-sm text-slate-600">
             이미 계정이 있나요? <a th:href="@{/login}" class="font-semibold text-indigo-600 hover:text-indigo-500">로그인</a>
         </p>

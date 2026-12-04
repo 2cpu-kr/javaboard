@@ -6,7 +6,6 @@ import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Page;
 import org.junit.jupiter.api.Test;
 
-import java.nio.file.Path;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,8 +16,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @BrowserTest
 class HomeScreensBrowserTest extends BrowserTestSupport {
-
-    private static final Path SCREENSHOTS = Path.of("build/browser-screenshots");
 
     @Test
     void onADesktopTheSidebarSitsRightOfTheContentAndTheMenuIsInline() {
@@ -59,9 +56,5 @@ class HomeScreensBrowserTest extends BrowserTestSupport {
         page.locator("#login-card a[href='/register']").click();
         page.waitForURL("**/register");
         assertThat(page.locator("h1")).hasText("회원가입");
-    }
-
-    private void screenshot(String name) {
-        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve(name + ".png")).setFullPage(true));
     }
 }

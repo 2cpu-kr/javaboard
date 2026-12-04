@@ -173,8 +173,8 @@ class LoginThrottleTest extends WebIntegrationTest {
         try (var browser = browser()) {
             var login = get(browser, "/login");
             assertThat(login.headers().firstValue("Content-Security-Policy")).hasValue(SecurityConfig.CONTENT_SECURITY_POLICY);
-            assertThat(unversioned(login.body())).contains("<link rel=\"stylesheet\" href=\"/login.css\">").doesNotContain("<style");
-            var css = get(browser, "/login.css");
+            assertThat(unversioned(login.body())).contains("<link rel=\"stylesheet\" href=\"/site-ui/site.css\">").doesNotContain("<style");
+            var css = get(browser, "/site-ui/site.css");
             assertThat(css.statusCode()).isEqualTo(200);
             assertThat(css.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(type -> assertThat(type).startsWith("text/css"));
 
@@ -200,7 +200,7 @@ class LoginThrottleTest extends WebIntegrationTest {
         try (var browser = browser()) {
             var login = get(browser, "/login");
             assertThat(login.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value -> assertThat(value).contains("no-store"));
-            var loginCss = Pattern.compile("href=\"(/login-[0-9a-f]{32}\\.css)\"").matcher(login.body());
+            var loginCss = Pattern.compile("href=\"(/site-ui/site-[0-9a-f]{32}\\.css)\"").matcher(login.body());
             assertThat(loginCss.find()).isTrue();
             assertLongCached(get(browser, loginCss.group(1)));
 

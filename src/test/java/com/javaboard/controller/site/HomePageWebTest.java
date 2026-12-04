@@ -15,6 +15,7 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.springframework.http.HttpHeaders;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
@@ -102,6 +103,17 @@ class HomePageWebTest extends WebIntegrationTest {
         var html = get(browser(), "/").body();
         assertThat(html).contains("id=\"login-card\"", "href=\"/login\"", "javaboard 로그인", "href=\"/register\"",
                 "아이디·비밀번호 찾기").doesNotContain("id=\"profile-card\"", "action=\"/logout\"");
+    }
+
+    @Test
+    void withoutConfiguredSnsProvidersNoSnsButtonsAreShown() throws Exception {
+        for (var path : new String[] {"/", "/login", "/register"}) {
+            assertThat(get(browser(), path).body()).as(path).doesNotContain("social-login", "/oauth2/authorization/");
+        }
+        // A provider that is not configured is like any unknown address: no redirect to it, no server error.
+        var start = get(browser(), "/oauth2/authorization/naver");
+        assertThat(start.statusCode()).isLessThan(500);
+        assertThat(start.headers().firstValue(HttpHeaders.LOCATION).orElse("")).doesNotContain("naver.com");
     }
 
     @Test

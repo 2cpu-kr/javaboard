@@ -15,6 +15,11 @@ src/main/resources/application.yml은 아래 환경변수를 사용합니다.
 - SPRING_DATASOURCE_USERNAME (기본값: app_user)
 - SPRING_DATASOURCE_PASSWORD
 - JAVABOARD_STORAGE_TIME_ZONE (선택, 기본값: Asia/Seoul) — DB `TIMESTAMP` 컬럼에 저장하는 시각의 시간대. 서버 시간대와 무관하며, 잘못된 시간대 ID면 기동이 실패합니다. 데이터가 있는 DB에서 바꾸면 기존 행을 먼저 변환해야 합니다.
+- SNS 로그인(선택, 값이 있는 SNS만 로그인·가입 화면에 버튼이 나옴). 각 SNS 개발자 콘솔에 콜백 주소 `<사이트 주소>/login/oauth2/code/<naver|kakao|google|apple>`를 등록합니다. 값은 `.env`나 환경변수로만 넣고 문서·코드에 적지 마세요.
+  - 네이버: JAVABOARD_OAUTH_NAVER_CLIENT_ID, JAVABOARD_OAUTH_NAVER_CLIENT_SECRET
+  - 카카오: JAVABOARD_OAUTH_KAKAO_CLIENT_ID(REST API 키), JAVABOARD_OAUTH_KAKAO_CLIENT_SECRET — 이메일은 카카오 비즈 앱의 `account_email` 동의 항목이 있어야 받을 수 있고, 없으면 가입 때 회원이 입력
+  - 구글: JAVABOARD_OAUTH_GOOGLE_CLIENT_ID, JAVABOARD_OAUTH_GOOGLE_CLIENT_SECRET
+  - 애플: JAVABOARD_OAUTH_APPLE_CLIENT_ID(Services ID), JAVABOARD_OAUTH_APPLE_TEAM_ID, JAVABOARD_OAUTH_APPLE_KEY_ID, JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH(Sign in with Apple 키 `.p8` 파일 경로). 애플은 https 콜백 주소만 허용
 
 빈 PostgreSQL DB를 준비한 뒤 앱을 기동하면 Flyway가 `src/main/resources/db/migration`의
 마이그레이션을 적용하고, Hibernate가 스키마를 검증합니다(`ddl-auto=validate`).

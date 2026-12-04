@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.LastLoginService;
 import jakarta.servlet.ServletException;
@@ -37,18 +38,27 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
         if (authentication.getPrincipal() instanceof DatabaseUserPrincipal principal) {
-            try {
-                lastLoginService.record(principal.getUserId(), request.getRemoteAddr());
-            } catch (RuntimeException e) {
-                log.warn("Could not record the last login for user id {}", principal.getUserId(), e);
-            }
-            try {
-                auditRecorder.recordLoginSuccess(principal.getUserId(), principal.getAdminUserId(),
-                        request.getRemoteAddr(), SecurityFailureAuditor.userAgent(request));
-            } catch (RuntimeException e) {
-                log.error("Login success audit could not be saved for user id {}", principal.getUserId(), e);
-            }
+            record(lastLoginService, auditRecorder, request, principal, AuditAction.LOGIN_SUCCESS, null);
         }
         delegate.onAuthenticationSuccess(request, response, authentication);
+    }
+
+    /**
+     * Records a sign-in: the last login time and address, and the audit log ({@code action}: LOGIN_SUCCESS for the
+     * form, SOCIAL_LOGIN_SUCCESS for SNS with {@code detail} naming the provider). Failures are logged, never thrown.
+     */
+    public static void record(LastLoginService lastLoginService, AuditRecorder auditRecorder, HttpServletRequest request,
+                              DatabaseUserPrincipal principal, AuditAction action, String detail) {
+        try {
+            lastLoginService.record(principal.getUserId(), request.getRemoteAddr());
+        } catch (RuntimeException e) {
+            log.warn("Could not record the last login for user id {}", principal.getUserId(), e);
+        }
+        try {
+            auditRecorder.recordLoginSuccess(action, principal.getUserId(), principal.getAdminUserId(),
+                    request.getRemoteAddr(), SecurityFailureAuditor.userAgent(request), detail);
+        } catch (RuntimeException e) {
+            log.error("Login success audit could not be saved for user id {}", principal.getUserId(), e);
+        }
     }
 }

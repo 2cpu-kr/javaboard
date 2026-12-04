@@ -16,8 +16,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByUsername(String username);
 
-    /** Only the password hash, for the per-request session check. */
-    @Query("select u.passwordHash from User u where u.id = :id")
+    boolean existsByUsername(String username);
+
+    /** Only the password hash ({@code ""} while the account has none), for the per-request session check. */
+    @Query("select coalesce(u.passwordHash, '') from User u where u.id = :id")
     Optional<String> findPasswordHashById(@Param("id") Long id);
 
     /**
@@ -29,7 +31,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     }
 
     /** See {@link #findActiveSessionAccount}: the user in {@code status}, with an active admin row in {@code adminRoles}. */
-    @Query("select new com.javaboard.repository.member.SessionAccount(u.passwordHash, a.id) from User u "
+    @Query("select new com.javaboard.repository.member.SessionAccount(coalesce(u.passwordHash, ''), a.id) from User u "
             + "left join AdminUser a on a.user = u and a.isActive = true and a.adminRole in :adminRoles "
             + "where u.id = :id and u.status = :status")
     Optional<SessionAccount> findSessionAccount(@Param("id") Long id, @Param("status") MemberStatus status,

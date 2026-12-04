@@ -143,13 +143,22 @@ public abstract class WebIntegrationTest {
                 .build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /** Where a redirect answer (302) points to: path and query. */
+    protected static String location(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(302);
+        var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
+        return location.getPath() + (location.getQuery() != null ? "?" + location.getQuery() : "");
+    }
+
+    /** The newest audit row of an action. */
+    protected Map<String, Object> lastAudit(String action) {
+        return jdbcTemplate.queryForMap("SELECT * FROM admin_access_logs WHERE action = ? ORDER BY id DESC LIMIT 1", action);
+    }
+
     /** Submits the login form and returns where it redirects to (path and query). */
     protected String loginRedirect(HttpClient client, String username, String password)
             throws IOException, InterruptedException {
-        var response = submitLogin(client, username, password);
-        assertThat(response.statusCode()).isEqualTo(302);
-        var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
-        return location.getPath() + (location.getQuery() != null ? "?" + location.getQuery() : "");
+        return location(submitLogin(client, username, password));
     }
 
     /** Signs the client in with the login form; fails unless it lands on the dashboard. */

@@ -9,6 +9,7 @@
 ## 마이그레이션 이력
 - V1: 초기 스키마(17개 테이블)
 - V2: `users.last_login_ip VARCHAR(45)` 추가 — `users.last_login_at`과 함께 마지막 폼 로그인 일시·IP를 저장(IPv6 길이까지 수용)
+- V3: SNS 가입 — `users.password_hash` NULL 허용(SNS로만 가입해 비밀번호가 없는 계정, 비밀번호를 설정하면 채워짐), `users.username_generated BOOLEAN NOT NULL DEFAULT FALSE` 추가(SNS 가입 때 자동으로 만든 아이디이고 아직 바꾸지 않았으면 TRUE). SNS 연동은 V1의 `user_oauth_accounts`(`provider`+`provider_user_id` 유일, 회원 1:N)를 그대로 사용. MariaDB/MySQL로 옮길 때는 `ALTER COLUMN ... DROP NOT NULL` 대신 `MODIFY`로 바꿔 씀
 
 ## 타임스탬프 및 감사 필드
 - `created_at`, `updated_at`은 DB 트리거 대신 JPA 엔티티의 `@PrePersist` / `@PreUpdate`로 관리

@@ -1,0 +1,422 @@
+package com.javaboard.controller.member;
+
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserGroup;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.member.UserGroupRepository;
+import com.javaboard.repository.member.UserOAuthAccountRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.member.SignupGroups;
+import com.javaboard.support.FakeSocialServer;
+import com.javaboard.support.WebIntegrationTest;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * SNS sign-up, sign-in and links through the real OAuth 2.0 / OpenID Connect flow, against {@link FakeSocialServer}
+ * standing in for Naver, Kakao, Google and Apple (each answering in its own format). Usernames, emails and provider ids
+ * are distinct per test.
+ */
+class SocialLoginWebTest extends WebIntegrationTest {
+
+    private static final FakeSocialServer PROVIDERS = FakeSocialServer.shared();
+    private static final String PASSWORD = "Member!pass1";
+
+    @DynamicPropertySource
+    static void providers(DynamicPropertyRegistry registry) {
+        PROVIDERS.register(registry);
+    }
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private UserOAuthAccountRepository links;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private UserGroupRepository groupRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    /**
+     * Starts the provider's sign-in like the browser, lets the fake provider answer for {@code user} and returns where
+     * the site sends the browser after the provider's answer (path and query). Apple answers with a cross-site POST
+     * (form_post), sent here without the site's cookies, as a browser would with SameSite=Lax.
+     */
+    private String signInWith(HttpClient browser, String provider, FakeSocialServer.User user) throws Exception {
+        PROVIDERS.nextUser(provider, user);
+        return finishAtProvider(browser, "/oauth2/authorization/" + provider);
+    }
+
+    private String finishAtProvider(HttpClient browser, String startPath) throws Exception {
+        var start = browser.send(htmlRequest(startPath).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(start.statusCode()).as(start.body()).isEqualTo(302);
+        var authorize = URI.create(start.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
+        assertThat(authorize.toString()).startsWith(PROVIDERS.baseUrl());
+        URI callback;
+        try (var provider = HttpClient.newHttpClient()) {
+            var answer = provider.send(HttpRequest.newBuilder(authorize).GET().build(), HttpResponse.BodyHandlers.ofString());
+            if (answer.statusCode() == 200) {
+                Map<String, String> fields = JsonPath.parse(answer.body()).json();
+                var form = new StringBuilder();
+                for (var name : new String[] {"code", "state", "error"}) {
+                    if (fields.get(name) != null) {
+                        form.append(name).append('=').append(URLEncoder.encode(fields.get(name), StandardCharsets.UTF_8)).append('&');
+                    }
+                }
+                // Apple adds the person's name on the first sign-in; it is not carried over.
+                form.append("user=").append(URLEncoder.encode("{\"name\":{\"firstName\":\"x\"}}", StandardCharsets.UTF_8));
+                var post = provider.send(HttpRequest.newBuilder(URI.create(fields.get("redirect_uri")))
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
+                        .POST(HttpRequest.BodyPublishers.ofString(form.toString())).build(),
+                        HttpResponse.BodyHandlers.ofString());
+                assertThat(post.statusCode()).as("the cross-site POST becomes a GET").isEqualTo(303);
+                var target = post.headers().firstValue(HttpHeaders.LOCATION).orElseThrow();
+                assertThat(target).startsWith("/login/oauth2/code/").doesNotContain("user=");
+                callback = URI.create("http://localhost:" + port + target);
+            } else {
+                assertThat(answer.statusCode()).isEqualTo(302);
+                callback = URI.create(answer.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
+            }
+        }
+        var back = browser.send(HttpRequest.newBuilder(callback).header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE)
+                .GET().build(), HttpResponse.BodyHandlers.ofString());
+        return location(back);
+    }
+
+    private static FakeSocialServer.User user(String id, String email, String nickname) {
+        return new FakeSocialServer.User(id, email, nickname);
+    }
+
+    private User memberWithPassword(String username) {
+        var user = userRepository.save(new User(username, passwordEncoder.encode(PASSWORD)));
+        jdbcTemplate.update("INSERT INTO user_profiles (user_id, nickname, email, email_verified, created_at, updated_at) "
+                + "VALUES (?, ?, ?, FALSE, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", user.getId(), username + "-nick",
+                username + "@example.com");
+        return user;
+    }
+
+    private User userByEmail(String email) {
+        var id = jdbcTemplate.queryForObject("SELECT user_id FROM user_profiles WHERE email = ?", Long.class, email);
+        return userRepository.findById(id).orElseThrow();
+    }
+
+    private long userCount() {
+        return userRepository.count();
+    }
+
+    @Test
+    void theLoginSignUpAndHomePagesOfferTheConfiguredProviders() throws Exception {
+        for (var path : new String[] {"/login", "/register", "/"}) {
+            var html = get(browser(), path).body();
+            assertThat(html).as(path).contains("또는 SNS 계정으로", "href=\"/oauth2/authorization/naver\"",
+                    "href=\"/oauth2/authorization/kakao\"", "href=\"/oauth2/authorization/google\"",
+                    "href=\"/oauth2/authorization/apple\"", "social-naver", "social-kakao", "social-google", "social-apple");
+        }
+        assertThat(get(browser(), "/login").body()).contains("네이버로 로그인", "애플로 로그인");
+        assertThat(get(browser(), "/register").body()).contains("또는 SNS 계정으로 가입", "카카오로 가입");
+        // The sidebar puts them two per row with names only.
+        assertThat(get(browser(), "/").body()).contains("grid-cols-2");
+        var css = get(browser(), "/site-ui/site.css").body();
+        assertThat(css).contains(".social-naver{background-color:#03c75a", ".social-kakao{background-color:#fee500",
+                ".social-apple{background-color:#000");
+    }
+
+    @Test
+    void aNewNaverUserIsSignedUpAtOnceWithAGeneratedUsernameAndSignsInAgainLater() throws Exception {
+        var group = groupRepository.findAll().stream().filter(candidate -> SignupGroups.CODE.equals(candidate.getCode()))
+                .findFirst().orElseGet(() -> groupRepository.save(new UserGroup(SignupGroups.CODE, "개인", null)));
+        var naver = user("naver-1001", "Naver.New@Example.com", "네이버새회원");
+        var browser = browser();
+
+        assertThat(signInWith(browser, "naver", naver)).isEqualTo("/");
+
+        var member = userByEmail("naver.new@example.com");
+        assertThat(member.getUsername()).matches("naver_[a-z0-9]{8}");
+        assertThat(member.hasPassword()).isFalse();
+        assertThat(member.getUsernameGenerated()).isTrue();
+        assertThat(member.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_group_members WHERE user_id = ? AND group_id = ?",
+                Long.class, member.getId(), group.getId())).isEqualTo(1);
+        var link = links.findByProviderAndProviderUserId("naver", "naver-1001").orElseThrow();
+        assertThat(link.getUser().getId()).isEqualTo(member.getId());
+        assertThat(link.getLastLoginAt()).isNotNull();
+        var home = get(browser, "/").body();
+        assertThat(home).contains("id=\"profile-card\"", "네이버새회원", member.getUsername());
+        assertThat(lastAudit("MEMBER_SOCIAL_REGISTER")).containsEntry("user_id", member.getId())
+                .containsEntry("detail", "username=" + member.getUsername() + ", provider=naver");
+        assertThat(lastAudit("SOCIAL_LOGIN_SUCCESS")).containsEntry("user_id", member.getId())
+                .containsEntry("detail", "provider=naver").containsEntry("path", "/login/oauth2/code/{provider}");
+        // The session keeps working on later requests (the guard's fingerprint of an account without a password).
+        assertThat(get(browser, "/my/profile").statusCode()).isEqualTo(200);
+
+        var users = userCount();
+        var again = browser();
+        assertThat(signInWith(again, "naver", naver)).isEqualTo("/");
+        assertThat(userCount()).isEqualTo(users);
+        assertThat(get(again, "/").body()).contains("네이버새회원");
+        // An account without a password cannot sign in with the username form.
+        assertThat(loginRedirect(browser(), member.getUsername(), "Anything!1")).isEqualTo("/login?error=true");
+    }
+
+    @Test
+    void kakaoWithoutAnEmailAsksForTheMissingDetailsFirst() throws Exception {
+        var browser = browser();
+        assertThat(signInWith(browser, "kakao", user("2002", null, "카카오회원"))).isEqualTo("/register/social");
+        // Nothing is signed in or created yet.
+        assertThat(get(browser, "/").body()).contains("id=\"login-card\"");
+        var page = get(browser, "/register/social");
+        assertThat(page.statusCode()).isEqualTo(200);
+        assertThat(page.body()).contains("카카오", "value=\"카카오회원\"", "아이디는 자동으로 만들어지며");
+
+        var invalid = new LinkedHashMap<String, String>();
+        invalid.put("nickname", "카카오회원");
+        invalid.put("email", "not-an-email");
+        var answer = submitForm(browser, "/register/social", "/register/social", invalid);
+        assertThat(answer.statusCode()).isEqualTo(200);
+        assertThat(answer.body()).contains("올바른 이메일 형식이 아닙니다.");
+
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("nickname", "카카오회원");
+        fields.put("email", "kakao.member@example.com");
+        assertThat(location(submitForm(browser, "/register/social", "/register/social", fields))).isEqualTo("/");
+        var member = userByEmail("kakao.member@example.com");
+        assertThat(member.getUsername()).startsWith("kakao_");
+        assertThat(get(browser, "/").body()).contains("카카오회원");
+        assertThat(links.findByProviderAndProviderUserId("kakao", "2002")).isPresent();
+        // The waiting sign-up is gone once used.
+        assertThat(location(get(browser, "/register/social"))).isEqualTo("/login?error=social-expired");
+    }
+
+    @Test
+    void aTakenNicknameIsLeftForTheMemberToChoose() throws Exception {
+        memberWithPassword("nick-owner");
+        var browser = browser();
+        assertThat(signInWith(browser, "naver", user("naver-1003", "naver.nick@example.com", "nick-owner-nick")))
+                .isEqualTo("/register/social");
+        var page = get(browser, "/register/social").body();
+        assertThat(page).contains("value=\"naver.nick@example.com\"").doesNotContain("value=\"nick-owner-nick\"");
+    }
+
+    @Test
+    void googleWithTheEmailOfAnExistingAccountLinksAfterItsPassword() throws Exception {
+        var existing = memberWithPassword("google-owner");
+        var google = user("google-sub-1", "google-owner@example.com", "구글이름");
+        var browser = browser();
+        var users = userCount();
+
+        assertThat(signInWith(browser, "google", google)).isEqualTo("/login/social/link");
+        var page = get(browser, "/login/social/link").body();
+        assertThat(page).contains("구글", "goo*********", "연동하고 로그인").doesNotContain("google-owner<");
+
+        var wrong = submitForm(browser, "/login/social/link", "/login/social/link", Map.of("password", "Wrong!pass9"));
+        assertThat(wrong.statusCode()).isEqualTo(200);
+        assertThat(wrong.body()).contains("비밀번호가 올바르지 않습니다.");
+        assertThat(lastAudit("LOGIN_FAILURE")).containsEntry("path", "/login/social/link").containsEntry("detail", "BAD_CREDENTIALS");
+        assertThat(links.findByProviderAndProviderUserId("google", "google-sub-1")).isEmpty();
+
+        assertThat(location(submitForm(browser, "/login/social/link", "/login/social/link", Map.of("password", PASSWORD))))
+                .isEqualTo("/");
+        assertThat(userCount()).isEqualTo(users);
+        assertThat(links.findByProviderAndProviderUserId("google", "google-sub-1").orElseThrow().getUser().getId())
+                .isEqualTo(existing.getId());
+        assertThat(get(browser, "/").body()).contains("google-owner-nick");
+        assertThat(lastAudit("MEMBER_SOCIAL_LINK")).containsEntry("user_id", existing.getId())
+                .containsEntry("detail", "username=google-owner, provider=google");
+
+        // Next time Google signs in straight away.
+        assertThat(signInWith(browser(), "google", google)).isEqualTo("/");
+    }
+
+    @Test
+    void anAdministratorsEmailIsNeverLinkedOrSignedIntoThroughSns() throws Exception {
+        var admin = memberWithPassword("sns-admin");
+        adminUserRepository.save(new AdminUser(admin, AdminRole.ADMIN));
+        var browser = browser();
+        assertThat(signInWith(browser, "google", user("google-sub-admin", "sns-admin@example.com", "관리자"))).isEqualTo("/login/social/link");
+        var page = get(browser, "/login/social/link").body();
+        assertThat(page).contains("관리자 계정에는 SNS를 연동할 수 없습니다.").doesNotContain("연동하고 로그인");
+        var refused = submitForm(browser, "/login/social/link", "/login/social/link", Map.of("password", PASSWORD));
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(links.findByProviderAndProviderUserId("google", "google-sub-admin")).isEmpty();
+
+        // Even a link made some other way does not sign an administrator in.
+        jdbcTemplate.update("INSERT INTO user_oauth_accounts (user_id, provider, provider_user_id, connected_at) "
+                + "VALUES (?, 'kakao', '9009', CURRENT_TIMESTAMP)", admin.getId());
+        assertThat(signInWith(browser(), "kakao", user("9009", null, "관리자"))).isEqualTo("/login?error=social-unavailable");
+    }
+
+    @Test
+    void appleAnswersWithAFormPostAndASignedClientSecret() throws Exception {
+        var browser = browser();
+        assertThat(signInWith(browser, "apple", user("apple-sub-1", "relay123@privaterelay.appleid.com", null)))
+                .isEqualTo("/register/social");
+        assertThat(PROVIDERS.lastAuthorization("apple")).containsEntry("response_mode", "form_post")
+                .containsKey("nonce");
+        assertThat(PROVIDERS.lastAuthorization("apple").get("scope")).contains("openid", "email", "name");
+        assertThat(PROVIDERS.appleSecretVerified()).isTrue();
+        assertThat(get(browser, "/register/social").body()).contains("애플", "value=\"relay123@privaterelay.appleid.com\"");
+
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("nickname", "애플회원");
+        fields.put("email", "relay123@privaterelay.appleid.com");
+        assertThat(location(submitForm(browser, "/register/social", "/register/social", fields))).isEqualTo("/");
+        assertThat(userByEmail("relay123@privaterelay.appleid.com").getUsername()).startsWith("apple_");
+        assertThat(lastAudit("MEMBER_SOCIAL_REGISTER")).containsEntry("detail",
+                "username=" + userByEmail("relay123@privaterelay.appleid.com").getUsername() + ", provider=apple");
+    }
+
+    @Test
+    void aMemberLinksAndUnlinksProvidersFromTheirPage() throws Exception {
+        var member = memberWithPassword("linking-member");
+        var browser = browser();
+        loginMember(browser, "linking-member", PASSWORD);
+        var page = get(browser, "/my/profile").body();
+        assertThat(page).contains("id=\"social-links\"", "action=\"/my/social/kakao/link\"", "연동하기");
+
+        PROVIDERS.nextUser("kakao", user("3003", "kakao-of-linking@example.com", "링크"));
+        var start = submitForm(browser, "/my/profile", "/my/social/kakao/link", Map.of());
+        assertThat(location(start)).isEqualTo("/oauth2/authorization/kakao");
+        assertThat(finishAtProvider(browser, "/oauth2/authorization/kakao")).isEqualTo("/my/profile?linked");
+
+        // Still signed in as the same member, with the link listed.
+        page = get(browser, "/my/profile?linked").body();
+        assertThat(page).contains("SNS 계정을 연동했습니다.", "kakao-of-linking@example.com", "action=\"/my/social/kakao/unlink\"");
+        assertThat(links.findByProviderAndProviderUserId("kakao", "3003").orElseThrow().getUser().getId()).isEqualTo(member.getId());
+        assertThat(lastAudit("MEMBER_SOCIAL_LINK")).containsEntry("user_id", member.getId())
+                .containsEntry("detail", "username=linking-member, provider=kakao");
+        // Signing in with Kakao now reaches the same account.
+        assertThat(signInWith(browser(), "kakao", user("3003", "kakao-of-linking@example.com", "링크"))).isEqualTo("/");
+
+        assertThat(location(submitForm(browser, "/my/profile", "/my/social/kakao/unlink", Map.of()))).isEqualTo("/my/profile?unlinked");
+        assertThat(links.findByProviderAndProviderUserId("kakao", "3003")).isEmpty();
+        assertThat(lastAudit("MEMBER_SOCIAL_UNLINK")).containsEntry("detail", "username=linking-member, provider=kakao");
+        assertThat(get(browser, "/my/profile?unlinked").body()).contains("SNS 연동을 해제했습니다.")
+                .contains("action=\"/my/social/kakao/link\"");
+    }
+
+    @Test
+    void anSnsAccountOfAnotherMemberCannotBeLinkedAndACancelledLinkLeavesTheMemberSignedIn() throws Exception {
+        signInWith(browser(), "naver", user("naver-owned", "naver.owned@example.com", "다른회원"));
+        memberWithPassword("second-linker");
+        var browser = browser();
+        loginMember(browser, "second-linker", PASSWORD);
+
+        PROVIDERS.nextUser("naver", user("naver-owned", "naver.owned@example.com", "다른회원"));
+        submitForm(browser, "/my/profile", "/my/social/naver/link", Map.of());
+        assertThat(finishAtProvider(browser, "/oauth2/authorization/naver")).isEqualTo("/my/profile?socialError=taken");
+        assertThat(get(browser, "/my/profile?socialError=taken").body()).contains("이미 다른 계정에 연동된 SNS 계정입니다.");
+
+        PROVIDERS.nextError("google", "access_denied");
+        submitForm(browser, "/my/profile", "/my/social/google/link", Map.of());
+        assertThat(finishAtProvider(browser, "/oauth2/authorization/google")).isEqualTo("/my/profile?socialError=failed");
+        assertThat(get(browser, "/my/profile").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void anAccountWithoutAPasswordConfirmsWithItsUsernameKeepsOneWayToSignInAndRenamesOnce() throws Exception {
+        var browser = browser();
+        assertThat(signInWith(browser, "naver", user("naver-solo", "naver.solo@example.com", "혼자회원"))).isEqualTo("/");
+        var member = userByEmail("naver.solo@example.com");
+        var page = get(browser, "/my/profile").body();
+        assertThat(page).contains("id=\"username-section\"", "비밀번호 설정", "id=\"confirmUsername\"", "id=\"withdrawUsername\"")
+                .doesNotContain("id=\"currentPassword\"");
+
+        // The only way to sign in cannot be removed.
+        assertThat(location(submitForm(browser, "/my/profile", "/my/social/naver/unlink", Map.of())))
+                .isEqualTo("/my/profile?socialError=last");
+        assertThat(links.findByProviderAndProviderUserId("naver", "naver-solo")).isPresent();
+
+        // Changes are confirmed with the username.
+        var update = new LinkedHashMap<String, String>();
+        update.put("nickname", "혼자회원2");
+        update.put("email", "naver.solo@example.com");
+        update.put("newPassword", "");
+        update.put("newPasswordConfirm", "");
+        update.put("confirmUsername", "someone-else");
+        var refused = submitForm(browser, "/my/profile", "/my/profile", update);
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains("확인을 위해 아이디를 정확히 입력하세요.");
+
+        // The generated username is replaced once.
+        assertThat(location(submitForm(browser, "/my/profile", "/my/username", Map.of("username", "solo-member"))))
+                .isEqualTo("/my/profile?usernameChanged");
+        var renamed = userRepository.findById(member.getId()).orElseThrow();
+        assertThat(renamed.getUsername()).isEqualTo("solo-member");
+        assertThat(renamed.getUsernameGenerated()).isFalse();
+        page = get(browser, "/my/profile?usernameChanged").body();
+        assertThat(page).contains("아이디를 바꿨습니다.", "solo-member").doesNotContain("id=\"username-section\"");
+        assertThat(lastAudit("MEMBER_USERNAME_CHANGE")).containsEntry("user_id", member.getId());
+        var again = submitForm(browser, "/my/profile", "/my/username", Map.of("username", "solo-again"));
+        assertThat(again.statusCode()).isEqualTo(200);
+        assertThat(userRepository.findById(member.getId()).orElseThrow().getUsername()).isEqualTo("solo-member");
+
+        // Setting a password (confirmed with the username) enables the username form login.
+        update.put("confirmUsername", "solo-member");
+        update.put("newPassword", PASSWORD);
+        update.put("newPasswordConfirm", PASSWORD);
+        assertThat(location(submitForm(browser, "/my/profile", "/my/profile", update))).isEqualTo("/my/profile?updated");
+        loginMember(browser(), "solo-member", PASSWORD);
+        // With a password, the SNS link may now go.
+        assertThat(location(submitForm(browser, "/my/profile", "/my/social/naver/unlink", Map.of()))).isEqualTo("/my/profile?unlinked");
+    }
+
+    @Test
+    void aWithdrawnOrBlockedMemberCannotSignInThroughSns() throws Exception {
+        var browser = browser();
+        assertThat(signInWith(browser, "naver", user("naver-leaving", "naver.leaving@example.com", "떠날회원"))).isEqualTo("/");
+        var member = userByEmail("naver.leaving@example.com");
+        var withdraw = submitForm(browser, "/my/profile", "/my/withdraw", Map.of("withdrawUsername", member.getUsername()));
+        assertThat(location(withdraw)).isEqualTo("/login?withdrawn");
+        assertThat(signInWith(browser(), "naver", user("naver-leaving", "naver.leaving@example.com", "떠날회원")))
+                .isEqualTo("/login?error=social-unavailable");
+
+        signInWith(browser(), "kakao", user("4004", "kakao.blocked@example.com", "막힌회원"));
+        var blocked = userByEmail("kakao.blocked@example.com");
+        blocked.setStatus(MemberStatus.BLOCKED);
+        userRepository.save(blocked);
+        var page = browser();
+        assertThat(signInWith(page, "kakao", user("4004", "kakao.blocked@example.com", "막힌회원")))
+                .isEqualTo("/login?error=social-unavailable");
+        assertThat(get(page, "/login?error=social-unavailable").body()).contains("이 SNS 계정으로는 로그인할 수 없습니다.");
+    }
+
+    @Test
+    void aCancelledSignInAndMissingWaitingAccountGoBackToTheLoginPage() throws Exception {
+        PROVIDERS.nextError("naver", "access_denied");
+        var browser = browser();
+        assertThat(finishAtProvider(browser, "/oauth2/authorization/naver")).isEqualTo("/login?error=social");
+        assertThat(get(browser, "/login?error=social").body()).contains("SNS 로그인을 완료하지 못했습니다.");
+        assertThat(location(get(browser(), "/register/social"))).isEqualTo("/login?error=social-expired");
+        assertThat(location(get(browser(), "/login/social/link"))).isEqualTo("/login?error=social-expired");
+
+        // Cancelling drops the waiting account.
+        assertThat(signInWith(browser, "kakao", user("5005", null, "취소회원"))).isEqualTo("/register/social");
+        assertThat(location(submitForm(browser, "/register/social", "/login/social/cancel", Map.of()))).isEqualTo("/login");
+        assertThat(location(get(browser, "/register/social"))).isEqualTo("/login?error=social-expired");
+    }
+}

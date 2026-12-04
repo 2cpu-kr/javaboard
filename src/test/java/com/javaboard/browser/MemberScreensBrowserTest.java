@@ -10,7 +10,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.nio.file.Path;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,8 +26,6 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
 
     private static final String PASSWORD = "Br0wser!pass";
     private static final String NEW_PASSWORD = "Br0wser!new2";
-    private static final Path SCREENSHOTS = Path.of("build/browser-screenshots");
-
     @Autowired
     private UserRepository userRepository;
 
@@ -125,9 +122,5 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
             var box = controls.nth(i).boundingBox();
             assertThat(box.height).as(name + ": height of control " + i).isGreaterThanOrEqualTo(44);
         }
-    }
-
-    private void screenshot(String name) {
-        page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve(name + ".png")).setFullPage(true));
     }
 }

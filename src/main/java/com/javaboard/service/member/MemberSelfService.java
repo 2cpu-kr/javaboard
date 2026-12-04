@@ -3,56 +3,48 @@ package com.javaboard.service.member;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
-import com.javaboard.domain.member.UserGroupMember;
 import com.javaboard.domain.member.UserProfile;
 import com.javaboard.dto.member.MemberProfileView;
 import com.javaboard.dto.member.ProfileForm;
 import com.javaboard.dto.member.RegisterForm;
+import com.javaboard.dto.member.WithdrawForm;
 import com.javaboard.exception.BusinessException;
-import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.DisplayTime;
-import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
 
 /**
- * What members do with their own account: sign up, change their profile and withdraw. Changes made by
+ * What members do with their own account: sign up, change their profile (and a username generated at SNS sign-up)
+ * and withdraw. SNS sign-up and links are {@link MemberSocialService}. Changes made by
  * administrators are {@link MemberAdminService}. Every change is audited in the same transaction, with the member as
  * actor and target.
  */
 @Service
 public class MemberSelfService {
 
-    /**
-     * New members join this group when an administrator has created it and it is active; otherwise they join none.
-     * Groups are never created here (administrators define them all).
-     */
-    public static final String SIGNUP_GROUP_CODE = "INDIVIDUAL";
     public static final String WRONG_PASSWORD = "비밀번호가 올바르지 않습니다.";
+    public static final String PASSWORD_REQUIRED = "비밀번호를 입력하세요.";
+    public static final String CONFIRM_USERNAME = "확인을 위해 아이디를 정확히 입력하세요.";
 
     private final AccountService accountService;
     private final MemberLookup members;
     private final UserProfileRepository profileRepository;
-    private final UserGroupRepository groupRepository;
+    private final SignupGroups signupGroups;
     private final AuditRecorder auditRecorder;
-    private final EntityManager entityManager;
     private final DisplayTime displayTime;
 
     public MemberSelfService(AccountService accountService, MemberLookup members, UserProfileRepository profileRepository,
-                             UserGroupRepository groupRepository, AuditRecorder auditRecorder,
-                             EntityManager entityManager, DisplayTime displayTime) {
+                             SignupGroups signupGroups, AuditRecorder auditRecorder, DisplayTime displayTime) {
         this.accountService = accountService;
         this.members = members;
         this.profileRepository = profileRepository;
-        this.groupRepository = groupRepository;
+        this.signupGroups = signupGroups;
         this.auditRecorder = auditRecorder;
-        this.entityManager = entityManager;
         this.displayTime = displayTime;
     }
 
@@ -65,9 +57,7 @@ public class MemberSelfService {
         var account = accountService.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail(),
                 AccountService.NICKNAME_TAKEN);
         var user = account.user();
-        // Memberships use the user's id as part of their key, so persist them instead of merging.
-        groupRepository.findAllByCodeInAndIsActiveTrue(List.of(SIGNUP_GROUP_CODE))
-                .forEach(group -> entityManager.persist(new UserGroupMember(user, group)));
+        signupGroups.join(user);
         auditRecorder.recordMemberAction(AuditAction.MEMBER_REGISTER, user);
         return user;
     }
@@ -77,17 +67,18 @@ public class MemberSelfService {
         var user = requireActive(userId);
         var profile = requireProfile(user);
         return new MemberProfileView(user.getUsername(), profile.getNickname(), profile.getEmail(),
-                displayTime.format(user.getCreatedAt()));
+                displayTime.format(user.getCreatedAt()), user.hasPassword(), Boolean.TRUE.equals(user.getUsernameGenerated()));
     }
 
     /**
-     * Saves the nickname, email and (when given) a new password after checking the current password. Other sessions
-     * of the member end when the password changes; this one stays signed in. Nothing is audited when nothing changed.
+     * Saves the nickname, email and (when given) a new password after checking the current password (or the username,
+     * for an account without a password, which gets its first). Other sessions of the member end when the password
+     * changes; this one stays signed in. Nothing is audited when nothing changed.
      */
     @Transactional
     public void updateProfile(Long userId, ProfileForm form) {
         var user = requireActive(userId);
-        requirePassword(user, form.getCurrentPassword(), "currentPassword");
+        requireIdentity(user, form.getCurrentPassword(), "currentPassword", form.getConfirmUsername(), "confirmUsername");
         var profile = requireProfile(user);
         boolean changed = accountService.changeNickname(profile, form.getNickname());
         changed |= accountService.changeEmail(profile, form.getEmail());
@@ -101,16 +92,28 @@ public class MemberSelfService {
     }
 
     /**
-     * Withdraws the member after checking the password (soft delete): the account turns WITHDRAWN, can no longer sign
-     * in, and its sessions end. The data stays until an administrator purges it.
+     * Withdraws the member after checking the password, or the username for an account without one (soft delete):
+     * the account turns WITHDRAWN, can no longer sign in, and its sessions end. The data (SNS links included) stays
+     * until an administrator purges it.
      */
     @Transactional
-    public void withdraw(Long userId, String password) {
+    public void withdraw(Long userId, WithdrawForm form) {
         var user = requireActive(userId);
-        requirePassword(user, password, "password");
+        requireIdentity(user, form.getPassword(), "password", form.getWithdrawUsername(), "withdrawUsername");
         user.setStatus(MemberStatus.WITHDRAWN);
         user.setWithdrawnAt(Instant.now());
         auditRecorder.recordMemberAction(AuditAction.MEMBER_WITHDRAW, user);
+    }
+
+    /**
+     * Replaces the username generated at SNS sign-up with one the member chose; allowed once, and only for such an
+     * account. The new username must be free (usernames of withdrawn accounts stay taken).
+     */
+    @Transactional
+    public void changeUsername(Long userId, String username) {
+        var user = requireActive(userId);
+        accountService.changeGeneratedUsername(user, username);
+        auditRecorder.recordMemberAction(AuditAction.MEMBER_USERNAME_CHANGE, user);
     }
 
     /** The signed-in member; administrators (404) and accounts that are no longer active (403) are refused. */
@@ -127,9 +130,23 @@ public class MemberSelfService {
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "회원 정보를 찾을 수 없습니다."));
     }
 
-    private void requirePassword(User user, String rawPassword, String field) {
+    /**
+     * Confirms a sensitive change: the password, or for an account without one (SNS sign-up) the username typed again
+     * (errors go to {@code passwordField} or {@code usernameField}).
+     */
+    private void requireIdentity(User user, String rawPassword, String passwordField, String confirmUsername,
+                                 String usernameField) {
+        if (!user.hasPassword()) {
+            if (!user.getUsername().equals(confirmUsername)) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, usernameField, CONFIRM_USERNAME);
+            }
+            return;
+        }
+        if (rawPassword == null || rawPassword.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, passwordField, PASSWORD_REQUIRED);
+        }
         if (!accountService.passwordMatches(user, rawPassword)) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, field, WRONG_PASSWORD);
+            throw new BusinessException(HttpStatus.BAD_REQUEST, passwordField, WRONG_PASSWORD);
         }
     }
 }

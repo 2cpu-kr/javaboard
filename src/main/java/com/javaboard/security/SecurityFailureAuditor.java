@@ -72,7 +72,18 @@ public class SecurityFailureAuditor {
     }
 
     private void record(HttpServletRequest request, AuditAction action, String path, String reason) {
-        String ipAddress = request.getRemoteAddr();
+        record(action, path, reason, request.getRemoteAddr(), userAgent(request));
+    }
+
+    /**
+     * Records a failed password check made outside the login form (e.g. confirming an SNS link with the existing
+     * account's password), under the same per-address cap. {@code path} must be a fixed path, never the raw request.
+     */
+    public void recordLoginFailure(String path, String reason, String ipAddress, String userAgent) {
+        record(AuditAction.LOGIN_FAILURE, path, reason, ipAddress, userAgent);
+    }
+
+    private void record(AuditAction action, String path, String reason, String ipAddress, String userAgent) {
         int recent = recordsByIp.increment(ipAddress);
         if (recent > maxRecordsPerIpPerMinute) {
             if (recent == maxRecordsPerIpPerMinute + 1) {
@@ -81,7 +92,6 @@ public class SecurityFailureAuditor {
             }
             return;
         }
-        String userAgent = userAgent(request);
         try {
             auditRecorder.recordSecurityFailure(action, path, reason, ipAddress, userAgent);
         } catch (RuntimeException exception) {
@@ -91,7 +101,7 @@ public class SecurityFailureAuditor {
     }
 
     /** The User-Agent header, cut to a safe length and without control characters, for the audit log. */
-    static String userAgent(HttpServletRequest request) {
+    public static String userAgent(HttpServletRequest request) {
         String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
         if (userAgent == null) {
             return null;

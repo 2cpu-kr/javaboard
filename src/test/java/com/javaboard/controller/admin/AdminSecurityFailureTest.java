@@ -89,7 +89,7 @@ class AdminSecurityFailureTest extends AdminWebTestSupport {
             var errorPage = client.send(htmlRequest(location.getPath() + "?" + location.getQuery()).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(errorPage.statusCode()).isEqualTo(200);
-            assertThat(errorPage.body()).containsSubsequence("class=\"login-error\" role=\"alert\"", message, "<form");
+            assertThat(errorPage.body()).containsSubsequence("login-error", "role=\"alert\"", message, "<form");
             assertSecurityAudit("LOGIN_FAILURE", "/login", "BAD_CREDENTIALS");
         }
     }

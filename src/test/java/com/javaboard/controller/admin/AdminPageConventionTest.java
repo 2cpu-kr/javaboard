@@ -31,7 +31,6 @@ class AdminPageConventionTest extends AdminWebTestSupport {
                 .map(bean -> ClassUtils.getUserClass(bean.getClass()))
                 .filter(type -> type.getPackageName().startsWith("com.javaboard.controller.admin"))
                 .filter(type -> !type.isAnnotationPresent(RestController.class))
-                .filter(type -> type != AdminLoginPageController.class)
                 .toList();
 
         assertThat(pages).hasSizeGreaterThanOrEqualTo(7)

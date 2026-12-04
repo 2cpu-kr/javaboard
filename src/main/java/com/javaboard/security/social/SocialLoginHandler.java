@@ -1,0 +1,149 @@
+package com.javaboard.security.social;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.security.LandingPageSuccessHandler;
+import com.javaboard.security.LastLoginSuccessHandler;
+import com.javaboard.security.SessionSignIn;
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.member.LastLoginService;
+import com.javaboard.service.member.MemberSocialService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.web.DefaultRedirectStrategy;
+import org.springframework.security.web.RedirectStrategy;
+import org.springframework.security.web.authentication.AuthenticationFailureHandler;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+
+/**
+ * What happens when an SNS provider sends the browser back. The provider's sign-in never stays in the session as it
+ * is: the browser is either signed in as the linked member (like a form login) or left signed out with the SNS account
+ * waiting ({@link SocialSession}) for one of the next pages.
+ * <ul>
+ *   <li>a member linking from their page: the SNS account is linked, the member stays signed in;</li>
+ *   <li>linked: sign in, unless the account is not ACTIVE or is an administrator ({@code /login?error=social-unavailable});</li>
+ *   <li>an account has the same email: the link page asks for its password;</li>
+ *   <li>new: sign up at once when the provider shared a usable email and nickname, else the sign-up page asks.</li>
+ * </ul>
+ * A provider error or a cancelled sign-in goes back to the login page ({@code ?error=social}), or to the member's page
+ * when they were linking.
+ */
+@Component
+public class SocialLoginHandler implements AuthenticationSuccessHandler, AuthenticationFailureHandler {
+
+    public static final String SIGNUP_PAGE = "/register/social";
+    public static final String LINK_PAGE = "/login/social/link";
+    public static final String MY_PAGE = "/my/profile";
+    static final String FAILED = "/login?error=social";
+    static final String UNAVAILABLE = "/login?error=social-unavailable";
+    private static final Logger log = LoggerFactory.getLogger(SocialLoginHandler.class);
+
+    private final SocialProviders providers;
+    private final MemberSocialService memberSocialService;
+    private final SessionSignIn sessionSignIn;
+    private final LastLoginService lastLoginService;
+    private final AuditRecorder auditRecorder;
+    private final RedirectStrategy redirects = new DefaultRedirectStrategy();
+
+    public SocialLoginHandler(SocialProviders providers, MemberSocialService memberSocialService,
+                              SessionSignIn sessionSignIn, LastLoginService lastLoginService, AuditRecorder auditRecorder) {
+        this.providers = providers;
+        this.memberSocialService = memberSocialService;
+        this.sessionSignIn = sessionSignIn;
+        this.lastLoginService = lastLoginService;
+        this.auditRecorder = auditRecorder;
+    }
+
+    @Override
+    public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
+                                        Authentication authentication) throws IOException {
+        var token = (OAuth2AuthenticationToken) authentication;
+        var provider = providers.find(token.getAuthorizedClientRegistrationId()).orElseThrow();
+        var profile = provider.profile(token.getPrincipal());
+        // Whatever follows, the provider's own sign-in must not stay in the session.
+        sessionSignIn.signOut(request, response);
+        if (profile.providerUserId() == null || profile.providerUserId().isBlank()) {
+            log.warn("The {} sign-in answer had no user id", provider.id());
+            redirects.sendRedirect(request, response, FAILED);
+            return;
+        }
+        var linkingMember = SocialSession.takeLinkRequest(request, provider.id());
+        if (linkingMember.isPresent()) {
+            redirects.sendRedirect(request, response, link(request, response, linkingMember.get(), profile));
+            return;
+        }
+        var resolution = memberSocialService.resolve(profile);
+        switch (resolution.outcome()) {
+            case LINKED -> redirects.sendRedirect(request, response, signIn(request, response, resolution.userId(), profile));
+            case EMAIL_IN_USE -> {
+                SocialSession.hold(request, profile);
+                redirects.sendRedirect(request, response, LINK_PAGE);
+            }
+            case NEW -> {
+                var member = memberSocialService.registerIfComplete(profile);
+                if (member.isPresent()) {
+                    redirects.sendRedirect(request, response, signIn(request, response, member.get().getId(), profile));
+                } else {
+                    SocialSession.hold(request, profile);
+                    redirects.sendRedirect(request, response, SIGNUP_PAGE);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
+                                        AuthenticationException exception) throws IOException {
+        // A member who was linking is still signed in (the failed attempt did not replace their session's sign-in).
+        var registrationId = request.getRequestURI().substring(request.getRequestURI().lastIndexOf('/') + 1);
+        var linking = SocialSession.takeLinkRequest(request, registrationId).isPresent();
+        redirects.sendRedirect(request, response, linking ? MY_PAGE + "?socialError=failed" : FAILED);
+    }
+
+    /**
+     * Signs the browser in as the member through the SNS account and records it like a form sign-in; returns where to
+     * go next. Shared with the sign-up and link pages, which finish an SNS sign-in.
+     */
+    public String signIn(HttpServletRequest request, HttpServletResponse response, Long userId, SocialProfile profile) {
+        var principal = sessionSignIn.principal(userId).orElse(null);
+        if (principal == null || !principal.isEnabled() || principal.getAdminUserId() != null) {
+            return UNAVAILABLE;
+        }
+        sessionSignIn.signIn(request, response, principal);
+        SocialSession.clearPending(request);
+        try {
+            memberSocialService.recordSignIn(profile);
+        } catch (RuntimeException e) {
+            log.warn("Could not record the SNS sign-in time for user id {}", userId, e);
+        }
+        LastLoginSuccessHandler.record(lastLoginService, auditRecorder, request, principal,
+                AuditAction.SOCIAL_LOGIN_SUCCESS, "provider=" + profile.provider());
+        return LandingPageSuccessHandler.MEMBER_HOME;
+    }
+
+    private String link(HttpServletRequest request, HttpServletResponse response, Long userId, SocialProfile profile) {
+        String result;
+        try {
+            memberSocialService.link(userId, profile);
+            result = MY_PAGE + "?linked";
+        } catch (BusinessException e) {
+            result = MY_PAGE + "?socialError=" + (MemberSocialService.IDENTITY_TAKEN.equals(e.getMessage()) ? "taken" : "linked");
+        }
+        // Back to the member's own sign-in (the provider's sign-in replaced it for this request).
+        var principal = sessionSignIn.principal(userId).filter(DatabaseUserPrincipal::isEnabled);
+        if (principal.isEmpty()) {
+            return UNAVAILABLE;
+        }
+        sessionSignIn.signIn(request, response, principal.get());
+        return result;
+    }
+}

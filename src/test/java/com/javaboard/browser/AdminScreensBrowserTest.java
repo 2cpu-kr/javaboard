@@ -19,7 +19,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.nio.file.Path;
 
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -81,8 +80,7 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         assertThat(create).isVisible();
         // Required fields carry the red * (code, name), the optional description does not.
         assertThat(create.locator(".required-mark")).hasCount(2);
-        page.screenshot(new Page.ScreenshotOptions()
-                .setPath(Path.of("build/browser-screenshots/admin-group-create.png")));
+        screenshot("admin-group-create");
         create.locator("input[name=code]").fill("x");
         create.locator("input[name=name]").fill("잘못된코드");
         page.locator("#create-submit").click();
