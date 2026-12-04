@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import static com.javaboard.support.TestHtml.unversioned;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -738,7 +739,7 @@ class MemberManagementTest {
             login(client, "members-admin");
             var response = client.send(htmlRequest(path).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).isEqualTo(200);
-            return response.body();
+            return unversioned(response.body());
         }
     }
 

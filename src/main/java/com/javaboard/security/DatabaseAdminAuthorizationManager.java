@@ -32,6 +32,10 @@ public class DatabaseAdminAuthorizationManager implements AuthorizationManager<R
                 || principal.getAdminUserId() == null) {
             return new AuthorizationDecision(false);
         }
+        // CredentialSessionGuard already read the account for this session request.
+        if (context.getRequest().getAttribute(CredentialSessionGuard.ADMIN_ACCESS_ATTRIBUTE) instanceof Boolean checked) {
+            return new AuthorizationDecision(checked);
+        }
         // A browser session may predate revocation of the account or its administrator role.
         return new AuthorizationDecision(repository.existsByIdAndUser_IdAndIsActiveTrueAndUser_StatusAndAdminRoleIn(
                 principal.getAdminUserId(), principal.getUserId(), "ACTIVE", ADMIN_ROLES));

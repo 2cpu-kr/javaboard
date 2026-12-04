@@ -8,3 +8,7 @@ javaboard:
       max-failures-per-ip: 100000
     audit:
       max-failures-per-ip-per-minute: 100000
+  # Tests change settings and audit rows directly and check the effect at once.
+  admin:
+    page-size-cache-ttl: 0s
+    audit-total-cache-ttl: 0s

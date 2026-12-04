@@ -19,6 +19,7 @@
 - 비밀번호가 바뀌면 그 계정의 기존 로그인 세션은 다음 요청에서 끊김(관리자·회원 공통). 로그인 시 세션에 비밀번호 해시의 SHA-256 지문을 저장하고 요청마다 DB와 비교. 본인이 자기 비밀번호를 바꾼 경우 그 화면의 세션만 유지. 로그인 때 지문을 저장하지 못하면 로그인 실패(`/login?error=true`)로 처리하고, 지문 없이 로그인된 세션은 끊음
 - 계정이 `ACTIVE`가 아니게 되면(차단·탈퇴) 그 계정의 기존 로그인 세션도 다음 요청에서 끊김(관리자·회원 공통)
 - 로그인 시도 제한(폼 로그인·HTTP Basic 공통): 한 계정이 연속 5회 실패하면 15분간 잠금(`users.failed_login_count`, `users.locked_until`, 로그인 성공 시 횟수 초기화). 한 IP에서 15분 안에 20회 실패하면 그 IP는 남은 시간 동안 모든 계정 로그인 불가(서버 메모리, 인스턴스별). 잠긴 동안은 맞는 비밀번호도 거부하고 `LOGIN_FAILURE`(`ACCOUNT_LOCKED`)로 기록, 로그인 화면은 잠금 안내 문구 표시. 값은 `javaboard.security.login.*` 설정
+- 성공한 로그인(주로 HTTP Basic)은 5분 동안 기억해 같은 아이디·비밀번호로 다시 오면 BCrypt 확인을 생략. 비밀번호 자체는 저장하지 않고(HMAC 키), 쓸 때마다 계정이 `ACTIVE`이고 비밀번호가 그대로인지 확인하므로 비밀번호 변경·차단·탈퇴는 즉시 반영(`javaboard.security.login.success-cache-ttl`)
 - 비밀번호 규칙: 공백 없이 8~72자, 영문·숫자·특수문자를 각각 1자 이상 포함(관리자·회원 공통)
 - 로그인 IP는 서버가 받은 접속 주소(`getRemoteAddr`) 그대로 기록. 개발 기본값에서는 프록시 뒤라면 프록시 주소가 기록됨. 운영 프로필(`prod`)은 내부망 프록시가 보낸 `X-Forwarded-For`만 믿어 실제 접속 주소를 기록
 - 관리자 권한은 `admin_users`(`admin_role`, `is_active`), 리소스 접근 정책은 `acl_policies`(`ALLOW`/`DENY`, `priority`), IP/사용자 차단은 `access_blocks`(`expires_at`)로 제어
@@ -28,4 +29,6 @@
 - 관리자 행위 이력은 `admin_access_logs`, 일별 순방문자(UV)는 `visit_logs` 및 `daily_visit_stats`로 집계
 - 폼 로그인 성공은 `LOGIN_SUCCESS`로 감사 기록(누가·언제·어느 IP·User-Agent). 관리자·회원 모두 기록하며 회원은 `admin_user_id`가 비어 있음. 업무 변경이 없으므로 별도 트랜잭션(`REQUIRES_NEW`)이고, 기록 실패가 로그인을 막지 않음. 비밀번호·요청 내용은 남기지 않음. 요청마다 인증하는 HTTP Basic(API)은 기록하지 않음. 대시보드의 "최근 24시간 성공 작업"에 로그인 성공도 포함
 - 보안 실패(`LOGIN_FAILURE`, `ACCESS_DENIED`) 감사 기록은 IP별로 1분에 30건까지만 저장하고, 넘는 것은 애플리케이션 로그에 한 번 경고만 남김(익명 요청으로 감사 테이블을 채우는 공격 방지, `javaboard.security.audit.max-failures-per-ip-per-minute`)
+- 감사 로그 전체 건수(페이지 번호, 대시보드 "전체 감사 로그")는 30초 동안 재사용하므로 최대 30초 늦게 반영될 수 있음. 목록의 행 자체는 항상 최신(`javaboard.admin.audit-total-cache-ttl`)
+- 목록 건수 설정(`admin.page_size`)은 60초 동안 메모리에 두고, 설정 화면에서 저장하면 즉시 반영(다른 서버 인스턴스는 최대 60초 뒤, `javaboard.admin.page-size-cache-ttl`)
 - 사이트 설정은 `site_settings` 키-값 테이블로 관리하며 초기 시드는 앱 기동 시 멱등하게 처리

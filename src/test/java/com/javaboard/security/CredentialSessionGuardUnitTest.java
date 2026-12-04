@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.repository.member.SessionAccount;
 import com.javaboard.repository.member.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -47,7 +48,7 @@ class CredentialSessionGuardUnitTest {
 
     @Test
     void aSessionEndedByAParallelRequestSignsThisRequestOutInsteadOfFailing() {
-        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActiveSessionAccount(USER_ID)).thenReturn(Optional.of(new SessionAccount("$2a$new", 2L)));
         var session = new MockHttpSession() {
             @Override
             public Object getAttribute(String name) {
@@ -84,7 +85,7 @@ class CredentialSessionGuardUnitTest {
 
     @Test
     void aStaleSessionIsCheckedEvenWhenTheUrlEndsLikeAFile() throws Exception {
-        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActiveSessionAccount(USER_ID)).thenReturn(Optional.of(new SessionAccount("$2a$new", 2L)));
         var session = new MockHttpSession();
         session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, CredentialSessionGuard.fingerprint("$2a$old"));
         var request = new MockHttpServletRequest("PUT", "/api/admin/settings/site.logo.svg");
@@ -141,7 +142,7 @@ class CredentialSessionGuardUnitTest {
         RequestContextHolder.resetRequestAttributes();
 
         // The new hash is already committed, but afterCompletion has not run for the editing request yet.
-        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActiveSessionAccount(USER_ID)).thenReturn(Optional.of(new SessionAccount("$2a$new", 2L)));
         var parallel = new MockHttpServletRequest("GET", "/admin/dashboard");
         parallel.setSession(session);
         guard.filter().doFilter(parallel, new MockHttpServletResponse(), new MockFilterChain());
@@ -166,7 +167,7 @@ class CredentialSessionGuardUnitTest {
 
     @Test
     void aSignedInSessionWithoutAFingerprintIsEndedInsteadOfTrusted() throws Exception {
-        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActiveSessionAccount(USER_ID)).thenReturn(Optional.of(new SessionAccount("$2a$new", 2L)));
         var session = new MockHttpSession();
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl());
         var request = new MockHttpServletRequest("GET", "/admin/dashboard");
@@ -211,6 +212,23 @@ class CredentialSessionGuardUnitTest {
         assertThat(failure.get()).isInstanceOf(AuthenticationServiceException.class);
         assertThat(session.isInvalid()).isTrue();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void aPassedCheckTellsTheAdministratorCheckWhatTheSameQueryFound() throws Exception {
+        for (var adminUserId : new Long[] {2L, null, 99L}) {
+            when(userRepository.findActiveSessionAccount(USER_ID)).thenReturn(Optional.of(new SessionAccount("$2a$new", adminUserId)));
+            var session = new MockHttpSession();
+            session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, CredentialSessionGuard.fingerprint("$2a$new"));
+            var request = new MockHttpServletRequest("GET", "/admin/dashboard");
+            request.setSession(session);
+            signIn();
+
+            guard.filter().doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
+
+            // signIn() uses administrator id 2.
+            assertThat(request.getAttribute(CredentialSessionGuard.ADMIN_ACCESS_ATTRIBUTE)).isEqualTo(Long.valueOf(2L).equals(adminUserId));
+        }
     }
 
     private MockHttpSession sessionWithOldFingerprint() {

@@ -8,8 +8,8 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Counts events per key within a fixed window that starts at the key's first event. Kept in memory, so each server
  * instance counts on its own and counts restart with the server. The number of keys is capped so that a flood of
- * distinct keys cannot exhaust memory: expired windows are dropped first, and when the map is still full, new keys
- * are not tracked while the keys already counted keep their counts.
+ * distinct keys cannot exhaust memory: expired windows are dropped first (at most once a second), and when the map
+ * is still full, new keys are not tracked while the keys already counted keep their counts.
  */
 final class WindowedCounter {
 
@@ -20,6 +20,8 @@ final class WindowedCounter {
     private final int maxKeys;
     private final Clock clock;
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
+    /** When the full map was last swept; sweeps happen at most once a second so a key flood costs little CPU. */
+    private volatile Instant lastSweep = Instant.MIN;
 
     WindowedCounter(Duration window, int maxKeys, Clock clock) {
         this.window = window;
@@ -34,7 +36,10 @@ final class WindowedCounter {
         }
         var now = clock.instant();
         if (!windows.containsKey(key) && windows.size() >= maxKeys) {
-            windows.values().removeIf(existing -> isExpired(existing, now));
+            if (now.isAfter(lastSweep.plusSeconds(1))) {
+                lastSweep = now;
+                windows.values().removeIf(existing -> isExpired(existing, now));
+            }
             if (windows.size() >= maxKeys) {
                 return 0;
             }

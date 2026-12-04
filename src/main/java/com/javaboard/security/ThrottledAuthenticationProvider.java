@@ -9,15 +9,20 @@ import org.springframework.security.web.authentication.WebAuthenticationDetails;
 /**
  * Puts {@link LoginAttemptLimiter} in front of the password check, so form login and HTTP Basic share one limit.
  * A refused attempt fails with {@link LockedException} before the password is checked, and is not counted again.
+ * A username and password that signed in recently are answered from {@link RecentAuthenticationCache} without
+ * another BCrypt check.
  */
 public class ThrottledAuthenticationProvider implements AuthenticationProvider {
 
     private final AuthenticationProvider delegate;
     private final LoginAttemptLimiter limiter;
+    private final RecentAuthenticationCache recent;
 
-    public ThrottledAuthenticationProvider(AuthenticationProvider delegate, LoginAttemptLimiter limiter) {
+    public ThrottledAuthenticationProvider(AuthenticationProvider delegate, LoginAttemptLimiter limiter,
+                                           RecentAuthenticationCache recent) {
         this.delegate = delegate;
         this.limiter = limiter;
+        this.recent = recent;
     }
 
     @Override
@@ -28,10 +33,15 @@ public class ThrottledAuthenticationProvider implements AuthenticationProvider {
         if (limiter.isLocked(username, ipAddress)) {
             throw new LockedException("Too many failed sign-in attempts");
         }
+        var cached = recent.find(authentication);
+        if (cached != null) {
+            return cached;
+        }
         try {
             var result = delegate.authenticate(authentication);
             if (result != null) {
                 limiter.recordSuccess(username);
+                recent.remember(authentication, result);
             }
             return result;
         } catch (AuthenticationException e) {

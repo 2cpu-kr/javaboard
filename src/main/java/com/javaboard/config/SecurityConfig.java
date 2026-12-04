@@ -6,6 +6,7 @@ import com.javaboard.security.LastLoginSuccessHandler;
 import com.javaboard.security.LoginAttemptLimiter;
 import com.javaboard.security.ProblemAccessDeniedHandler;
 import com.javaboard.security.ProblemAuthenticationEntryPoint;
+import com.javaboard.security.RecentAuthenticationCache;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
 import com.javaboard.service.audit.AdminAccessLogService;
@@ -32,6 +33,7 @@ import org.springframework.security.web.authentication.ExceptionMappingAuthentic
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
 import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
@@ -61,10 +63,10 @@ public class SecurityConfig {
     /** Password check behind the sign-in attempt limit, shared by form login and HTTP Basic. */
     @Bean
     AuthenticationProvider authenticationProvider(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder,
-                                                  LoginAttemptLimiter limiter) {
+                                                  LoginAttemptLimiter limiter, RecentAuthenticationCache recent) {
         var passwordCheck = new DaoAuthenticationProvider(userDetailsService);
         passwordCheck.setPasswordEncoder(passwordEncoder);
-        return new ThrottledAuthenticationProvider(passwordCheck, limiter);
+        return new ThrottledAuthenticationProvider(passwordCheck, limiter, recent);
     }
 
     @Bean
@@ -97,6 +99,9 @@ public class SecurityConfig {
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
         var paths = PathPatternRequestMatcher.withDefaults();
+        // Served from src/main/resources/static, also under their content-hashed names (admin-<md5>.css).
+        RequestMatcher adminAssets = paths.matcher(HttpMethod.GET, "/admin/*-ui/**");
+        RequestMatcher loginStyles = paths.matcher(HttpMethod.GET, "/login*.css");
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
         var html = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
@@ -114,16 +119,27 @@ public class SecurityConfig {
                 .addFilterAfter(credentialGuard.filter(), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/login", "/login.css").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/login").permitAll()
+                        .requestMatchers(loginStyles).permitAll()
+                        // Page scripts and styles hold no data: any signed-in user may load them, without the
+                        // per-request administrator lookup below.
+                        .requestMatchers(adminAssets).authenticated()
                         .requestMatchers(swaggerUi).permitAll()
                         .requestMatchers("/admin/**").access(adminAuthorization)
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
                 // Only this app's own scripts and styles may run on its pages, so a stray injected tag cannot
                 // load or execute anything. Swagger UI (off in production) keeps the browser defaults.
-                .headers(headers -> headers.addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
-                        new NegatedRequestMatcher(swaggerUi),
-                        new ContentSecurityPolicyHeaderWriter(CONTENT_SECURITY_POLICY))))
+                .headers(headers -> headers
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                new NegatedRequestMatcher(swaggerUi),
+                                new ContentSecurityPolicyHeaderWriter(CONTENT_SECURITY_POLICY)))
+                        // Pages and data stay uncached; static files keep the long cache set by the resource
+                        // handler (their URLs change with their content).
+                        .cacheControl(cache -> cache.disable())
+                        .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                                new NegatedRequestMatcher(new OrRequestMatcher(adminAssets, loginStyles)),
+                                new CacheControlHeadersWriter())))
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(auditor.entryPoint(new LoginUrlAuthenticationEntryPoint("/login")),
                                 new AndRequestMatcher(adminPages, html))

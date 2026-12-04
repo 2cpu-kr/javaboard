@@ -17,9 +17,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u.passwordHash from User u where u.id = :id")
     Optional<String> findPasswordHashById(@Param("id") Long id);
 
-    /** The password hash while the user may still sign in (ACTIVE); empty once blocked, withdrawn or deleted. */
-    @Query("select u.passwordHash from User u where u.id = :id and u.status = 'ACTIVE'")
-    Optional<String> findActivePasswordHashById(@Param("id") Long id);
+    /**
+     * The password hash and active administrator id while the user may still sign in (ACTIVE); empty once blocked,
+     * withdrawn or deleted. One query for both the session check and the administrator check of a request.
+     */
+    @Query("select new com.javaboard.repository.member.SessionAccount(u.passwordHash, a.id) from User u "
+            + "left join AdminUser a on a.user = u and a.isActive = true and a.adminRole in ('ADMIN', 'SUPER_ADMIN') "
+            + "where u.id = :id and u.status = 'ACTIVE'")
+    Optional<SessionAccount> findActiveSessionAccount(@Param("id") Long id);
 
     /** Users that are not administrators (no {@code admin_users} row) and whose status is not the given one. */
     @Query(value = "select u from User u where u.status <> :status and not exists (select 1 from AdminUser a where a.user = u)",

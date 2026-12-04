@@ -28,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.regex.Pattern;
 
+import static com.javaboard.support.TestHtml.unversioned;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Sign-in attempt limits and the security headers, in a context with low limits of its own. */
@@ -133,7 +134,7 @@ class LoginThrottleTest {
         try (var browser = client()) {
             var login = get(browser, "/login");
             assertThat(login.headers().firstValue("Content-Security-Policy")).hasValue(SecurityConfig.CONTENT_SECURITY_POLICY);
-            assertThat(login.body()).contains("<link rel=\"stylesheet\" href=\"login.css\">").doesNotContain("<style");
+            assertThat(unversioned(login.body())).contains("<link rel=\"stylesheet\" href=\"/login.css\">").doesNotContain("<style");
             var css = get(browser, "/login.css");
             assertThat(css.statusCode()).isEqualTo(200);
             assertThat(css.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(type -> assertThat(type).startsWith("text/css"));
@@ -142,7 +143,7 @@ class LoginThrottleTest {
             var dashboard = get(browser, "/admin/dashboard");
             assertThat(dashboard.statusCode()).isEqualTo(200);
             assertThat(dashboard.headers().firstValue("Content-Security-Policy")).hasValue(SecurityConfig.CONTENT_SECURITY_POLICY);
-            assertThat(dashboard.body()).contains("href=\"/admin/common-ui/admin.css\"")
+            assertThat(unversioned(dashboard.body())).contains("href=\"/admin/common-ui/admin.css\"")
                     .doesNotContain("cdn.tailwindcss.com").doesNotContain("<style");
             var adminCss = get(browser, "/admin/common-ui/admin.css");
             assertThat(adminCss.statusCode()).isEqualTo(200);
@@ -152,6 +153,67 @@ class LoginThrottleTest {
         var docs = HttpClient.newHttpClient().send(request("/v3/api-docs").GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(docs.statusCode()).isEqualTo(200);
         assertThat(docs.headers().firstValue("Content-Security-Policy")).isEmpty();
+    }
+
+    @Test
+    void staticFilesAreCachedUnderContentHashedNamesAndCompressed() throws Exception {
+        saveAdmin("cache-admin");
+        try (var browser = client()) {
+            var login = get(browser, "/login");
+            assertThat(login.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value -> assertThat(value).contains("no-store"));
+            var loginCss = Pattern.compile("href=\"(/login-[0-9a-f]{32}\\.css)\"").matcher(login.body());
+            assertThat(loginCss.find()).isTrue();
+            assertLongCached(get(browser, loginCss.group(1)));
+
+            assertThat(submitLogin(browser, "cache-admin", PASSWORD)).isEqualTo("/admin/dashboard");
+            var dashboard = get(browser, "/admin/dashboard");
+            assertThat(dashboard.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value -> assertThat(value).contains("no-store"));
+            var adminCss = Pattern.compile("href=\"(/admin/common-ui/admin-[0-9a-f]{32}\\.css)\"").matcher(dashboard.body());
+            assertThat(adminCss.find()).isTrue();
+            var css = browser.send(request(adminCss.group(1)).header(HttpHeaders.ACCEPT_ENCODING, "gzip").GET().build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertLongCached(css);
+            assertThat(css.headers().firstValue(HttpHeaders.CONTENT_ENCODING)).hasValue("gzip");
+        }
+    }
+
+    @Test
+    void anySignedInUserLoadsAdminAssetsWithoutTheAdministratorCheck() throws Exception {
+        userRepository.save(new User("asset-member", passwordEncoder.encode(PASSWORD)));
+        try (var browser = client()) {
+            assertThat(submitLogin(browser, "asset-member", PASSWORD)).isEqualTo("/admin/dashboard");
+            assertThat(get(browser, "/admin/dashboard").statusCode()).isEqualTo(403);
+            assertThat(get(browser, "/admin/common-ui/notice.js").statusCode()).isEqualTo(200);
+        }
+        // Signed out, assets are not served.
+        assertThat(get(client(), "/admin/common-ui/notice.js").statusCode()).isEqualTo(302);
+    }
+
+    @Test
+    void basicAuthSignInsAreRememberedUntilThePasswordChanges() throws Exception {
+        saveAdmin("basic-admin");
+        for (int i = 0; i < 2; i++) {
+            assertThat(basic("basic-admin", PASSWORD).statusCode()).isEqualTo(200);
+        }
+        jdbcTemplate.update("update users set password_hash = ? where username = 'basic-admin'", passwordEncoder.encode("N3w!password"));
+        assertThat(basic("basic-admin", PASSWORD).statusCode()).isEqualTo(401);
+        assertThat(basic("basic-admin", "N3w!password").statusCode()).isEqualTo(200);
+
+        jdbcTemplate.update("update users set status = 'BLOCKED' where username = 'basic-admin'");
+        assertThat(basic("basic-admin", "N3w!password").statusCode()).isEqualTo(401);
+    }
+
+    private HttpResponse<String> basic(String username, String password) throws Exception {
+        return HttpClient.newHttpClient().send(request("/api/admin/settings")
+                .header(HttpHeaders.AUTHORIZATION, "Basic " + Base64.getEncoder()
+                        .encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8)))
+                .header(HttpHeaders.ACCEPT, MediaType.APPLICATION_JSON_VALUE).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static void assertLongCached(HttpResponse<?> response) {
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value ->
+                assertThat(value).contains("max-age=31536000", "private").doesNotContain("no-store"));
     }
 
     private void saveAdmin(String username) {

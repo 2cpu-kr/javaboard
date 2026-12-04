@@ -40,6 +40,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import static com.javaboard.support.TestHtml.unversioned;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -378,7 +379,7 @@ class AdminUserManagementTest {
             login(client, "users-super");
             var page = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(page.statusCode()).isEqualTo(200);
-            String html = page.body();
+            String html = unversioned(page.body());
             assertThat(html).contains("<title>관리자 관리 | Javaboard</title>", "users-ui/users.js",
                     "신규 관리자 추가",
                     "id=\"create-dialog\"", "id=\"delete-dialog\"", "listed-admin@example.com");

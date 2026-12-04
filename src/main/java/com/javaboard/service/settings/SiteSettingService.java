@@ -8,6 +8,8 @@ import com.javaboard.service.audit.AdminAccessLogService;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 
@@ -16,10 +18,13 @@ public class SiteSettingService {
 
     private final SiteSettingRepository repository;
     private final AdminAccessLogService auditService;
+    private final AdminListSettings listSettings;
 
-    public SiteSettingService(SiteSettingRepository repository, AdminAccessLogService auditService) {
+    public SiteSettingService(SiteSettingRepository repository, AdminAccessLogService auditService,
+                              AdminListSettings listSettings) {
         this.repository = repository;
         this.auditService = auditService;
+        this.listSettings = listSettings;
     }
 
     @Transactional(readOnly = true)
@@ -45,6 +50,15 @@ public class SiteSettingService {
         }
         SiteSetting saved = repository.saveAndFlush(setting);
         auditService.recordSiteSettingUpdate(saved.getSettingKey());
+        if (AdminListSettings.PAGE_SIZE_KEY.equals(saved.getSettingKey())) {
+            // After commit, so a parallel request cannot cache the old value again in between.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    listSettings.evict();
+                }
+            });
+        }
         return toResponse(saved);
     }
 

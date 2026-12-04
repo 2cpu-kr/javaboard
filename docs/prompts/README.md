@@ -88,6 +88,7 @@ EOF
 - [x] 로그인 성공 감사 기록: 폼 로그인 성공 시 `LOGIN_SUCCESS`(계정·IP·User-Agent)를 `admin_access_logs`에 별도 트랜잭션으로 기록, 감사 로그·대시보드에 표시 (총 119개 PASS, 1개 SKIP)
 - [x] 로그인 성공 감사 코드 리뷰 반영: 계정 없는 감사 로그 행의 안내 문구를 성공·실패에 맞게 표시(완전 삭제된 회원), 통합 테스트가 남기는 LOGIN_SUCCESS 행 정리 (총 120개 PASS, 1개 SKIP)
 - [x] 보안 리뷰 반영: 문서의 개발용 관리자 비밀번호 삭제, 로그인 시도 제한(계정 연속 5회 실패 시 15분 잠금 — `users.failed_login_count`/`locked_until`, IP별 15분 20회), 보안 실패 감사 IP별 분당 30건 제한, Tailwind Play CDN → 직접 빌드한 CSS + CSP, 비밀번호 규칙(영문·숫자·특수문자 필수), 차단·탈퇴 시 기존 세션 종료, 운영 프로필(`prod`: Secure 쿠키, 프록시 헤더, Swagger 끔) (총 132개 PASS, 1개 SKIP)
+- [x] 성능 리뷰 반영: 정적 파일 내용 해시 URL + 1년 캐시, 관리자 정적 파일은 DB 권한 조회 생략, 요청마다 사용자 조회 2회 → 1회, HTTP Basic 성공 5분 기억(BCrypt 생략, 매번 비밀번호·상태 확인), 감사 로그 전체 건수 30초·목록 건수 설정 60초 캐시, 카운터 정리 1초에 1회로 제한, gzip 압축 (총 144개 PASS, 1개 SKIP)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -97,7 +98,7 @@ EOF
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 132개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 144개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)

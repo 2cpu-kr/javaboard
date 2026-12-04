@@ -43,6 +43,11 @@ import java.util.HexFormat;
 public class CredentialSessionGuard {
 
     static final String FINGERPRINT_ATTRIBUTE = CredentialSessionGuard.class.getName() + ".FINGERPRINT";
+    /**
+     * Request attribute: whether the session's user is still an active administrator, set after a passed check.
+     * Read by {@link DatabaseAdminAuthorizationManager}.
+     */
+    static final String ADMIN_ACCESS_ATTRIBUTE = CredentialSessionGuard.class.getName() + ".ADMIN_ACCESS";
     static final String PENDING_FINGERPRINT_ATTRIBUTE = CredentialSessionGuard.class.getName() + ".PENDING_FINGERPRINT";
     /** Where the admin page scripts are served from (src/main/resources/static/admin/*-ui/). */
     private static final RequestMatcher STATIC_RESOURCES =
@@ -174,10 +179,14 @@ public class CredentialSessionGuard {
             }
             // A signed-in session without a fingerprint never matches below, so it is ended rather than trusted.
             // Empty once the account is no longer ACTIVE (blocked, withdrawn or deleted), which also ends the session.
-            var current = userRepository.findActivePasswordHashById(principal.getUserId())
-                    .map(CredentialSessionGuard::fingerprint);
+            var account = userRepository.findActiveSessionAccount(principal.getUserId());
+            var current = account.map(found -> fingerprint(found.passwordHash()));
             if (current.isPresent() && (current.get().equals(remembered)
                     || current.get().equals(session.getAttribute(PENDING_FINGERPRINT_ATTRIBUTE)))) {
+                // The same row answers the administrator check, so DatabaseAdminAuthorizationManager need not ask again.
+                var adminUserId = account.get().activeAdminUserId();
+                request.setAttribute(ADMIN_ACCESS_ATTRIBUTE,
+                        adminUserId != null && adminUserId.equals(principal.getAdminUserId()));
                 return;
             }
             session.invalidate();
