@@ -56,9 +56,10 @@ public class SecurityFailureAuditor {
         };
     }
 
-    public AuthenticationFailureHandler formLogin(AuthenticationFailureHandler delegate) {
+    /** Records a refused sign-in on the login page at {@code loginPage} (a fixed path), then hands over. */
+    public AuthenticationFailureHandler formLogin(String loginPage, AuthenticationFailureHandler delegate) {
         return (request, response, exception) -> {
-            record(request, AuditAction.LOGIN_FAILURE, "/login", authenticationReason(exception));
+            record(request, AuditAction.LOGIN_FAILURE, loginPage, authenticationReason(exception));
             delegate.onAuthenticationFailure(request, response, exception);
         };
     }
@@ -128,6 +129,7 @@ public class SecurityFailureAuditor {
             case "/api/admin/settings" -> "/api/admin/settings";
             case "/admin/settings" -> "/admin/settings";
             case "/login" -> "/login";
+            case "/admin/login" -> "/admin/login";
             default -> {
                 if (path.startsWith("/api/")) {
                     yield "/api/**";

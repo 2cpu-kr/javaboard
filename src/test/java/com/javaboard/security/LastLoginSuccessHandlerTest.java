@@ -23,7 +23,8 @@ class LastLoginSuccessHandlerTest {
     private final LastLoginService lastLoginService = mock(LastLoginService.class);
     private final AuditRecorder auditService = mock(AuditRecorder.class);
     private final AuthenticationSuccessHandler delegate = mock(AuthenticationSuccessHandler.class);
-    private final LastLoginSuccessHandler handler = new LastLoginSuccessHandler(lastLoginService, auditService, delegate);
+    private final LastLoginSuccessHandler handler = new LastLoginSuccessHandler(lastLoginService, auditService,
+            AuditAction.LOGIN_SUCCESS, delegate);
 
     @Test
     void recordsTheSignInAndThenRedirects() throws Exception {

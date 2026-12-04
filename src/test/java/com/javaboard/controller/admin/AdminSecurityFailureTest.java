@@ -77,20 +77,20 @@ class AdminSecurityFailureTest extends AdminWebTestSupport {
     void failedFormLoginPreservesRedirectAndAuditsOnlySafeMetadata() throws Exception {
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
-            var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
+            var loginPage = client.send(htmlRequest("/admin/login").build(), HttpResponse.BodyHandlers.ofString());
             assertThat(loginPage.statusCode()).isEqualTo(200);
             String message = "아이디 또는 비밀번호가 올바르지 않습니다.";
             assertThat(loginPage.body()).doesNotContain(message);
-            var response = submitLogin(client, "/login?secret=private", loginPage.body(), "test-admin", "wrong-secret");
+            var response = submitLogin(client, "/admin/login?secret=private", loginPage.body(), "test-admin", "wrong-secret");
             assertThat(response.statusCode()).isEqualTo(302);
             var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
-            assertThat(location.getPath()).isEqualTo("/login");
+            assertThat(location.getPath()).isEqualTo("/admin/login");
             assertThat(location.getQuery()).isEqualTo("error=true");
             var errorPage = client.send(htmlRequest(location.getPath() + "?" + location.getQuery()).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(errorPage.statusCode()).isEqualTo(200);
             assertThat(errorPage.body()).containsSubsequence("login-error", "role=\"alert\"", message, "<form");
-            assertSecurityAudit("LOGIN_FAILURE", "/login", "BAD_CREDENTIALS");
+            assertSecurityAudit("LOGIN_FAILURE", "/admin/login", "BAD_CREDENTIALS");
         }
     }
 

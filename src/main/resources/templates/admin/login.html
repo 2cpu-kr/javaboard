@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko" th:lang="${@siteLanguage.tag()}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>관리자 로그인 | Javaboard</title>
+    <link rel="stylesheet" th:href="@{/admin/common-ui/admin.css}">
+</head>
+<!--/* Administrators sign in here, apart from the members' /login: the username form only (no SNS, no sign-up).
+       Member accounts are refused like a wrong password. */-->
+<body class="flex min-h-screen flex-col items-center justify-center bg-slate-900 px-4 py-10 text-slate-800 antialiased">
+<main id="content" class="w-full max-w-sm">
+    <div class="mb-6 flex items-center justify-center gap-2 text-lg font-bold tracking-tight text-white">
+        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-extrabold text-white">J</span>
+        <span>javaboard <span class="text-indigo-300">Admin</span></span>
+    </div>
+    <div class="rounded-2xl bg-white p-6 shadow-xl sm:p-8">
+        <h1 class="text-xl font-bold text-slate-900">관리자 로그인</h1>
+
+        <div class="mt-4 space-y-2 empty:hidden">
+            <p th:if="${param.logout != null}" class="login-notice rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800" role="status">로그아웃되었습니다.</p>
+            <th:block th:if="${param.error != null}" th:switch="${param.error[0]}">
+                <p th:case="'locked'" class="login-error rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800" role="alert">로그인 실패가 너무 많아 잠시 로그인할 수 없습니다. 잠시 후 다시 시도하세요.</p>
+                <p th:case="*" class="login-error rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800" role="alert">아이디 또는 비밀번호가 올바르지 않습니다.</p>
+            </th:block>
+        </div>
+
+        <form th:action="@{/admin/login}" method="post" class="mt-6 space-y-5">
+            <th:block th:replace="~{fragments/form :: credentials}"></th:block>
+            <button th:replace="~{fragments/form :: submit('로그인')}"></button>
+        </form>
+    </div>
+</main>
+</body>
+</html>

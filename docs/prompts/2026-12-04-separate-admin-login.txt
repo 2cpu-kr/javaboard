@@ -1,0 +1,36 @@
+관리자의 로그인 화면과 회원의 로그인 화면이 같아. 관리자의 로그인 화면과 회원의 로그인 화면을 분리해줘. 관리자의 로그인은 admin/login 처럼 admin url 밑에서 되게 해주고. 같은 곳에 있으니, 관리자 로그인 화면서 sns 회원가입 그런 것이 나오고 보안 측면에서도 좋지 않은 것 같아
+
+(확인한 결정)
+- 다른 종류 계정: "서로 막기 (Recommended)" — /login은 회원만, /admin/login은 관리자만. 다른 쪽 계정으로 시도하면 일반 로그인 실패 문구(계정 종류를 알려 주지 않음), 관리자 화면 접근 시 /admin/login으로 이동
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 관리자 로그인 화면 `/admin/login` 신설: 관리자 전용 모양(어두운 배경, "javaboard Admin"), 아이디·비밀번호 입력과 로그인 버튼만. SNS 버튼·회원가입 링크·사이트 헤더/푸터 없음, 검색 엔진 제외(`noindex, nofollow`). 실패·잠금·로그아웃 안내 문구 표시
+- 회원 로그인 화면 `/login`: 회원 전용(SNS·회원가입 그대로), 로그아웃 후 "로그아웃되었습니다." 안내 추가. 관리자 주소는 링크하지 않음
+- 보안 체인 분리: `/admin/**` 전용 체인(관리자 로그인·로그아웃·관리자 권한 검사·로그인 안 한 브라우저는 `/admin/login`으로), 사이트 체인(회원 로그인·SNS·회원가입·마이페이지는 `/login`으로). 관리자 화면 체인에는 SNS 로그인이 아예 없음
+- 서로 막기: 각 로그인 화면이 받는 계정 종류를 로그인 시도에 붙이고(`SignInDetails`), 비밀번호 확인(`ThrottledAuthenticationProvider`)에서 종류가 다르면 비밀번호가 맞아도 "아이디 또는 비밀번호가 올바르지 않습니다."로 거부하고 실패로 셈(로그인 시도 제한·`LOGIN_FAILURE` `BAD_CREDENTIALS`). 그래서 응답이나 잠금 동작으로 계정 종류·비밀번호 일치 여부를 알아낼 수 없음
+- 로그아웃: 관리자 `POST /admin/logout` → `/admin/login?logout`(관리자 화면 헤더 로그아웃 버튼), 회원 `POST /logout` → `/login?logout`
+- 감사: 관리자 로그인 성공은 새 작업 `ADMIN_LOGIN_SUCCESS`(`POST /admin/login`, 배지 색 추가), 회원은 `LOGIN_SUCCESS`(`/login`). 로그인 실패 기록 경로도 화면별(`/login`, `/admin/login`)
+- 관리자 로그인 화면이 로그인 전에 쓸 수 있도록 관리자 스타일시트(`admin*.css`, 데이터 없음)만 공개. 관리자 스크립트는 그대로 로그인 필요
+- API(`/api/**`, HTTP Basic)는 변경 없음(관리자 API는 요청마다 관리자 권한 확인)
+
+## 변경 파일
+- 추가(Java): `security/AccountKind.java`(계정 종류별 로그인 화면·로그아웃·감사 작업), `security/SignInDetails.java`, `security/SignInForms.java`(폼 로그인·로그아웃·로그인 화면 이동 설정 공통), `controller/admin/login/AdminLoginPageController.java`
+- 수정(Java): `config/SecurityConfig.java`(관리자 체인 추가, 사이트 체인 정리, 헤더 설정 공통 메서드 `pageHeaders`), `security/ThrottledAuthenticationProvider.java`(종류 확인), `security/SecurityFailureAuditor.java`(실패 기록 경로를 화면별로), `security/LastLoginSuccessHandler.java`(감사 작업을 인자로), `domain/audit/AuditAction.java`(`ADMIN_LOGIN_SUCCESS`), `controller/admin/audit/AuditActionBadges.java`, `service/audit/AuditRecorder.java`(주석)
+- 템플릿: 추가 `admin/login.html`. 수정 `login.html`(회원 전용 설명, 로그아웃 안내, 공용 입력칸 사용), `fragments/form.html`(`credentials` 조각), `admin/layout.html`(로그아웃 주소). CSS 재빌드(`admin.css`, `site.css`)
+- 테스트: 추가 `security/SeparateLoginPagesTest.java`(관리자 로그인 화면 구성·스타일시트만 공개, 서로 막기·실패 횟수·감사 경로, 로그인 안 한 브라우저 이동, 관리자 로그아웃). 수정 `support/WebIntegrationTest.java`(관리자 로그인은 `/admin/login`: `login`·`adminLoginRedirect`·`submitLogin(client, 화면, ...)`), `security/LoginThrottleTest.java`(관리자 계정은 관리자 화면에서, 다른 화면에서 맞는 비밀번호도 실패로 세어 잠김), `security/SessionAccountGuardTest.java`, `security/LastLoginSuccessHandlerTest.java`, `controller/admin/AdminDashboardAndAuditLogTest.java`, `AdminSecurityFailureTest.java`, `AdminUserManagementTest.java`, `SiteSettingAdminControllerTest.java`, `browser/AdminScreensBrowserTest.java`(관리자 로그인 화면으로 로그인, 로그아웃 → 관리자 로그인 화면·모바일 폭 스크린샷 `admin-login-mobile`)
+- 문서: README.md(관리자 로그인 주소), CLAUDE.md, AGENTS.md, docs/ARCHITECTURE.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 재사용·분리한 공통 코드
+- 재사용: `LoginAttemptLimiter`·`ThrottledAuthenticationProvider`(시도 제한), `SessionAccountGuard.rememberOnLogin`, `LastLoginSuccessHandler`, `LandingPageSuccessHandler`, `SecurityFailureAuditor`, `@AdminPage`, `fragments/form :: submit`, `support/WebIntegrationTest.submitForm`
+- 새로 분리: `AccountKind`+`SignInForms`(두 체인의 폼 로그인·로그아웃·로그인 화면 이동을 같은 코드로), `SecurityConfig.pageHeaders`·`htmlRequests`·`basicEntryPoint`(두 체인 공용), `fragments/form :: credentials`(회원·관리자 로그인 화면의 아이디·비밀번호 입력칸)
+
+## 테스트 결과
+- `./gradlew test`: 267개 중 252개 PASS, 15개 SKIP(opt-in), 실패 0
+- 브라우저: `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'` 13개 PASS
+- PostgreSQL 마이그레이션 테스트는 스키마 변경이 없어 다시 돌리지 않음
+
+## 하지 않은 것·확인 안 된 것
+- 관리자가 예전처럼 `/login`으로 들어오면 일반 실패 문구만 나옴(계정 종류를 알리지 않으려는 의도). 관리자에게 새 주소 `/admin/login`을 알려야 함
+- 관리자 접속 IP 제한·2단계 인증·관리자 주소 변경 같은 추가 보호는 하지 않음(다음 작업에 기록)
+- 실제 브라우저(한글 글꼴) 확인은 안 함

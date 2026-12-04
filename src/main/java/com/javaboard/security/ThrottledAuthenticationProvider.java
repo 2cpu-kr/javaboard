@@ -1,6 +1,7 @@
 package com.javaboard.security;
 
 import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -11,6 +12,10 @@ import org.springframework.security.web.authentication.WebAuthenticationDetails;
  * A refused attempt fails with {@link LockedException} before the password is checked, and is not counted again.
  * A username and password that signed in recently are answered from {@link RecentAuthenticationCache} without
  * another BCrypt check.
+ * <p>
+ * A sign-in page accepts only its own {@link AccountKind} ({@link SignInDetails}): an account of the other kind fails
+ * exactly like a wrong password, counted as a failure and with the same message, so neither the answer nor the
+ * attempt limit shows that the password was right or which kind the account is.
  */
 public class ThrottledAuthenticationProvider implements AuthenticationProvider {
 
@@ -33,21 +38,28 @@ public class ThrottledAuthenticationProvider implements AuthenticationProvider {
         if (limiter.isLocked(username, ipAddress)) {
             throw new LockedException("Too many failed sign-in attempts");
         }
-        var cached = recent.find(authentication);
-        if (cached != null) {
-            return cached;
-        }
-        try {
-            var result = delegate.authenticate(authentication);
-            if (result != null) {
-                limiter.recordSuccess(username);
-                recent.remember(authentication, result);
+        var result = recent.find(authentication);
+        boolean fresh = result == null;
+        if (fresh) {
+            try {
+                result = delegate.authenticate(authentication);
+            } catch (AuthenticationException e) {
+                limiter.recordFailure(username, ipAddress);
+                throw e;
             }
-            return result;
-        } catch (AuthenticationException e) {
-            limiter.recordFailure(username, ipAddress);
-            throw e;
         }
+        if (result == null) {
+            return null;
+        }
+        if (authentication.getDetails() instanceof SignInDetails details && !details.accountKind().matches(result)) {
+            limiter.recordFailure(username, ipAddress);
+            throw new BadCredentialsException("Bad credentials");
+        }
+        if (fresh) {
+            limiter.recordSuccess(username);
+            recent.remember(authentication, result);
+        }
+        return result;
     }
 
     @Override

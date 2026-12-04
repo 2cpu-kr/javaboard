@@ -414,7 +414,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
             var anonymous = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(anonymous.statusCode()).isEqualTo(302);
             assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                    assertThat(URI.create(value).getPath()).isEqualTo("/login"));
+                    assertThat(URI.create(value).getPath()).isEqualTo("/admin/login"));
         }
         assertThat(send(request(PAGE, "users-member", PASSWORD)
                 .setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE)).statusCode()).isEqualTo(403);

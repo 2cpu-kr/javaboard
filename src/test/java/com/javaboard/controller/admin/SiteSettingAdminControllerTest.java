@@ -65,7 +65,7 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
         var anonymous = send(request(PAGE, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE));
         assertThat(anonymous.statusCode()).isEqualTo(302);
         assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                assertThat(value).endsWith("/login"));
+                assertThat(value).endsWith("/admin/login"));
         assertThat(get(PAGE, "test-member").statusCode()).isEqualTo(403);
         assertThat(get(PAGE, "test-inactive-admin").statusCode()).isEqualTo(403);
     }

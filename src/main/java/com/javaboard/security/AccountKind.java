@@ -1,0 +1,62 @@
+package com.javaboard.security;
+
+import com.javaboard.domain.audit.AuditAction;
+import org.springframework.security.core.Authentication;
+
+/**
+ * The two kinds of account and their separate sign-in pages: administrators sign in at {@code /admin/login}, members
+ * at {@code /login}. Each page accepts only its own kind; an account of the other kind is refused like a wrong
+ * password (see {@link ThrottledAuthenticationProvider}), so the page tells nobody which kind an account is.
+ */
+public enum AccountKind {
+
+    ADMINISTRATOR("/admin/login", "/admin/logout", AuditAction.ADMIN_LOGIN_SUCCESS),
+    MEMBER("/login", "/logout", AuditAction.LOGIN_SUCCESS);
+
+    private final String loginPage;
+    private final String logoutUrl;
+    private final AuditAction loginAudit;
+
+    AccountKind(String loginPage, String logoutUrl, AuditAction loginAudit) {
+        this.loginPage = loginPage;
+        this.logoutUrl = logoutUrl;
+        this.loginAudit = loginAudit;
+    }
+
+    /** The sign-in page, which also takes the form's POST. */
+    public String loginPage() {
+        return loginPage;
+    }
+
+    public String failureUrl() {
+        return loginPage + "?error=true";
+    }
+
+    /** Where a refused attempt (too many failures) goes. */
+    public String lockedUrl() {
+        return loginPage + "?error=locked";
+    }
+
+    public String logoutUrl() {
+        return logoutUrl;
+    }
+
+    public String logoutSuccessUrl() {
+        return loginPage + "?logout";
+    }
+
+    /** The audit action of a successful sign-in on this kind's page. */
+    public AuditAction loginAudit() {
+        return loginAudit;
+    }
+
+    /** Whether the signed-in account is of this kind (administrators have an {@code admin_users} row). */
+    public boolean matches(Authentication authentication) {
+        return of(authentication) == this;
+    }
+
+    public static AccountKind of(Authentication authentication) {
+        return authentication != null && authentication.getPrincipal() instanceof DatabaseUserPrincipal principal
+                && principal.getAdminUserId() != null ? ADMINISTRATOR : MEMBER;
+    }
+}

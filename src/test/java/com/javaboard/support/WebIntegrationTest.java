@@ -37,6 +37,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class WebIntegrationTest {
 
+    /** The members' sign-in page. */
+    protected static final String MEMBER_LOGIN = "/login";
+    /** The administrators' sign-in page. */
+    protected static final String ADMIN_LOGIN = "/admin/login";
+
     public static final String USER_AGENT = "Javaboard-Integration-Test";
     private static final Pattern FORM_CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
 
@@ -114,13 +119,19 @@ public abstract class WebIntegrationTest {
         return client.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    /** Opens the login page and submits its form; returns the answer to the submit. */
+    /** Opens the members' login page and submits its form; returns the answer to the submit. */
     protected HttpResponse<String> submitLogin(HttpClient client, String username, String password)
+            throws IOException, InterruptedException {
+        return submitLogin(client, MEMBER_LOGIN, username, password);
+    }
+
+    /** Opens a login page ({@link #MEMBER_LOGIN} or {@link #ADMIN_LOGIN}) and submits its form. */
+    protected HttpResponse<String> submitLogin(HttpClient client, String loginPage, String username, String password)
             throws IOException, InterruptedException {
         var fields = new LinkedHashMap<String, String>();
         fields.put("username", username);
         fields.put("password", password);
-        return submitForm(client, "/login", "/login", fields);
+        return submitForm(client, loginPage, loginPage, fields);
     }
 
     /**
@@ -155,18 +166,24 @@ public abstract class WebIntegrationTest {
         return jdbcTemplate.queryForMap("SELECT * FROM admin_access_logs WHERE action = ? ORDER BY id DESC LIMIT 1", action);
     }
 
-    /** Submits the login form and returns where it redirects to (path and query). */
+    /** Submits the members' login form and returns where it redirects to (path and query). */
     protected String loginRedirect(HttpClient client, String username, String password)
             throws IOException, InterruptedException {
         return location(submitLogin(client, username, password));
     }
 
-    /** Signs the client in with the login form; fails unless it lands on the dashboard. */
-    protected void login(HttpClient client, String username, String password) throws IOException, InterruptedException {
-        assertThat(loginRedirect(client, username, password)).isEqualTo("/admin/dashboard");
+    /** Submits the administrators' login form and returns where it redirects to (path and query). */
+    protected String adminLoginRedirect(HttpClient client, String username, String password)
+            throws IOException, InterruptedException {
+        return location(submitLogin(client, ADMIN_LOGIN, username, password));
     }
 
-    /** Signs a member in with the login form; fails unless it lands on the site home page. */
+    /** Signs an administrator in with the admin login form; fails unless it lands on the dashboard. */
+    protected void login(HttpClient client, String username, String password) throws IOException, InterruptedException {
+        assertThat(adminLoginRedirect(client, username, password)).isEqualTo("/admin/dashboard");
+    }
+
+    /** Signs a member in with the members' login form; fails unless it lands on the site home page. */
     protected void loginMember(HttpClient client, String username, String password) throws IOException, InterruptedException {
         assertThat(loginRedirect(client, username, password)).isEqualTo("/");
     }

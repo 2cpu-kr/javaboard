@@ -117,17 +117,18 @@ EOF
 - [x] 이용약관·개인정보처리방침 관리: 관리자 "약관·방침" 화면(`/admin/policies`)에서 일반 텍스트 본문 입력·수정(사이트 설정 `policy.terms`·`policy.privacy`, 최대 30,000자, `SITE_SETTING_UPDATE` 감사), 공개 화면 `/policies/{terms|privacy}`(최종 수정은 날짜만)와 푸터 링크, 관리자 메뉴 항목 공통 조각 `admin/nav :: item` (총 260개: 246개 PASS, 14개 SKIP; 브라우저 12개 PASS)
 - [x] 회원가입 약관 동의: 일반 가입(`/register`)과 SNS 가입(`/register/social`)에 이용약관·개인정보처리방침 필수 동의 체크("전체 동의", 각 문서 "보기" 새 창), 동의 시각을 `users.terms_agreed_at`·`privacy_agreed_at`(V4)에 저장, 새 SNS 회원은 항상 가입 화면에서 동의 후 가입 (총 261개: 247개 PASS, 14개 SKIP; 브라우저 12개 PASS; PostgreSQL 마이그레이션 3개 PASS)
 - [x] 가입 화면 약관 "보기"를 새 창 대신 같은 화면의 팝업으로 표시(닫기·Esc·바깥 누르기로 닫음, 뒤 화면 스크롤 고정), 약관 본문 마크업을 공개 화면과 공용 조각 `fragments/policy :: document`로 분리 (총 261개: 247개 PASS, 14개 SKIP; 브라우저 12개 PASS)
+- [x] 관리자·회원 로그인 화면 분리: 관리자 `/admin/login`(아이디·비밀번호만, SNS·회원가입 없음, 로그아웃 `/admin/logout`), 회원 `/login`, 보안 체인 분리(`/admin/**` 전용), 각 화면은 다른 종류 계정을 잘못된 비밀번호처럼 거부하고 실패로 셈, 관리자 로그인 감사 `ADMIN_LOGIN_SUCCESS` (총 267개: 252개 PASS, 15개 SKIP; 브라우저 13개 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V4까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
-- Security: Form Login(관리자·회원 공통 `/login`) 성공 시 관리자는 `/admin/dashboard`, 회원은 홈 `/`, 실패 시 `/login?error=true`. `/`·`/register`는 누구나, `/my/**`는 회원만(관리자 제외). SNS 로그인(네이버·카카오·구글·애플)은 `JAVABOARD_OAUTH_*` 키가 설정되고 관리자 사이트 설정 `social.<id>.enabled`(기본 true)가 켜진 SNS만 동작(관리자는 SNS 로그인 불가). `POST /logout` 후 `/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
+- Security: 로그인 화면 분리 — 회원 `/login`(성공 시 홈 `/`), 관리자 `/admin/login`(성공 시 `/admin/dashboard`), 각 화면은 다른 종류 계정 거부, 실패 시 각 화면 `?error=true`. 관리자 화면(`/admin/**`)은 별도 보안 체인. `/`·`/register`는 누구나, `/my/**`는 회원만(관리자 제외). SNS 로그인(네이버·카카오·구글·애플)은 `JAVABOARD_OAUTH_*` 키가 설정되고 관리자 사이트 설정 `social.<id>.enabled`(기본 true)가 켜진 SNS만 동작(관리자는 SNS 로그인 불가). 회원 `POST /logout` 후 `/login?logout`, 관리자 `POST /admin/logout` 후 `/admin/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 공개 화면: 홈(`/`)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드. 게시판은 아직 없음(자리만)
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 261개 테스트 중 247개 통과, 14개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 11개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 12개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 267개 테스트 중 252개 통과, 15개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 12개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 13개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
@@ -181,4 +182,7 @@ EOF
 - [ ] 약관·방침 이전 버전·시행일 보관과 변경 고지, 약관이 바뀌었을 때 기존 회원 재동의 받기(필요하면 V1의 `user_consents`로 버전별 동의 기록 — 협의 필요)
 - [ ] 관리자 회원 상세·목록에 약관 동의 일시 표시 여부, 관리자가 등록한 회원(동의 시각 NULL)과 기존 회원의 동의 처리 방침 결정
 - [ ] 마케팅 수신 등 선택 동의 항목이 필요한지 결정(지금은 필수 2개만)
+- [ ] 관리자 로그인 추가 보호 검토: 관리자 화면 접속 IP 제한(허용 IP 목록), 2단계 인증(OTP), 관리자 주소를 추측하기 어렵게 바꿀지(지금은 `/admin/login`)
+- [ ] 북마크해 둔 예전 관리자 로그인 주소(`/login`)로 관리자가 들어올 때 안내할지 결정(지금은 일반 로그인 실패 문구만 — 계정 종류를 알리지 않기 위함)
+- [ ] 관리자 로그인 화면 실제 브라우저(한글 글꼴) 확인
 - [ ] 회원가입·SNS 가입 화면 약관 동의·"보기" 팝업 실제 브라우저(한글 글꼴, 긴 본문 스크롤, iOS Safari 뒤 화면 스크롤) 확인

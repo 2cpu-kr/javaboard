@@ -64,11 +64,24 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     @BeforeEach
     void signIn() {
         openPage(new Browser.NewContextOptions());
-        page.navigate("/login");
+        page.navigate("/admin/login");
+        assertThat(page.locator(".social-login")).hasCount(0);
         page.locator("#username").fill(SUPER_ADMIN);
         page.locator("#password").fill(PASSWORD);
         page.locator("button[type=submit]").click();
         page.waitForURL("**/admin/dashboard");
+    }
+
+    @Test
+    void theAdminLoginPageFitsPhonesAndLogoutReturnsToIt() {
+        page.locator("form.logout button[type=submit]").click();
+        page.waitForURL("**/admin/login?logout");
+        assertThat(page.locator(".login-notice")).hasText("로그아웃되었습니다.");
+        page.setViewportSize(360, 740);
+        assertThat(page.locator("main h1")).hasText("관리자 로그인");
+        assertThat(page.locator("a[href*='/register'], a[href*='/oauth2/']")).hasCount(0);
+        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        screenshot("admin-login-mobile");
     }
 
     @Test

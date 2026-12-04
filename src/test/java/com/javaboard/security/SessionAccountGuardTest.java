@@ -50,7 +50,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
 
             var page = get(victim, "/admin/dashboard");
             assertThat(page.statusCode()).isEqualTo(302);
-            assertThat(URI.create(page.headers().firstValue(HttpHeaders.LOCATION).orElseThrow()).getPath()).isEqualTo("/login");
+            assertThat(URI.create(page.headers().firstValue(HttpHeaders.LOCATION).orElseThrow()).getPath()).isEqualTo("/admin/login");
             assertThat(getJson(victim, "/api/admin/settings").statusCode()).isEqualTo(401);
             assertThat(get(editor, "/admin/dashboard").statusCode()).isEqualTo(200);
 
@@ -87,7 +87,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
 
             jdbcTemplate.update("update users set password_hash = ? where id = ?", passwordEncoder.encode(NEW_PASSWORD), member.getId());
 
-            var page = get(browser, "/admin/dashboard");
+            var page = get(browser, "/my/profile");
             assertThat(page.statusCode()).isEqualTo(302);
             assertThat(URI.create(page.headers().firstValue(HttpHeaders.LOCATION).orElseThrow()).getPath()).isEqualTo("/login");
         }
@@ -103,7 +103,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
 
                 jdbcTemplate.update("update users set status = ? where id = ?", status, member.getId());
 
-                var page = get(browser, "/admin/dashboard");
+                var page = get(browser, "/my/profile");
                 assertThat(page.statusCode()).as(status).isEqualTo(302);
                 assertThat(URI.create(page.headers().firstValue(HttpHeaders.LOCATION).orElseThrow()).getPath())
                         .isEqualTo("/login");

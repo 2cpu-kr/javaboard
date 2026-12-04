@@ -69,7 +69,7 @@ public class AuditRecorder {
 
     /**
      * Records a successful sign-in (who, from where) in its own transaction; there is no business change to join.
-     * {@code action} is LOGIN_SUCCESS (form) or SOCIAL_LOGIN_SUCCESS (SNS, {@code detail} names the provider).
+     * {@code action} is LOGIN_SUCCESS or ADMIN_LOGIN_SUCCESS (forms) or SOCIAL_LOGIN_SUCCESS (SNS, {@code detail} names the provider).
      * {@code adminUserId} is {@code null} for a member.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)

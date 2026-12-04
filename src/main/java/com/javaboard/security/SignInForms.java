@@ -1,0 +1,64 @@
+package com.javaboard.security;
+
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.member.LastLoginService;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.FormLoginConfigurer;
+import org.springframework.security.config.annotation.web.configurers.LogoutConfigurer;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.authentication.ExceptionMappingAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.stereotype.Component;
+
+import java.util.Map;
+
+/**
+ * The sign-in form, logout and login redirect of each {@link AccountKind}'s security chain (admin pages and the
+ * rest of the site), built the same way for both: attempts carry the page's kind ({@link SignInDetails}); success
+ * records the last login and its audit, remembers the password fingerprint and lands on the kind's home page;
+ * failures are audited and come back to the kind's own login page.
+ */
+@Component
+public class SignInForms {
+
+    private final SecurityFailureAuditor auditor;
+    private final LastLoginService lastLoginService;
+    private final AuditRecorder auditRecorder;
+    private final SessionAccountGuard sessionAccountGuard;
+
+    public SignInForms(SecurityFailureAuditor auditor, LastLoginService lastLoginService, AuditRecorder auditRecorder,
+                       SessionAccountGuard sessionAccountGuard) {
+        this.auditor = auditor;
+        this.lastLoginService = lastLoginService;
+        this.auditRecorder = auditRecorder;
+        this.sessionAccountGuard = sessionAccountGuard;
+    }
+
+    public Customizer<FormLoginConfigurer<HttpSecurity>> form(AccountKind kind) {
+        // Refused attempts (too many failures) get their own message on the login page.
+        var failureRedirect = new ExceptionMappingAuthenticationFailureHandler();
+        failureRedirect.setDefaultFailureUrl(kind.failureUrl());
+        failureRedirect.setExceptionMappings(Map.of(LockedException.class.getName(), kind.lockedUrl()));
+        var failure = auditor.formLogin(kind.loginPage(), failureRedirect);
+        // A sign-in whose session cannot remember the password fingerprint fails like a bad password.
+        var success = sessionAccountGuard.rememberOnLogin(new LastLoginSuccessHandler(lastLoginService, auditRecorder,
+                kind.loginAudit(), new LandingPageSuccessHandler()), failure);
+        return form -> form
+                .loginPage(kind.loginPage())
+                .authenticationDetailsSource(SignInDetails.source(kind))
+                .successHandler(success)
+                .failureHandler(failure)
+                .permitAll();
+    }
+
+    public Customizer<LogoutConfigurer<HttpSecurity>> logout(AccountKind kind) {
+        return logout -> logout.logoutUrl(kind.logoutUrl()).logoutSuccessUrl(kind.logoutSuccessUrl());
+    }
+
+    /** Sends a browser that is not signed in to the kind's login page (audited as a refused request). */
+    public AuthenticationEntryPoint loginPage(AccountKind kind) {
+        return auditor.entryPoint(new LoginUrlAuthenticationEntryPoint(kind.loginPage()));
+    }
+}

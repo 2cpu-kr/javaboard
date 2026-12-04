@@ -66,11 +66,11 @@ class LoginThrottleTest extends WebIntegrationTest {
         saveAdmin("throttle-admin");
         try (var browser = browser()) {
             for (int i = 0; i < 3; i++) {
-                assertThat(loginRedirect(browser, "throttle-admin", "Wrong!pass1")).isEqualTo("/login?error=true");
+                assertThat(adminLoginRedirect(browser, "throttle-admin", "Wrong!pass1")).isEqualTo("/admin/login?error=true");
             }
             // Even the right password is refused while locked, with its own message.
-            assertThat(loginRedirect(browser, "throttle-admin", PASSWORD)).isEqualTo("/login?error=locked");
-            assertThat(get(browser, "/login?error=locked").body())
+            assertThat(adminLoginRedirect(browser, "throttle-admin", PASSWORD)).isEqualTo("/admin/login?error=locked");
+            assertThat(get(browser, "/admin/login?error=locked").body())
                     .contains("로그인 실패가 너무 많아 잠시 로그인할 수 없습니다.")
                     .doesNotContain("아이디 또는 비밀번호가 올바르지 않습니다.");
 
@@ -93,14 +93,27 @@ class LoginThrottleTest extends WebIntegrationTest {
     }
 
     @Test
+    void theRightPasswordOnTheOtherKindsPageCountsAsAFailure() throws Exception {
+        saveAdmin("kind-admin");
+        try (var browser = browser()) {
+            // An administrator's right password on the members' page is refused like a wrong one and counted, so
+            // the lock does not reveal that it was right.
+            for (int i = 0; i < 3; i++) {
+                assertThat(loginRedirect(browser, "kind-admin", PASSWORD)).isEqualTo("/login?error=true");
+            }
+            assertThat(adminLoginRedirect(browser, "kind-admin", PASSWORD)).isEqualTo("/admin/login?error=locked");
+        }
+    }
+
+    @Test
     void manyFailuresFromOneAddressRefuseEveryAccountFromIt() throws Exception {
         saveAdmin("ip-target");
         try (var browser = browser()) {
             // One failure per username, so no account reaches its own limit; the address does.
             for (int i = 0; i < 6; i++) {
-                assertThat(loginRedirect(browser, "ip-guess-" + i, "Wrong!pass1")).isEqualTo("/login?error=true");
+                assertThat(adminLoginRedirect(browser, "ip-guess-" + i, "Wrong!pass1")).isEqualTo("/admin/login?error=true");
             }
-            assertThat(loginRedirect(browser, "ip-target", PASSWORD)).isEqualTo("/login?error=locked");
+            assertThat(adminLoginRedirect(browser, "ip-target", PASSWORD)).isEqualTo("/admin/login?error=locked");
         }
         assertThat(basic("ip-target", PASSWORD).statusCode()).isEqualTo(401);
         // The account itself is not locked: the refusal came from the address.
@@ -127,14 +140,14 @@ class LoginThrottleTest extends WebIntegrationTest {
         saveAdmin("throttle-expired");
         try (var browser = browser()) {
             for (int i = 0; i < 3; i++) {
-                loginRedirect(browser, "throttle-expired", "Wrong!pass1");
+                adminLoginRedirect(browser, "throttle-expired", "Wrong!pass1");
             }
-            assertThat(loginRedirect(browser, "throttle-expired", PASSWORD)).isEqualTo("/login?error=locked");
+            assertThat(adminLoginRedirect(browser, "throttle-expired", PASSWORD)).isEqualTo("/admin/login?error=locked");
 
             // Fifteen minutes later (moved back in the database rather than waited for).
             jdbcTemplate.update("update users set locked_until = ? where username = 'throttle-expired'",
                     java.sql.Timestamp.from(Instant.now().minusSeconds(1)));
-            assertThat(loginRedirect(browser, "throttle-expired", PASSWORD)).isEqualTo("/admin/dashboard");
+            assertThat(adminLoginRedirect(browser, "throttle-expired", PASSWORD)).isEqualTo("/admin/dashboard");
         }
         var user = userRepository.findByUsername("throttle-expired").orElseThrow();
         assertThat(user.getLockedUntil()).isNull();
@@ -145,11 +158,11 @@ class LoginThrottleTest extends WebIntegrationTest {
     void aSuccessfulSignInClearsTheFailureCount() throws Exception {
         saveAdmin("throttle-recover");
         try (var browser = browser()) {
-            loginRedirect(browser, "throttle-recover", "Wrong!pass1");
-            loginRedirect(browser, "throttle-recover", "Wrong!pass1");
+            adminLoginRedirect(browser, "throttle-recover", "Wrong!pass1");
+            adminLoginRedirect(browser, "throttle-recover", "Wrong!pass1");
             assertThat(jdbcTemplate.queryForObject(
                     "select failed_login_count from users where username = 'throttle-recover'", Integer.class)).isEqualTo(2);
-            assertThat(loginRedirect(browser, "throttle-recover", PASSWORD)).isEqualTo("/admin/dashboard");
+            assertThat(adminLoginRedirect(browser, "throttle-recover", PASSWORD)).isEqualTo("/admin/dashboard");
             assertThat(jdbcTemplate.queryForObject(
                     "select failed_login_count from users where username = 'throttle-recover'", Integer.class)).isZero();
         }
@@ -161,9 +174,9 @@ class LoginThrottleTest extends WebIntegrationTest {
         saveAdmin("throttle-other");
         try (var browser = browser()) {
             for (int i = 0; i < 3; i++) {
-                loginRedirect(browser, "throttle-target", "Wrong!pass1");
+                adminLoginRedirect(browser, "throttle-target", "Wrong!pass1");
             }
-            assertThat(loginRedirect(browser, "throttle-other", PASSWORD)).isEqualTo("/admin/dashboard");
+            assertThat(adminLoginRedirect(browser, "throttle-other", PASSWORD)).isEqualTo("/admin/dashboard");
         }
     }
 
@@ -178,7 +191,7 @@ class LoginThrottleTest extends WebIntegrationTest {
             assertThat(css.statusCode()).isEqualTo(200);
             assertThat(css.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(type -> assertThat(type).startsWith("text/css"));
 
-            assertThat(loginRedirect(browser, "headers-admin", PASSWORD)).isEqualTo("/admin/dashboard");
+            assertThat(adminLoginRedirect(browser, "headers-admin", PASSWORD)).isEqualTo("/admin/dashboard");
             var dashboard = get(browser, "/admin/dashboard");
             assertThat(dashboard.statusCode()).isEqualTo(200);
             assertThat(dashboard.headers().firstValue("Content-Security-Policy")).hasValue(SecurityConfig.CONTENT_SECURITY_POLICY);
@@ -204,7 +217,7 @@ class LoginThrottleTest extends WebIntegrationTest {
             assertThat(loginCss.find()).isTrue();
             assertLongCached(get(browser, loginCss.group(1)));
 
-            assertThat(loginRedirect(browser, "cache-admin", PASSWORD)).isEqualTo("/admin/dashboard");
+            assertThat(adminLoginRedirect(browser, "cache-admin", PASSWORD)).isEqualTo("/admin/dashboard");
             var dashboard = get(browser, "/admin/dashboard");
             assertThat(dashboard.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value -> assertThat(value).contains("no-store"));
             var adminCss = Pattern.compile("href=\"(/admin/common-ui/admin-[0-9a-f]{32}\\.css)\"").matcher(dashboard.body());

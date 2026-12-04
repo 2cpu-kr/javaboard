@@ -7,8 +7,10 @@ package com.javaboard.domain.audit;
  */
 public enum AuditAction {
 
-    /** A successful form sign-in. */
+    /** A successful form sign-in of a member. */
     LOGIN_SUCCESS("POST", "/login", null),
+    /** A successful form sign-in of an administrator, on the admin sign-in page. */
+    ADMIN_LOGIN_SUCCESS("POST", "/admin/login", null),
     /** A successful sign-in through an SNS provider (detail: {@code provider=<id>}). */
     SOCIAL_LOGIN_SUCCESS("GET", "/login/oauth2/code/{provider}", null),
     /** A refused sign-in (form or HTTP Basic). */

@@ -14,8 +14,8 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import java.io.IOException;
 
 /**
- * After a successful form login, records the last sign-in time and address on the account and a
- * {@code LOGIN_SUCCESS} audit log (who signed in, from where), then hands over to the configured handler
+ * After a successful form login, records the last sign-in time and address on the account and an audit log
+ * ({@code LOGIN_SUCCESS} on the member page, {@code ADMIN_LOGIN_SUCCESS} on the admin page: who signed in, from where), then hands over to the configured handler
  * (the redirect). Only form login counts: HTTP Basic authenticates every API request, which would turn
  * "last login" into "last API call". A failed write never blocks the sign-in.
  */
@@ -25,12 +25,14 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
 
     private final LastLoginService lastLoginService;
     private final AuditRecorder auditRecorder;
+    private final AuditAction action;
     private final AuthenticationSuccessHandler delegate;
 
-    public LastLoginSuccessHandler(LastLoginService lastLoginService, AuditRecorder auditRecorder,
+    public LastLoginSuccessHandler(LastLoginService lastLoginService, AuditRecorder auditRecorder, AuditAction action,
                                    AuthenticationSuccessHandler delegate) {
         this.lastLoginService = lastLoginService;
         this.auditRecorder = auditRecorder;
+        this.action = action;
         this.delegate = delegate;
     }
 
@@ -38,14 +40,14 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
         if (authentication.getPrincipal() instanceof DatabaseUserPrincipal principal) {
-            record(lastLoginService, auditRecorder, request, principal, AuditAction.LOGIN_SUCCESS, null);
+            record(lastLoginService, auditRecorder, request, principal, action, null);
         }
         delegate.onAuthenticationSuccess(request, response, authentication);
     }
 
     /**
-     * Records a sign-in: the last login time and address, and the audit log ({@code action}: LOGIN_SUCCESS for the
-     * form, SOCIAL_LOGIN_SUCCESS for SNS with {@code detail} naming the provider). Failures are logged, never thrown.
+     * Records a sign-in: the last login time and address, and the audit log ({@code action}: LOGIN_SUCCESS or
+     * ADMIN_LOGIN_SUCCESS for the forms, SOCIAL_LOGIN_SUCCESS for SNS with {@code detail} naming the provider). Failures are logged, never thrown.
      */
     public static void record(LastLoginService lastLoginService, AuditRecorder auditRecorder, HttpServletRequest request,
                               DatabaseUserPrincipal principal, AuditAction action, String detail) {

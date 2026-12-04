@@ -18,6 +18,7 @@ public class AuditActionBadges {
 
     static {
         CLASSES.put(AuditAction.LOGIN_SUCCESS, "bg-emerald-50 text-emerald-700 ring-emerald-200");
+        CLASSES.put(AuditAction.ADMIN_LOGIN_SUCCESS, "bg-emerald-50 text-emerald-700 ring-emerald-200");
         CLASSES.put(AuditAction.SOCIAL_LOGIN_SUCCESS, "bg-emerald-50 text-emerald-700 ring-emerald-200");
         CLASSES.put(AuditAction.LOGIN_FAILURE, "bg-amber-50 text-amber-800 ring-amber-200");
         CLASSES.put(AuditAction.ACCESS_DENIED, "bg-rose-50 text-rose-700 ring-rose-200");

@@ -69,23 +69,23 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
             login(client, "test-admin");
             var page = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
-            var form = Pattern.compile("<form class=\"logout\" method=\"post\" action=\"/logout\">\\s*"
+            var form = Pattern.compile("<form class=\"logout\" method=\"post\" action=\"/admin/logout\">\\s*"
                     + "<input type=\"hidden\" name=\"_csrf\" value=\"([^\"]+)\"").matcher(page.body());
             assertThat(form.find()).isTrue();
 
-            var logout = client.send(htmlRequest("/logout")
+            var logout = client.send(htmlRequest("/admin/logout")
                     .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
                     .POST(HttpRequest.BodyPublishers.ofString(
                             "_csrf=" + URLEncoder.encode(form.group(1), StandardCharsets.UTF_8)))
                     .build(), HttpResponse.BodyHandlers.ofString());
             assertThat(logout.statusCode()).isEqualTo(302);
             assertThat(logout.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                    assertThat(value).endsWith("/login?logout"));
+                    assertThat(value).endsWith("/admin/login?logout"));
 
             var afterLogout = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(afterLogout.statusCode()).isEqualTo(302);
             assertThat(afterLogout.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                    assertThat(value).endsWith("/login"));
+                    assertThat(value).endsWith("/admin/login"));
         }
     }
 
@@ -225,8 +225,8 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
     void loginLandsOnTheDashboard() throws Exception {
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
-            var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
-            var response = submitLogin(client, "/login", loginPage.body(), "test-admin", "test-password");
+            var loginPage = client.send(htmlRequest("/admin/login").build(), HttpResponse.BodyHandlers.ofString());
+            var response = submitLogin(client, "/admin/login", loginPage.body(), "test-admin", "test-password");
             assertThat(response.statusCode()).isEqualTo(302);
             var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
             assertThat(location.getPath()).isEqualTo(DASHBOARD);
@@ -237,10 +237,10 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
 
             // Who signed in and from where, without credentials or request data.
             var audit = auditRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).getFirst();
-            assertThat(audit.getAction()).isEqualTo("LOGIN_SUCCESS");
+            assertThat(audit.getAction()).isEqualTo("ADMIN_LOGIN_SUCCESS");
             assertThat(audit.getSuccess()).isTrue();
             assertThat(audit.getHttpMethod()).isEqualTo("POST");
-            assertThat(audit.getPath()).isEqualTo("/login");
+            assertThat(audit.getPath()).isEqualTo("/admin/login");
             assertThat(audit.getUser().getId()).isEqualTo(admin.getUser().getId());
             assertThat(audit.getAdminUser().getId()).isEqualTo(admin.getId());
             assertThat(audit.getIpAddress()).isEqualTo("127.0.0.1");
@@ -250,7 +250,7 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
             assertThat(audit.getTargetId()).isNull();
 
             var logs = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString());
-            assertThat(logs.body()).containsSubsequence(">test-admin<", ">LOGIN_SUCCESS</span>", ">/login</div>");
+            assertThat(logs.body()).containsSubsequence(">test-admin<", ">ADMIN_LOGIN_SUCCESS</span>", ">/admin/login</div>");
         }
     }
 
@@ -306,7 +306,7 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
                     .map(java.util.regex.MatchResult::group).toList();
             assertThat(items).hasSizeBetween(3, 5);
             // The sign-in above is the newest log.
-            assertThat(items.get(0)).contains(">LOGIN_SUCCESS</span>", ">성공</span>", ">test-admin</span>");
+            assertThat(items.get(0)).contains(">ADMIN_LOGIN_SUCCESS</span>", ">성공</span>", ">test-admin</span>");
             assertThat(items.get(1)).contains(">LOGIN_FAILURE</span>", ">실패</span>", ">BAD_CREDENTIALS</span>");
             assertThat(items.get(2)).contains(">SITE_SETTING_UPDATE</span>", ">성공</span>", ">test-admin</span>");
             assertThat(html).contains("href=\"/admin/settings\"", "href=\"/admin/audit-logs\"")
@@ -321,7 +321,7 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
         var anonymous = send(htmlRequest(DASHBOARD));
         assertThat(anonymous.statusCode()).isEqualTo(302);
         assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                assertThat(value).endsWith("/login"));
+                assertThat(value).endsWith("/admin/login"));
         for (String username : List.of("test-member", "test-inactive-admin")) {
             var denied = send(request(DASHBOARD, username).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE));
             assertThat(denied.statusCode()).isEqualTo(403);
@@ -344,7 +344,7 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
         var anonymous = send(htmlRequest("/admin/audit-logs"));
         assertThat(anonymous.statusCode()).isEqualTo(302);
         assertThat(anonymous.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                assertThat(value).endsWith("/login"));
+                assertThat(value).endsWith("/admin/login"));
         for (String username : List.of("test-member", "test-inactive-admin")) {
             var denied = send(request("/admin/audit-logs", username).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE));
             assertThat(denied.statusCode()).isEqualTo(403);
