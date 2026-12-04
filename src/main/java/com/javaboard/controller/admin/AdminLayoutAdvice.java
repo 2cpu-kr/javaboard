@@ -1,16 +1,16 @@
 package com.javaboard.controller.admin;
 
 import com.javaboard.service.settings.ServiceTimeZone;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
 /**
- * Supplies the values shared by the admin layout header.
+ * Supplies what the admin layout needs to every {@link AdminPage} controller.
  */
-@ControllerAdvice(assignableTypes = {SiteSettingPageController.class, AdminDashboardController.class,
-        AdminAuditLogController.class, AdminUserPageController.class, MemberPageController.class,
-        MemberGroupPageController.class, WithdrawnMemberPageController.class})
+@ControllerAdvice(annotations = AdminPage.class)
 public class AdminLayoutAdvice {
 
     private final ServiceTimeZone serviceTimeZone;
@@ -28,5 +28,13 @@ public class AdminLayoutAdvice {
     @ModelAttribute("serviceTimeZone")
     public String serviceTimeZone() {
         return serviceTimeZone.zone().getId();
+    }
+
+    /** Loads the CSRF token now, so the XSRF-TOKEN cookie is set before the page's script sends API requests. */
+    @ModelAttribute
+    public void loadCsrfToken(HttpServletRequest request) {
+        if (request.getAttribute(CsrfToken.class.getName()) instanceof CsrfToken token) {
+            token.getToken();
+        }
     }
 }

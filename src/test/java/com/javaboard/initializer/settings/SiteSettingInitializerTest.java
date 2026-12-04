@@ -2,6 +2,11 @@ package com.javaboard.initializer.settings;
 
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.settings.AdminListSettings;
+import com.javaboard.service.settings.GeneralSiteSettings;
+import com.javaboard.service.settings.ServiceTimeZone;
+import com.javaboard.service.settings.SiteLanguage;
+import com.javaboard.service.settings.SiteSettingRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,7 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop"
 })
-@Import(SiteSettingInitializer.class)
+// The initializer seeds what the setting owners define, so they come along.
+@Import({SiteSettingInitializer.class, SiteSettingRegistry.class, GeneralSiteSettings.class, AdminListSettings.class,
+        ServiceTimeZone.class, SiteLanguage.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SiteSettingInitializerTest {
 

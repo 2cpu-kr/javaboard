@@ -1,0 +1,82 @@
+Yes, fix 1–5
+
+(아키텍처 리뷰 10건 중 1~5번을 고쳐 달라는 답변. 1: 관리자 스크립트 공통 기능 복사, 2: 목록 화면 컨트롤러 반복, 3: AdminLayoutAdvice 하드코딩 목록,
+4: 값 형식이 정해진 설정의 분기·검증 흩어짐, 5: 관리자·회원 계정 생성 중복)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+1. 관리자 스크립트 공통화 (6개 파일 863줄 → 공통 2개 포함 656줄)
+   - 새 공통: static/admin/common-ui/api.js
+     - `adminApi.client(경로)`: 세션 쿠키·CSRF 헤더·JSON 헤더(json 옵션), 응답 JSON 반환, 실패 시 status·message·fields가 있는 오류
+     - `adminApi.showErrors(box, error, labels)`: 오류 상자 표시(필드별 목록)
+   - 새 공통: static/admin/common-ui/dialogs.js
+     - 대화상자 닫기 버튼
+     - `adminDialogs.confirmEach`: 행 버튼 → 확인 대화상자 → 요청 → 알림과 함께 새로고침
+     - 회원 삭제·관리자 삭제·회원그룹 삭제·탈퇴 회원 완전 삭제 4곳이 같이 씀
+   - 공통 레이아웃이 notice.js·api.js·dialogs.js를 모든 관리자 화면에 불러옴
+   - 화면 스크립트(members·users·member-groups·withdrawn-members·settings)에서 csrfToken ×5, 요청 함수 ×5, showErrors ×4, 닫기 버튼 ×4, 삭제 확인 ×4 제거
+   - 탈퇴 회원 완전 삭제 오류도 다른 화면과 같은 오류 상자 형식으로 표시
+2. 목록 화면 공통: controller/admin/AdminListPage.show
+   - 마지막 페이지를 넘으면 마지막 페이지로, 페이지 링크(nav)
+   - 회원·탈퇴 회원·감사 로그 3곳이 같이 씀
+   - CSRF 토큰 미리 읽기 4곳을 없애고 AdminLayoutAdvice가 모든 관리자 화면에서 처리
+   - 그동안 빠져 있던 설정·대시보드·감사 로그 화면도 XSRF-TOKEN 쿠키를 받음
+3. @AdminPage 마커 애너테이션(@Controller + @Hidden)
+   - 관리자 화면 컨트롤러 7개에 적용
+   - AdminLayoutAdvice는 컨트롤러 목록 대신 이 애너테이션을 대상으로 함
+   - 새 화면은 애너테이션만 붙이면 됨
+4. 설정 정의 목록
+   - service/settings에 SiteSettingDefinition·SiteSettingDefinitions·SiteSettingRegistry·SiteSettingChangedEvent·GeneralSiteSettings 추가
+   - 설정을 가진 빈(AdminListSettings·ServiceTimeZone·SiteLanguage·GeneralSiteSettings)이 키·유형·기본값·설명·검증을 선언
+   - SiteSettingInitializer는 목록대로 시드하고 하드코딩을 제거함
+   - SiteSettingService는 정의된 설정을 검증·표준화하고, 값 유형을 정의대로 고정함(클라이언트가 보낸 유형은 무시)
+   - 저장 후 SiteSettingChangedEvent를 발행하고, 각 빈이 커밋 후(@TransactionalEventListener) 자기 캐시를 비움. if 분기 3개 제거
+   - 새 검증: `admin.page_size`는 1~100 정수(" 30 " → "30"), `point.enabled`는 true/false(대소문자 무관, 소문자로 저장)
+     - 오류 메시지: "목록 건수는 1~100 사이의 정수여야 합니다.", "true 또는 false만 입력할 수 있습니다."
+   - 실제 DB의 기존 설정 값 7개는 모두 새 규칙에 맞음(확인함)
+5. 계정 생성 공통: service/member/AccountService(MANDATORY 트랜잭션)
+   - users+user_profiles 생성과 아이디(탈퇴 포함)·이메일·닉네임 중복 확인
+   - 관리자 추가, 관리자 이메일 저장 시 프로필 생성, 회원 등록이 같이 씀
+   - 오류 메시지와 확인 순서는 그대로
+   - AdminUserService 의존성 9개 → 8개, MemberAdminService에서 PasswordEncoder 제거
+
+## 재사용·분리한 공통 코드(AGENTS.md "코드 구조와 재사용"에 반영)
+- 새로 분리
+  - common-ui/api.js·dialogs.js, AdminListPage, @AdminPage
+  - SiteSettingDefinitions·SiteSettingRegistry·SiteSettingChangedEvent, AccountService
+- 재사용: CachedSetting, PageNavigation, BusinessException, adminNotice
+
+## 변경 파일
+- AGENTS.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+- src/main/resources
+  - static/admin/common-ui/api.js·dialogs.js(신규)
+  - members-ui/members.js, users-ui/users.js, member-groups-ui/member-groups.js, withdrawn-members-ui/withdrawn-members.js, settings-ui/settings.js
+  - templates/admin/layout.html
+- src/main/java
+  - controller/admin/AdminPage·AdminListPage(신규), AdminLayoutAdvice, 화면 컨트롤러 7개
+  - service/settings/SiteSettingDefinition·SiteSettingDefinitions·SiteSettingRegistry·SiteSettingChangedEvent·GeneralSiteSettings(신규)
+  - service/settings/AdminListSettings·ServiceTimeZone·SiteLanguage·SiteSettingService
+  - initializer/settings/SiteSettingInitializer
+  - service/member/AccountService(신규), service/member/MemberAdminService, service/admin/AdminUserService
+- src/test/java
+  - 신규: service/settings/SiteSettingRegistryTest, controller/admin/AdminListPageTest·AdminPageConventionTest
+  - 수정: controller/admin/SiteSettingAdminControllerTest·AdminWebTestSupport·MemberManagementTest·AdminUserManagementTest
+  - 수정: initializer/settings/SiteSettingInitializerTest
+
+## 테스트
+- 신규
+  - 설정 정의 목록(수집, 같은 키 두 번이면 시작 실패, text·bool·목록 건수 검증)
+  - 목록 화면 공통(마지막 페이지 넘김, 빈 목록)
+  - 관리자 화면 규칙: 화면 컨트롤러 모두 @AdminPage, API 문서에 화면 경로 없음, 7개 화면 모두 공통 스크립트를 불러오고 XSRF-TOKEN 쿠키를 받음
+  - 설정 HTTP: 목록 건수 abc·0·101·2.5·빈 값 400, point.enabled yes 400, 클라이언트 유형 STRING을 보내도 NUMBER·BOOLEAN으로 저장
+- ./gradlew test: 총 200개 중 194개 PASS, 6개 SKIP(PostgreSQL 2개·브라우저 4개)
+- JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest': 4개 PASS
+  - 바뀐 스크립트로 회원그룹·회원·관리자 등록·수정·삭제, 탈퇴 회원 완전 삭제, BOOLEAN 설정 추가를 실제 클릭으로 확인
+- scripts/build-admin-css.sh 재빌드: CSS 변화 없음(공통 스크립트로 옮긴 클래스도 그대로 포함)
+- 서버 재시작 후 로그인 화면 200, 설정 API 비로그인 401, 오류 로그 없음
+
+## 미확인·후속
+- 관리자 로그인이 필요한 화면을 사람이 직접 눌러 보는 확인은 하지 않음(브라우저 테스트로 대신함)
+- 정의 목록에 없는 키(관리자가 직접 추가한 설정)는 여전히 입력한 유형·값 그대로 저장됨. 검증할지 결정 필요
+- 리뷰 6~10은 남음(README "다음 진행 작업")

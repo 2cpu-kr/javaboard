@@ -4,18 +4,20 @@ import com.javaboard.repository.settings.SiteSettingRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 
 /**
  * Reads admin list options from {@code site_settings}.
  * Reads the repository directly because {@link SiteSettingService} already depends on the audit service.
  * The page size is kept in memory for {@code javaboard.admin.page-size-cache-ttl} (default 60s), and dropped as soon
- * as a setting is saved through {@link SiteSettingService}; another server instance sees a change within the TTL.
+ * as the setting is saved ({@link SiteSettingChangedEvent}); another server instance sees a change within the TTL.
  */
 @Component
-public class AdminListSettings {
+public class AdminListSettings implements SiteSettingDefinitions {
 
     public static final String PAGE_SIZE_KEY = "admin.page_size";
     public static final int DEFAULT_PAGE_SIZE = 20;
@@ -30,6 +32,14 @@ public class AdminListSettings {
                 value -> Optional.of(parsePageSize(value)), DEFAULT_PAGE_SIZE, cacheTtl);
     }
 
+    @Override
+    public List<SiteSettingDefinition> siteSettings() {
+        return List.of(new SiteSettingDefinition(PAGE_SIZE_KEY, "NUMBER", String.valueOf(DEFAULT_PAGE_SIZE),
+                "관리자 화면 목록 한 페이지당 건수 (" + MIN_PAGE_SIZE + "~" + MAX_PAGE_SIZE + ")",
+                AdminListSettings::validPageSize,
+                "목록 건수는 " + MIN_PAGE_SIZE + "~" + MAX_PAGE_SIZE + " 사이의 정수여야 합니다."));
+    }
+
     /**
      * Rows per page for admin list screens. A missing or non-numeric value falls back to
      * {@value #DEFAULT_PAGE_SIZE}; values outside {@value #MIN_PAGE_SIZE}..{@value #MAX_PAGE_SIZE} are clamped.
@@ -42,6 +52,23 @@ public class AdminListSettings {
     /** Drops the remembered value, so the next call reads the database again. */
     public void evict() {
         setting.evict();
+    }
+
+    @TransactionalEventListener
+    public void onSaved(SiteSettingChangedEvent event) {
+        if (PAGE_SIZE_KEY.equals(event.key())) {
+            evict();
+        }
+    }
+
+    /** A whole number from {@value #MIN_PAGE_SIZE} to {@value #MAX_PAGE_SIZE}, as stored; empty otherwise. */
+    static Optional<String> validPageSize(String value) {
+        try {
+            int size = Integer.parseInt(value == null ? "" : value.strip());
+            return size >= MIN_PAGE_SIZE && size <= MAX_PAGE_SIZE ? Optional.of(String.valueOf(size)) : Optional.empty();
+        } catch (NumberFormatException exception) {
+            return Optional.empty();
+        }
     }
 
     static int parsePageSize(String value) {

@@ -93,6 +93,8 @@ EOF
 - [x] 테스트 리뷰 반영: 세션 저장소를 마이그레이션 테이블(H2·실제 PostgreSQL)에서 검증·로그아웃 시 세션 행 삭제, IP별 로그인 제한·잠금 해제 후 로그인을 HTTP로 검증, 운영 프로필 프록시 헤더(X-Forwarded-For/Proto) 검증, 비밀번호·아이디 규칙 공통화(`AccountRules`)와 모든 요청 검증, 템플릿·관리자 스크립트 CSP 검사 테스트, 관리자 화면 브라우저 테스트(Playwright, opt-in), 설정 테스트 1,100줄을 4개 클래스로 분리 (총 177개: 171개 PASS, 6개 SKIP — PostgreSQL 2·브라우저 4)
 - [x] 서비스 시간대 설정: 사이트 설정 `site.time_zone`(기본 Asia/Seoul, 잘못된 시간대는 저장 거부, 저장 즉시 반영)으로 화면 시각을 서버 시간대와 따로 표시(`ServiceTimeZone`, `DisplayTime` 빈), 감사 로그 안내 문구에 현재 시간대 표시 (총 183개: 177개 PASS, 6개 SKIP)
 - [x] 문서 언어 설정: 사이트 설정 `site.language`(기본 ko, BCP 47 언어 태그만 허용, 저장 즉시 반영)를 로그인 화면·관리자 공통 레이아웃의 `<html lang>`에 출력(`SiteLanguage`), 페이지 템플릿 검사 테스트, 설정 캐시 공통화(`CachedSetting`) (총 189개: 183개 PASS, 6개 SKIP)
+- [x] 확장성·아키텍처 리뷰(10건) 및 작업 규칙 추가: `AGENTS.md` "코드 구조와 재사용"(공통 코드 목록, 복사 금지·두 번째 사용 시 분리, 분기 추가 대신 추가로 확장, 클래스 크기·책임, 모듈 경계, 협의 대상) — 코드 변경 없음
+- [x] 아키텍처 리뷰 1~5 반영: 관리자 스크립트 공통화(`common-ui/api.js`·`dialogs.js`, 863줄 → 656줄), 목록 화면 공통(`AdminListPage`)·CSRF 쿠키를 모든 관리자 화면에 자동 발급, `@AdminPage` 마커(레이아웃 값 자동), 설정 정의 목록(`SiteSettingDefinitions`·`SiteSettingRegistry`: 시드·저장 검증·값 유형 고정, 저장 후 이벤트로 캐시 비우기, `admin.page_size` 1~100·`point.enabled` true/false 검증), 계정 생성 공통(`AccountService`) (총 200개: 194개 PASS, 6개 SKIP)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -102,12 +104,18 @@ EOF
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 189개 테스트 중 183개 통과, 6개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 2개·브라우저 4개). 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 200개 테스트 중 194개 통과, 6개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 2개·브라우저 4개). 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 서버(JVM) 시간대 기준
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
+- 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
+- [ ] 아키텍처 리뷰 6: 회원 완전 삭제를 `MemberPurgeService`로 분리하고 모듈별 정리 인터페이스(`MemberDataCleaner`)로 확장(게시글 모듈 시작 시)
+- [ ] 아키텍처 리뷰 7: `AdminAccessLogService`를 기록(`AuditRecorder`)과 조회로 분리
+- [ ] 아키텍처 리뷰 8(협의 필요, 엔티티 변경): `User.status`·`AdminUser.adminRole`을 문자열 대신 enum(`@Enumerated(STRING)`, 컬럼 그대로)으로
+- [ ] 아키텍처 리뷰 9(협의 필요, 패키지 이동): `controller/admin`(16개 파일) 기능별 분리, `UserGroup`을 `domain/member`로
+- [ ] 아키텍처 리뷰 10: 관리자 화면 대화상자·오류 상자 마크업 템플릿 조각으로 공통화
 - [ ] 관리자 관리 화면 모달(추가·수정·삭제) 브라우저 동작 확인
 - [ ] 관리자 활성/비활성 전환, 역할 변경 여부 결정
 - [ ] 회원 관리·회원그룹 관리 화면 모달·차단 확인창 브라우저 동작 확인
@@ -127,7 +135,8 @@ EOF
 - [ ] 직접 빌드한 Tailwind CSS로 바뀐 관리자 화면 브라우저 확인(모든 메뉴 모양이 이전과 같은지)
 - [ ] 운영 배포 시 `SPRING_PROFILES_ACTIVE=prod` 설정, 프록시(Nginx 등)가 `X-Forwarded-Proto`·`X-Forwarded-For`를 보내도록 구성
 - [ ] 로그아웃 후 로그인 화면 안내 문구 표시, 로그아웃 감사 로그 기록 여부 결정
-- [ ] 설정 저장 시 값 검증 여부 결정: BOOLEAN(true/false), NUMBER(숫자), `admin.page_size`(1~100). 현재는 저장 시 검증 없음
+- [ ] 사용자가 직접 추가한(정의 목록에 없는) 설정의 값 검증 여부 결정: 지금은 정의된 설정(`admin.page_size`, `point.enabled`, `site.time_zone`, `site.language`)만 검증하고 나머지는 입력한 유형·값 그대로 저장
+- [ ] 관리자 화면 스크립트 공통화 후 브라우저 확인(설정 저장, 회원·관리자·회원그룹 등록·수정·삭제, 탈퇴 회원 완전 삭제 오류 표시)
 - [ ] 브라우저 테스트 확장: 오류 응답 표시(401로 로그인 안내), 페이지 이동, 모바일 폭, 관리자 화면 모양 비교(스크린샷) 여부
 - [ ] CI에서 브라우저 테스트(Chromium 설치 포함)를 돌릴지 결정
 - [ ] JDBC 세션 브라우저 확인: 관리자 로그인 후 `spring_session`에 행이 생기는지, 서버 재시작 후에도 로그인이 유지되는지, 로그아웃 시 행이 지워지는지

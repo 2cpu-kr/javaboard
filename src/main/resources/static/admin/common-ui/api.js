@@ -1,0 +1,72 @@
+"use strict";
+
+// Calls to the admin JSON API, shared by every admin page script.
+// adminApi.client("../api/admin/members") returns request(path, options): it sends the session cookie and the CSRF
+// header, sets JSON headers (options.json is sent as the JSON body), returns the parsed JSON answer (or null) and
+// throws an Error with status, message (the problem detail) and fields (validation errors) when the answer is not OK.
+// adminApi.showErrors(box, error, labels) shows such an error in a form's error box.
+(() => {
+    const connectionError = "서버에 연결하지 못했습니다. 로그인 상태를 확인해 주세요.";
+
+    function csrfToken() {
+        const cookie = document.cookie.split(";").map(value => value.trim())
+            .find(value => value.startsWith("XSRF-TOKEN="));
+        return cookie ? decodeURIComponent(cookie.slice("XSRF-TOKEN=".length)) : "";
+    }
+
+    function client(basePath) {
+        const base = new URL(basePath, window.location.href);
+        return async function request(path = "", options = {}) {
+            const { json, headers, ...rest } = options;
+            const response = await fetch(path ? new URL(path, base.href + "/") : base, {
+                ...rest,
+                ...(json !== undefined ? { body: JSON.stringify(json) } : {}),
+                credentials: "same-origin",
+                cache: "no-store",
+                redirect: "error",
+                headers: {
+                    Accept: "application/json, application/problem+json",
+                    ...(json !== undefined ? { "Content-Type": "application/json" } : {}),
+                    "X-XSRF-TOKEN": csrfToken(),
+                    ...headers
+                }
+            });
+            const body = response.headers.get("Content-Type")?.includes("json")
+                ? await response.json().catch(() => null) : null;
+            if (!response.ok) {
+                const error = new Error(typeof body?.detail === "string" ? body.detail : "요청을 처리하지 못했습니다.");
+                error.status = response.status;
+                error.fields = body?.errors;
+                throw error;
+            }
+            return body;
+        };
+    }
+
+    // The error's message (or the fallback when the server could not be reached), then one line per invalid field,
+    // named with labels ({ field: "label" }); "groupCodes[0]" is shown as "groupCodes".
+    function showErrors(box, error, labels = {}, fallback = connectionError) {
+        box.replaceChildren();
+        const message = document.createElement("p");
+        message.textContent = error.status ? error.message : fallback;
+        box.append(message);
+        if (error.fields && typeof error.fields === "object") {
+            const list = document.createElement("ul");
+            list.className = "mt-1 list-disc space-y-0.5 pl-5";
+            for (const [field, messages] of Object.entries(error.fields)) {
+                const name = field.replace(/\[\d+]$/, "");
+                for (const text of Array.isArray(messages) ? messages : [messages]) {
+                    const item = document.createElement("li");
+                    item.textContent = `${Object.hasOwn(labels, name) ? labels[name] : field}: ${text}`;
+                    list.append(item);
+                }
+            }
+            if (list.childElementCount) {
+                box.append(list);
+            }
+        }
+        box.hidden = false;
+    }
+
+    window.adminApi = { client, csrfToken, showErrors, connectionError };
+})();

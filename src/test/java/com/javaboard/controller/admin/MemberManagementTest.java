@@ -392,7 +392,7 @@ class MemberManagementTest extends WebIntegrationTest {
             var script = client.send(request("/admin/withdrawn-members-ui/withdrawn-members.js", "members-admin", PASSWORD).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
-            assertThat(script.body()).contains("X-XSRF-TOKEN", "../api/admin/withdrawn-members", "DELETE");
+            assertThat(script.body()).contains("adminApi.client", "../api/admin/withdrawn-members", "DELETE");
         }
         var plain = send(htmlRequest(WITHDRAWN_PAGE).header(HttpHeaders.AUTHORIZATION, "Basic "
                 + Base64.getEncoder().encodeToString(("members-plain:" + PASSWORD).getBytes(StandardCharsets.UTF_8))));
@@ -451,7 +451,7 @@ class MemberManagementTest extends WebIntegrationTest {
             var script = client.send(request("/admin/members-ui/members.js", "members-admin", PASSWORD).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
-            assertThat(script.body()).contains("X-XSRF-TOKEN", "../api/admin/members", "PATCH", "adminNotice.reloadWith");
+            assertThat(script.body()).contains("adminApi.client", "../api/admin/members", "PATCH", "adminNotice.reloadWith");
         }
     }
 

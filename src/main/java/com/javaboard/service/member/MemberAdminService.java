@@ -25,7 +25,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,7 +56,7 @@ public class MemberAdminService {
     private final AdminUserRepository adminUserRepository;
     private final UserGroupRepository groupRepository;
     private final UserGroupMemberRepository membershipRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final AccountService accountService;
     private final CurrentAdmin currentAdmin;
     private final AdminAccessLogService auditService;
     private final AdminListSettings listSettings;
@@ -66,7 +65,7 @@ public class MemberAdminService {
 
     public MemberAdminService(UserRepository userRepository, UserProfileRepository profileRepository,
                               AdminUserRepository adminUserRepository, UserGroupRepository groupRepository,
-                              UserGroupMemberRepository membershipRepository, PasswordEncoder passwordEncoder,
+                              UserGroupMemberRepository membershipRepository, AccountService accountService,
                               CurrentAdmin currentAdmin, AdminAccessLogService auditService,
                               AdminListSettings listSettings, EntityManager entityManager,
                               DisplayTime displayTime) {
@@ -75,7 +74,7 @@ public class MemberAdminService {
         this.adminUserRepository = adminUserRepository;
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
-        this.passwordEncoder = passwordEncoder;
+        this.accountService = accountService;
         this.currentAdmin = currentAdmin;
         this.auditService = auditService;
         this.listSettings = listSettings;
@@ -122,22 +121,13 @@ public class MemberAdminService {
     @Transactional
     public MemberView create(MemberCreateRequest request) {
         currentAdmin.require();
-        if (userRepository.findByUsername(request.username()).isPresent()) {
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다.");
-        }
-        if (profileRepository.existsByEmail(request.email())) {
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
-        }
-        if (profileRepository.existsByNickname(request.nickname())) {
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 닉네임입니다.");
-        }
+        var account = accountService.create(request.username(), request.password(), request.nickname(),
+                request.email(), AccountService.NICKNAME_TAKEN);
+        // Unknown groups fail the request after the account checks, as before; the transaction rolls back.
         var groups = resolveGroups(new LinkedHashSet<>(request.groupCodes()));
-
-        var user = userRepository.save(new User(request.username(), passwordEncoder.encode(request.password())));
-        var profile = new UserProfile(user, request.nickname());
-        profile.setEmail(request.email());
-        // The profile and memberships use the user's id as their key, so persist them instead of merging.
-        entityManager.persist(profile);
+        var user = account.user();
+        var profile = account.profile();
+        // Memberships use the user's id as part of their key, so persist them instead of merging.
         groups.forEach(group -> entityManager.persist(new UserGroupMember(user, group)));
 
         auditService.recordAdminAction(AuditAction.MEMBER_CREATE, String.valueOf(user.getId()));

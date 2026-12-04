@@ -10,6 +10,51 @@
 3. DB 이관 호환성: PostgreSQL에서 MariaDB/MySQL로 이관할 수 있도록 @GeneratedValue(strategy = GenerationType.IDENTITY)를 유지하고, 특정 DB 방언 종속 문법이나 트리거 의존 로직을 넣지 마세요.
 4. 감사 필드: created_at, updated_at은 엔티티의 @PrePersist / @PreUpdate로 관리합니다.
 5. 작업 단위: 한 번에 너무 넓은 범위(예: 전체 CRUD + 컨트롤러 + 보안 설정 한 번에)를 바꾸지 말고, 요청한 단위(예: Repository, 시드 로더, 서비스)에 집중하세요.
+6. 확장성·모듈화·중복 방지: 모든 개발·수정에 아래 "코드 구조와 재사용" 규칙을 적용합니다.
+
+## 코드 구조와 재사용
+새 코드를 쓰기 전에 이미 있는 공통 코드를 찾아 쓰고, 같은 코드를 두 번째로 쓰게 되면 그때 공통으로 분리합니다.
+
+### 먼저 찾아볼 공통 코드
+- Java
+  - 상수: `AuditAction`(+ `AuditActionBadges`), `AdminRoles`, `MemberStatus`
+  - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호 규칙과 메시지)
+  - 페이징: `dto/common/PageNavigation`
+  - 시각 표시: `service/settings/DisplayTime`(서비스 시간대)
+  - 설정: 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음
+  - 계정 생성: `service/member/AccountService`(users+user_profiles 생성, 아이디·이메일·닉네임 중복 확인)
+  - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`
+  - 감사 기록: `AdminAccessLogService.recordAdminAction`
+  - 오류 응답: `BusinessException`(ProblemDetail로 변환)
+- 템플릿
+  - 공통 레이아웃: `admin/layout.html`
+  - 조각: `admin/pagination.html`, `admin/badges.html`
+- 관리자 스크립트
+  - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
+    - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`
+    - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침)
+    - `notice.js`: `adminNotice.show`/`reloadWith`
+  - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
+- 테스트
+  - `support/WebIntegrationTest`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미
+
+### 규칙
+1. 복사·붙여넣기 금지: 다른 파일의 코드 블록(대략 5줄 이상)을 그대로 옮겨 쓰지 않습니다.
+   - 두 곳 이상에서 필요하면 공통 클래스·조각·스크립트로 분리하고, 기존 사용처도 함께 바꿉니다.
+   - Java, 템플릿, JS, 테스트 모두 같습니다.
+2. 확장은 추가로: 새 기능(새 화면, 새 설정, 새 모듈)을 넣을 때 중앙 클래스의 `if`/`switch` 분기나 하드코딩 목록에 항목을 덧붙이는 구조를 만들지 않습니다.
+   - 대신 인터페이스 구현 빈 주입(`List<인터페이스>`), 정의 목록(레지스트리), 마커 애너테이션, 이벤트(`@TransactionalEventListener`)처럼 새 클래스를 추가하기만 하면 연결되는 방식을 씁니다.
+3. 한 클래스에 한 책임: 서비스가 대략 250줄 또는 생성자 의존성 8개를 넘으면 책임별로 나눕니다(예: 조회와 기록, 목록과 완전 삭제).
+   - 컨트롤러는 요청·응답 변환만 하고, 업무 규칙과 검증은 서비스나 공통 규칙에 둡니다.
+4. 모듈 경계:
+   - 기능 코드는 해당 기능 패키지(예: `service/member`, `controller/admin`)에 둡니다.
+   - 다른 기능의 내부 구현 대신 공개된 서비스 메서드를 통해 씁니다.
+   - 회원 완전 삭제처럼 여러 모듈 데이터를 다루는 작업은 각 모듈이 자기 처리를 제공하는 방식으로 만듭니다.
+5. 기존 중복 처리:
+   - 작업하는 범위 안에서 중복을 발견하면 함께 정리합니다.
+   - 범위 밖이면 고치지 말고 결과 요약과 `docs/prompts/README.md` "3. 다음 진행 작업"에 남깁니다.
+6. 협의가 필요한 정리: 엔티티·패키지 이동, 스키마 변경, 공개 API(URL·JSON 형식) 변경이 필요한 리팩터링은 먼저 협의합니다.
+7. 결과 기록: 작업 결과 요약(`docs/prompts/*.txt`)에 재사용한 공통 코드와 새로 분리한 공통 코드를 적습니다.
 
 ## 참고 문서
 - README.md

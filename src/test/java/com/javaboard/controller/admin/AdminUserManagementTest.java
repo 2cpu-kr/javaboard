@@ -399,7 +399,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
 
             var script = client.send(htmlRequest("/admin/users-ui/users.js").build(), HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
-            assertThat(script.body()).contains("X-XSRF-TOKEN", "../api/admin/users", "DELETE");
+            assertThat(script.body()).contains("adminApi.client", "../api/admin/users", "DELETE");
 
             var audit = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString());
             assertThat(audit.body()).contains("<title>관리자 감사 로그 | Javaboard</title>", ">관리자 감사 로그</h1>");

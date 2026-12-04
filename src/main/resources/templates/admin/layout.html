@@ -8,7 +8,10 @@
     <!-- Tailwind CSS built from src/main/tailwind/admin.css (scripts/build-admin-css.sh), served by this app
          so the Content-Security-Policy allows only same-origin scripts and styles. Icons are inline Heroicons (MIT) SVGs. -->
     <link rel="stylesheet" th:href="@{/admin/common-ui/admin.css}">
+    <!-- Shared by every admin page script, which loads after these (defer keeps document order). -->
     <script defer th:src="@{/admin/common-ui/notice.js}"></script>
+    <script defer th:src="@{/admin/common-ui/api.js}"></script>
+    <script defer th:src="@{/admin/common-ui/dialogs.js}"></script>
     <th:block th:replace="${assets}"></th:block>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-800 antialiased">

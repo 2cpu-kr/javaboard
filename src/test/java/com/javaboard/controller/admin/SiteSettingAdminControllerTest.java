@@ -2,10 +2,12 @@ package com.javaboard.controller.admin;
 
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
+import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.service.settings.ServiceTimeZone;
 import com.javaboard.service.settings.SiteLanguage;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 
@@ -25,6 +27,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** The site settings API and page. */
 class SiteSettingAdminControllerTest extends AdminWebTestSupport {
+
+    @Autowired
+    private AdminListSettings listSettings;
 
     @Test
     void adminCanReadAllStoredSettingsAsJson() throws Exception {
@@ -87,7 +92,7 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
             var script = client.send(request("/admin/settings-ui/settings.js", null).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
-            assertThat(script.body()).contains("X-XSRF-TOKEN", "../api/admin/settings");
+            assertThat(script.body()).contains("adminApi.client", "../api/admin/settings");
 
             var api = request(PATH, null).build();
             assertThat(client.send(api, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(200);
@@ -147,6 +152,48 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
             assertThat(repository.findById(key).orElseThrow().getDescription()).isEqualTo("New setting");
         } finally {
             repository.deleteById(key);
+        }
+    }
+
+    @Test
+    void knownSettingsAreValidatedAndKeepTheirOwnValueType() throws Exception {
+        var pageSize = repository.findById(AdminListSettings.PAGE_SIZE_KEY).orElseThrow().getSettingValue();
+        var points = repository.findById("point.enabled").orElseThrow().getSettingValue();
+        try {
+            for (var invalid : List.of("abc", "0", "101", "2.5", "")) {
+                assertProblem(put("test-admin", """
+                        {"settingKey":"admin.page_size","settingValue":"%s","valueType":"NUMBER"}
+                        """.formatted(invalid), true), 400, "목록 건수는 1~100 사이의 정수여야 합니다.");
+            }
+            assertProblem(put("test-admin", """
+                    {"settingKey":"point.enabled","settingValue":"yes","valueType":"BOOLEAN"}
+                    """, true), 400, "true 또는 false만 입력할 수 있습니다.");
+            assertThat(repository.findById(AdminListSettings.PAGE_SIZE_KEY).orElseThrow().getSettingValue())
+                    .isEqualTo(pageSize);
+
+            // The client's value type is ignored for a known setting.
+            var saved = put("test-admin", """
+                    {"settingKey":"admin.page_size","settingValue":" 30 ","valueType":"STRING"}
+                    """, true);
+            assertThat(saved.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.parse(saved.body()).read("$.settingValue", String.class)).isEqualTo("30");
+            assertThat(JsonPath.parse(saved.body()).read("$.valueType", String.class)).isEqualTo("NUMBER");
+            assertThat(listSettings.pageSize()).isEqualTo(30);
+
+            var bool = put("test-admin", """
+                    {"settingKey":"point.enabled","settingValue":"TRUE","valueType":"STRING"}
+                    """, true);
+            assertThat(JsonPath.parse(bool.body()).read("$.settingValue", String.class)).isEqualTo("true");
+            assertThat(JsonPath.parse(bool.body()).read("$.valueType", String.class)).isEqualTo("BOOLEAN");
+        } finally {
+            restoreSetting(AdminListSettings.PAGE_SIZE_KEY, pageSize);
+            restoreSetting("point.enabled", points);
+            var types = Map.of(AdminListSettings.PAGE_SIZE_KEY, "NUMBER", "point.enabled", "BOOLEAN");
+            types.forEach((key, type) -> {
+                var setting = repository.findById(key).orElseThrow();
+                setting.setValueType(type);
+                repository.save(setting);
+            });
         }
     }
 

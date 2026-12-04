@@ -3,17 +3,13 @@ package com.javaboard.controller.admin;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.admin.AdminUserService;
-import io.swagger.v3.oas.annotations.Hidden;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
-@Hidden
-@Controller
+@AdminPage
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 public class AdminUserPageController {
 
@@ -24,9 +20,7 @@ public class AdminUserPageController {
     }
 
     @GetMapping(value = "/admin/users", produces = MediaType.TEXT_HTML_VALUE)
-    public String users(Model model, Authentication authentication, CsrfToken csrfToken) {
-        // Load the token now so the XSRF-TOKEN cookie is set before the page's script sends API requests.
-        csrfToken.getToken();
+    public String users(Model model, Authentication authentication) {
         model.addAttribute("users", service.findAll());
         // Only used to show or hide controls; the API and service check the role again.
         boolean superAdmin = hasAuthority(authentication, "ROLE_" + AdminRoles.SUPER_ADMIN);

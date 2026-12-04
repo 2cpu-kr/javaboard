@@ -3,21 +3,18 @@ package com.javaboard.service.admin;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.audit.AuditAction;
-import com.javaboard.domain.member.User;
-import com.javaboard.domain.member.UserProfile;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.dto.admin.AdminUserCreateRequest;
 import com.javaboard.dto.admin.AdminUserUpdateRequest;
 import com.javaboard.dto.admin.AdminUserView;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
-import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.member.AccountService;
 import com.javaboard.service.settings.DisplayTime;
-import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -38,28 +35,27 @@ import java.util.Map;
 public class AdminUserService {
 
     private static final String WITHDRAWN = MemberStatus.WITHDRAWN.name();
+    private static final String NICKNAME_IS_USED = "아이디가 다른 회원의 닉네임과 같아 사용할 수 없습니다.";
 
     private final AdminUserRepository adminUserRepository;
-    private final UserRepository userRepository;
     private final UserProfileRepository profileRepository;
+    private final AccountService accountService;
     private final PasswordEncoder passwordEncoder;
     private final CurrentAdmin currentAdmin;
     private final AdminAccessLogService auditService;
-    private final EntityManager entityManager;
     private final SessionAccountGuard sessionAccountGuard;
     private final DisplayTime displayTime;
 
-    public AdminUserService(AdminUserRepository adminUserRepository, UserRepository userRepository,
-                            UserProfileRepository profileRepository, PasswordEncoder passwordEncoder,
-                            CurrentAdmin currentAdmin, AdminAccessLogService auditService, EntityManager entityManager,
+    public AdminUserService(AdminUserRepository adminUserRepository, UserProfileRepository profileRepository,
+                            AccountService accountService, PasswordEncoder passwordEncoder,
+                            CurrentAdmin currentAdmin, AdminAccessLogService auditService,
                             SessionAccountGuard sessionAccountGuard, DisplayTime displayTime) {
         this.adminUserRepository = adminUserRepository;
-        this.userRepository = userRepository;
         this.profileRepository = profileRepository;
+        this.accountService = accountService;
         this.passwordEncoder = passwordEncoder;
         this.currentAdmin = currentAdmin;
         this.auditService = auditService;
-        this.entityManager = entityManager;
         this.sessionAccountGuard = sessionAccountGuard;
         this.displayTime = displayTime;
     }
@@ -77,22 +73,9 @@ public class AdminUserService {
     @Transactional
     public AdminUserView create(AdminUserCreateRequest request) {
         currentAdmin.requireSuperAdmin();
-        if (userRepository.findByUsername(request.username()).isPresent()) {
-            // Includes deleted (withdrawn) accounts: usernames are never reused.
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다.");
-        }
-        if (profileRepository.existsByEmail(request.email())) {
-            throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
-        }
-        if (profileRepository.existsByNickname(request.username())) {
-            throw new BusinessException(HttpStatus.CONFLICT, "아이디가 다른 회원의 닉네임과 같아 사용할 수 없습니다.");
-        }
-
-        var user = userRepository.save(new User(request.username(), passwordEncoder.encode(request.password())));
-        var profile = new UserProfile(user, request.username());
-        profile.setEmail(request.email());
-        // The profile shares the user's id, so persist it explicitly instead of merging.
-        entityManager.persist(profile);
+        // The username doubles as the nickname; usernames of deleted (withdrawn) accounts are never reused.
+        var user = accountService.create(request.username(), request.password(), request.username(), request.email(),
+                NICKNAME_IS_USED).user();
         var admin = adminUserRepository.save(new AdminUser(user, AdminRoles.ADMIN));
 
         auditService.recordAdminAction(AuditAction.ADMIN_USER_CREATE, String.valueOf(admin.getId()));
@@ -111,17 +94,11 @@ public class AdminUserService {
         var user = target.getUser();
         var profile = profileRepository.findById(user.getId()).orElse(null);
         if (profile == null || !request.email().equals(profile.getEmail())) {
-            if (profileRepository.existsByEmail(request.email())) {
-                throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 이메일입니다.");
-            }
+            accountService.requireEmailFree(request.email());
             if (profile == null) {
                 // Accounts created outside this screen (e.g. the seeded admin) may have no profile yet.
-                if (profileRepository.existsByNickname(user.getUsername())) {
-                    throw new BusinessException(HttpStatus.CONFLICT, "아이디가 다른 회원의 닉네임과 같아 이메일을 저장할 수 없습니다.");
-                }
-                profile = new UserProfile(user, user.getUsername());
-                profile.setEmail(request.email());
-                entityManager.persist(profile);
+                accountService.createProfile(user, user.getUsername(), request.email(),
+                        "아이디가 다른 회원의 닉네임과 같아 이메일을 저장할 수 없습니다.");
             } else {
                 profile.setEmail(request.email());
                 profile.setEmailVerified(false);

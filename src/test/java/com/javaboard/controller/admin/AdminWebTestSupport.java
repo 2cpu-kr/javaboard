@@ -169,7 +169,8 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
         siteLanguage.evict();
     }
 
-    private void restoreSetting(String key, String value) {
+    /** Puts a setting value back directly (no validation) and drops the audits of changing it. */
+    protected void restoreSetting(String key, String value) {
         var setting = repository.findById(key).orElseGet(() -> new SiteSetting(key, "", "STRING", null));
         setting.setSettingValue(value);
         repository.save(setting);

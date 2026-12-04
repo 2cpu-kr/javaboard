@@ -1,6 +1,5 @@
 "use strict";
 
-const apiUrl = new URL("../api/admin/settings", window.location.href);
 const form = document.querySelector("#setting-form");
 const fields = form.elements;
 const rows = document.querySelector("#settings");
@@ -20,55 +19,14 @@ const cellClasses = [
     "px-4 py-3",
     "px-4 py-3 text-slate-500 min-w-[8rem]"
 ];
-const fieldLabels ={ settingKey: "설정 키", settingValue: "설정 값", valueType: "값 유형", description: "설명" };
+const fieldLabels = { settingKey: "설정 키", settingValue: "설정 값", valueType: "값 유형", description: "설명" };
 let saving = false;
 let ready = false;
 
-function csrfToken() {
-    const cookie = document.cookie.split(";").map(value => value.trim())
-        .find(value => value.startsWith("XSRF-TOKEN="));
-    return cookie ? decodeURIComponent(cookie.slice("XSRF-TOKEN=".length)) : "";
-}
-
-async function requestSettings(options = {}) {
-    const response = await fetch(apiUrl, {
-        ...options,
-        credentials: "same-origin",
-        cache: "no-store",
-        redirect: "error",
-        headers: { Accept: "application/json, application/problem+json", ...options.headers }
-    });
-    if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        const error = new Error(typeof problem?.detail === "string" ? problem.detail : "요청을 처리하지 못했습니다.");
-        error.status = response.status;
-        error.fields = problem?.errors;
-        throw error;
-    }
-    return response.json();
-}
+const request = window.adminApi.client("../api/admin/settings");
 
 function showError(error, fallback) {
-    const message = document.createElement("p");
-    message.textContent = error.status ? error.message : fallback;
-    errors.append(message);
-    if (error.fields && typeof error.fields === "object") {
-        const list = document.createElement("ul");
-        list.className = "mt-1 list-disc space-y-0.5 pl-5";
-        for (const [field, messages] of Object.entries(error.fields)) {
-            if (!Array.isArray(messages)) {
-                continue;
-            }
-            for (const text of messages) {
-                const item = document.createElement("li");
-                item.textContent = `${Object.hasOwn(fieldLabels, field) ? fieldLabels[field] : field}: ${text}`;
-                list.append(item);
-            }
-        }
-        if (list.childElementCount) {
-            errors.append(list);
-        }
-    }
+    window.adminApi.showErrors(errors, error, fieldLabels, fallback);
     if (error.status === 401) {
         ready = false;
         rows.replaceChildren();
@@ -166,7 +124,7 @@ async function loadSettings() {
     save.disabled = true;
     listStatus.textContent = "설정 목록을 불러오는 중입니다.";
     try {
-        const settings = await requestSettings();
+        const settings = await request();
         renderSettings(settings);
         listStatus.textContent = settings.length ? `${settings.length}개의 설정이 있습니다.` : "등록된 설정이 없습니다.";
         loginHelp.hidden = true;
@@ -188,8 +146,7 @@ form.addEventListener("submit", async event => {
         return;
     }
     errors.replaceChildren();
-    const token = csrfToken();
-    if (!token) {
+    if (!window.adminApi.csrfToken()) {
         showError(new Error(), "보안 토큰을 찾을 수 없습니다. 설정 목록을 새로고침한 뒤 다시 시도하세요.");
         return;
     }
@@ -202,11 +159,7 @@ form.addEventListener("submit", async event => {
     saving = true;
     save.disabled = reload.disabled = newSetting.disabled = true;
     try {
-        const saved = await requestSettings({
-            method: "PUT",
-            headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": token },
-            body: JSON.stringify(payload)
-        });
+        const saved = await request("", { method: "PUT", json: payload });
         editSetting(saved);
         window.adminNotice.show(`설정 '${saved.settingKey}'을(를) 저장했습니다.`);
         await loadSettings();
