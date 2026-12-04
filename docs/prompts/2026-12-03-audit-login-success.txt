@@ -1,0 +1,35 @@
+로그인 성공도 기록을해줘. audit에. 누가 로그인 했는지 확인 필요하니.
+설정 삭제 API와 SETTING_DELETE 감사는 무시하자. 괜한 것 같아.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+폼 로그인에 성공하면 감사 로그(admin_access_logs)에 LOGIN_SUCCESS를 남기게 했습니다. 설정 삭제 API와 SETTING_DELETE 감사는 요청대로 만들지 않았습니다.
+
+## 기록 내용
+- 작업 구분 LOGIN_SUCCESS, POST /login, 성공
+- 로그인한 계정(user_id), 관리자면 admin_user_id도 기록(회원은 비어 있음), 접속 IP, User-Agent(길이 제한·제어문자 제거는 실패 기록과 동일)
+- 비밀번호·요청 내용·쿼리 문자열은 남기지 않음(detail 비움)
+
+## 동작 규칙
+- 업무 변경이 없는 기록이라 별도 트랜잭션(REQUIRES_NEW)으로 저장
+- 기록에 실패해도 로그인은 그대로 진행(오류 로그만 남김)
+- 폼 로그인만 기록. 요청마다 인증하는 HTTP Basic(API)은 기록하지 않음(요청마다 로그인 행이 쌓이는 것 방지)
+- 세션에 비밀번호 지문을 저장하지 못해 로그인이 취소된 경우는 기록하지 않음(실패로 기록됨)
+- 대시보드의 "최근 24시간 성공 작업"에 로그인 성공도 포함되고, 최근 감사 로그·감사 로그 화면에 초록색 뱃지로 표시
+
+## 변경 파일
+- src/main/java/com/javaboard/service/audit/AdminAccessLogService.java (recordLoginSuccess 추가)
+- src/main/java/com/javaboard/security/LastLoginSuccessHandler.java (마지막 로그인 기록 후 LOGIN_SUCCESS 감사 기록)
+- src/main/java/com/javaboard/security/SecurityFailureAuditor.java (User-Agent 정리 로직을 함께 쓰도록 분리)
+- src/main/java/com/javaboard/config/SecurityConfig.java
+- src/test/java/com/javaboard/security/LastLoginSuccessHandlerTest.java (감사 기록 호출, 감사 기록 실패 시에도 로그인 진행 테스트)
+- src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java (실제 로그인 후 LOGIN_SUCCESS 행 내용·감사 로그 화면 표시 확인, 대시보드 최근 로그 순서 갱신)
+- docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 테스트
+- ./gradlew test 총 119개 PASS, 1개 SKIP(PostgresFlywayMigrationTest: 환경변수 없을 때 건너뜀)
+- 서버 재시작 후 admin으로 로그인: PostgreSQL admin_access_logs에 LOGIN_SUCCESS(admin, 관리자 연결 있음, 127.0.0.1, User-Agent, detail 비어 있음) 1행 생성, 감사 로그 화면에 LOGIN_SUCCESS 뱃지 표시 확인
+
+## 미확인
+- 브라우저에서 직접 확인하지 않았습니다(curl로 로그인·화면 확인).
+- 로그아웃 기록, 감사 로그에서 로그인 성공만 따로 보는 필터는 하지 않았습니다(다음 작업에 추가).

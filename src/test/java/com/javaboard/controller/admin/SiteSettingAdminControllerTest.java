@@ -423,6 +423,23 @@ class SiteSettingAdminControllerTest {
             var dashboard = client.send(htmlRequest(location.getPath()).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(dashboard.statusCode()).isEqualTo(200);
             assertThat(dashboard.body()).contains("<title>대시보드 | Javaboard</title>", "님, 환영합니다.");
+
+            // Who signed in and from where, without credentials or request data.
+            var audit = auditRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).getFirst();
+            assertThat(audit.getAction()).isEqualTo("LOGIN_SUCCESS");
+            assertThat(audit.getSuccess()).isTrue();
+            assertThat(audit.getHttpMethod()).isEqualTo("POST");
+            assertThat(audit.getPath()).isEqualTo("/login");
+            assertThat(audit.getUser().getId()).isEqualTo(admin.getUser().getId());
+            assertThat(audit.getAdminUser().getId()).isEqualTo(admin.getId());
+            assertThat(audit.getIpAddress()).isEqualTo("127.0.0.1");
+            assertThat(audit.getUserAgent()).isEqualTo("Javaboard-Integration-Test");
+            assertThat(audit.getDetail()).isNull();
+            assertThat(audit.getTargetType()).isNull();
+            assertThat(audit.getTargetId()).isNull();
+
+            var logs = client.send(htmlRequest("/admin/audit-logs").build(), HttpResponse.BodyHandlers.ofString());
+            assertThat(logs.body()).containsSubsequence(">test-admin<", ">LOGIN_SUCCESS</span>", ">/login</div>");
         }
     }
 
@@ -457,9 +474,11 @@ class SiteSettingAdminControllerTest {
 
             var items = Pattern.compile("<li class=\"recent-log .*?</li>", Pattern.DOTALL).matcher(html).results()
                     .map(java.util.regex.MatchResult::group).toList();
-            assertThat(items).hasSizeBetween(2, 5);
-            assertThat(items.get(0)).contains(">LOGIN_FAILURE</span>", ">실패</span>", ">BAD_CREDENTIALS</span>");
-            assertThat(items.get(1)).contains(">SITE_SETTING_UPDATE</span>", ">성공</span>", ">test-admin</span>");
+            assertThat(items).hasSizeBetween(3, 5);
+            // The sign-in above is the newest log.
+            assertThat(items.get(0)).contains(">LOGIN_SUCCESS</span>", ">성공</span>", ">test-admin</span>");
+            assertThat(items.get(1)).contains(">LOGIN_FAILURE</span>", ">실패</span>", ">BAD_CREDENTIALS</span>");
+            assertThat(items.get(2)).contains(">SITE_SETTING_UPDATE</span>", ">성공</span>", ">test-admin</span>");
             assertThat(html).contains("href=\"/admin/settings\"", "href=\"/admin/audit-logs\"")
                     .doesNotContain("username=test-admin");
         } finally {

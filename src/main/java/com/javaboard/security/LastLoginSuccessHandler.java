@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.member.LastLoginService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,19 +13,23 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import java.io.IOException;
 
 /**
- * Records the last sign-in time and address after a successful form login, then hands over to the
- * configured handler (the redirect). Only form login counts: HTTP Basic authenticates every API request,
- * which would turn "last login" into "last API call". A failed write never blocks the sign-in.
+ * After a successful form login, records the last sign-in time and address on the account and a
+ * {@code LOGIN_SUCCESS} audit log (who signed in, from where), then hands over to the configured handler
+ * (the redirect). Only form login counts: HTTP Basic authenticates every API request, which would turn
+ * "last login" into "last API call". A failed write never blocks the sign-in.
  */
 public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
 
     private static final Logger log = LoggerFactory.getLogger(LastLoginSuccessHandler.class);
 
     private final LastLoginService lastLoginService;
+    private final AdminAccessLogService auditService;
     private final AuthenticationSuccessHandler delegate;
 
-    public LastLoginSuccessHandler(LastLoginService lastLoginService, AuthenticationSuccessHandler delegate) {
+    public LastLoginSuccessHandler(LastLoginService lastLoginService, AdminAccessLogService auditService,
+                                   AuthenticationSuccessHandler delegate) {
         this.lastLoginService = lastLoginService;
+        this.auditService = auditService;
         this.delegate = delegate;
     }
 
@@ -36,6 +41,12 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
                 lastLoginService.record(principal.getUserId(), request.getRemoteAddr());
             } catch (RuntimeException e) {
                 log.warn("Could not record the last login for user id {}", principal.getUserId(), e);
+            }
+            try {
+                auditService.recordLoginSuccess(principal.getUserId(), principal.getAdminUserId(),
+                        request.getRemoteAddr(), SecurityFailureAuditor.userAgent(request));
+            } catch (RuntimeException e) {
+                log.error("Login success audit could not be saved for user id {}", principal.getUserId(), e);
             }
         }
         delegate.onAuthenticationSuccess(request, response, authentication);

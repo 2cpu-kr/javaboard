@@ -23,4 +23,5 @@
 ## 포인트, 감사 로그, 방문 통계, 설정
 - 포인트 변동은 `point_histories`에 적립/사용/만료/조정/취소 이력과 잔액(`balance_after`)을 남김
 - 관리자 행위 이력은 `admin_access_logs`, 일별 순방문자(UV)는 `visit_logs` 및 `daily_visit_stats`로 집계
+- 폼 로그인 성공은 `LOGIN_SUCCESS`로 감사 기록(누가·언제·어느 IP·User-Agent). 관리자·회원 모두 기록하며 회원은 `admin_user_id`가 비어 있음. 업무 변경이 없으므로 별도 트랜잭션(`REQUIRES_NEW`)이고, 기록 실패가 로그인을 막지 않음. 비밀번호·요청 내용은 남기지 않음. 요청마다 인증하는 HTTP Basic(API)은 기록하지 않음. 대시보드의 "최근 24시간 성공 작업"에 로그인 성공도 포함
 - 사이트 설정은 `site_settings` 키-값 테이블로 관리하며 초기 시드는 앱 기동 시 멱등하게 처리

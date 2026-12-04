@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.member.LastLoginService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -19,8 +20,9 @@ import static org.mockito.Mockito.verify;
 class LastLoginSuccessHandlerTest {
 
     private final LastLoginService lastLoginService = mock(LastLoginService.class);
+    private final AdminAccessLogService auditService = mock(AdminAccessLogService.class);
     private final AuthenticationSuccessHandler delegate = mock(AuthenticationSuccessHandler.class);
-    private final LastLoginSuccessHandler handler = new LastLoginSuccessHandler(lastLoginService, delegate);
+    private final LastLoginSuccessHandler handler = new LastLoginSuccessHandler(lastLoginService, auditService, delegate);
 
     @Test
     void recordsTheSignInAndThenRedirects() throws Exception {
@@ -31,6 +33,7 @@ class LastLoginSuccessHandlerTest {
         handler.onAuthenticationSuccess(request, response, authentication);
 
         verify(lastLoginService).record(7L, "198.51.100.23");
+        verify(auditService).recordLoginSuccess(7L, 3L, "198.51.100.23", "Mozilla/5.0 test");
         verify(delegate).onAuthenticationSuccess(request, response, authentication);
     }
 
@@ -47,9 +50,24 @@ class LastLoginSuccessHandlerTest {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
+    @Test
+    void aFailedAuditDoesNotBlockTheSignIn() throws Exception {
+        doThrow(new IllegalStateException("database unavailable")).when(auditService)
+                .recordLoginSuccess(anyLong(), any(), any(), any());
+        var request = request();
+        var response = new MockHttpServletResponse();
+        var authentication = authentication();
+
+        handler.onAuthenticationSuccess(request, response, authentication);
+
+        verify(lastLoginService).record(7L, "198.51.100.23");
+        verify(delegate).onAuthenticationSuccess(request, response, authentication);
+    }
+
     private static MockHttpServletRequest request() {
         var request = new MockHttpServletRequest("POST", "/login");
         request.setRemoteAddr("198.51.100.23");
+        request.addHeader("User-Agent", "Mozilla/5.0 test");
         return request;
     }
 

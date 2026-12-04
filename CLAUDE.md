@@ -21,6 +21,7 @@
 - Audit Logging (`admin_access_logs`):
   - Successful admin actions (e.g. site setting update) are recorded in the same transaction as the business change (`Propagation.MANDATORY`), so they roll back together.
   - Authentication/authorization failures are recorded in a separate `REQUIRES_NEW` transaction so they persist regardless of the outer outcome.
+  - Successful form logins are recorded as `LOGIN_SUCCESS` (account, IP, User-Agent) in their own `REQUIRES_NEW` transaction; a failed write never blocks the login. HTTP Basic requests are not recorded.
   - Never log sensitive data (passwords, credentials, tokens, request bodies, query strings, setting values, PII).
 - Database: Schema is managed by Flyway migrations in `src/main/resources/db/migration`. Add schema changes as a new versioned migration, never by editing an applied one.
 

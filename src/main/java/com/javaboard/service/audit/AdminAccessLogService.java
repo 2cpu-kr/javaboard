@@ -1,8 +1,11 @@
 package com.javaboard.service.audit;
 
 import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminUser;
 import com.javaboard.dto.audit.AdminAccessLogView;
 import com.javaboard.repository.audit.AdminAccessLogRepository;
+import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -29,12 +32,14 @@ public class AdminAccessLogService {
     private final AdminAccessLogRepository repository;
     private final CurrentAdmin currentAdmin;
     private final AdminListSettings listSettings;
+    private final EntityManager entityManager;
 
     public AdminAccessLogService(AdminAccessLogRepository repository, CurrentAdmin currentAdmin,
-                                 AdminListSettings listSettings) {
+                                 AdminListSettings listSettings, EntityManager entityManager) {
         this.repository = repository;
         this.currentAdmin = currentAdmin;
         this.listSettings = listSettings;
+        this.entityManager = entityManager;
     }
 
     /**
@@ -77,6 +82,18 @@ public class AdminAccessLogService {
     public void recordSecurityFailure(String action, String path, String reason, String ipAddress, String userAgent) {
         repository.save(new AdminAccessLog(null, null, action, null,
                 path, null, null, false, ipAddress, userAgent, reason));
+    }
+
+    /**
+     * Records a successful form sign-in (who, from where) in its own transaction; there is no business change to
+     * join. {@code adminUserId} is {@code null} for a member. No credentials or request data are stored.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordLoginSuccess(Long userId, Long adminUserId, String ipAddress, String userAgent) {
+        var user = entityManager.getReference(User.class, userId);
+        var admin = adminUserId != null ? entityManager.getReference(AdminUser.class, adminUserId) : null;
+        repository.save(new AdminAccessLog(user, admin, "LOGIN_SUCCESS", "POST", "/login", null, null, true,
+                ipAddress, userAgent, null));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)

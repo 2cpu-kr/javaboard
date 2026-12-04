@@ -56,19 +56,25 @@ public class SecurityFailureAuditor {
     }
 
     private void record(HttpServletRequest request, String action, String path, String reason) {
-        String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
-        if (userAgent != null) {
-            int[] codePoints = userAgent.codePoints().limit(MAX_USER_AGENT_LENGTH)
-                    .filter(codePoint -> !Character.isISOControl(codePoint))
-                    .toArray();
-            userAgent = new String(codePoints, 0, codePoints.length);
-        }
+        String userAgent = userAgent(request);
         try {
             auditService.recordSecurityFailure(action, path, reason, request.getRemoteAddr(), userAgent);
         } catch (RuntimeException exception) {
             // Preserve the security response even if the audit store is unavailable.
             log.error("Security failure audit could not be saved: action={}, reason={}", action, reason);
         }
+    }
+
+    /** The User-Agent header, cut to a safe length and without control characters, for the audit log. */
+    static String userAgent(HttpServletRequest request) {
+        String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
+        if (userAgent == null) {
+            return null;
+        }
+        int[] codePoints = userAgent.codePoints().limit(MAX_USER_AGENT_LENGTH)
+                .filter(codePoint -> !Character.isISOControl(codePoint))
+                .toArray();
+        return new String(codePoints, 0, codePoints.length);
     }
 
     private static String authenticationReason(AuthenticationException exception) {
