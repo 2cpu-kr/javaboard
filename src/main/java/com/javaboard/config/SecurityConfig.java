@@ -1,6 +1,6 @@
 package com.javaboard.config;
 
-import com.javaboard.security.CredentialSessionGuard;
+import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
 import com.javaboard.security.LastLoginSuccessHandler;
 import com.javaboard.security.LoginAttemptLimiter;
@@ -74,12 +74,12 @@ public class SecurityConfig {
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ProblemAuthenticationEntryPoint entryPoint,
                                               ProblemAccessDeniedHandler deniedHandler,
                                               DatabaseAdminAuthorizationManager adminAuthorization,
-                                              SecurityFailureAuditor auditor, CredentialSessionGuard credentialGuard)
+                                              SecurityFailureAuditor auditor, SessionAccountGuard sessionAccountGuard)
             throws Exception {
         var auditedEntryPoint = auditor.entryPoint(entryPoint);
         return http
                 .securityMatcher("/api/**")
-                .addFilterAfter(credentialGuard.filter(), SecurityContextHolderFilter.class)
+                .addFilterAfter(sessionAccountGuard.filter(), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/admin/**").access(adminAuthorization)
@@ -95,7 +95,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
                                             SecurityFailureAuditor auditor, LastLoginService lastLoginService,
-                                            AdminAccessLogService auditService, CredentialSessionGuard credentialGuard)
+                                            AdminAccessLogService auditService, SessionAccountGuard sessionAccountGuard)
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
         var paths = PathPatternRequestMatcher.withDefaults();
@@ -115,8 +115,8 @@ public class SecurityConfig {
         failureRedirect.setExceptionMappings(Map.of(LockedException.class.getName(), LOGIN_LOCKED_URL));
         var loginFailure = auditor.formLogin(failureRedirect);
         return http
-                // Sessions end once the account's password changes (see CredentialSessionGuard).
-                .addFilterAfter(credentialGuard.filter(), SecurityContextHolderFilter.class)
+                // Sessions end once the account's password changes (see SessionAccountGuard).
+                .addFilterAfter(sessionAccountGuard.filter(), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
@@ -149,7 +149,7 @@ public class SecurityConfig {
                         .loginPage("/login")
                         // Always land on the dashboard, after recording the last login time and address.
                         // A sign-in whose session cannot remember the password fingerprint fails like a bad password.
-                        .successHandler(credentialGuard.rememberOnLogin(
+                        .successHandler(sessionAccountGuard.rememberOnLogin(
                                 new LastLoginSuccessHandler(lastLoginService, auditService, dashboardRedirect()), loginFailure))
                         .failureUrl(LOGIN_FAILURE_URL)
                         // The audited handler preserves the configured failure redirect.

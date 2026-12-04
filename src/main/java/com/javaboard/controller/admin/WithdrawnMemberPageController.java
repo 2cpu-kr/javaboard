@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.common.PageNavigation;
 import com.javaboard.service.member.MemberAdminService;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @Hidden
 @Controller
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 public class WithdrawnMemberPageController {
 
     private final MemberAdminService service;

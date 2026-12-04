@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.service.audit.AdminAccessLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -47,9 +48,9 @@ public class SecurityFailureAuditor {
     public AuthenticationEntryPoint entryPoint(AuthenticationEntryPoint delegate) {
         return (request, response, exception) -> {
             if (exception instanceof InsufficientAuthenticationException) {
-                record(request, "ACCESS_DENIED", auditPath(request), "AUTHENTICATION_REQUIRED");
+                record(request, AuditAction.ACCESS_DENIED, auditPath(request), "AUTHENTICATION_REQUIRED");
             } else {
-                record(request, "LOGIN_FAILURE", auditPath(request), authenticationReason(exception));
+                record(request, AuditAction.LOGIN_FAILURE, auditPath(request), authenticationReason(exception));
             }
             delegate.commence(request, response, exception);
         };
@@ -57,7 +58,7 @@ public class SecurityFailureAuditor {
 
     public AuthenticationFailureHandler formLogin(AuthenticationFailureHandler delegate) {
         return (request, response, exception) -> {
-            record(request, "LOGIN_FAILURE", "/login", authenticationReason(exception));
+            record(request, AuditAction.LOGIN_FAILURE, "/login", authenticationReason(exception));
             delegate.onAuthenticationFailure(request, response, exception);
         };
     }
@@ -65,12 +66,12 @@ public class SecurityFailureAuditor {
     public AccessDeniedHandler accessDenied(AccessDeniedHandler delegate) {
         return (request, response, exception) -> {
             String reason = exception instanceof CsrfException ? "CSRF_REJECTED" : "INSUFFICIENT_PRIVILEGE";
-            record(request, "ACCESS_DENIED", auditPath(request), reason);
+            record(request, AuditAction.ACCESS_DENIED, auditPath(request), reason);
             delegate.handle(request, response, exception);
         };
     }
 
-    private void record(HttpServletRequest request, String action, String path, String reason) {
+    private void record(HttpServletRequest request, AuditAction action, String path, String reason) {
         String ipAddress = request.getRemoteAddr();
         int recent = recordsByIp.increment(ipAddress);
         if (recent > maxRecordsPerIpPerMinute) {

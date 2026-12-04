@@ -27,12 +27,12 @@ public class AccountLockService {
         if (username == null || username.isBlank()) {
             return false;
         }
-        return entityManager.createQuery("select u.lockedUntil from User u where u.username = :username", Instant.class)
+        // A count, not a select of locked_until: that column is null for almost every account.
+        return entityManager.createQuery(
+                        "select count(u) from User u where u.username = :username and u.lockedUntil > :now", Long.class)
                 .setParameter("username", username)
-                .getResultStream()
-                .findFirst()
-                .map(lockedUntil -> lockedUntil != null && lockedUntil.isAfter(now))
-                .orElse(false);
+                .setParameter("now", now)
+                .getSingleResult() > 0;
     }
 
     /**

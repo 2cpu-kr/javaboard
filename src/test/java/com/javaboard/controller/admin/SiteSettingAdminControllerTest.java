@@ -1,6 +1,7 @@
 package com.javaboard.controller.admin;
 
 import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.audit.AdminAccessLogView;
@@ -12,15 +13,13 @@ import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.service.settings.SiteSettingService;
+import com.javaboard.support.WebIntegrationTest;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
@@ -35,7 +34,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.io.IOException;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
-import java.net.HttpCookie;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -58,21 +56,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:h2:mem:admin-settings-test",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.flyway.enabled=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop"
-})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class SiteSettingAdminControllerTest {
-
-    /** Each form sign-in records LOGIN_SUCCESS; drop those so audit rows do not build up across tests. */
-    @AfterEach
-    void deleteLoginAudits() {
-        jdbcTemplate.update("DELETE FROM admin_access_logs WHERE action = 'LOGIN_SUCCESS'");
-    }
+class SiteSettingAdminControllerTest extends WebIntegrationTest {
 
     private static final String PATH = "/api/admin/settings";
     private static final String PAGE = "/admin/settings";
@@ -80,9 +65,6 @@ class SiteSettingAdminControllerTest {
     private static final String PUT_BODY = """
             {"settingKey":"site.put-test","settingValue":"","valueType":"STRING","description":"New setting"}
             """;
-
-    @LocalServerPort
-    private int port;
 
     @Autowired
     private SiteSettingRepository repository;
@@ -104,9 +86,6 @@ class SiteSettingAdminControllerTest {
 
     @Autowired
     private AdminDashboardController dashboardController;
-
-    @Autowired
-    private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @MockitoSpyBean
     private SiteSettingService service;
@@ -568,16 +547,7 @@ class SiteSettingAdminControllerTest {
     }
 
     private void login(HttpClient client, String username) throws Exception {
-        var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(loginPage.statusCode()).isEqualTo(200);
-        var response = submitLogin(client, "/login", loginPage.body(), username, "test-password");
-        assertThat(response.statusCode()).isEqualTo(302);
-        assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->
-                assertThat(URI.create(value).getPath()).isEqualTo(DASHBOARD));
-    }
-
-    private HttpRequest.Builder htmlRequest(String path) {
-        return request(path, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE);
+        login(client, username, "test-password");
     }
 
     private HttpResponse<String> submitLogin(HttpClient client, String path, String html, String username, String password)
@@ -660,7 +630,7 @@ class SiteSettingAdminControllerTest {
         String key = "site.security-audit-rollback";
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
             repository.save(new SiteSetting(key, "rollback", "STRING", null));
-            auditService.recordSecurityFailure("ACCESS_DENIED", PATH, "INSUFFICIENT_PRIVILEGE",
+            auditService.recordSecurityFailure(AuditAction.ACCESS_DENIED, PATH, "INSUFFICIENT_PRIVILEGE",
                     "127.0.0.1", "Javaboard-Integration-Test");
             throw new IllegalStateException("rollback");
         })).isInstanceOf(IllegalStateException.class);
@@ -1052,17 +1022,6 @@ class SiteSettingAdminControllerTest {
         return problem;
     }
 
-    private DocumentContext assertProblemAt(HttpResponse<String> response, int status, String path) {
-        assertThat(response.statusCode()).isEqualTo(status);
-        assertThat(response.headers().firstValue("Content-Type")).hasValueSatisfying(value ->
-                assertThat(value).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
-        var problem = JsonPath.parse(response.body());
-        assertThat(problem.read("$.status", Integer.class)).isEqualTo(status);
-        assertThat(problem.read("$.detail", String.class)).isNotBlank();
-        assertThat(problem.read("$.instance", String.class)).isEqualTo(path);
-        return problem;
-    }
-
     private HttpResponse<String> get(String path, String username) throws IOException, InterruptedException {
         return send(request(path, username));
     }
@@ -1083,30 +1042,11 @@ class SiteSettingAdminControllerTest {
     }
 
     private void addCsrf(HttpRequest.Builder request, String username) throws IOException, InterruptedException {
-        var cookie = get("/v3/api-docs", username).headers().allValues("Set-Cookie").stream()
-                .flatMap(value -> HttpCookie.parse(value).stream())
-                .filter(candidate -> candidate.getName().equals("XSRF-TOKEN"))
-                .findFirst().orElseThrow();
-        request.header("Cookie", "XSRF-TOKEN=" + cookie.getValue())
-                .header("X-XSRF-TOKEN", cookie.getValue());
+        withCsrf(request, username, "test-password");
     }
 
     private HttpRequest.Builder request(String path, String username) {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Accept", "application/json")
-                .header(HttpHeaders.USER_AGENT, "Javaboard-Integration-Test")
-                .timeout(Duration.ofSeconds(10));
-        if (username != null) {
-            var token = Base64.getEncoder().encodeToString((username + ":test-password").getBytes(StandardCharsets.UTF_8));
-            request.header("Authorization", "Basic " + token);
-        }
-        return request;
-    }
-
-    private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-        }
+        return request(path, username, "test-password");
     }
 
 }

@@ -2,14 +2,11 @@ package com.javaboard.security;
 
 import com.javaboard.repository.member.SessionAccount;
 import com.javaboard.repository.member.UserRepository;
+import com.javaboard.support.MutableClock;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -71,28 +68,5 @@ class RecentAuthenticationCacheTest {
     private static UsernamePasswordAuthenticationToken signedIn() {
         var principal = new DatabaseUserPrincipal(USER_ID, 3L, "someone", HASH, true, List.of());
         return UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities());
-    }
-
-    private static final class MutableClock extends Clock {
-        private Instant now = Instant.parse("2026-12-04T00:00:00Z");
-
-        void advance(Duration duration) {
-            now = now.plus(duration);
-        }
-
-        @Override
-        public ZoneOffset getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        @Override
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-
-        @Override
-        public Instant instant() {
-            return now;
-        }
     }
 }

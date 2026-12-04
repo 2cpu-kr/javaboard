@@ -27,7 +27,7 @@ class DatabaseAdminAuthorizationManagerTest {
     void usesTheSessionChecksAnswerWithoutAnotherQuery() {
         for (var checked : new boolean[] {true, false}) {
             var request = new MockHttpServletRequest("GET", "/admin/dashboard");
-            request.setAttribute(CredentialSessionGuard.ADMIN_ACCESS_ATTRIBUTE, checked);
+            SessionAccountGuard.rememberAdminAccess(request, checked);
             assertThat(manager.authorize(this::admin, new RequestAuthorizationContext(request)).isGranted()).isEqualTo(checked);
         }
         verifyNoInteractions(repository);

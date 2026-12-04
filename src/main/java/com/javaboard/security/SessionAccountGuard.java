@@ -28,10 +28,17 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Optional;
 
 /**
- * Ends signed-in sessions once the account's password changes or the account stops being ACTIVE (blocked or
- * withdrawn), for administrators and members alike.
+ * Re-checks the account behind every signed-in session request with one query, and
+ * <ul>
+ *   <li>ends the session once the account's password changes or the account stops being ACTIVE (blocked or
+ *       withdrawn), for administrators and members alike;</li>
+ *   <li>passes on whether the account is still an active administrator, which
+ *       {@link DatabaseAdminAuthorizationManager} reads through {@link #checkedAdminAccess} instead of asking the
+ *       database again.</li>
+ * </ul>
  * At sign-in the session keeps a fingerprint (SHA-256) of the user's password hash; every later request made
  * with that session compares it with the current hash in the database. When they differ, the session is
  * invalidated and the request continues unauthenticated, so pages redirect to the login form and APIs answer 401.
@@ -40,26 +47,25 @@ import java.util.HexFormat;
  * but cannot act.
  */
 @Component
-public class CredentialSessionGuard {
+public class SessionAccountGuard {
 
-    static final String FINGERPRINT_ATTRIBUTE = CredentialSessionGuard.class.getName() + ".FINGERPRINT";
-    /**
-     * Request attribute: whether the session's user is still an active administrator, set after a passed check.
-     * Read by {@link DatabaseAdminAuthorizationManager}.
-     */
-    static final String ADMIN_ACCESS_ATTRIBUTE = CredentialSessionGuard.class.getName() + ".ADMIN_ACCESS";
-    static final String PENDING_FINGERPRINT_ATTRIBUTE = CredentialSessionGuard.class.getName() + ".PENDING_FINGERPRINT";
+    // Session attribute names are fixed strings, not derived from the class name: sessions are stored in the
+    // database, so renaming the class must not sign everybody out.
+    static final String FINGERPRINT_ATTRIBUTE = "javaboard.session.PASSWORD_FINGERPRINT";
+    static final String PENDING_FINGERPRINT_ATTRIBUTE = "javaboard.session.PENDING_PASSWORD_FINGERPRINT";
+    /** Request attribute: whether the session's user is still an active administrator, set after a passed check. */
+    private static final String ADMIN_ACCESS_ATTRIBUTE = SessionAccountGuard.class.getName() + ".ADMIN_ACCESS";
     /** Where the admin page scripts are served from (src/main/resources/static/admin/*-ui/). */
     private static final RequestMatcher STATIC_RESOURCES =
             PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.GET, "/admin/*-ui/**");
     /** Where the session keeps a form sign-in; a signed-in session without a fingerprint is ended. */
     private static final String SESSION_CONTEXT_ATTRIBUTE =
             HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY;
-    private static final Logger log = LoggerFactory.getLogger(CredentialSessionGuard.class);
+    private static final Logger log = LoggerFactory.getLogger(SessionAccountGuard.class);
 
     private final UserRepository userRepository;
 
-    public CredentialSessionGuard(UserRepository userRepository) {
+    public SessionAccountGuard(UserRepository userRepository) {
         this.userRepository = userRepository;
     }
 
@@ -185,8 +191,7 @@ public class CredentialSessionGuard {
                     || current.get().equals(session.getAttribute(PENDING_FINGERPRINT_ATTRIBUTE)))) {
                 // The same row answers the administrator check, so DatabaseAdminAuthorizationManager need not ask again.
                 var adminUserId = account.get().activeAdminUserId();
-                request.setAttribute(ADMIN_ACCESS_ATTRIBUTE,
-                        adminUserId != null && adminUserId.equals(principal.getAdminUserId()));
+                rememberAdminAccess(request, adminUserId != null && adminUserId.equals(principal.getAdminUserId()));
                 return;
             }
             session.invalidate();
@@ -194,6 +199,18 @@ public class CredentialSessionGuard {
             // A parallel request of the same browser ended this session first; treat this one as signed out too.
         }
         SecurityContextHolder.clearContext();
+    }
+
+    /**
+     * Whether this request's session check found the user to be an active administrator; empty when the check did not
+     * run (no session, HTTP Basic, static files), so the caller must ask the database itself.
+     */
+    static Optional<Boolean> checkedAdminAccess(HttpServletRequest request) {
+        return request.getAttribute(ADMIN_ACCESS_ATTRIBUTE) instanceof Boolean checked ? Optional.of(checked) : Optional.empty();
+    }
+
+    static void rememberAdminAccess(HttpServletRequest request, boolean adminAccess) {
+        request.setAttribute(ADMIN_ACCESS_ATTRIBUTE, adminAccess);
     }
 
     /** Only GET requests under the static resource folders, decided by path rather than by file extension. */

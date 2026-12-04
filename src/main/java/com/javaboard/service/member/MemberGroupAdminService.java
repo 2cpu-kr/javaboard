@@ -1,5 +1,7 @@
 package com.javaboard.service.member;
 
+import com.javaboard.dto.common.DisplayTime;
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.security.UserGroup;
 import com.javaboard.dto.member.MemberGroupAdminView;
 import com.javaboard.dto.member.MemberGroupCreateRequest;
@@ -14,8 +16,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,8 +29,6 @@ import java.util.Map;
 @Service
 public class MemberGroupAdminService {
 
-    private static final DateTimeFormatter CREATED_AT_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private final UserGroupRepository groupRepository;
     private final UserGroupMemberRepository membershipRepository;
@@ -69,8 +67,7 @@ public class MemberGroupAdminService {
             throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 그룹 이름입니다.");
         }
         var group = groupRepository.save(new UserGroup(request.code(), request.name(), request.description()));
-        auditService.recordAdminAction("GROUP_CREATE", "POST", "/api/admin/member-groups", "MEMBER_GROUP",
-                String.valueOf(group.getId()));
+        auditService.recordAdminAction(AuditAction.GROUP_CREATE, String.valueOf(group.getId()));
         return toView(group, 0);
     }
 
@@ -84,8 +81,7 @@ public class MemberGroupAdminService {
         group.setName(request.name());
         group.setDescription(request.description());
         group.setIsActive(request.active());
-        auditService.recordAdminAction("GROUP_UPDATE", "PUT", "/api/admin/member-groups/{id}", "MEMBER_GROUP",
-                String.valueOf(group.getId()));
+        auditService.recordAdminAction(AuditAction.GROUP_UPDATE, String.valueOf(group.getId()));
         return toView(group, memberCount(groupId));
     }
 
@@ -103,8 +99,7 @@ public class MemberGroupAdminService {
                 .setParameter("code", group.getCode())
                 .executeUpdate();
         groupRepository.delete(group);
-        auditService.recordAdminAction("GROUP_DELETE", "DELETE", "/api/admin/member-groups/{id}", "MEMBER_GROUP",
-                String.valueOf(groupId));
+        auditService.recordAdminAction(AuditAction.GROUP_DELETE, String.valueOf(groupId));
     }
 
     private UserGroup find(Long groupId) {
@@ -120,6 +115,6 @@ public class MemberGroupAdminService {
     private static MemberGroupAdminView toView(UserGroup group, long memberCount) {
         return new MemberGroupAdminView(group.getId(), group.getCode(), group.getName(), group.getDescription(),
                 Boolean.TRUE.equals(group.getIsActive()), memberCount,
-                group.getCreatedAt() != null ? CREATED_AT_FORMAT.format(group.getCreatedAt()) : null);
+                DisplayTime.format(group.getCreatedAt()));
     }
 }

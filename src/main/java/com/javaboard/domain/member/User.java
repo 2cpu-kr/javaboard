@@ -24,7 +24,7 @@ public class User {
     private Long points = 0L;
 
     @Column(nullable = false, length = 20)
-    private String status = "ACTIVE"; // ACTIVE, BLOCKED, LOCKED, DISABLED, WITHDRAWN
+    private String status = MemberStatus.ACTIVE.name(); // ACTIVE, BLOCKED, LOCKED, DISABLED, WITHDRAWN
 
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;

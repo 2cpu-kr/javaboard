@@ -30,12 +30,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-class CredentialSessionGuardUnitTest {
+class SessionAccountGuardUnitTest {
 
     private static final long USER_ID = 11L;
 
     private final UserRepository userRepository = mock(UserRepository.class);
-    private final CredentialSessionGuard guard = new CredentialSessionGuard(userRepository);
+    private final SessionAccountGuard guard = new SessionAccountGuard(userRepository);
 
     @AfterEach
     void reset() {
@@ -87,7 +87,7 @@ class CredentialSessionGuardUnitTest {
     void aStaleSessionIsCheckedEvenWhenTheUrlEndsLikeAFile() throws Exception {
         when(userRepository.findActiveSessionAccount(USER_ID)).thenReturn(Optional.of(new SessionAccount("$2a$new", 2L)));
         var session = new MockHttpSession();
-        session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, CredentialSessionGuard.fingerprint("$2a$old"));
+        session.setAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE, SessionAccountGuard.fingerprint("$2a$old"));
         var request = new MockHttpServletRequest("PUT", "/api/admin/settings/site.logo.svg");
         request.setSession(session);
         signIn();
@@ -101,7 +101,7 @@ class CredentialSessionGuardUnitTest {
     @Test
     void ownPasswordChangeRefreshesTheSessionOnlyAfterCommit() {
         var session = new MockHttpSession();
-        session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, CredentialSessionGuard.fingerprint("$2a$old"));
+        session.setAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE, SessionAccountGuard.fingerprint("$2a$old"));
         var request = new MockHttpServletRequest();
         request.setSession(session);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -109,15 +109,15 @@ class CredentialSessionGuardUnitTest {
         TransactionSynchronizationManager.initSynchronization();
 
         guard.refreshCurrentSession(USER_ID, "$2a$new");
-        assertThat(session.getAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE))
-                .as("not before commit").isEqualTo(CredentialSessionGuard.fingerprint("$2a$old"));
-        assertThat(session.getAttribute(CredentialSessionGuard.PENDING_FINGERPRINT_ATTRIBUTE))
-                .isEqualTo(CredentialSessionGuard.fingerprint("$2a$new"));
+        assertThat(session.getAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE))
+                .as("not before commit").isEqualTo(SessionAccountGuard.fingerprint("$2a$old"));
+        assertThat(session.getAttribute(SessionAccountGuard.PENDING_FINGERPRINT_ATTRIBUTE))
+                .isEqualTo(SessionAccountGuard.fingerprint("$2a$new"));
 
         complete(TransactionSynchronization.STATUS_COMMITTED);
-        assertThat(session.getAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE))
-                .isEqualTo(CredentialSessionGuard.fingerprint("$2a$new"));
-        assertThat(session.getAttribute(CredentialSessionGuard.PENDING_FINGERPRINT_ATTRIBUTE)).isNull();
+        assertThat(session.getAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE))
+                .isEqualTo(SessionAccountGuard.fingerprint("$2a$new"));
+        assertThat(session.getAttribute(SessionAccountGuard.PENDING_FINGERPRINT_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -128,9 +128,9 @@ class CredentialSessionGuardUnitTest {
         guard.refreshCurrentSession(USER_ID, "$2a$new");
         complete(TransactionSynchronization.STATUS_ROLLED_BACK);
 
-        assertThat(session.getAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE))
-                .isEqualTo(CredentialSessionGuard.fingerprint("$2a$old"));
-        assertThat(session.getAttribute(CredentialSessionGuard.PENDING_FINGERPRINT_ATTRIBUTE)).isNull();
+        assertThat(session.getAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE))
+                .isEqualTo(SessionAccountGuard.fingerprint("$2a$old"));
+        assertThat(session.getAttribute(SessionAccountGuard.PENDING_FINGERPRINT_ATTRIBUTE)).isNull();
     }
 
     @Test
@@ -154,7 +154,7 @@ class CredentialSessionGuardUnitTest {
     @Test
     void anotherUsersPasswordChangeLeavesTheEditorsSessionAlone() {
         var session = new MockHttpSession();
-        session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, "editor");
+        session.setAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE, "editor");
         var request = new MockHttpServletRequest();
         request.setSession(session);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -162,7 +162,7 @@ class CredentialSessionGuardUnitTest {
 
         guard.refreshCurrentSession(USER_ID + 1, "$2a$other");
 
-        assertThat(session.getAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE)).isEqualTo("editor");
+        assertThat(session.getAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE)).isEqualTo("editor");
     }
 
     @Test
@@ -219,7 +219,7 @@ class CredentialSessionGuardUnitTest {
         for (var adminUserId : new Long[] {2L, null, 99L}) {
             when(userRepository.findActiveSessionAccount(USER_ID)).thenReturn(Optional.of(new SessionAccount("$2a$new", adminUserId)));
             var session = new MockHttpSession();
-            session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, CredentialSessionGuard.fingerprint("$2a$new"));
+            session.setAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE, SessionAccountGuard.fingerprint("$2a$new"));
             var request = new MockHttpServletRequest("GET", "/admin/dashboard");
             request.setSession(session);
             signIn();
@@ -227,13 +227,13 @@ class CredentialSessionGuardUnitTest {
             guard.filter().doFilter(request, new MockHttpServletResponse(), new MockFilterChain());
 
             // signIn() uses administrator id 2.
-            assertThat(request.getAttribute(CredentialSessionGuard.ADMIN_ACCESS_ATTRIBUTE)).isEqualTo(Long.valueOf(2L).equals(adminUserId));
+            assertThat(SessionAccountGuard.checkedAdminAccess(request)).hasValue(Long.valueOf(2L).equals(adminUserId));
         }
     }
 
     private MockHttpSession sessionWithOldFingerprint() {
         var session = new MockHttpSession();
-        session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, CredentialSessionGuard.fingerprint("$2a$old"));
+        session.setAttribute(SessionAccountGuard.FINGERPRINT_ATTRIBUTE, SessionAccountGuard.fingerprint("$2a$old"));
         var request = new MockHttpServletRequest();
         request.setSession(session);
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
@@ -246,7 +246,7 @@ class CredentialSessionGuardUnitTest {
     }
 
     private static boolean isStatic(String method, String path) {
-        return CredentialSessionGuard.isStaticResource(new MockHttpServletRequest(method, path));
+        return SessionAccountGuard.isStaticResource(new MockHttpServletRequest(method, path));
     }
 
     private static void signIn() {

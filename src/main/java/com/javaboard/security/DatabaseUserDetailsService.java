@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
@@ -30,7 +31,7 @@ public class DatabaseUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) {
         var user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-        boolean enabled = "ACTIVE".equals(user.getStatus());
+        boolean enabled = MemberStatus.ACTIVE.name().equals(user.getStatus());
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
         AdminUser admin = enabled ? adminUserRepository.findByUser_Id(user.getId())

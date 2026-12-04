@@ -89,16 +89,17 @@ EOF
 - [x] 로그인 성공 감사 코드 리뷰 반영: 계정 없는 감사 로그 행의 안내 문구를 성공·실패에 맞게 표시(완전 삭제된 회원), 통합 테스트가 남기는 LOGIN_SUCCESS 행 정리 (총 120개 PASS, 1개 SKIP)
 - [x] 보안 리뷰 반영: 문서의 개발용 관리자 비밀번호 삭제, 로그인 시도 제한(계정 연속 5회 실패 시 15분 잠금 — `users.failed_login_count`/`locked_until`, IP별 15분 20회), 보안 실패 감사 IP별 분당 30건 제한, Tailwind Play CDN → 직접 빌드한 CSS + CSP, 비밀번호 규칙(영문·숫자·특수문자 필수), 차단·탈퇴 시 기존 세션 종료, 운영 프로필(`prod`: Secure 쿠키, 프록시 헤더, Swagger 끔) (총 132개 PASS, 1개 SKIP)
 - [x] 성능 리뷰 반영: 정적 파일 내용 해시 URL + 1년 캐시, 관리자 정적 파일은 DB 권한 조회 생략, 요청마다 사용자 조회 2회 → 1회, HTTP Basic 성공 5분 기억(BCrypt 생략, 매번 비밀번호·상태 확인), 감사 로그 전체 건수 30초·목록 건수 설정 60초 캐시, 카운터 정리 1초에 1회로 제한, gzip 압축 (총 144개 PASS, 1개 SKIP)
+- [x] 유지보수 리뷰 반영: 계정 잠금 확인 NPE 수정, 세션을 실제로 PostgreSQL(`SPRING_SESSION`)에 저장(Spring Session JDBC, 안 쓰던 Redis·Bucket4j 제거), `schema.sql` 삭제(마이그레이션이 유일한 스키마 기준), 역할·상태·감사 작업 이름 상수화(`AdminRoles`, `MemberStatus`, `AuditAction`), 로그인 화면 Thymeleaf 템플릿화, `CredentialSessionGuard` → `SessionAccountGuard`, 날짜 표시 형식 공통화(`DisplayTime`), 통합 테스트 공통 기반(`WebIntegrationTest`)으로 중복 제거·Spring 컨텍스트 약 9개 → 5개 (총 148개 PASS, 1개 SKIP)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
-- Security: Form Login 성공 시 `/admin/dashboard`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`
+- Security: Form Login 성공 시 `/admin/dashboard`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 144개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 148개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
@@ -109,7 +110,7 @@ EOF
 - [ ] 탈퇴 회원 복구(탈퇴 취소) 필요 여부 결정, 여러 회원 한 번에 삭제·완전 삭제(스팸 일괄 처리), 오래된 탈퇴 회원 자동 완전 삭제 정책
 - [ ] 회원 삭제·완전 삭제 화면 브라우저 확인
 - [ ] 같은 IP를 쓰는 회원 찾기(IP로 회원 검색·필터, 다중 계정 확인) 필요 여부 검토
-- [ ] 회원용 로그인 화면이 생기면 같은 `LastLoginSuccessHandler`·`CredentialSessionGuard`를 연결(마지막 로그인 기록, 비밀번호 변경 시 세션 종료)
+- [ ] 회원용 로그인 화면이 생기면 같은 `LastLoginSuccessHandler`·`SessionAccountGuard`를 연결(마지막 로그인 기록, 비밀번호 변경 시 세션 종료)
 - [ ] 세션이 끊겨 로그인 화면으로 갈 때 안내 문구 표시 여부
 - [ ] 동시 요청 시 그룹 삭제·부여 경합(삭제 확인과 삭제 사이에 부여된 소속이 함께 지워질 수 있음) 처리 여부
 - [ ] 회원 정보 수정(이메일·닉네임·비밀번호 초기화), 탈퇴 처리, 회원 검색·필터(아이디·그룹·상태)
@@ -123,4 +124,6 @@ EOF
 - [ ] 로그아웃 후 로그인 화면 안내 문구 표시, 로그아웃 감사 로그 기록 여부 결정
 - [ ] 설정 저장 시 값 검증 여부 결정: BOOLEAN(true/false), NUMBER(숫자), `admin.page_size`(1~100). 현재는 저장 시 검증 없음
 - [ ] 관리자 화면 JavaScript 동작(라디오 전환·저장) 브라우저 테스트 방안 검토
+- [ ] JDBC 세션 브라우저 확인: 관리자 로그인 후 `spring_session`에 행이 생기는지, 서버 재시작 후에도 로그인이 유지되는지, 로그아웃 시 행이 지워지는지
+- [ ] 만료된 세션 행 정리(Spring Session 기본: 1분마다 만료 행 삭제) 동작 확인, 여러 서버 운영 시 세션 공유 확인
 - [ ] CI에서 PostgreSQL 마이그레이션 테스트를 돌릴지(PostgreSQL 서비스 또는 Docker/Testcontainers 준비) 결정

@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.admin.AdminUserCreateRequest;
 import com.javaboard.dto.admin.AdminUserUpdateRequest;
 import com.javaboard.dto.admin.AdminUserView;
@@ -26,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/admin/users")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 @Tag(name = "Admin - Admin Users", description = "관리자 계정 관리 API")
 public class AdminUserApiController {
 
@@ -38,7 +39,7 @@ public class AdminUserApiController {
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize(AdminRoles.HAS_SUPER_ADMIN_ROLE)
     @Operation(summary = "신규 관리자 등록",
             description = "슈퍼 관리자만 호출할 수 있습니다. 새 계정은 ADMIN 역할로 만들어지며 비밀번호는 BCrypt로 저장됩니다. CSRF 토큰이 필요합니다.",
             security = @SecurityRequirement(name = "basicAuth"))
@@ -54,7 +55,7 @@ public class AdminUserApiController {
     }
 
     @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize(AdminRoles.HAS_SUPER_ADMIN_ROLE)
     @Operation(summary = "관리자 정보 수정",
             description = "슈퍼 관리자만 호출할 수 있습니다. 이메일과 비밀번호만 바꿀 수 있고 아이디·역할은 바꿀 수 없습니다. "
                     + "비밀번호를 비우면 기존 비밀번호를 유지합니다. 슈퍼 관리자 계정은 본인만 수정할 수 있습니다. CSRF 토큰이 필요합니다.",
@@ -74,7 +75,7 @@ public class AdminUserApiController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @PreAuthorize(AdminRoles.HAS_SUPER_ADMIN_ROLE)
     @Operation(summary = "관리자 삭제",
             description = "슈퍼 관리자만 호출할 수 있습니다. 계정을 탈퇴(WITHDRAWN)·비활성 처리하는 소프트 삭제이며, 슈퍼 관리자 계정은 삭제할 수 없습니다. CSRF 토큰이 필요합니다.",
             security = @SecurityRequirement(name = "basicAuth"))

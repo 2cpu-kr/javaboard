@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.member.MemberCreateRequest;
 import com.javaboard.dto.member.MemberGroupsUpdateRequest;
 import com.javaboard.dto.member.MemberStatusUpdateRequest;
@@ -27,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/admin/members")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 @Tag(name = "Admin - Members", description = "회원 관리 API")
 public class MemberApiController {
 

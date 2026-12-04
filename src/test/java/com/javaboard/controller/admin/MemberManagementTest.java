@@ -11,30 +11,22 @@ import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.security.UserGroupMemberRepository;
 import com.javaboard.repository.security.UserGroupRepository;
 import com.javaboard.service.settings.AdminListSettings;
-import com.jayway.jsonpath.DocumentContext;
+import com.javaboard.support.WebIntegrationTest;
 import com.jayway.jsonpath.JsonPath;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.net.CookieManager;
 import java.net.CookiePolicy;
-import java.net.HttpCookie;
-import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -43,21 +35,8 @@ import java.util.regex.Pattern;
 import static com.javaboard.support.TestHtml.unversioned;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "spring.datasource.url=jdbc:h2:mem:admin-members-test",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.flyway.enabled=false",
-        "spring.jpa.hibernate.ddl-auto=create-drop"
-})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class MemberManagementTest {
-
-    /** Each form sign-in records LOGIN_SUCCESS; drop those so audit rows do not build up across tests. */
-    @AfterEach
-    void deleteLoginAudits() {
-        jdbcTemplate.update("DELETE FROM admin_access_logs WHERE action = 'LOGIN_SUCCESS'");
-    }
+class MemberManagementTest extends WebIntegrationTest {
 
     private static final String API = "/api/admin/members";
     private static final String PAGE = "/admin/members";
@@ -65,9 +44,6 @@ class MemberManagementTest {
     private static final String WITHDRAWN_API = "/api/admin/withdrawn-members";
     private static final String WITHDRAWN_PAGE = "/admin/withdrawn-members";
     private static final String PASSWORD = "test-password";
-
-    @LocalServerPort
-    private int port;
 
     @Autowired
     private UserRepository userRepository;
@@ -89,9 +65,6 @@ class MemberManagementTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private JdbcTemplate jdbcTemplate;
 
     private AdminUser admin;
 
@@ -415,7 +388,7 @@ class MemberManagementTest {
         assertThat(html).containsPattern("<a href=\"/admin/withdrawn-members\"[^>]*class=\"[^\"]*\\bactive\\b[^>]*aria-current=\"page\"");
         assertThat(page()).contains("id=\"delete-dialog\"", "class=\"delete-member ");
 
-        try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+        try (var client = browser()) {
             var script = client.send(request("/admin/withdrawn-members-ui/withdrawn-members.js", "members-admin", PASSWORD).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
@@ -474,7 +447,7 @@ class MemberManagementTest {
                 .containsPattern("<span class=\"username [^\"]*\">members-plain</span>")
                 .doesNotContainPattern("<span class=\"username [^\"]*\">members-admin</span>");
 
-        try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+        try (var client = browser()) {
             var script = client.send(request("/admin/members-ui/members.js", "members-admin", PASSWORD).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
@@ -494,7 +467,7 @@ class MemberManagementTest {
         assertThat(html).containsPattern("<div id=\"admin-notice\" hidden").contains("/admin/common-ui/admin.css");
         assertThat(html.indexOf("/admin/common-ui/notice.js")).isLessThan(html.indexOf("members-ui/members.js"));
 
-        try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+        try (var client = browser()) {
             var script = client.send(request("/admin/common-ui/notice.js", "members-admin", PASSWORD).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(script.statusCode()).isEqualTo(200);
@@ -552,7 +525,7 @@ class MemberManagementTest {
 
     @Test
     void membersPageRequiresAnAdministrator() throws Exception {
-        try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+        try (var client = browser()) {
             var anonymous = client.send(htmlRequest(PAGE).build(), HttpResponse.BodyHandlers.ofString());
             assertThat(anonymous.statusCode()).isEqualTo(302);
         }
@@ -776,59 +749,11 @@ class MemberManagementTest {
     }
 
     private HttpRequest.Builder withCsrf(HttpRequest.Builder request, String username) throws Exception {
-        var cookie = send(request("/v3/api-docs", username, PASSWORD)).headers().allValues("Set-Cookie").stream()
-                .flatMap(value -> HttpCookie.parse(value).stream())
-                .filter(candidate -> candidate.getName().equals("XSRF-TOKEN"))
-                .findFirst().orElseThrow();
-        return request.header("Cookie", "XSRF-TOKEN=" + cookie.getValue())
-                .header("X-XSRF-TOKEN", cookie.getValue());
+        return withCsrf(request, username, PASSWORD);
     }
 
     private void login(HttpClient client, String username) throws Exception {
-        var loginPage = client.send(htmlRequest("/login").build(), HttpResponse.BodyHandlers.ofString());
-        var csrf = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(loginPage.body());
-        assertThat(csrf.find()).isTrue();
-        var response = client.send(htmlRequest("/login")
-                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=" + PASSWORD
-                        + "&_csrf=" + URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8)))
-                .build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).isEqualTo(302);
+        login(client, username, PASSWORD);
     }
 
-    private HttpRequest.Builder htmlRequest(String path) {
-        return request(path, null, null).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE);
-    }
-
-    private HttpRequest.Builder request(String path, String username, String password) {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header(HttpHeaders.ACCEPT, "application/json")
-                .header(HttpHeaders.USER_AGENT, "Javaboard-Integration-Test")
-                .timeout(Duration.ofSeconds(10));
-        if (username != null) {
-            var token = Base64.getEncoder().encodeToString((username + ":" + password).getBytes(StandardCharsets.UTF_8));
-            request.header(HttpHeaders.AUTHORIZATION, "Basic " + token);
-        }
-        return request;
-    }
-
-    private HttpResponse<String> send(HttpRequest.Builder request) throws Exception {
-        try (HttpClient client = HttpClient.newHttpClient()) {
-            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
-        }
-    }
-
-    private void assertProblem(HttpResponse<String> response, int status, String path, String detail) {
-        assertThat(assertProblemAt(response, status, path).read("$.detail", String.class)).isEqualTo(detail);
-    }
-
-    private DocumentContext assertProblemAt(HttpResponse<String> response, int status, String path) {
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
-        assertThat(response.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(value ->
-                assertThat(value).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE));
-        var problem = JsonPath.parse(response.body());
-        assertThat(problem.read("$.status", Integer.class)).isEqualTo(status);
-        assertThat(problem.read("$.instance", String.class)).isEqualTo(path);
-        return problem;
-    }
 }

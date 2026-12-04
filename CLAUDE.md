@@ -5,13 +5,13 @@
 ## Project Tech Stack
 - Java 25, Spring Boot 4.0
 - PostgreSQL (`app_db`), Flyway
-- Spring Security (Form Login, Audit Log)
+- Spring Security (Form Login, Audit Log), Spring Session JDBC (sessions in `SPRING_SESSION`, cookie `SESSION`)
 - Gradle
 
 ## Commands
 - Build & Test: `./gradlew test`
 - Run Server: `./gradlew bootRun` (requires PostgreSQL and `.env`; tests do not)
-- Tests run on in-memory H2. Most use a Hibernate-generated schema; `FlywayMigrationTest` applies the real Flyway migrations to H2 in PostgreSQL mode and validates the entities against them. H2's compatibility mode is not PostgreSQL.
+- Tests run on in-memory H2. Most use a Hibernate-generated schema (one random database per Spring context, set in `src/test/resources/config/application.yml`); HTTP tests extend `support/WebIntegrationTest` for the shared request, login and CSRF helpers, and classes with the same configuration share one context, so use distinct usernames per class; `FlywayMigrationTest` applies the real Flyway migrations to H2 in PostgreSQL mode and validates the entities against them. H2's compatibility mode is not PostgreSQL.
 - Real PostgreSQL migration check (opt-in, skipped otherwise): set `JAVABOARD_PG_TEST_URL`, `JAVABOARD_PG_TEST_USERNAME`, `JAVABOARD_PG_TEST_PASSWORD` and run `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`. It migrates a throwaway `javaboard_migration_test_*` schema and drops it. Run it after changing a migration.
 
 ## Core Architecture & Rules
@@ -19,10 +19,11 @@
 - Security: Form login redirects to `/admin/dashboard` on success, `/login?error=true` on failure with UI error handling (`/login?error=locked` while sign-in attempts are refused).
   - Sign-in attempt limits apply to form login and HTTP Basic alike (`LoginAttemptLimiter`: per account in `users.failed_login_count`/`locked_until`, per IP in memory). Security failure audits are capped per IP per minute.
   - Static files are served under content-hashed URLs (`admin-<md5>.css`) with a one-year private cache; pages and API responses stay `no-store`. Always reference assets through Thymeleaf `th:src`/`th:href` (or `ResourceUrlProvider`, as the login page does) so the hash is added. `GET /admin/*-ui/**` needs only a signed-in user, not the per-request administrator check.
-  - Pages send a strict Content-Security-Policy (`script-src 'self'; style-src 'self'`, Swagger excluded): no inline `<script>`/`<style>`, no `style=""` or `on*=""` attributes, no external CDNs. Admin styles are Tailwind classes compiled into `static/admin/common-ui/admin.css`; after adding or changing classes run `scripts/build-admin-css.sh` and commit the CSS (see the script for getting the Tailwind CLI).
+  - Pages send a strict Content-Security-Policy (`script-src 'self'; style-src 'self'`, Swagger excluded): no inline `<script>`/`<style>`, no `style=""` or `on*=""` attributes, no external CDNs. Admin styles are Tailwind classes compiled into `static/admin/common-ui/admin.css` (sources: templates, admin scripts and `*Badges.java`); after adding or changing classes run `scripts/build-admin-css.sh` and commit the CSS (see the script for getting the Tailwind CLI).
   - Production runs with `SPRING_PROFILES_ACTIVE=prod` (`application-prod.yml`): Secure session cookie, forwarded headers from internal proxies, Swagger/API docs off.
 - Network: The server runs IPv4-only (`JavaboardApplication.main` sets `java.net.preferIPv4Stack=true` before startup) so audit logs record client IPs as IPv4. Keep this unless the user decides otherwise.
 - Audit Logging (`admin_access_logs`):
+  - Action names, endpoints and target types are `AuditAction` constants; add one (and its badge color in `AuditActionBadges`) for each new audited action. Role names and `@PreAuthorize` expressions are in `AdminRoles`, member status values in `MemberStatus`.
   - Successful admin actions (e.g. site setting update) are recorded in the same transaction as the business change (`Propagation.MANDATORY`), so they roll back together.
   - Authentication/authorization failures are recorded in a separate `REQUIRES_NEW` transaction so they persist regardless of the outer outcome.
   - Successful form logins are recorded as `LOGIN_SUCCESS` (account, IP, User-Agent) in their own `REQUIRES_NEW` transaction; a failed write never blocks the login. HTTP Basic requests are not recorded.

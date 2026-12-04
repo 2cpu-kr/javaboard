@@ -17,7 +17,7 @@ public class AdminUser {
     private User user;
 
     @Column(name = "admin_role", nullable = false, length = 30)
-    private String adminRole = "ADMIN"; // SUPER_ADMIN, ADMIN, MODERATOR 등
+    private String adminRole = AdminRoles.ADMIN; // SUPER_ADMIN, ADMIN, MODERATOR 등 (AdminRoles)
 
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;

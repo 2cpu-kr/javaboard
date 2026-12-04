@@ -1,5 +1,7 @@
 package com.javaboard.service.member;
 
+import com.javaboard.dto.common.DisplayTime;
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.member.UserProfile;
@@ -28,8 +30,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -51,8 +51,6 @@ import java.util.Set;
 public class MemberAdminService {
 
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
-    private static final DateTimeFormatter CREATED_AT_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private final UserRepository userRepository;
     private final UserProfileRepository profileRepository;
@@ -107,7 +105,8 @@ public class MemberAdminService {
             var profile = profiles.get(user.getId());
             return new WithdrawnMemberView(user.getId(), user.getUsername(),
                     profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
-                    format(user.getCreatedAt()), format(user.getWithdrawnAt()), format(user.getLastLoginAt()), user.getLastLoginIp());
+                    DisplayTime.format(user.getCreatedAt()), DisplayTime.format(user.getWithdrawnAt()),
+                    DisplayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
         });
     }
 
@@ -138,7 +137,7 @@ public class MemberAdminService {
         entityManager.persist(profile);
         groups.forEach(group -> entityManager.persist(new UserGroupMember(user, group)));
 
-        auditService.recordAdminAction("MEMBER_CREATE", "POST", "/api/admin/members", "MEMBER", String.valueOf(user.getId()));
+        auditService.recordAdminAction(AuditAction.MEMBER_CREATE, String.valueOf(user.getId()));
         return toView(user, profile, groups);
     }
 
@@ -172,8 +171,7 @@ public class MemberAdminService {
             }
         }
 
-        auditService.recordAdminAction("MEMBER_GROUP_UPDATE", "PATCH", "/api/admin/members/{id}/groups", "MEMBER",
-                String.valueOf(user.getId()));
+        auditService.recordAdminAction(AuditAction.MEMBER_GROUP_UPDATE, String.valueOf(user.getId()));
         return toView(user, profileRepository.findById(user.getId()).orElse(null),
                 result.stream().sorted(Comparator.comparing(UserGroup::getId)).toList());
     }
@@ -189,8 +187,7 @@ public class MemberAdminService {
         }
         user.setStatus(newStatus.name());
 
-        auditService.recordAdminAction("MEMBER_STATUS_UPDATE", "PATCH", "/api/admin/members/{id}/status", "MEMBER",
-                String.valueOf(user.getId()));
+        auditService.recordAdminAction(AuditAction.MEMBER_STATUS_UPDATE, String.valueOf(user.getId()));
         return toView(user, profileRepository.findById(user.getId()).orElse(null),
                 groupsByUser(List.of(user.getId())).getOrDefault(user.getId(), List.of()));
     }
@@ -207,8 +204,7 @@ public class MemberAdminService {
         user.setStatus(MemberStatus.WITHDRAWN.name());
         user.setWithdrawnAt(Instant.now());
 
-        auditService.recordAdminAction("MEMBER_DELETE", "DELETE", "/api/admin/members/{id}", "MEMBER",
-                String.valueOf(user.getId()));
+        auditService.recordAdminAction(AuditAction.MEMBER_DELETE, String.valueOf(user.getId()));
     }
 
     /**
@@ -243,8 +239,7 @@ public class MemberAdminService {
         }
         userRepository.delete(user);
 
-        auditService.recordAdminAction("MEMBER_PURGE", "DELETE", "/api/admin/withdrawn-members/{id}", "MEMBER",
-                String.valueOf(id));
+        auditService.recordAdminAction(AuditAction.MEMBER_PURGE, String.valueOf(id));
     }
 
     /** A member that is not an administrator and not withdrawn. */
@@ -287,11 +282,8 @@ public class MemberAdminService {
         return new MemberView(user.getId(), user.getUsername(),
                 profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
                 groups.stream().map(MemberAdminService::toGroupView).toList(),
-                user.getStatus(), format(user.getCreatedAt()), format(user.getLastLoginAt()), user.getLastLoginIp());
-    }
-
-    private static String format(Instant time) {
-        return time != null ? CREATED_AT_FORMAT.format(time) : null;
+                user.getStatus(), DisplayTime.format(user.getCreatedAt()), DisplayTime.format(user.getLastLoginAt()),
+                user.getLastLoginIp());
     }
 
     private PageRequest pageRequest(int page) {

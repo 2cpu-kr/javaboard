@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.settings.SiteSettingResponse;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.service.settings.SiteSettingService;
@@ -25,7 +26,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/admin/settings")
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 @Tag(name = "Admin - Site Settings", description = "사이트 설정 관리 API")
 @SecurityScheme(name = "basicAuth", type = SecuritySchemeType.HTTP, scheme = "basic")
 public class SiteSettingAdminController {

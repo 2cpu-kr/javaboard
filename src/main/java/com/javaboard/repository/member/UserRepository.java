@@ -1,5 +1,8 @@
 package com.javaboard.repository.member;
 
+import java.util.Collection;
+import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -21,10 +24,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * The password hash and active administrator id while the user may still sign in (ACTIVE); empty once blocked,
      * withdrawn or deleted. One query for both the session check and the administrator check of a request.
      */
+    default Optional<SessionAccount> findActiveSessionAccount(Long id) {
+        return findSessionAccount(id, MemberStatus.ACTIVE.name(), AdminRoles.ALL);
+    }
+
+    /** See {@link #findActiveSessionAccount}: the user in {@code status}, with an active admin row in {@code adminRoles}. */
     @Query("select new com.javaboard.repository.member.SessionAccount(u.passwordHash, a.id) from User u "
-            + "left join AdminUser a on a.user = u and a.isActive = true and a.adminRole in ('ADMIN', 'SUPER_ADMIN') "
-            + "where u.id = :id and u.status = 'ACTIVE'")
-    Optional<SessionAccount> findActiveSessionAccount(@Param("id") Long id);
+            + "left join AdminUser a on a.user = u and a.isActive = true and a.adminRole in :adminRoles "
+            + "where u.id = :id and u.status = :status")
+    Optional<SessionAccount> findSessionAccount(@Param("id") Long id, @Param("status") String status,
+                                                @Param("adminRoles") Collection<String> adminRoles);
 
     /** Users that are not administrators (no {@code admin_users} row) and whose status is not the given one. */
     @Query(value = "select u from User u where u.status <> :status and not exists (select 1 from AdminUser a where a.user = u)",

@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.settings.SiteSettingService;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -15,7 +16,7 @@ import java.time.Instant;
 /** Admin landing page shown after login: summary cards and the most recent audit logs. */
 @Hidden
 @Controller
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 public class AdminDashboardController {
 
     static final int RECENT_LOG_COUNT = 5;

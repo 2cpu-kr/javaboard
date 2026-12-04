@@ -3,6 +3,8 @@ module.exports = {
     content: [
         './src/main/resources/templates/**/*.html',
         './src/main/resources/static/admin/**/*.js',
+        // Badge colors kept in Java (AuditActionBadges). Its Java keywords add one unused rule (.static).
+        './src/main/java/**/*Badges.java',
     ],
     theme: {
         extend: {},

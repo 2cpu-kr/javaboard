@@ -1,6 +1,8 @@
 package com.javaboard.service.audit;
 
+import com.javaboard.dto.common.DisplayTime;
 import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.dto.audit.AdminAccessLogView;
@@ -12,9 +14,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
-import java.time.format.DateTimeFormatter;
 import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.security.CurrentAdmin;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,8 +29,6 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 public class AdminAccessLogService {
 
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
-    private static final DateTimeFormatter CREATED_AT_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
 
     private final AdminAccessLogRepository repository;
     private final CurrentAdmin currentAdmin;
@@ -101,12 +99,12 @@ public class AdminAccessLogService {
                 log.getUser() != null ? log.getUser().getUsername() : null,
                 log.getAction(), log.getPath(), log.getIpAddress(), success,
                 success ? null : log.getDetail(),
-                log.getCreatedAt() != null ? CREATED_AT_FORMAT.format(log.getCreatedAt()) : null);
+                DisplayTime.format(log.getCreatedAt()));
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordSecurityFailure(String action, String path, String reason, String ipAddress, String userAgent) {
-        repository.save(new AdminAccessLog(null, null, action, null,
+    public void recordSecurityFailure(AuditAction action, String path, String reason, String ipAddress, String userAgent) {
+        repository.save(new AdminAccessLog(null, null, action.name(), null,
                 path, null, null, false, ipAddress, userAgent, reason));
     }
 
@@ -118,13 +116,14 @@ public class AdminAccessLogService {
     public void recordLoginSuccess(Long userId, Long adminUserId, String ipAddress, String userAgent) {
         var user = entityManager.getReference(User.class, userId);
         var admin = adminUserId != null ? entityManager.getReference(AdminUser.class, adminUserId) : null;
-        repository.save(new AdminAccessLog(user, admin, "LOGIN_SUCCESS", "POST", "/login", null, null, true,
-                ipAddress, userAgent, null));
+        var action = AuditAction.LOGIN_SUCCESS;
+        repository.save(new AdminAccessLog(user, admin, action.name(), action.httpMethod(), action.path(), null, null,
+                true, ipAddress, userAgent, null));
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordSiteSettingUpdate(String settingKey) {
-        recordAdminAction("SITE_SETTING_UPDATE", "PUT", "/api/admin/settings", "SITE_SETTING", settingKey);
+        recordAdminAction(AuditAction.SITE_SETTING_UPDATE, settingKey);
     }
 
     /**
@@ -132,14 +131,14 @@ public class AdminAccessLogService {
      * so the log and the change commit or roll back together.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordAdminAction(String action, String httpMethod, String path, String targetType, String targetId) {
+    public void recordAdminAction(AuditAction action, String targetId) {
         var admin = currentAdmin.require();
         var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
                 ? attributes.getRequest() : null;
         String ipAddress = request != null ? request.getRemoteAddr() : null;
         String userAgent = request != null ? request.getHeader(HttpHeaders.USER_AGENT) : null;
 
-        repository.save(new AdminAccessLog(admin.getUser(), admin, action, httpMethod, path, targetType, targetId, true,
-                ipAddress, userAgent, "username=" + admin.getUser().getUsername()));
+        repository.save(new AdminAccessLog(admin.getUser(), admin, action.name(), action.httpMethod(), action.path(),
+                action.targetType(), targetId, true, ipAddress, userAgent, "username=" + admin.getUser().getUsername()));
     }
 }

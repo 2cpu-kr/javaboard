@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.admin.AdminUserService;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -13,7 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 
 @Hidden
 @Controller
-@PreAuthorize("hasAnyRole('ADMIN', 'SUPER_ADMIN')")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 public class AdminUserPageController {
 
     private final AdminUserService service;
@@ -28,10 +29,11 @@ public class AdminUserPageController {
         csrfToken.getToken();
         model.addAttribute("users", service.findAll());
         // Only used to show or hide controls; the API and service check the role again.
-        boolean superAdmin = hasAuthority(authentication, "ROLE_SUPER_ADMIN");
+        boolean superAdmin = hasAuthority(authentication, "ROLE_" + AdminRoles.SUPER_ADMIN);
         model.addAttribute("canManage", superAdmin);
         // Shown in the notice so it is clear which account and role the session is using.
-        model.addAttribute("currentRole", superAdmin ? "SUPER_ADMIN" : hasAuthority(authentication, "ROLE_ADMIN") ? "ADMIN" : "USER");
+        model.addAttribute("currentRole", superAdmin ? AdminRoles.SUPER_ADMIN
+                : hasAuthority(authentication, "ROLE_" + AdminRoles.ADMIN) ? AdminRoles.ADMIN : "USER");
         model.addAttribute("currentAdminId", authentication.getPrincipal() instanceof DatabaseUserPrincipal principal
                 ? principal.getAdminUserId() : null);
         return "admin/users";

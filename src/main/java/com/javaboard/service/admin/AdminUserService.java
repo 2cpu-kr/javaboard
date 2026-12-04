@@ -1,5 +1,9 @@
 package com.javaboard.service.admin;
 
+import com.javaboard.dto.common.DisplayTime;
+import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.member.UserProfile;
 import com.javaboard.domain.security.AdminUser;
@@ -10,7 +14,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
-import com.javaboard.security.CredentialSessionGuard;
+import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AdminAccessLogService;
 import jakarta.persistence.EntityManager;
@@ -20,8 +24,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +37,7 @@ import java.util.Map;
 @Service
 public class AdminUserService {
 
-    static final String WITHDRAWN = "WITHDRAWN";
-    private static final DateTimeFormatter CREATED_AT_FORMAT =
-            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneId.systemDefault());
+    private static final String WITHDRAWN = MemberStatus.WITHDRAWN.name();
 
     private final AdminUserRepository adminUserRepository;
     private final UserRepository userRepository;
@@ -46,12 +46,12 @@ public class AdminUserService {
     private final CurrentAdmin currentAdmin;
     private final AdminAccessLogService auditService;
     private final EntityManager entityManager;
-    private final CredentialSessionGuard credentialGuard;
+    private final SessionAccountGuard sessionAccountGuard;
 
     public AdminUserService(AdminUserRepository adminUserRepository, UserRepository userRepository,
                             UserProfileRepository profileRepository, PasswordEncoder passwordEncoder,
                             CurrentAdmin currentAdmin, AdminAccessLogService auditService, EntityManager entityManager,
-                            CredentialSessionGuard credentialGuard) {
+                            SessionAccountGuard sessionAccountGuard) {
         this.adminUserRepository = adminUserRepository;
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
@@ -59,7 +59,7 @@ public class AdminUserService {
         this.currentAdmin = currentAdmin;
         this.auditService = auditService;
         this.entityManager = entityManager;
-        this.credentialGuard = credentialGuard;
+        this.sessionAccountGuard = sessionAccountGuard;
     }
 
     /** Admin accounts that are not deleted, oldest first. */
@@ -91,10 +91,9 @@ public class AdminUserService {
         profile.setEmail(request.email());
         // The profile shares the user's id, so persist it explicitly instead of merging.
         entityManager.persist(profile);
-        var admin = adminUserRepository.save(new AdminUser(user, CurrentAdmin.ADMIN));
+        var admin = adminUserRepository.save(new AdminUser(user, AdminRoles.ADMIN));
 
-        auditService.recordAdminAction("ADMIN_USER_CREATE", "POST", "/api/admin/users", "ADMIN_USER",
-                String.valueOf(admin.getId()));
+        auditService.recordAdminAction(AuditAction.ADMIN_USER_CREATE, String.valueOf(admin.getId()));
         return toView(admin, request.email());
     }
 
@@ -131,11 +130,10 @@ public class AdminUserService {
             var hash = passwordEncoder.encode(request.password());
             user.setPasswordHash(hash);
             // Other sessions of this account end on their next request; the editor's own session stays.
-            credentialGuard.refreshCurrentSession(user.getId(), hash);
+            sessionAccountGuard.refreshCurrentSession(user.getId(), hash);
         }
 
-        auditService.recordAdminAction("ADMIN_USER_UPDATE", "PUT", "/api/admin/users/{id}", "ADMIN_USER",
-                String.valueOf(target.getId()));
+        auditService.recordAdminAction(AuditAction.ADMIN_USER_UPDATE, String.valueOf(target.getId()));
         return toView(target, request.email());
     }
 
@@ -155,8 +153,7 @@ public class AdminUserService {
         user.setWithdrawnAt(Instant.now());
         target.setIsActive(false);
 
-        auditService.recordAdminAction("ADMIN_USER_DELETE", "DELETE", "/api/admin/users/{id}", "ADMIN_USER",
-                String.valueOf(target.getId()));
+        auditService.recordAdminAction(AuditAction.ADMIN_USER_DELETE, String.valueOf(target.getId()));
     }
 
     private AdminUser findLive(Long adminUserId) {
@@ -166,14 +163,14 @@ public class AdminUserService {
     }
 
     static boolean isProtected(AdminUser admin) {
-        return CurrentAdmin.SUPER_ADMIN.equals(admin.getAdminRole());
+        return AdminRoles.SUPER_ADMIN.equals(admin.getAdminRole());
     }
 
     private static AdminUserView toView(AdminUser admin, String email) {
         var user = admin.getUser();
-        boolean active = Boolean.TRUE.equals(admin.getIsActive()) && "ACTIVE".equals(user.getStatus());
+        boolean active = Boolean.TRUE.equals(admin.getIsActive()) && MemberStatus.ACTIVE.name().equals(user.getStatus());
         return new AdminUserView(admin.getId(), user.getUsername(), email, admin.getAdminRole(), active,
-                isProtected(admin), admin.getCreatedAt() != null ? CREATED_AT_FORMAT.format(admin.getCreatedAt()) : null,
-                user.getLastLoginAt() != null ? CREATED_AT_FORMAT.format(user.getLastLoginAt()) : null, user.getLastLoginIp());
+                isProtected(admin), DisplayTime.format(admin.getCreatedAt()),
+                DisplayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
     }
 }

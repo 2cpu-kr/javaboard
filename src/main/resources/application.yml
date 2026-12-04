@@ -42,11 +42,9 @@ spring:
     open-in-view: false
   session:
     timeout: 30m
-    store-type: jdbc
     jdbc:
+      # The V1 Flyway migration creates SPRING_SESSION and SPRING_SESSION_ATTRIBUTES.
       initialize-schema: never
-    redis:
-      namespace: javaboard:session
 
 springdoc:
   swagger-ui:

@@ -66,7 +66,7 @@ public class RecentAuthenticationCache {
         }
         boolean stillValid = clock.instant().isBefore(entry.expiresAt()) && userRepository
                 .findActiveSessionAccount(entry.principal().getUserId())
-                .map(account -> CredentialSessionGuard.fingerprint(account.passwordHash()).equals(entry.passwordFingerprint()))
+                .map(account -> SessionAccountGuard.fingerprint(account.passwordHash()).equals(entry.passwordFingerprint()))
                 .orElse(false);
         if (!stillValid) {
             entries.remove(cacheKey, entry);
@@ -92,7 +92,7 @@ public class RecentAuthenticationCache {
             }
         }
         entries.put(cacheKey(attempt.getName(), password),
-                new Entry(principal, CredentialSessionGuard.fingerprint(principal.getPassword()), now.plus(ttl)));
+                new Entry(principal, SessionAccountGuard.fingerprint(principal.getPassword()), now.plus(ttl)));
     }
 
     void clear() {
