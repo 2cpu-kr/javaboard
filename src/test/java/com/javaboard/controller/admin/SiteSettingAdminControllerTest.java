@@ -3,6 +3,7 @@ package com.javaboard.controller.admin;
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.service.settings.ServiceTimeZone;
+import com.javaboard.service.settings.SiteLanguage;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -37,7 +38,7 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
         var json = JsonPath.parse(response.body());
         List<String> keys = json.read("$[*].settingKey");
         assertThat(keys).containsExactly("admin.page_size", "analytics.script", "point.enabled", "site.custom", "site.description",
-                "site.time_zone", "site.title");
+                "site.language", "site.time_zone", "site.title");
         Map<String, Object> item = json.read("$[3]");
         assertThat(item).containsOnlyKeys("settingKey", "settingValue", "valueType", "description", "updatedAt")
                 .containsEntry("settingKey", "site.custom")
@@ -170,6 +171,41 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
             assertThat(serviceTimeZone.zone()).isEqualTo(ZoneId.of("UTC"));
         } finally {
             restoreTimeZone(original);
+        }
+    }
+
+    @Test
+    void thePageLanguageIsValidatedAndWrittenIntoEveryPage() throws Exception {
+        var original = repository.findById(SiteLanguage.KEY).map(SiteSetting::getSettingValue).orElse(null);
+        try {
+            for (var invalid : List.of("ko_KR", "korean", "ko\\\"><b>", " ")) {
+                var refused = put("test-admin", """
+                        {"settingKey":"site.language","settingValue":"%s","valueType":"STRING"}
+                        """.formatted(invalid), true);
+                assertProblem(refused, 400, "올바른 언어 태그가 아닙니다. 예: ko, en, en-US");
+            }
+            var anonymousLogin = send(htmlRequest("/login"));
+            assertThat(anonymousLogin.body()).contains("<html lang=\"ko\"");
+
+            var saved = put("test-admin", """
+                    {"settingKey":"site.language","settingValue":"EN-us","valueType":"STRING"}
+                    """, true);
+            assertThat(saved.statusCode()).isEqualTo(200);
+            assertThat(JsonPath.parse(saved.body()).read("$.settingValue", String.class)).isEqualTo("en-US");
+
+            assertThat(send(htmlRequest("/login")).body()).contains("<html lang=\"en-US\"");
+            var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+            try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+                login(client, "test-admin");
+                for (var page : List.of(DASHBOARD, PAGE, "/admin/audit-logs", "/admin/members", "/admin/member-groups",
+                        "/admin/withdrawn-members", "/admin/users")) {
+                    var html = client.send(htmlRequest(page).build(), HttpResponse.BodyHandlers.ofString());
+                    assertThat(html.statusCode()).as(page).isEqualTo(200);
+                    assertThat(html.body()).as(page).startsWith("<!doctype html>").contains("<html lang=\"en-US\"");
+                }
+            }
+        } finally {
+            restoreLanguage(original);
         }
     }
 

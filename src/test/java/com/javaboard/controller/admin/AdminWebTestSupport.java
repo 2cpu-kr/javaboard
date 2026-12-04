@@ -9,6 +9,7 @@ import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.settings.ServiceTimeZone;
+import com.javaboard.service.settings.SiteLanguage;
 import com.javaboard.support.WebIntegrationTest;
 import com.jayway.jsonpath.DocumentContext;
 import org.junit.jupiter.api.BeforeAll;
@@ -73,6 +74,9 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
 
     @Autowired
     protected ServiceTimeZone serviceTimeZone;
+
+    @Autowired
+    protected SiteLanguage siteLanguage;
 
     @Autowired
     protected UserRepository userRepository;
@@ -155,12 +159,21 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
 
     /** Puts the service time zone setting back (null: the seeded default) and drops the audits of changing it. */
     protected void restoreTimeZone(String value) {
-        var setting = repository.findById(ServiceTimeZone.KEY).orElseGet(() ->
-                new SiteSetting(ServiceTimeZone.KEY, "", "STRING", null));
-        setting.setSettingValue(value != null ? value : ServiceTimeZone.DEFAULT.getId());
-        repository.save(setting);
+        restoreSetting(ServiceTimeZone.KEY, value != null ? value : ServiceTimeZone.DEFAULT.getId());
         serviceTimeZone.evict();
-        auditRepository.deleteAll(auditLogsFor(ServiceTimeZone.KEY));
+    }
+
+    /** Puts the page language setting back (null: the seeded default) and drops the audits of changing it. */
+    protected void restoreLanguage(String value) {
+        restoreSetting(SiteLanguage.KEY, value != null ? value : SiteLanguage.DEFAULT);
+        siteLanguage.evict();
+    }
+
+    private void restoreSetting(String key, String value) {
+        var setting = repository.findById(key).orElseGet(() -> new SiteSetting(key, "", "STRING", null));
+        setting.setSettingValue(value);
+        repository.save(setting);
+        auditRepository.deleteAll(auditLogsFor(key));
     }
 
     protected List<AdminAccessLog> auditLogsFor(String key) {

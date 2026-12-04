@@ -4,6 +4,7 @@ import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.service.settings.ServiceTimeZone;
+import com.javaboard.service.settings.SiteLanguage;
 import jakarta.persistence.EntityManager;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -32,6 +33,8 @@ public class SiteSettingInitializer implements ApplicationRunner {
                 "관리자 화면 목록 한 페이지당 건수 (1~100)");
         insertIfMissing(ServiceTimeZone.KEY, ServiceTimeZone.DEFAULT.getId(), "STRING",
                 "서비스 시간대: 화면에 보이는 시각의 기준 (예: Asia/Seoul, UTC)");
+        insertIfMissing(SiteLanguage.KEY, SiteLanguage.DEFAULT, "STRING",
+                "문서 언어: 모든 페이지의 html lang 값 (예: ko, en, en-US)");
     }
 
     private void insertIfMissing(String key, String value, String type, String description) {

@@ -23,13 +23,16 @@ public class SiteSettingService {
     private final AdminAccessLogService auditService;
     private final AdminListSettings listSettings;
     private final ServiceTimeZone serviceTimeZone;
+    private final SiteLanguage siteLanguage;
 
     public SiteSettingService(SiteSettingRepository repository, AdminAccessLogService auditService,
-                              AdminListSettings listSettings, ServiceTimeZone serviceTimeZone) {
+                              AdminListSettings listSettings, ServiceTimeZone serviceTimeZone,
+                              SiteLanguage siteLanguage) {
         this.repository = repository;
         this.auditService = auditService;
         this.listSettings = listSettings;
         this.serviceTimeZone = serviceTimeZone;
+        this.siteLanguage = siteLanguage;
     }
 
     @Transactional(readOnly = true)
@@ -60,15 +63,24 @@ public class SiteSettingService {
             evictAfterCommit(listSettings::evict);
         } else if (ServiceTimeZone.KEY.equals(saved.getSettingKey())) {
             evictAfterCommit(serviceTimeZone::evict);
+        } else if (SiteLanguage.KEY.equals(saved.getSettingKey())) {
+            evictAfterCommit(siteLanguage::evict);
         }
         return toResponse(saved);
     }
 
-    /** The value to store: the service time zone must be a valid zone ID and is stored in its normal form. */
+    /**
+     * The value to store: the service time zone and the page language must be valid and are stored in their normal
+     * form; other settings are stored as given.
+     */
     private static String normalizedValue(String key, String value) {
         if (ServiceTimeZone.KEY.equals(key)) {
             return ServiceTimeZone.parse(value).map(ZoneId::getId).orElseThrow(() ->
                     new BusinessException(HttpStatus.BAD_REQUEST, "올바른 시간대가 아닙니다. 예: Asia/Seoul, UTC"));
+        }
+        if (SiteLanguage.KEY.equals(key)) {
+            return SiteLanguage.parse(value).orElseThrow(() ->
+                    new BusinessException(HttpStatus.BAD_REQUEST, "올바른 언어 태그가 아닙니다. 예: ko, en, en-US"));
         }
         return value;
     }

@@ -35,14 +35,14 @@ class SiteSettingInitializerTest {
     @Test
     void repeatedRunsInsertEachDefaultOnlyOnce() {
         runInitializer();
-        assertThat(repository.count()).isEqualTo(6);
+        assertThat(repository.count()).isEqualTo(7);
 
         runInitializer();
 
         assertThat(repository.findAll())
                 .extracting(setting -> setting.getSettingKey())
                 .containsExactlyInAnyOrder("site.title", "site.description", "point.enabled", "analytics.script",
-                        "admin.page_size", "site.time_zone");
+                        "admin.page_size", "site.time_zone", "site.language");
         assertThat(setting("site.title").getSettingValue()).isEqualTo("Javaboard");
         assertThat(setting("site.description").getSettingValue()).isNotBlank();
         assertThat(setting("point.enabled").getSettingValue()).isEqualTo("false");
@@ -51,6 +51,7 @@ class SiteSettingInitializerTest {
         assertThat(setting("admin.page_size").getSettingValue()).isEqualTo("20");
         assertThat(setting("admin.page_size").getValueType()).isEqualTo("NUMBER");
         assertThat(setting("site.time_zone").getSettingValue()).isEqualTo("Asia/Seoul");
+        assertThat(setting("site.language").getSettingValue()).isEqualTo("ko");
         assertThat(repository.existsById("site.logo_url")).isFalse();
     }
 
@@ -66,7 +67,7 @@ class SiteSettingInitializerTest {
         assertThat(repository.findAll())
                 .extracting(setting -> setting.getSettingKey())
                 .containsExactlyInAnyOrder("site.title", "site.description", "point.enabled", "analytics.script",
-                        "admin.page_size", "site.time_zone", "site.logo_url");
+                        "admin.page_size", "site.time_zone", "site.language", "site.logo_url");
         assertThat(originalTitle.getUpdatedAt()).isNotNull();
         assertThat(setting("site.title")).usingRecursiveComparison().isEqualTo(originalTitle);
         assertThat(setting("site.logo_url").getSettingValue()).isEqualTo("/images/custom-logo.png");

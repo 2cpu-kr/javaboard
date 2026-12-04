@@ -1,6 +1,5 @@
 package com.javaboard.service.settings;
 
-import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -8,7 +7,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.DateTimeException;
 import java.time.Duration;
-import java.time.Instant;
 import java.time.ZoneId;
 import java.util.Optional;
 
@@ -24,37 +22,22 @@ public class ServiceTimeZone {
     public static final String KEY = "site.time_zone";
     public static final ZoneId DEFAULT = ZoneId.of("Asia/Seoul");
 
-    private record Cached(ZoneId zone, Instant until) {
-    }
-
-    private final SiteSettingRepository repository;
-    private final Duration cacheTtl;
-    private volatile Cached cached;
+    private final CachedSetting<ZoneId> setting;
 
     public ServiceTimeZone(SiteSettingRepository repository,
                            @Value("${javaboard.site.time-zone-cache-ttl:60s}") Duration cacheTtl) {
-        this.repository = repository;
-        this.cacheTtl = cacheTtl;
+        this.setting = new CachedSetting<>(repository, KEY, ServiceTimeZone::parse, DEFAULT, cacheTtl);
     }
 
     /** The configured zone; {@link #DEFAULT} when the setting is missing or not a valid zone ID. */
     @Transactional(readOnly = true)
     public ZoneId zone() {
-        var now = Instant.now();
-        var current = cached;
-        if (current != null && now.isBefore(current.until())) {
-            return current.zone();
-        }
-        var zone = repository.findById(KEY).map(SiteSetting::getSettingValue).flatMap(ServiceTimeZone::parse).orElse(DEFAULT);
-        if (!cacheTtl.isZero()) {
-            cached = new Cached(zone, now.plus(cacheTtl));
-        }
-        return zone;
+        return setting.get();
     }
 
     /** Drops the remembered value, so the next call reads the database again. */
     public void evict() {
-        cached = null;
+        setting.evict();
     }
 
     /**
