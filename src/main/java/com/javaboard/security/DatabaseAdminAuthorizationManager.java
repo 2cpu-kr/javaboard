@@ -1,6 +1,6 @@
 package com.javaboard.security;
 
-import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.repository.security.AdminUserRepository;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 public class DatabaseAdminAuthorizationManager implements AuthorizationManager<RequestAuthorizationContext> {
 
     private final AuthorizationManager<RequestAuthorizationContext> roleCheck =
-            AuthorityAuthorizationManager.hasAnyRole(AdminRoles.ALL.toArray(String[]::new));
+            AuthorityAuthorizationManager.hasAnyRole(AdminRole.names().toArray(String[]::new));
     private final AdminUserRepository repository;
 
     public DatabaseAdminAuthorizationManager(AdminUserRepository repository) {
@@ -39,6 +39,6 @@ public class DatabaseAdminAuthorizationManager implements AuthorizationManager<R
         }
         // A browser session may predate revocation of the account or its administrator role.
         return new AuthorizationDecision(repository.existsByIdAndUser_IdAndIsActiveTrueAndUser_StatusAndAdminRoleIn(
-                principal.getAdminUserId(), principal.getUserId(), MemberStatus.ACTIVE.name(), AdminRoles.ALL));
+                principal.getAdminUserId(), principal.getUserId(), MemberStatus.ACTIVE, AdminRole.ALL));
     }
 }

@@ -12,7 +12,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -35,11 +34,11 @@ class DatabaseAdminAuthorizationManagerTest {
 
     @Test
     void queriesWhenNoSessionCheckRan() {
-        when(repository.existsByIdAndUser_IdAndIsActiveTrueAndUser_StatusAndAdminRoleIn(anyLong(), anyLong(), anyString(), any()))
+        when(repository.existsByIdAndUser_IdAndIsActiveTrueAndUser_StatusAndAdminRoleIn(anyLong(), anyLong(), any(), any()))
                 .thenReturn(true);
         var request = new MockHttpServletRequest("GET", "/api/admin/settings");
         assertThat(manager.authorize(this::admin, new RequestAuthorizationContext(request)).isGranted()).isTrue();
-        verify(repository).existsByIdAndUser_IdAndIsActiveTrueAndUser_StatusAndAdminRoleIn(anyLong(), anyLong(), anyString(), any());
+        verify(repository).existsByIdAndUser_IdAndIsActiveTrueAndUser_StatusAndAdminRoleIn(anyLong(), anyLong(), any(), any());
     }
 
     private UsernamePasswordAuthenticationToken admin() {

@@ -1,6 +1,6 @@
 package com.javaboard.security;
 
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.LastLoginService;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -20,7 +20,7 @@ import static org.mockito.Mockito.verify;
 class LastLoginSuccessHandlerTest {
 
     private final LastLoginService lastLoginService = mock(LastLoginService.class);
-    private final AdminAccessLogService auditService = mock(AdminAccessLogService.class);
+    private final AuditRecorder auditService = mock(AuditRecorder.class);
     private final AuthenticationSuccessHandler delegate = mock(AuthenticationSuccessHandler.class);
     private final LastLoginSuccessHandler handler = new LastLoginSuccessHandler(lastLoginService, auditService, delegate);
 

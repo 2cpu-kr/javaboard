@@ -1,15 +1,15 @@
 package com.javaboard.service.member;
 
 import com.javaboard.domain.audit.AuditAction;
-import com.javaboard.domain.security.UserGroup;
+import com.javaboard.domain.member.UserGroup;
 import com.javaboard.dto.member.MemberGroupAdminView;
 import com.javaboard.dto.member.MemberGroupCreateRequest;
 import com.javaboard.dto.member.MemberGroupUpdateRequest;
 import com.javaboard.exception.BusinessException;
-import com.javaboard.repository.security.UserGroupMemberRepository;
-import com.javaboard.repository.security.UserGroupRepository;
+import com.javaboard.repository.member.UserGroupMemberRepository;
+import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.security.CurrentAdmin;
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.DisplayTime;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpStatus;
@@ -33,17 +33,17 @@ public class MemberGroupAdminService {
     private final UserGroupRepository groupRepository;
     private final UserGroupMemberRepository membershipRepository;
     private final CurrentAdmin currentAdmin;
-    private final AdminAccessLogService auditService;
+    private final AuditRecorder auditRecorder;
     private final EntityManager entityManager;
     private final DisplayTime displayTime;
 
     public MemberGroupAdminService(UserGroupRepository groupRepository, UserGroupMemberRepository membershipRepository,
-                                   CurrentAdmin currentAdmin, AdminAccessLogService auditService,
+                                   CurrentAdmin currentAdmin, AuditRecorder auditRecorder,
                                    EntityManager entityManager, DisplayTime displayTime) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.currentAdmin = currentAdmin;
-        this.auditService = auditService;
+        this.auditRecorder = auditRecorder;
         this.entityManager = entityManager;
         this.displayTime = displayTime;
     }
@@ -69,7 +69,7 @@ public class MemberGroupAdminService {
             throw new BusinessException(HttpStatus.CONFLICT, "이미 사용 중인 그룹 이름입니다.");
         }
         var group = groupRepository.save(new UserGroup(request.code(), request.name(), request.description()));
-        auditService.recordAdminAction(AuditAction.GROUP_CREATE, String.valueOf(group.getId()));
+        auditRecorder.recordAdminAction(AuditAction.GROUP_CREATE, String.valueOf(group.getId()));
         return toView(group, 0);
     }
 
@@ -83,7 +83,7 @@ public class MemberGroupAdminService {
         group.setName(request.name());
         group.setDescription(request.description());
         group.setIsActive(request.active());
-        auditService.recordAdminAction(AuditAction.GROUP_UPDATE, String.valueOf(group.getId()));
+        auditRecorder.recordAdminAction(AuditAction.GROUP_UPDATE, String.valueOf(group.getId()));
         return toView(group, memberCount(groupId));
     }
 
@@ -101,7 +101,7 @@ public class MemberGroupAdminService {
                 .setParameter("code", group.getCode())
                 .executeUpdate();
         groupRepository.delete(group);
-        auditService.recordAdminAction(AuditAction.GROUP_DELETE, String.valueOf(groupId));
+        auditRecorder.recordAdminAction(AuditAction.GROUP_DELETE, String.valueOf(groupId));
     }
 
     private UserGroup find(Long groupId) {

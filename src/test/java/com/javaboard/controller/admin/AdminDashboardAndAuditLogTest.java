@@ -160,14 +160,14 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
         }
         try {
             var newestFirst = saved.reversed().stream().map(AdminAccessLog::getId).toList();
-            var first = auditService.findPage(1);
+            var first = auditLogs.findPage(1);
             assertThat(first.getSize()).isEqualTo(AdminListSettings.DEFAULT_PAGE_SIZE).isEqualTo(20);
             assertThat(first.getTotalElements()).isEqualTo(auditRepository.count());
             assertThat(first.getContent()).extracting(AdminAccessLogView::id).containsExactlyElementsOf(newestFirst.subList(0, 20));
-            assertThat(auditService.findPage(2).getContent()).extracting(AdminAccessLogView::id)
+            assertThat(auditLogs.findPage(2).getContent()).extracting(AdminAccessLogView::id)
                     .startsWith(newestFirst.subList(20, 25).toArray(Long[]::new));
-            assertThat(auditService.findPage(0).getNumber()).isZero();
-            assertThat(auditService.findPage(-3).getNumber()).isZero();
+            assertThat(auditLogs.findPage(0).getNumber()).isZero();
+            assertThat(auditLogs.findPage(-3).getNumber()).isZero();
         } finally {
             auditRepository.deleteAll(saved);
         }
@@ -188,7 +188,7 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
             for (var entry : expected.entrySet()) {
                 setting.setSettingValue(entry.getKey());
                 repository.save(setting);
-                assertThat(auditService.findPage(1).getSize()).as("admin.page_size=%s", entry.getKey())
+                assertThat(auditLogs.findPage(1).getSize()).as("admin.page_size=%s", entry.getKey())
                         .isEqualTo(entry.getValue());
             }
 

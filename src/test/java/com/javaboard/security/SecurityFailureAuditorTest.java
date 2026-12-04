@@ -1,6 +1,6 @@
 package com.javaboard.security;
 
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verify;
 
 class SecurityFailureAuditorTest {
 
-    private final AdminAccessLogService auditService = mock(AdminAccessLogService.class);
+    private final AuditRecorder auditService = mock(AuditRecorder.class);
     private final SecurityFailureAuditor auditor = new SecurityFailureAuditor(auditService, 2);
 
     @Test

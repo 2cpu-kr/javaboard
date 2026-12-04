@@ -1,0 +1,69 @@
+6~7번도 고쳐줘
+
+(아키텍처 리뷰 6: MemberAdminService의 완전 삭제가 모든 모듈 테이블을 알고 있음, 7: AdminAccessLogService가 감사 기록과 화면 조회를 함께 담당)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+6. 회원 완전 삭제 분리
+   - service/member/MemberPurgeService(신규)
+     - 완전 삭제만 담당: 탈퇴 상태 확인 → 각 모듈 정리 → users 삭제 → 감사 기록
+   - service/member/MemberDataCleaner(신규 인터페이스)
+     - 모듈마다 자기 테이블을 정리(삭제 또는 회원 연결 끊기)하는 빈을 제공
+     - MemberPurgeService는 `List<MemberDataCleaner>`로 모두 받아 실행
+     - 새 모듈(게시글·댓글 등)은 정리 클래스를 추가하기만 하면 되고, 완전 삭제 코드는 바꾸지 않음
+   - 모듈별 정리 클래스 4개(신규)
+     - service/member/MemberAccountDataCleaner: 프로필·회원그룹 소속·이메일 인증·동의·OAuth 연결 삭제
+     - service/point/PointHistoryMemberCleaner: 포인트 기록 삭제
+     - service/audit/AuditLogMemberCleaner: 감사 로그는 남기고 회원 연결만 끊음
+     - service/analytics/VisitLogMemberCleaner: 방문 기록은 남기고 회원 연결만 끊음
+   - 삭제·연결 끊기 대상과 순서, 오류 메시지, API(DELETE /api/admin/withdrawn-members/{id})는 그대로
+   - service/member/MemberLookup(신규)
+     - "관리자가 아닌 회원 찾기, 없으면 404"를 MemberAdminService와 MemberPurgeService가 같이 씀(복사 대신 공통화)
+   - MemberAdminService: 299줄 → 252줄. AdminUserRepository 대신 MemberLookup 사용
+7. 감사 로그 기록·조회 분리(AdminAccessLogService 삭제)
+   - service/audit/AuditRecorder(신규): 기록만 담당
+     - recordAdminAction(MANDATORY, 업무와 같은 트랜잭션)
+     - recordLoginSuccess·recordSecurityFailure(REQUIRES_NEW)
+     - 의존성: 저장소·현재 관리자·EntityManager뿐
+   - service/audit/AuditLogQueryService(신규): 감사 로그 화면·대시보드 조회만 담당
+     - 페이지, 최근 N건, 전체 건수 30초 캐시, 기간별 건수, 시각 표시
+   - 기록을 쓰던 곳(보안 설정·로그인 성공·보안 실패·설정·관리자·회원·회원그룹 서비스)은 AuditRecorder를 씀
+     - 화면 목록 건수 설정이나 시각 표시 코드에 의존하지 않게 됨
+   - recordSiteSettingUpdate 제거: 설정 서비스도 다른 곳처럼 recordAdminAction(SITE_SETTING_UPDATE, key)를 씀
+   - 트랜잭션 규칙(MANDATORY·REQUIRES_NEW)과 기록 내용은 그대로
+
+## 재사용·분리한 공통 코드
+- 새로 분리: MemberDataCleaner(+ execute 도우미: JPQL 일괄 실행), MemberLookup, AuditRecorder, AuditLogQueryService
+- 재사용: CurrentAdmin, AuditAction, AdminListSettings, DisplayTime, BusinessException
+- AGENTS.md "먼저 찾아볼 공통 코드"에 감사 기록·조회, 회원 완전 삭제 정리 규칙 반영
+
+## 변경 파일
+- AGENTS.md, docs/prompts/README.md
+- src/main/java
+  - 신규: service/member/MemberPurgeService·MemberDataCleaner·MemberAccountDataCleaner·MemberLookup
+  - 신규: service/point/PointHistoryMemberCleaner, service/audit/AuditLogMemberCleaner·AuditRecorder·AuditLogQueryService
+  - 신규: service/analytics/VisitLogMemberCleaner
+  - 삭제: service/audit/AdminAccessLogService
+  - 수정: service/member/MemberAdminService·MemberGroupAdminService, service/admin/AdminUserService, service/settings/SiteSettingService
+  - 수정: security/SecurityFailureAuditor·LastLoginSuccessHandler, config/SecurityConfig
+  - 수정: controller/admin/WithdrawnMemberApiController·AdminAuditLogController·AdminDashboardController
+- src/test/java
+  - 신규: service/member/MemberDataCleanerCoverageTest
+  - 이름 변경: service/audit/AdminAccessLogServiceTotalTest → AuditLogQueryServiceTotalTest
+  - 수정: security/LastLoginSuccessHandlerTest·SecurityFailureAuditorTest
+  - 수정: controller/admin/AdminWebTestSupport·AdminSecurityFailureTest·AdminDashboardAndAuditLogTest
+
+## 테스트
+- 신규: MemberDataCleanerCoverageTest
+  - JPA 모델에서 users를 가리키는 모든 엔티티(관리자 제외)가 어떤 MemberDataCleaner에 들어 있는지 검사
+  - 포인트 정리 클래스를 일부러 빼면 실패하고, 되돌리면 통과하는 것을 확인
+  - 게시글 모듈 등이 정리 클래스를 빠뜨리면 이 테스트가 잡음
+- 기존 완전 삭제 HTTP 테스트(정리 대상 삭제·감사 로그 연결 끊기·탈퇴 안 한 회원 409 등) 그대로 통과
+- ./gradlew test: 총 201개 중 195개 PASS, 6개 SKIP(PostgreSQL 2개·브라우저 4개)
+- JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest': 4개 PASS(탈퇴 회원 완전 삭제 클릭 포함)
+- 서버 재시작 후 로그인 화면 200, 비로그인 완전 삭제 요청 거부(403), 오류 로그 없음
+
+## 미확인·후속
+- MemberAdminService는 아직 252줄·의존성 11개(규칙 기준 8개). 목록 조회·화면 변환을 나누는 추가 분리는 README "다음 진행 작업"에 기록
+- 리뷰 8·9(엔티티·패키지 이동, 협의 필요)와 10(대화상자 마크업 조각)은 남음

@@ -3,27 +3,16 @@ package com.javaboard.service.member;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
-import com.javaboard.domain.member.UserProfile;
-import com.javaboard.domain.security.UserGroup;
-import com.javaboard.domain.security.UserGroupMember;
+import com.javaboard.domain.member.UserGroup;
+import com.javaboard.domain.member.UserGroupMember;
 import com.javaboard.dto.member.MemberCreateRequest;
-import com.javaboard.dto.member.MemberGroupView;
 import com.javaboard.dto.member.MemberView;
-import com.javaboard.dto.member.WithdrawnMemberView;
 import com.javaboard.exception.BusinessException;
-import com.javaboard.repository.member.UserProfileRepository;
-import com.javaboard.repository.member.UserRepository;
-import com.javaboard.repository.security.AdminUserRepository;
-import com.javaboard.repository.security.UserGroupMemberRepository;
-import com.javaboard.repository.security.UserGroupRepository;
+import com.javaboard.repository.member.UserGroupMemberRepository;
+import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.security.CurrentAdmin;
-import com.javaboard.service.audit.AdminAccessLogService;
-import com.javaboard.service.settings.AdminListSettings;
-import com.javaboard.service.settings.DisplayTime;
+import com.javaboard.service.audit.AuditRecorder;
 import jakarta.persistence.EntityManager;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,90 +21,42 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
- * Member management for administrators. Members are {@code users} rows without an {@code admin_users} row;
- * their nickname and email live in {@code user_profiles} and their groups in {@code user_group_members}.
- * Groups are defined by administrators (see {@link MemberGroupAdminService}); a member may hold none.
- * Deleting withdraws the member (soft delete); withdrawn members can then be purged for good.
- * Every change is audited in the same transaction.
+ * Member changes by administrators: register, change groups, block or unblock, and withdraw (soft delete).
+ * Members are {@code users} rows without an {@code admin_users} row; their nickname and email live in
+ * {@code user_profiles} and their groups in {@code user_group_members}. Groups are defined by administrators
+ * (see {@link MemberGroupAdminService}); a member may hold none. Lists are {@link MemberQueryService}, and purging a
+ * withdrawn member for good is {@link MemberPurgeService}. Every change is audited in the same transaction.
  */
 @Service
 public class MemberAdminService {
 
-    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "id");
-
-    private final UserRepository userRepository;
-    private final UserProfileRepository profileRepository;
-    private final AdminUserRepository adminUserRepository;
+    private final MemberLookup members;
     private final UserGroupRepository groupRepository;
     private final UserGroupMemberRepository membershipRepository;
     private final AccountService accountService;
     private final CurrentAdmin currentAdmin;
-    private final AdminAccessLogService auditService;
-    private final AdminListSettings listSettings;
+    private final AuditRecorder auditRecorder;
     private final EntityManager entityManager;
-    private final DisplayTime displayTime;
+    private final MemberViews views;
 
-    public MemberAdminService(UserRepository userRepository, UserProfileRepository profileRepository,
-                              AdminUserRepository adminUserRepository, UserGroupRepository groupRepository,
+    public MemberAdminService(MemberLookup members, UserGroupRepository groupRepository,
                               UserGroupMemberRepository membershipRepository, AccountService accountService,
-                              CurrentAdmin currentAdmin, AdminAccessLogService auditService,
-                              AdminListSettings listSettings, EntityManager entityManager,
-                              DisplayTime displayTime) {
-        this.userRepository = userRepository;
-        this.profileRepository = profileRepository;
-        this.adminUserRepository = adminUserRepository;
+                              CurrentAdmin currentAdmin, AuditRecorder auditRecorder, EntityManager entityManager,
+                              MemberViews views) {
+        this.members = members;
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.accountService = accountService;
         this.currentAdmin = currentAdmin;
-        this.auditService = auditService;
-        this.listSettings = listSettings;
+        this.auditRecorder = auditRecorder;
         this.entityManager = entityManager;
-        this.displayTime = displayTime;
-    }
-
-    /**
-     * Members that are not withdrawn, newest first; rows per page come from {@code admin.page_size}.
-     * {@code page} is 1-based. Withdrawn members are listed by {@link #findWithdrawnPage(int)}.
-     */
-    @Transactional(readOnly = true)
-    public Page<MemberView> findPage(int page) {
-        var users = userRepository.findMembersWithStatusNot(MemberStatus.WITHDRAWN.name(), pageRequest(page));
-        var ids = users.getContent().stream().map(User::getId).toList();
-        Map<Long, UserProfile> profiles = new HashMap<>();
-        profileRepository.findAllById(ids).forEach(profile -> profiles.put(profile.getUserId(), profile));
-        var groups = groupsByUser(ids);
-        return users.map(user -> toView(user, profiles.get(user.getId()), groups.getOrDefault(user.getId(), List.of())));
-    }
-
-    /** Withdrawn members, newest sign-up first (same order as the member list); paged like {@link #findPage(int)}. */
-    @Transactional(readOnly = true)
-    public Page<WithdrawnMemberView> findWithdrawnPage(int page) {
-        var users = userRepository.findMembersWithStatus(MemberStatus.WITHDRAWN.name(), pageRequest(page));
-        Map<Long, UserProfile> profiles = new HashMap<>();
-        profileRepository.findAllById(users.getContent().stream().map(User::getId).toList())
-                .forEach(profile -> profiles.put(profile.getUserId(), profile));
-        return users.map(user -> {
-            var profile = profiles.get(user.getId());
-            return new WithdrawnMemberView(user.getId(), user.getUsername(),
-                    profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
-                    displayTime.format(user.getCreatedAt()), displayTime.format(user.getWithdrawnAt()),
-                    displayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
-        });
-    }
-
-    /** Active member groups, for the create and edit forms. */
-    @Transactional(readOnly = true)
-    public List<MemberGroupView> findGroups() {
-        return groupRepository.findAllByIsActiveTrueOrderByIdAsc().stream().map(MemberAdminService::toGroupView).toList();
+        this.views = views;
     }
 
     @Transactional
@@ -130,8 +71,8 @@ public class MemberAdminService {
         // Memberships use the user's id as part of their key, so persist them instead of merging.
         groups.forEach(group -> entityManager.persist(new UserGroupMember(user, group)));
 
-        auditService.recordAdminAction(AuditAction.MEMBER_CREATE, String.valueOf(user.getId()));
-        return toView(user, profile, groups);
+        auditRecorder.recordAdminAction(AuditAction.MEMBER_CREATE, String.valueOf(user.getId()));
+        return views.member(user, profile, groups);
     }
 
     /**
@@ -164,9 +105,8 @@ public class MemberAdminService {
             }
         }
 
-        auditService.recordAdminAction(AuditAction.MEMBER_GROUP_UPDATE, String.valueOf(user.getId()));
-        return toView(user, profileRepository.findById(user.getId()).orElse(null),
-                result.stream().sorted(Comparator.comparing(UserGroup::getId)).toList());
+        auditRecorder.recordAdminAction(AuditAction.MEMBER_GROUP_UPDATE, String.valueOf(user.getId()));
+        return views.member(user, result.stream().sorted(Comparator.comparing(UserGroup::getId)).toList());
     }
 
     /** Switches the member between ACTIVE and BLOCKED. Blocked members cannot sign in. */
@@ -178,11 +118,10 @@ public class MemberAdminService {
         if (newStatus == MemberStatus.WITHDRAWN) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "상태는 ACTIVE 또는 BLOCKED만 지정할 수 있습니다.");
         }
-        user.setStatus(newStatus.name());
+        user.setStatus(newStatus);
 
-        auditService.recordAdminAction(AuditAction.MEMBER_STATUS_UPDATE, String.valueOf(user.getId()));
-        return toView(user, profileRepository.findById(user.getId()).orElse(null),
-                groupsByUser(List.of(user.getId())).getOrDefault(user.getId(), List.of()));
+        auditRecorder.recordAdminAction(AuditAction.MEMBER_STATUS_UPDATE, String.valueOf(user.getId()));
+        return views.member(user);
     }
 
     /**
@@ -194,53 +133,16 @@ public class MemberAdminService {
     public void withdraw(Long memberId) {
         currentAdmin.require();
         var user = findChangeableMember(memberId);
-        user.setStatus(MemberStatus.WITHDRAWN.name());
+        user.setStatus(MemberStatus.WITHDRAWN);
         user.setWithdrawnAt(Instant.now());
 
-        auditService.recordAdminAction(AuditAction.MEMBER_DELETE, String.valueOf(user.getId()));
-    }
-
-    /**
-     * Permanently deletes a withdrawn member and the data that belongs only to them: profile, group
-     * memberships, email verifications, consents, OAuth links and point history. Audit and visit logs are
-     * kept with the member link cleared. The rows are removed explicitly instead of relying on the
-     * database's ON DELETE rules, so the behaviour is the same on every database. Cannot be undone; the
-     * username, email and nickname become free again.
-     */
-    @Transactional
-    public void purge(Long memberId) {
-        currentAdmin.require();
-        var user = userRepository.findById(memberId)
-                .filter(candidate -> adminUserRepository.findByUser_Id(candidate.getId()).isEmpty())
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
-        if (!MemberStatus.WITHDRAWN.name().equals(user.getStatus())) {
-            throw new BusinessException(HttpStatus.CONFLICT, "탈퇴 처리된 회원만 완전 삭제할 수 있습니다. 먼저 회원 관리에서 삭제하세요.");
-        }
-
-        var id = user.getId();
-        entityManager.flush();
-        for (var jpql : List.of(
-                "delete from UserGroupMember m where m.user.id = :id",
-                "delete from UserProfile p where p.userId = :id",
-                "delete from EmailVerification e where e.user.id = :id",
-                "delete from UserConsent c where c.user.id = :id",
-                "delete from UserOAuthAccount o where o.user.id = :id",
-                "delete from PointHistory h where h.user.id = :id",
-                "update AdminAccessLog l set l.user = null where l.user.id = :id",
-                "update VisitLog v set v.user = null where v.user.id = :id")) {
-            entityManager.createQuery(jpql).setParameter("id", id).executeUpdate();
-        }
-        userRepository.delete(user);
-
-        auditService.recordAdminAction(AuditAction.MEMBER_PURGE, String.valueOf(id));
+        auditRecorder.recordAdminAction(AuditAction.MEMBER_DELETE, String.valueOf(user.getId()));
     }
 
     /** A member that is not an administrator and not withdrawn. */
     private User findChangeableMember(Long memberId) {
-        var user = userRepository.findById(memberId)
-                .filter(candidate -> adminUserRepository.findByUser_Id(candidate.getId()).isEmpty())
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
-        if (MemberStatus.WITHDRAWN.name().equals(user.getStatus())) {
+        var user = members.require(memberId);
+        if (user.getStatus() == MemberStatus.WITHDRAWN) {
             throw new BusinessException(HttpStatus.CONFLICT, "탈퇴한 회원은 변경할 수 없습니다.");
         }
         return user;
@@ -258,32 +160,5 @@ public class MemberAdminService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "사용할 수 없는 회원그룹입니다: " + String.join(", ", unknown));
         }
         return groups.stream().sorted(Comparator.comparing(UserGroup::getId)).toList();
-    }
-
-    private Map<Long, List<UserGroup>> groupsByUser(Collection<Long> userIds) {
-        Map<Long, List<UserGroup>> groups = new HashMap<>();
-        if (userIds.isEmpty()) {
-            return groups;
-        }
-        for (var membership : membershipRepository.findAllByUser_IdInOrderByGroup_IdAsc(userIds)) {
-            groups.computeIfAbsent(membership.getId().getUserId(), id -> new ArrayList<>()).add(membership.getGroup());
-        }
-        return groups;
-    }
-
-    private MemberView toView(User user, UserProfile profile, List<UserGroup> groups) {
-        return new MemberView(user.getId(), user.getUsername(),
-                profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
-                groups.stream().map(MemberAdminService::toGroupView).toList(),
-                user.getStatus(), displayTime.format(user.getCreatedAt()), displayTime.format(user.getLastLoginAt()),
-                user.getLastLoginIp());
-    }
-
-    private PageRequest pageRequest(int page) {
-        return PageRequest.of(Math.max(page, 1) - 1, listSettings.pageSize(), NEWEST_FIRST);
-    }
-
-    private static MemberGroupView toGroupView(UserGroup group) {
-        return new MemberGroupView(group.getId(), group.getCode(), group.getName(), Boolean.TRUE.equals(group.getIsActive()));
     }
 }

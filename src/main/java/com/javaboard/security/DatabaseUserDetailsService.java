@@ -31,14 +31,14 @@ public class DatabaseUserDetailsService implements UserDetailsService {
     public UserDetails loadUserByUsername(String username) {
         var user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
-        boolean enabled = MemberStatus.ACTIVE.name().equals(user.getStatus());
+        boolean enabled = user.getStatus() == MemberStatus.ACTIVE;
         List<GrantedAuthority> authorities = new ArrayList<>();
         authorities.add(new SimpleGrantedAuthority("ROLE_USER"));
         AdminUser admin = enabled ? adminUserRepository.findByUser_Id(user.getId())
                 .filter(candidate -> Boolean.TRUE.equals(candidate.getIsActive()))
                 .orElse(null) : null;
-        if (admin != null && !"USER".equals(admin.getAdminRole())) {
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + admin.getAdminRole()));
+        if (admin != null) {
+            authorities.add(new SimpleGrantedAuthority(admin.getAdminRole().authority()));
         }
         return new DatabaseUserPrincipal(user.getId(), admin != null ? admin.getId() : null,
                 user.getUsername(), user.getPasswordHash(), enabled, authorities);

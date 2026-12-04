@@ -1,6 +1,6 @@
 package com.javaboard.service.admin;
 
-import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.security.AdminUser;
@@ -12,7 +12,7 @@ import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.CurrentAdmin;
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.AccountService;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.http.HttpStatus;
@@ -34,7 +34,6 @@ import java.util.Map;
 @Service
 public class AdminUserService {
 
-    private static final String WITHDRAWN = MemberStatus.WITHDRAWN.name();
     private static final String NICKNAME_IS_USED = "아이디가 다른 회원의 닉네임과 같아 사용할 수 없습니다.";
 
     private final AdminUserRepository adminUserRepository;
@@ -42,20 +41,20 @@ public class AdminUserService {
     private final AccountService accountService;
     private final PasswordEncoder passwordEncoder;
     private final CurrentAdmin currentAdmin;
-    private final AdminAccessLogService auditService;
+    private final AuditRecorder auditRecorder;
     private final SessionAccountGuard sessionAccountGuard;
     private final DisplayTime displayTime;
 
     public AdminUserService(AdminUserRepository adminUserRepository, UserProfileRepository profileRepository,
                             AccountService accountService, PasswordEncoder passwordEncoder,
-                            CurrentAdmin currentAdmin, AdminAccessLogService auditService,
+                            CurrentAdmin currentAdmin, AuditRecorder auditRecorder,
                             SessionAccountGuard sessionAccountGuard, DisplayTime displayTime) {
         this.adminUserRepository = adminUserRepository;
         this.profileRepository = profileRepository;
         this.accountService = accountService;
         this.passwordEncoder = passwordEncoder;
         this.currentAdmin = currentAdmin;
-        this.auditService = auditService;
+        this.auditRecorder = auditRecorder;
         this.sessionAccountGuard = sessionAccountGuard;
         this.displayTime = displayTime;
     }
@@ -63,7 +62,7 @@ public class AdminUserService {
     /** Admin accounts that are not deleted, oldest first. */
     @Transactional(readOnly = true)
     public List<AdminUserView> findAll() {
-        var admins = adminUserRepository.findAllByUser_StatusNotOrderByIdAsc(WITHDRAWN);
+        var admins = adminUserRepository.findAllByUser_StatusNotOrderByIdAsc(MemberStatus.WITHDRAWN);
         Map<Long, String> emails = new HashMap<>();
         profileRepository.findAllById(admins.stream().map(admin -> admin.getUser().getId()).toList())
                 .forEach(profile -> emails.put(profile.getUserId(), profile.getEmail()));
@@ -76,9 +75,9 @@ public class AdminUserService {
         // The username doubles as the nickname; usernames of deleted (withdrawn) accounts are never reused.
         var user = accountService.create(request.username(), request.password(), request.username(), request.email(),
                 NICKNAME_IS_USED).user();
-        var admin = adminUserRepository.save(new AdminUser(user, AdminRoles.ADMIN));
+        var admin = adminUserRepository.save(new AdminUser(user, AdminRole.ADMIN));
 
-        auditService.recordAdminAction(AuditAction.ADMIN_USER_CREATE, String.valueOf(admin.getId()));
+        auditRecorder.recordAdminAction(AuditAction.ADMIN_USER_CREATE, String.valueOf(admin.getId()));
         return toView(admin, request.email());
     }
 
@@ -112,7 +111,7 @@ public class AdminUserService {
             sessionAccountGuard.refreshCurrentSession(user.getId(), hash);
         }
 
-        auditService.recordAdminAction(AuditAction.ADMIN_USER_UPDATE, String.valueOf(target.getId()));
+        auditRecorder.recordAdminAction(AuditAction.ADMIN_USER_UPDATE, String.valueOf(target.getId()));
         return toView(target, request.email());
     }
 
@@ -128,27 +127,27 @@ public class AdminUserService {
         }
 
         var user = target.getUser();
-        user.setStatus(WITHDRAWN);
+        user.setStatus(MemberStatus.WITHDRAWN);
         user.setWithdrawnAt(Instant.now());
         target.setIsActive(false);
 
-        auditService.recordAdminAction(AuditAction.ADMIN_USER_DELETE, String.valueOf(target.getId()));
+        auditRecorder.recordAdminAction(AuditAction.ADMIN_USER_DELETE, String.valueOf(target.getId()));
     }
 
     private AdminUser findLive(Long adminUserId) {
         return adminUserRepository.findById(adminUserId)
-                .filter(admin -> !WITHDRAWN.equals(admin.getUser().getStatus()))
+                .filter(admin -> admin.getUser().getStatus() != MemberStatus.WITHDRAWN)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "관리자 계정을 찾을 수 없습니다."));
     }
 
     static boolean isProtected(AdminUser admin) {
-        return AdminRoles.SUPER_ADMIN.equals(admin.getAdminRole());
+        return admin.getAdminRole() == AdminRole.SUPER_ADMIN;
     }
 
     private AdminUserView toView(AdminUser admin, String email) {
         var user = admin.getUser();
-        boolean active = Boolean.TRUE.equals(admin.getIsActive()) && MemberStatus.ACTIVE.name().equals(user.getStatus());
-        return new AdminUserView(admin.getId(), user.getUsername(), email, admin.getAdminRole(), active,
+        boolean active = Boolean.TRUE.equals(admin.getIsActive()) && user.getStatus() == MemberStatus.ACTIVE;
+        return new AdminUserView(admin.getId(), user.getUsername(), email, admin.getAdminRole().name(), active,
                 isProtected(admin), displayTime.format(admin.getCreatedAt()),
                 displayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
     }

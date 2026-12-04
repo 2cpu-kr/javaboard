@@ -1,11 +1,12 @@
 package com.javaboard.service.settings;
 
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingResponse;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.settings.SiteSettingRepository;
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -23,14 +24,14 @@ import java.util.List;
 public class SiteSettingService {
 
     private final SiteSettingRepository repository;
-    private final AdminAccessLogService auditService;
+    private final AuditRecorder auditRecorder;
     private final SiteSettingRegistry registry;
     private final ApplicationEventPublisher events;
 
-    public SiteSettingService(SiteSettingRepository repository, AdminAccessLogService auditService,
+    public SiteSettingService(SiteSettingRepository repository, AuditRecorder auditRecorder,
                               SiteSettingRegistry registry, ApplicationEventPublisher events) {
         this.repository = repository;
-        this.auditService = auditService;
+        this.auditRecorder = auditRecorder;
         this.registry = registry;
         this.events = events;
     }
@@ -63,7 +64,7 @@ public class SiteSettingService {
             setting.setDescription(request.description());
         }
         SiteSetting saved = repository.saveAndFlush(setting);
-        auditService.recordSiteSettingUpdate(saved.getSettingKey());
+        auditRecorder.recordAdminAction(AuditAction.SITE_SETTING_UPDATE, saved.getSettingKey());
         events.publishEvent(new SiteSettingChangedEvent(saved.getSettingKey()));
         return toResponse(saved);
     }

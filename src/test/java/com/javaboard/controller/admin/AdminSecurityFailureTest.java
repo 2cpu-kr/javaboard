@@ -121,7 +121,7 @@ class AdminSecurityFailureTest extends AdminWebTestSupport {
         String key = "site.security-audit-rollback";
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
             repository.save(new SiteSetting(key, "rollback", "STRING", null));
-            auditService.recordSecurityFailure(AuditAction.ACCESS_DENIED, PATH, "INSUFFICIENT_PRIVILEGE",
+            auditRecorder.recordSecurityFailure(AuditAction.ACCESS_DENIED, PATH, "INSUFFICIENT_PRIVILEGE",
                     "127.0.0.1", "Javaboard-Integration-Test");
             throw new IllegalStateException("rollback");
         })).isInstanceOf(IllegalStateException.class);

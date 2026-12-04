@@ -17,18 +17,20 @@
 
 ### 먼저 찾아볼 공통 코드
 - Java
-  - 상수: `AuditAction`(+ `AuditActionBadges`), `AdminRoles`, `MemberStatus`
+  - 상수·enum: `AuditAction`(+ `AuditActionBadges`), `MemberStatus`·`AdminRole`(엔티티에 enum으로 저장), `AdminRoles`(애너테이션용 문자열)
   - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호 규칙과 메시지)
   - 페이징: `dto/common/PageNavigation`
   - 시각 표시: `service/settings/DisplayTime`(서비스 시간대)
   - 설정: 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음
   - 계정 생성: `service/member/AccountService`(users+user_profiles 생성, 아이디·이메일·닉네임 중복 확인)
+  - 회원: 조회는 `MemberQueryService`, 변경은 `MemberAdminService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
   - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`
-  - 감사 기록: `AdminAccessLogService.recordAdminAction`
+  - 감사: 기록은 `service/audit/AuditRecorder`(`recordAdminAction` 등), 화면 조회는 `AuditLogQueryService`
+  - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
   - 오류 응답: `BusinessException`(ProblemDetail로 변환)
 - 템플릿
   - 공통 레이아웃: `admin/layout.html`
-  - 조각: `admin/pagination.html`, `admin/badges.html`
+  - 조각: `admin/pagination.html`, `admin/badges.html`, `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
     - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`
@@ -47,7 +49,7 @@
 3. 한 클래스에 한 책임: 서비스가 대략 250줄 또는 생성자 의존성 8개를 넘으면 책임별로 나눕니다(예: 조회와 기록, 목록과 완전 삭제).
    - 컨트롤러는 요청·응답 변환만 하고, 업무 규칙과 검증은 서비스나 공통 규칙에 둡니다.
 4. 모듈 경계:
-   - 기능 코드는 해당 기능 패키지(예: `service/member`, `controller/admin`)에 둡니다.
+   - 기능 코드는 해당 기능 패키지(예: `service/member`, `controller/admin/member`)에 둡니다. 패키지 기준은 docs/ARCHITECTURE.md "패키지 기준"을 따릅니다.
    - 다른 기능의 내부 구현 대신 공개된 서비스 메서드를 통해 씁니다.
    - 회원 완전 삭제처럼 여러 모듈 데이터를 다루는 작업은 각 모듈이 자기 처리를 제공하는 방식으로 만듭니다.
 5. 기존 중복 처리:

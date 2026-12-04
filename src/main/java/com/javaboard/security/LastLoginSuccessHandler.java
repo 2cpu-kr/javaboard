@@ -1,6 +1,6 @@
 package com.javaboard.security;
 
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.LastLoginService;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,13 +23,13 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
     private static final Logger log = LoggerFactory.getLogger(LastLoginSuccessHandler.class);
 
     private final LastLoginService lastLoginService;
-    private final AdminAccessLogService auditService;
+    private final AuditRecorder auditRecorder;
     private final AuthenticationSuccessHandler delegate;
 
-    public LastLoginSuccessHandler(LastLoginService lastLoginService, AdminAccessLogService auditService,
+    public LastLoginSuccessHandler(LastLoginService lastLoginService, AuditRecorder auditRecorder,
                                    AuthenticationSuccessHandler delegate) {
         this.lastLoginService = lastLoginService;
-        this.auditService = auditService;
+        this.auditRecorder = auditRecorder;
         this.delegate = delegate;
     }
 
@@ -43,7 +43,7 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
                 log.warn("Could not record the last login for user id {}", principal.getUserId(), e);
             }
             try {
-                auditService.recordLoginSuccess(principal.getUserId(), principal.getAdminUserId(),
+                auditRecorder.recordLoginSuccess(principal.getUserId(), principal.getAdminUserId(),
                         request.getRemoteAddr(), SecurityFailureAuditor.userAgent(request));
             } catch (RuntimeException e) {
                 log.error("Login success audit could not be saved for user id {}", principal.getUserId(), e);

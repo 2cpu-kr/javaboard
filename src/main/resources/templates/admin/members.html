@@ -112,7 +112,7 @@
         <form id="create-form" method="dialog" novalidate class="p-6">
             <h2 id="create-title" class="text-lg font-semibold text-slate-900">신규 회원 등록</h2>
             <p class="mt-1 text-sm text-slate-500">회원그룹은 선택하지 않아도 됩니다.</p>
-            <div id="create-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
+            <div th:replace="~{admin/dialogs :: errors('create-errors')}"></div>
             <div class="mt-4 space-y-4">
                 <label class="block">
                     <span class="text-sm font-medium text-slate-700">아이디</span>
@@ -150,12 +150,7 @@
                     </p>
                 </fieldset>
             </div>
-            <div class="mt-6 flex justify-end gap-2">
-                <button type="button" data-close
-                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
-                <button type="submit" id="create-submit"
-                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">등록</button>
-            </div>
+            <div th:replace="~{admin/dialogs :: formActions('create-submit', '등록')}"></div>
         </form>
     </dialog>
 
@@ -164,7 +159,7 @@
         <form id="groups-form" method="dialog" novalidate class="p-6">
             <h2 id="groups-title" class="text-lg font-semibold text-slate-900">회원그룹 수정</h2>
             <p class="mt-1 text-sm text-slate-500"><strong id="groups-username" class="font-semibold text-slate-900"></strong> 회원의 그룹을 선택하세요. 모두 해제해도 됩니다. 비활성 그룹은 여기 표시되지 않고 그대로 유지됩니다.</p>
-            <div id="groups-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
+            <div th:replace="~{admin/dialogs :: errors('groups-errors')}"></div>
             <div class="mt-4 grid grid-cols-2 gap-2">
                 <label th:each="group : ${groups}" class="flex items-center gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm">
                     <input type="checkbox" name="groupCodes" th:value="${group.code}"
@@ -175,12 +170,7 @@
             <p th:if="${#lists.isEmpty(groups)}" class="mt-2 text-xs text-slate-500">
                 등록된 회원그룹이 없습니다. <a th:href="@{/admin/member-groups}" class="font-medium text-indigo-600 hover:underline">회원그룹 관리</a>에서 먼저 등록하세요.
             </p>
-            <div class="mt-6 flex justify-end gap-2">
-                <button type="button" data-close
-                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
-                <button type="submit" id="groups-submit"
-                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">저장</button>
-            </div>
+            <div th:replace="~{admin/dialogs :: formActions('groups-submit', '저장')}"></div>
         </form>
     </dialog>
     <dialog id="delete-dialog" aria-labelledby="delete-title"
@@ -193,13 +183,8 @@
                 <li>같은 아이디·이메일·닉네임으로는 다시 가입할 수 없습니다.</li>
                 <li>DB에서 완전히 지우려면 탈퇴 회원 메뉴에서 완전 삭제하세요.</li>
             </ul>
-            <div id="delete-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
-            <div class="mt-6 flex justify-end gap-2">
-                <button type="button" data-close
-                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
-                <button type="button" id="delete-confirm"
-                        class="rounded-md bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50">삭제</button>
-            </div>
+            <div th:replace="~{admin/dialogs :: errors('delete-errors')}"></div>
+            <div th:replace="~{admin/dialogs :: confirmActions('delete-confirm', '삭제')}"></div>
         </div>
     </dialog>
 </main>

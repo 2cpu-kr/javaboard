@@ -9,7 +9,7 @@ import com.javaboard.security.ProblemAuthenticationEntryPoint;
 import com.javaboard.security.RecentAuthenticationCache;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.LastLoginService;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
@@ -95,7 +95,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
                                             SecurityFailureAuditor auditor, LastLoginService lastLoginService,
-                                            AdminAccessLogService auditService, SessionAccountGuard sessionAccountGuard)
+                                            AuditRecorder auditRecorder, SessionAccountGuard sessionAccountGuard)
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
         var paths = PathPatternRequestMatcher.withDefaults();
@@ -150,7 +150,7 @@ public class SecurityConfig {
                         // Always land on the dashboard, after recording the last login time and address.
                         // A sign-in whose session cannot remember the password fingerprint fails like a bad password.
                         .successHandler(sessionAccountGuard.rememberOnLogin(
-                                new LastLoginSuccessHandler(lastLoginService, auditService, dashboardRedirect()), loginFailure))
+                                new LastLoginSuccessHandler(lastLoginService, auditRecorder, dashboardRedirect()), loginFailure))
                         .failureUrl(LOGIN_FAILURE_URL)
                         // The audited handler preserves the configured failure redirect.
                         .failureHandler(loginFailure)

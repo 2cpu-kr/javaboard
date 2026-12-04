@@ -90,13 +90,8 @@
                 <li>감사 로그와 방문 기록은 남고, 회원 연결만 끊깁니다.</li>
                 <li>삭제 후에는 같은 아이디·이메일·닉네임으로 다시 가입할 수 있습니다.</li>
             </ul>
-            <div id="purge-errors" role="alert" class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
-            <div class="mt-6 flex justify-end gap-2">
-                <button type="button" data-close
-                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
-                <button type="button" id="purge-confirm"
-                        class="rounded-md bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50">완전 삭제</button>
-            </div>
+            <div th:replace="~{admin/dialogs :: errors('purge-errors')}"></div>
+            <div th:replace="~{admin/dialogs :: confirmActions('purge-confirm', '완전 삭제')}"></div>
         </div>
     </dialog>
 </main>

@@ -1,5 +1,7 @@
 package com.javaboard.domain.security;
 
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
 import com.javaboard.domain.member.User;
 import jakarta.persistence.*;
 import java.time.Instant;
@@ -16,8 +18,9 @@ public class AdminUser {
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "admin_role", nullable = false, length = 30)
-    private String adminRole = AdminRoles.ADMIN; // SUPER_ADMIN, ADMIN, MODERATOR 등 (AdminRoles)
+    private AdminRole adminRole = AdminRole.ADMIN;
 
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
@@ -31,7 +34,7 @@ public class AdminUser {
     protected AdminUser() {
     }
 
-    public AdminUser(User user, String adminRole) {
+    public AdminUser(User user, AdminRole adminRole) {
         this.user = user;
         this.adminRole = adminRole;
     }
@@ -54,11 +57,11 @@ public class AdminUser {
 
     public Long getId() { return id; }
     public User getUser() { return user; }
-    public String getAdminRole() { return adminRole; }
+    public AdminRole getAdminRole() { return adminRole; }
     public Boolean getIsActive() { return isActive; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
-    public void setAdminRole(String adminRole) { this.adminRole = adminRole; }
+    public void setAdminRole(AdminRole adminRole) { this.adminRole = adminRole; }
     public void setIsActive(Boolean isActive) { this.isActive = isActive; }
 }

@@ -1,15 +1,17 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.audit.AdminAccessLog;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
-import com.javaboard.domain.security.UserGroup;
+import com.javaboard.domain.member.UserGroup;
 import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
-import com.javaboard.repository.security.UserGroupMemberRepository;
-import com.javaboard.repository.security.UserGroupRepository;
+import com.javaboard.repository.member.UserGroupMemberRepository;
+import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.support.WebIntegrationTest;
 import com.jayway.jsonpath.JsonPath;
@@ -71,7 +73,7 @@ class MemberManagementTest extends WebIntegrationTest {
     @BeforeAll
     void seedAccounts() {
         String hash = passwordEncoder.encode(PASSWORD);
-        admin = adminUserRepository.save(new AdminUser(userRepository.save(new User("members-admin", hash)), "ADMIN"));
+        admin = adminUserRepository.save(new AdminUser(userRepository.save(new User("members-admin", hash)), AdminRole.ADMIN));
         userRepository.save(new User("members-plain", hash));
         groupRepository.save(new UserGroup("COMPANY", "기업회원", null));
         groupRepository.save(new UserGroup("SELLER", "판매회원", null));
@@ -216,7 +218,7 @@ class MemberManagementTest extends WebIntegrationTest {
                 """, true);
         assertThat(blocked.statusCode()).isEqualTo(200);
         assertThat(JsonPath.parse(blocked.body()).read("$.status", String.class)).isEqualTo("BLOCKED");
-        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo("BLOCKED");
+        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo(MemberStatus.BLOCKED);
         assertThat(send(request("/api/admin/settings", "status-change", "S3cure!pass")).statusCode()).isEqualTo(401);
         assertThat(row(page(), "status-change")).contains(">차단<", "data-next=\"ACTIVE\"", ">차단 해제<");
 
@@ -226,7 +228,7 @@ class MemberManagementTest extends WebIntegrationTest {
         assertThat(patch(id, "status", """
                 {"status":"ACTIVE"}
                 """, true).statusCode()).isEqualTo(200);
-        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
 
         assertThat(assertProblemAt(patch(id, "status", """
                 {"status":"WITHDRAWN"}
@@ -239,7 +241,7 @@ class MemberManagementTest extends WebIntegrationTest {
         assertProblem(patch(adminUserId, "status", """
                 {"status":"BLOCKED"}
                 """, true), 404, API + "/" + adminUserId + "/status", "회원을 찾을 수 없습니다.");
-        assertThat(userRepository.findById(adminUserId).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+        assertThat(userRepository.findById(adminUserId).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
         assertThat(patch(999_999L, "groups", """
                 {"groupCodes":["COMPANY"]}
                 """, true).statusCode()).isEqualTo(404);
@@ -268,7 +270,7 @@ class MemberManagementTest extends WebIntegrationTest {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(204);
 
         var user = userRepository.findById(id).orElseThrow();
-        assertThat(user.getStatus()).isEqualTo("WITHDRAWN");
+        assertThat(user.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
         assertThat(user.getWithdrawnAt()).isNotNull();
         // Soft delete: the data stays, so the same username, email and nickname cannot sign up again.
         assertThat(profileRepository.findById(id)).isPresent();
@@ -290,7 +292,7 @@ class MemberManagementTest extends WebIntegrationTest {
         assertProblem(delete(API + "/" + id, true), 409, API + "/" + id, "탈퇴한 회원은 변경할 수 없습니다.");
         Long adminUserId = admin.getUser().getId();
         assertProblem(delete(API + "/" + adminUserId, true), 404, API + "/" + adminUserId, "회원을 찾을 수 없습니다.");
-        assertThat(userRepository.findById(adminUserId).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+        assertThat(userRepository.findById(adminUserId).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
     }
 
     @Test
@@ -366,7 +368,7 @@ class MemberManagementTest extends WebIntegrationTest {
         assertThat(delete(API + "/" + id, false).statusCode()).isEqualTo(403);
         assertThat(send(withCsrf(request(API + "/" + id, "members-plain", PASSWORD).DELETE(), "members-plain")).statusCode())
                 .isEqualTo(403);
-        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
 
         assertThat(delete(API + "/" + id, true).statusCode()).isEqualTo(204);
         assertThat(delete(WITHDRAWN_API + "/" + id, false).statusCode()).isEqualTo(403);
@@ -417,7 +419,7 @@ class MemberManagementTest extends WebIntegrationTest {
         assertThat(patch(id, "status", """
                 {"status":"BLOCKED"}
                 """, false).statusCode()).isEqualTo(403);
-        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+        assertThat(userRepository.findById(id).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
     }
 
     @Test

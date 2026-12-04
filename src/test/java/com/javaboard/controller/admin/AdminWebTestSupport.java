@@ -1,5 +1,10 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.controller.admin.audit.AdminAuditLogController;
+import com.javaboard.controller.admin.dashboard.AdminDashboardController;
+import com.javaboard.controller.admin.settings.SiteSettingAdminController;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.audit.AdminAccessLog;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.domain.settings.SiteSetting;
@@ -7,7 +12,8 @@ import com.javaboard.repository.audit.AdminAccessLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditLogQueryService;
+import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.ServiceTimeZone;
 import com.javaboard.service.settings.SiteLanguage;
 import com.javaboard.support.WebIntegrationTest;
@@ -58,7 +64,10 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
     protected AdminAccessLogRepository auditRepository;
 
     @Autowired
-    protected AdminAccessLogService auditService;
+    protected AuditRecorder auditRecorder;
+
+    @Autowired
+    protected AuditLogQueryService auditLogs;
 
     @Autowired
     protected TransactionTemplate transactionTemplate;
@@ -96,7 +105,7 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
         saveAdmin("test-super-admin", hash, "SUPER_ADMIN", "ACTIVE", true);
         saveAdmin("test-inactive-admin", hash, "ADMIN", "ACTIVE", false);
         saveAdmin("test-session-admin", hash, "ADMIN", "ACTIVE", true);
-        saveAdmin("test-disabled-user", hash, "ADMIN", "DISABLED", true);
+        saveAdmin("test-disabled-user", hash, "ADMIN", "BLOCKED", true);
         if (userRepository.findByUsername("test-member").isEmpty()) {
             userRepository.save(new com.javaboard.domain.member.User("test-member", hash));
         }
@@ -109,8 +118,8 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
             return existing.get();
         }
         var user = new com.javaboard.domain.member.User(username, hash);
-        user.setStatus(status);
-        var account = new AdminUser(userRepository.save(user), role);
+        user.setStatus(MemberStatus.valueOf(status));
+        var account = new AdminUser(userRepository.save(user), AdminRole.valueOf(role));
         account.setIsActive(active);
         return adminUserRepository.save(account);
     }

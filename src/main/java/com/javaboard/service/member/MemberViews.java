@@ -1,0 +1,99 @@
+package com.javaboard.service.member;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.member.UserGroup;
+import com.javaboard.dto.member.MemberGroupView;
+import com.javaboard.dto.member.MemberView;
+import com.javaboard.dto.member.WithdrawnMemberView;
+import com.javaboard.repository.member.UserProfileRepository;
+import com.javaboard.repository.member.UserGroupMemberRepository;
+import com.javaboard.service.settings.DisplayTime;
+import org.springframework.data.domain.Page;
+import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Builds the member views shown on the admin screens, loading profiles and group memberships for a whole page at
+ * once. Call inside a transaction.
+ */
+@Component
+public class MemberViews {
+
+    private final UserProfileRepository profileRepository;
+    private final UserGroupMemberRepository membershipRepository;
+    private final DisplayTime displayTime;
+
+    public MemberViews(UserProfileRepository profileRepository, UserGroupMemberRepository membershipRepository,
+                       DisplayTime displayTime) {
+        this.profileRepository = profileRepository;
+        this.membershipRepository = membershipRepository;
+        this.displayTime = displayTime;
+    }
+
+    public Page<MemberView> members(Page<User> users) {
+        var ids = ids(users);
+        var profiles = profiles(ids);
+        var groups = groupsByUser(ids);
+        return users.map(user -> member(user, profiles.get(user.getId()), groups.getOrDefault(user.getId(), List.of())));
+    }
+
+    public Page<WithdrawnMemberView> withdrawn(Page<User> users) {
+        var profiles = profiles(ids(users));
+        return users.map(user -> {
+            var profile = profiles.get(user.getId());
+            return new WithdrawnMemberView(user.getId(), user.getUsername(),
+                    profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
+                    displayTime.format(user.getCreatedAt()), displayTime.format(user.getWithdrawnAt()),
+                    displayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
+        });
+    }
+
+    /** The member with their profile and groups loaded. */
+    public MemberView member(User user) {
+        return member(user, groupsByUser(List.of(user.getId())).getOrDefault(user.getId(), List.of()));
+    }
+
+    /** The member with their profile loaded and the given groups. */
+    public MemberView member(User user, List<UserGroup> groups) {
+        return member(user, profileRepository.findById(user.getId()).orElse(null), groups);
+    }
+
+    public MemberView member(User user, UserProfile profile, List<UserGroup> groups) {
+        return new MemberView(user.getId(), user.getUsername(),
+                profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
+                groups.stream().map(MemberViews::group).toList(),
+                user.getStatus().name(), displayTime.format(user.getCreatedAt()), displayTime.format(user.getLastLoginAt()),
+                user.getLastLoginIp());
+    }
+
+    public static MemberGroupView group(UserGroup group) {
+        return new MemberGroupView(group.getId(), group.getCode(), group.getName(), Boolean.TRUE.equals(group.getIsActive()));
+    }
+
+    private Map<Long, UserProfile> profiles(Collection<Long> userIds) {
+        Map<Long, UserProfile> profiles = new HashMap<>();
+        profileRepository.findAllById(userIds).forEach(profile -> profiles.put(profile.getUserId(), profile));
+        return profiles;
+    }
+
+    private Map<Long, List<UserGroup>> groupsByUser(Collection<Long> userIds) {
+        Map<Long, List<UserGroup>> groups = new HashMap<>();
+        if (userIds.isEmpty()) {
+            return groups;
+        }
+        for (var membership : membershipRepository.findAllByUser_IdInOrderByGroup_IdAsc(userIds)) {
+            groups.computeIfAbsent(membership.getId().getUserId(), id -> new ArrayList<>()).add(membership.getGroup());
+        }
+        return groups;
+    }
+
+    private static List<Long> ids(Page<User> users) {
+        return users.getContent().stream().map(User::getId).toList();
+    }
+}

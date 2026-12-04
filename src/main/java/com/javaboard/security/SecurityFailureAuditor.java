@@ -1,7 +1,7 @@
 package com.javaboard.security;
 
 import com.javaboard.domain.audit.AuditAction;
-import com.javaboard.service.audit.AdminAccessLogService;
+import com.javaboard.service.audit.AuditRecorder;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,7 +30,7 @@ public class SecurityFailureAuditor {
 
     private static final int MAX_TRACKED_ADDRESSES = 10_000;
 
-    private final AdminAccessLogService auditService;
+    private final AuditRecorder auditRecorder;
     private final int maxRecordsPerIpPerMinute;
     private final WindowedCounter recordsByIp;
 
@@ -38,9 +38,9 @@ public class SecurityFailureAuditor {
      * @param maxRecordsPerIpPerMinute failure records kept per client address per minute; anything beyond is only
      *                                 counted in the application log, so anonymous floods cannot fill the audit table
      */
-    public SecurityFailureAuditor(AdminAccessLogService auditService,
+    public SecurityFailureAuditor(AuditRecorder auditRecorder,
                                   @Value("${javaboard.security.audit.max-failures-per-ip-per-minute:30}") int maxRecordsPerIpPerMinute) {
-        this.auditService = auditService;
+        this.auditRecorder = auditRecorder;
         this.maxRecordsPerIpPerMinute = maxRecordsPerIpPerMinute;
         this.recordsByIp = new WindowedCounter(Duration.ofMinutes(1), MAX_TRACKED_ADDRESSES, Clock.systemUTC());
     }
@@ -83,7 +83,7 @@ public class SecurityFailureAuditor {
         }
         String userAgent = userAgent(request);
         try {
-            auditService.recordSecurityFailure(action, path, reason, ipAddress, userAgent);
+            auditRecorder.recordSecurityFailure(action, path, reason, ipAddress, userAgent);
         } catch (RuntimeException exception) {
             // Preserve the security response even if the audit store is unavailable.
             log.error("Security failure audit could not be saved: action={}, reason={}", action, reason);

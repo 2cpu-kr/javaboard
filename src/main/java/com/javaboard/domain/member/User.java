@@ -1,5 +1,7 @@
 package com.javaboard.domain.member;
 
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
 import jakarta.persistence.*;
 import java.time.Instant;
 
@@ -23,8 +25,9 @@ public class User {
     @Column(nullable = false)
     private Long points = 0L;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private String status = MemberStatus.ACTIVE.name(); // ACTIVE, BLOCKED, LOCKED, DISABLED, WITHDRAWN
+    private MemberStatus status = MemberStatus.ACTIVE;
 
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
@@ -82,7 +85,7 @@ public class User {
     public String getPasswordHash() { return passwordHash; }
     public Integer getMemberLevel() { return memberLevel; }
     public Long getPoints() { return points; }
-    public String getStatus() { return status; }
+    public MemberStatus getStatus() { return status; }
     public Instant getWithdrawnAt() { return withdrawnAt; }
     public Boolean getTotpEnabled() { return totpEnabled; }
     public String getTotpSecretEnc() { return totpSecretEnc; }
@@ -96,7 +99,7 @@ public class User {
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public void setMemberLevel(Integer memberLevel) { this.memberLevel = memberLevel; }
     public void setPoints(Long points) { this.points = points; }
-    public void setStatus(String status) { this.status = status; }
+    public void setStatus(MemberStatus status) { this.status = status; }
     public void setWithdrawnAt(Instant withdrawnAt) { this.withdrawnAt = withdrawnAt; }
     public void setTotpEnabled(Boolean totpEnabled) { this.totpEnabled = totpEnabled; }
     public void setTotpSecretEnc(String totpSecretEnc) { this.totpSecretEnc = totpSecretEnc; }

@@ -1,5 +1,6 @@
 package com.javaboard.config;
 
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.repository.audit.AdminAccessLogRepository;
@@ -53,7 +54,7 @@ class ProdProfileTest extends WebIntegrationTest {
 
     @Test
     void theSessionCookieIsSecureHttpOnlyAndLax() throws Exception {
-        adminUserRepository.save(new AdminUser(userRepository.save(new User("prod-admin", passwordEncoder.encode(PASSWORD))), "ADMIN"));
+        adminUserRepository.save(new AdminUser(userRepository.save(new User("prod-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
         try (var client = HttpClient.newHttpClient()) {
             var loginPage = client.send(htmlRequest("/login").GET().build(), HttpResponse.BodyHandlers.ofString());
             var csrf = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"").matcher(loginPage.body());

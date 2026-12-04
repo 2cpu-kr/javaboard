@@ -1,0 +1,86 @@
+나머지 건들도 다 수정해줘
+
+(남은 항목: MemberAdminService 추가 분리(252줄·의존성 11개), 리뷰 8 회원 상태·관리자 역할 enum화(엔티티 변경), 리뷰 9 패키지 정리(UserGroup 이동, controller/admin 기능별 분리),
+리뷰 10 대화상자 마크업 공통화. 8·9는 협의 필요 항목이었으며, 이 요청을 진행 동의로 보고 반영함)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+1. MemberAdminService 분리 (299줄·의존성 11개 → 164줄·8개)
+   - service/member/MemberQueryService(신규): 회원 목록·탈퇴 회원 목록·활성 그룹 조회(읽기 전용)
+   - service/member/MemberViews(신규): 화면용 회원 변환
+     - 한 페이지의 프로필·그룹을 한 번에 읽음
+     - MemberView·WithdrawnMemberView·MemberGroupView를 만듦
+     - 목록과 변경 결과가 같이 씀(프로필 맵 만들기 중복 제거)
+   - MemberAdminService: 등록·그룹 변경·차단/해제·탈퇴만 담당
+   - 화면 컨트롤러(회원·탈퇴 회원)는 MemberQueryService 사용
+2. 회원 상태·관리자 역할 enum화(리뷰 8)
+   - User.status: String → MemberStatus
+   - AdminUser.adminRole: String → AdminRole(신규 enum: ADMIN, SUPER_ADMIN)
+   - 둘 다 `@Enumerated(EnumType.STRING)`, 컬럼(VARCHAR)·값은 그대로 → 마이그레이션 없음
+   - 실제 DB 값(ACTIVE·WITHDRAWN, ADMIN·SUPER_ADMIN)이 모두 enum에 있음을 먼저 확인
+   - `MemberStatus.X.name().equals(...)` 비교 13곳 → enum 비교(==)
+   - 저장소 쿼리 파라미터도 enum
+   - AdminRoles: @PreAuthorize 같은 애너테이션용 문자열 상수만 남김(enum 이름은 애너테이션에 못 씀)
+     - AdminRolesTest가 enum과 같은지 검사
+     - 역할 목록(ALL)과 권한 이름(ROLE_X)은 AdminRole에서 가져옴
+   - 로그인 시 역할 처리의 "USER" 문자열 비교 제거(역할은 enum 값만 가능)
+   - 테스트의 비활성 계정 상태 "DISABLED"(enum에 없는 값) → "BLOCKED"
+   - 주의: enum에 없는 값이 DB에 있으면 그 행을 읽을 때 오류. 새 값(MODERATOR, LOCKED 등)은 enum에 먼저 추가(docs/ARCHITECTURE.md 기록)
+3. 패키지 정리(리뷰 9)
+   - UserGroup·UserGroupMember·UserGroupMemberId: domain/security → domain/member
+   - UserGroupRepository·UserGroupMemberRepository: repository/security → repository/member
+   - controller/admin(16개 파일)을 기능별 패키지로 분리
+     - member: 회원·회원그룹·탈퇴 회원 화면·API 6개
+     - account: 관리자 관리 2개
+     - settings: 사이트 설정 2개
+     - audit: 감사 로그 화면, AuditActionBadges
+     - dashboard: 대시보드
+     - controller/admin에 남은 공통: @AdminPage, AdminLayoutAdvice, AdminListPage(public으로 변경), 로그인 화면
+   - URL·템플릿·빈 이름(@auditActionBadges)·테이블은 그대로
+   - AuditActionBadgesTest도 controller/admin/audit 패키지로 이동
+   - docs/ARCHITECTURE.md "패키지 기준"에 도메인·컨트롤러·서비스 패키지와 enum 저장 규칙 추가
+4. 대화상자 마크업 공통화(리뷰 10)
+   - templates/admin/dialogs.html(신규) 조각 3개
+     - errors(id): 오류 상자
+     - formActions(submitId, label): 취소 + 제출 버튼 줄
+     - confirmActions(confirmId, label): 취소 + 빨간 실행 버튼 줄
+   - 회원·관리자·회원그룹·탈퇴 회원 화면의 오류 상자 10개·버튼 줄 10개를 조각으로 바꿈(템플릿 70줄 → 20줄)
+   - 화면 모양은 그대로(관리자 CSS 재빌드 결과 변화 없음)
+
+## 재사용·분리한 공통 코드
+- 새로 분리: MemberQueryService, MemberViews, AdminRole, admin/dialogs.html 조각
+- 재사용: MemberLookup, AccountService, AuditRecorder, AdminListPage, @AdminPage, adminApi·adminDialogs 스크립트
+- AGENTS.md "먼저 찾아볼 공통 코드"에 회원 조회·변환, enum, 대화상자 조각, 패키지 기준 반영
+
+## 변경 파일
+- AGENTS.md, docs/ARCHITECTURE.md, docs/prompts/README.md
+- src/main/java
+  - 신규: domain/security/AdminRole, service/member/MemberQueryService·MemberViews
+  - 수정: domain/member/User, domain/security/AdminUser·AdminRoles
+  - 이동: domain/member/UserGroup·UserGroupMember·UserGroupMemberId(← domain/security)
+  - 이동: repository/member/UserGroupRepository·UserGroupMemberRepository(← repository/security)
+  - 수정: repository/member/UserRepository, repository/security/AdminUserRepository
+  - 수정: security/CurrentAdmin·DatabaseUserDetailsService·DatabaseAdminAuthorizationManager
+  - 수정: service/member/MemberAdminService·MemberPurgeService, service/admin/AdminUserService
+  - 이동: controller/admin/{member,account,settings,audit,dashboard}/*(15개), controller/admin/AdminListPage(public)
+  - 그 밖에 이동한 클래스를 import하는 파일들
+- src/main/resources: templates/admin/dialogs.html(신규), members.html·users.html·member-groups.html·withdrawn-members.html
+- src/test/java
+  - 신규: domain/security/AdminRolesTest
+  - 이동: controller/admin/audit/AuditActionBadgesTest
+  - enum 타입 반영: AdminWebTestSupport, MemberManagementTest, AdminUserManagementTest, ProdProfileTest, LoginThrottleTest
+  - enum 타입 반영: SessionAccountGuardTest, DatabaseAdminAuthorizationManagerTest, AdminScreensBrowserTest
+
+## 테스트
+- ./gradlew test: 총 202개 중 196개 PASS, 6개 SKIP(PostgreSQL 2개·브라우저 4개)
+- PostgresFlywayMigrationTest(실제 PostgreSQL에 마이그레이션 적용 후 엔티티 검증, enum 매핑 포함): 2개 PASS
+- JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest': 4개 PASS
+  - 새 대화상자 조각으로 등록·수정·삭제·완전 삭제를 실제 클릭으로 확인
+- scripts/build-admin-css.sh 재빌드: CSS 변화 없음
+- 서버 재시작(실제 DB, Hibernate validate 통과): 로그인 화면 200, 비로그인 회원 화면 302(로그인으로), 오류 로그 없음
+
+## 미확인·후속
+- 관리자 로그인이 필요한 화면을 사람이 직접 눌러 보는 확인은 하지 않음(브라우저 테스트로 대신함)
+- 회원 상태·관리자 역할에 새 값이 필요하면 enum에 먼저 추가해야 함(README "다음 진행 작업")
+- 리뷰 6~7(직전 작업)과 이번 작업 모두 아직 커밋하지 않음

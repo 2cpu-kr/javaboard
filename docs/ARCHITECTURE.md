@@ -9,6 +9,12 @@
 ## 패키지 기준
 - 루트 패키지: `com.javaboard`
 - 도메인 엔티티: `com.javaboard.domain.{member,security,point,audit,analytics,settings}`
+  - 회원그룹(`UserGroup`, `UserGroupMember`)은 회원 기능이므로 `domain.member`(저장소는 `repository.member`)
+  - `domain.security`에는 관리자 계정·역할·접근 정책(`AdminUser`, `AdminRole`, `AclPolicy`, `AccessBlock`)
+- 상태·역할 값은 enum으로 저장(`@Enumerated(EnumType.STRING)`, 컬럼은 VARCHAR 그대로): `users.status` → `MemberStatus`, `admin_users.admin_role` → `AdminRole`. enum에 없는 값이 DB에 있으면 그 행을 읽을 때 오류가 나므로, 새 값은 enum에 먼저 추가
+- 관리자 화면·API 컨트롤러: `com.javaboard.controller.admin.{member,account,settings,audit,dashboard}` 기능별 패키지
+  - 공통(`@AdminPage`, `AdminLayoutAdvice`, `AdminListPage`, 로그인 화면)은 `controller.admin`
+- 서비스: `com.javaboard.service.{member,admin,audit,settings,point,analytics}` 기능별 패키지, 조회(`*QueryService`)와 변경 서비스를 나눔
 - 세션 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`): V1 마이그레이션이 만들고 Spring Session JDBC가 사용하며(쿠키 이름 `SESSION`, 30분 유휴 만료), 별도 JPA 엔티티를 두지 않음. 세션이 DB에 있으므로 재시작 후에도 로그인이 유지되고 여러 서버가 세션을 공유함
 
 ## 운영 원칙

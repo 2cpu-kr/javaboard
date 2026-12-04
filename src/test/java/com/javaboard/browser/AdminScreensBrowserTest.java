@@ -1,12 +1,12 @@
 package com.javaboard.browser;
 
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.User;
-import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.domain.security.AdminUser;
-import com.javaboard.domain.security.UserGroup;
+import com.javaboard.domain.member.UserGroup;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
-import com.javaboard.repository.security.UserGroupRepository;
+import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.support.WebIntegrationTest;
 import com.microsoft.playwright.Browser;
@@ -70,7 +70,7 @@ class AdminScreensBrowserTest extends WebIntegrationTest {
     void startBrowser() {
         if (userRepository.findByUsername(SUPER_ADMIN).isEmpty()) {
             adminUserRepository.save(new AdminUser(
-                    userRepository.save(new User(SUPER_ADMIN, passwordEncoder.encode(PASSWORD))), AdminRoles.SUPER_ADMIN));
+                    userRepository.save(new User(SUPER_ADMIN, passwordEncoder.encode(PASSWORD))), AdminRole.SUPER_ADMIN));
         }
         if (groupCodes().noneMatch("BROWSER_BASE"::equals)) {
             groupRepository.save(new UserGroup("BROWSER_BASE", "브라우저기본", null));

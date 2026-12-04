@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Parts shared by the admin dialogs. Scripts fill and show the error box (adminApi.showErrors) and close the dialog
+       on data-close buttons (dialogs.js). */-->
+
+<!--/* Error box inside a dialog, hidden until a request fails. */-->
+<div th:fragment="errors(id)" th:id="${id}" role="alert"
+     class="mt-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" hidden></div>
+
+<!--/* Footer of a form dialog: cancel, and the submit button. */-->
+<div th:fragment="formActions(submitId, label)" class="mt-6 flex justify-end gap-2">
+    <button type="button" data-close
+            class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+    <button type="submit" th:id="${submitId}" th:text="${label}"
+            class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">저장</button>
+</div>
+
+<!--/* Footer of a confirm dialog: cancel, and the red button that carries out the action. */-->
+<div th:fragment="confirmActions(confirmId, label)" class="mt-6 flex justify-end gap-2">
+    <button type="button" data-close
+            class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+    <button type="button" th:id="${confirmId}" th:text="${label}"
+            class="rounded-md bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-500 disabled:cursor-not-allowed disabled:opacity-50">삭제</button>
+</div>
+</body>
+</html>

@@ -1,7 +1,7 @@
 package com.javaboard.repository.member;
 
 import java.util.Collection;
-import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
 import org.springframework.data.domain.Page;
@@ -25,23 +25,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
      * withdrawn or deleted. One query for both the session check and the administrator check of a request.
      */
     default Optional<SessionAccount> findActiveSessionAccount(Long id) {
-        return findSessionAccount(id, MemberStatus.ACTIVE.name(), AdminRoles.ALL);
+        return findSessionAccount(id, MemberStatus.ACTIVE, AdminRole.ALL);
     }
 
     /** See {@link #findActiveSessionAccount}: the user in {@code status}, with an active admin row in {@code adminRoles}. */
     @Query("select new com.javaboard.repository.member.SessionAccount(u.passwordHash, a.id) from User u "
             + "left join AdminUser a on a.user = u and a.isActive = true and a.adminRole in :adminRoles "
             + "where u.id = :id and u.status = :status")
-    Optional<SessionAccount> findSessionAccount(@Param("id") Long id, @Param("status") String status,
-                                                @Param("adminRoles") Collection<String> adminRoles);
+    Optional<SessionAccount> findSessionAccount(@Param("id") Long id, @Param("status") MemberStatus status,
+                                                @Param("adminRoles") Collection<AdminRole> adminRoles);
 
     /** Users that are not administrators (no {@code admin_users} row) and whose status is not the given one. */
     @Query(value = "select u from User u where u.status <> :status and not exists (select 1 from AdminUser a where a.user = u)",
             countQuery = "select count(u) from User u where u.status <> :status and not exists (select 1 from AdminUser a where a.user = u)")
-    Page<User> findMembersWithStatusNot(@Param("status") String status, Pageable pageable);
+    Page<User> findMembersWithStatusNot(@Param("status") MemberStatus status, Pageable pageable);
 
     /** Users that are not administrators (no {@code admin_users} row) and have the given status. */
     @Query(value = "select u from User u where u.status = :status and not exists (select 1 from AdminUser a where a.user = u)",
             countQuery = "select count(u) from User u where u.status = :status and not exists (select 1 from AdminUser a where a.user = u)")
-    Page<User> findMembersWithStatus(@Param("status") String status, Pageable pageable);
+    Page<User> findMembersWithStatus(@Param("status") MemberStatus status, Pageable pageable);
 }

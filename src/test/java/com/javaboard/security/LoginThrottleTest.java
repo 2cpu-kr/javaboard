@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.config.SecurityConfig;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
@@ -255,7 +256,7 @@ class LoginThrottleTest extends WebIntegrationTest {
     }
 
     private void saveAdmin(String username) {
-        adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), "ADMIN"));
+        adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
     }
 
 }

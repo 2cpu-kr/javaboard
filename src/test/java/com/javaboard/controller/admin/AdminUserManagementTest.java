@@ -1,5 +1,7 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.audit.AdminAccessLog;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
@@ -78,7 +80,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
     }
 
     private AdminUser saveAdmin(String username, String hash, String role) {
-        return adminUserRepository.save(new AdminUser(userRepository.save(new User(username, hash)), role));
+        return adminUserRepository.save(new AdminUser(userRepository.save(new User(username, hash)), AdminRole.valueOf(role)));
     }
 
     @Test
@@ -105,7 +107,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
         });
         Long adminId = json.read("$.id", Long.class);
         var account = adminUserRepository.findById(adminId).orElseThrow();
-        assertThat(account.getAdminRole()).isEqualTo("ADMIN");
+        assertThat(account.getAdminRole()).isEqualTo(AdminRole.ADMIN);
 
         var audit = auditFor("ADMIN_USER_CREATE", adminId);
         assertThat(audit.getHttpMethod()).isEqualTo("POST");
@@ -209,7 +211,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
         for (var id : List.of(superAdmin.getId(), otherSuperAdmin.getId())) {
             var account = adminUserRepository.findById(id).orElseThrow();
             assertThat(account.getIsActive()).isTrue();
-            assertThat(userRepository.findById(account.getUser().getId()).orElseThrow().getStatus()).isEqualTo("ACTIVE");
+            assertThat(userRepository.findById(account.getUser().getId()).orElseThrow().getStatus()).isEqualTo(MemberStatus.ACTIVE);
             assertThat(auditRepository.findAll()).noneMatch(log -> "ADMIN_USER_DELETE".equals(log.getAction())
                     && String.valueOf(id).equals(log.getTargetId()));
         }
@@ -244,7 +246,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
         var account = adminUserRepository.findById(target).orElseThrow();
         assertThat(account.getIsActive()).isFalse();
         var user = userRepository.findById(account.getUser().getId()).orElseThrow();
-        assertThat(user.getStatus()).isEqualTo("WITHDRAWN");
+        assertThat(user.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
         assertThat(user.getWithdrawnAt()).isNotNull();
 
         var audit = auditFor("ADMIN_USER_DELETE", target);

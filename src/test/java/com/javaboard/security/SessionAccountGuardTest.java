@@ -1,5 +1,6 @@
 package com.javaboard.security;
 
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.repository.member.UserRepository;
@@ -147,7 +148,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
     }
 
     private AdminUser saveAdmin(String username, String role) {
-        return adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), role));
+        return adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), AdminRole.valueOf(role)));
     }
 
     private HttpResponse<String> putPassword(HttpClient client, Long adminUserId) throws Exception {

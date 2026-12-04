@@ -1,6 +1,6 @@
 package com.javaboard.security;
 
-import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.repository.security.AdminUserRepository;
@@ -34,8 +34,8 @@ public class CurrentAdmin {
         }
         return adminUserRepository.findByIdAndUser_Id(principal.getAdminUserId(), principal.getUserId())
                 .filter(candidate -> Boolean.TRUE.equals(candidate.getIsActive()))
-                .filter(candidate -> MemberStatus.ACTIVE.name().equals(candidate.getUser().getStatus()))
-                .filter(candidate -> AdminRoles.ALL.contains(candidate.getAdminRole()))
+                .filter(candidate -> candidate.getUser().getStatus() == MemberStatus.ACTIVE)
+                .filter(candidate -> AdminRole.ALL.contains(candidate.getAdminRole()))
                 .orElseThrow(() -> new AccessDeniedException("The administrator no longer has access"));
     }
 
@@ -43,7 +43,7 @@ public class CurrentAdmin {
     @Transactional(propagation = Propagation.MANDATORY)
     public AdminUser requireSuperAdmin() {
         var admin = require();
-        if (!AdminRoles.SUPER_ADMIN.equals(admin.getAdminRole())) {
+        if (admin.getAdminRole() != AdminRole.SUPER_ADMIN) {
             throw new AccessDeniedException("A super administrator is required");
         }
         return admin;
