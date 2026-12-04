@@ -17,8 +17,8 @@ public record AdminUserCreateRequest(
         @Schema(description = "로그인 아이디. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "manager01")
         String username,
         @NotNull
-        @Pattern(regexp = "^[\\x21-\\x7E]{8,72}$",
-                message = "비밀번호는 공백 없이 영문·숫자·특수문자로 8~72자여야 합니다.")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*[0-9])(?=.*[\\x21-\\x2F\\x3A-\\x40\\x5B-\\x60\\x7B-\\x7E])[\\x21-\\x7E]{8,72}$",
+                message = "비밀번호는 공백 없이 8~72자로, 영문·숫자·특수문자를 각각 1자 이상 포함해야 합니다.")
         @Schema(description = "비밀번호. 저장 시 BCrypt로 암호화합니다.", example = "S3cure!pass", accessMode = Schema.AccessMode.WRITE_ONLY)
         String password,
         @NotBlank @Email(message = "올바른 이메일 형식이 아닙니다.") @Size(max = 120)

@@ -5,11 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:replace="${title}">Javaboard 관리자</title>
-    <!-- Tailwind Play CDN, pinned to a fixed version. Icons are inline Heroicons (MIT) SVGs. -->
-    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- Tailwind CSS built from src/main/tailwind/admin.css (scripts/build-admin-css.sh), served by this app
+         so the Content-Security-Policy allows only same-origin scripts and styles. Icons are inline Heroicons (MIT) SVGs. -->
+    <link rel="stylesheet" th:href="@{/admin/common-ui/admin.css}">
     <script defer th:src="@{/admin/common-ui/notice.js}"></script>
-    <!-- Tailwind's "flex" would override the hidden attribute, so the empty notice must be forced out. -->
-    <style>#admin-notice[hidden] { display: none !important; }</style>
     <th:block th:replace="${assets}"></th:block>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-800 antialiased">

@@ -23,6 +23,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.List;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -115,6 +116,24 @@ class CredentialSessionGuardTest {
             var page = get(browser, "/admin/dashboard");
             assertThat(page.statusCode()).isEqualTo(302);
             assertThat(URI.create(page.headers().firstValue(HttpHeaders.LOCATION).orElseThrow()).getPath()).isEqualTo("/login");
+        }
+    }
+
+    @Test
+    void blockingOrWithdrawingAMemberEndsTheMembersSession() throws Exception {
+        for (var status : List.of("BLOCKED", "WITHDRAWN")) {
+            var member = userRepository.save(new User("guard-" + status.toLowerCase(), passwordEncoder.encode(PASSWORD)));
+            try (var browser = client()) {
+                login(browser, member.getUsername(), PASSWORD);
+                assertThat(get(browser, "/admin/dashboard").statusCode()).isEqualTo(403);
+
+                jdbcTemplate.update("update users set status = ? where id = ?", status, member.getId());
+
+                var page = get(browser, "/admin/dashboard");
+                assertThat(page.statusCode()).as(status).isEqualTo(302);
+                assertThat(URI.create(page.headers().firstValue(HttpHeaders.LOCATION).orElseThrow()).getPath())
+                        .isEqualTo("/login");
+            }
         }
     }
 

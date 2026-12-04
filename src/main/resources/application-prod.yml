@@ -1,0 +1,17 @@
+# Production settings. Activate with SPRING_PROFILES_ACTIVE=prod (the server is expected behind an HTTPS proxy).
+server:
+  # Behind the HTTPS reverse proxy, trust its X-Forwarded-Proto/X-Forwarded-For so the app sees requests as
+  # secure (HSTS, redirects) and records the client address. Tomcat trusts these headers only from internal
+  # proxy addresses (10/8, 172.16/12, 192.168/16, 127/8 ...), so clients cannot spoof them directly.
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        secure: true
+
+# API documentation stays off in production; it maps the whole admin API for anyone.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

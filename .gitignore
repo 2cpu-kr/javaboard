@@ -12,3 +12,4 @@ build/
 # Local secrets / env
 .env
 *.local
+.tools/

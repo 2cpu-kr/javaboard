@@ -1,0 +1,9 @@
+/* Source for src/main/resources/static/admin/common-ui/admin.css. Rebuild with scripts/build-admin-css.sh. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Tailwind's "flex" would override the hidden attribute, so the empty notice must be forced out. */
+#admin-notice[hidden] {
+    display: none !important;
+}

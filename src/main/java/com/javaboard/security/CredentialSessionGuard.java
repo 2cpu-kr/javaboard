@@ -30,7 +30,8 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 /**
- * Ends signed-in sessions once the account's password changes, for administrators and members alike.
+ * Ends signed-in sessions once the account's password changes or the account stops being ACTIVE (blocked or
+ * withdrawn), for administrators and members alike.
  * At sign-in the session keeps a fingerprint (SHA-256) of the user's password hash; every later request made
  * with that session compares it with the current hash in the database. When they differ, the session is
  * invalidated and the request continues unauthenticated, so pages redirect to the login form and APIs answer 401.
@@ -172,7 +173,9 @@ public class CredentialSessionGuard {
                 return;
             }
             // A signed-in session without a fingerprint never matches below, so it is ended rather than trusted.
-            var current = userRepository.findPasswordHashById(principal.getUserId()).map(CredentialSessionGuard::fingerprint);
+            // Empty once the account is no longer ACTIVE (blocked, withdrawn or deleted), which also ends the session.
+            var current = userRepository.findActivePasswordHashById(principal.getUserId())
+                    .map(CredentialSessionGuard::fingerprint);
             if (current.isPresent() && (current.get().equals(remembered)
                     || current.get().equals(session.getAttribute(PENDING_FINGERPRINT_ATTRIBUTE)))) {
                 return;

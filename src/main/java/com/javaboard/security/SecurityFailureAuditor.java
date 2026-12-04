@@ -4,6 +4,7 @@ import com.javaboard.service.audit.AdminAccessLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -17,16 +18,30 @@ import org.springframework.security.web.authentication.AuthenticationFailureHand
 import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
+import java.time.Duration;
+
 @Component
 public class SecurityFailureAuditor {
 
     private static final Logger log = LoggerFactory.getLogger(SecurityFailureAuditor.class);
     private static final int MAX_USER_AGENT_LENGTH = 512;
 
-    private final AdminAccessLogService auditService;
+    private static final int MAX_TRACKED_ADDRESSES = 10_000;
 
-    public SecurityFailureAuditor(AdminAccessLogService auditService) {
+    private final AdminAccessLogService auditService;
+    private final int maxRecordsPerIpPerMinute;
+    private final WindowedCounter recordsByIp;
+
+    /**
+     * @param maxRecordsPerIpPerMinute failure records kept per client address per minute; anything beyond is only
+     *                                 counted in the application log, so anonymous floods cannot fill the audit table
+     */
+    public SecurityFailureAuditor(AdminAccessLogService auditService,
+                                  @Value("${javaboard.security.audit.max-failures-per-ip-per-minute:30}") int maxRecordsPerIpPerMinute) {
         this.auditService = auditService;
+        this.maxRecordsPerIpPerMinute = maxRecordsPerIpPerMinute;
+        this.recordsByIp = new WindowedCounter(Duration.ofMinutes(1), MAX_TRACKED_ADDRESSES, Clock.systemUTC());
     }
 
     public AuthenticationEntryPoint entryPoint(AuthenticationEntryPoint delegate) {
@@ -56,9 +71,18 @@ public class SecurityFailureAuditor {
     }
 
     private void record(HttpServletRequest request, String action, String path, String reason) {
+        String ipAddress = request.getRemoteAddr();
+        int recent = recordsByIp.increment(ipAddress);
+        if (recent > maxRecordsPerIpPerMinute) {
+            if (recent == maxRecordsPerIpPerMinute + 1) {
+                log.warn("Too many security failures from {}; not auditing more of them for the rest of the minute",
+                        ipAddress);
+            }
+            return;
+        }
         String userAgent = userAgent(request);
         try {
-            auditService.recordSecurityFailure(action, path, reason, request.getRemoteAddr(), userAgent);
+            auditService.recordSecurityFailure(action, path, reason, ipAddress, userAgent);
         } catch (RuntimeException exception) {
             // Preserve the security response even if the audit store is unavailable.
             log.error("Security failure audit could not be saved: action={}, reason={}", action, reason);

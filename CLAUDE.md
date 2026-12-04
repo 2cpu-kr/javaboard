@@ -16,7 +16,10 @@
 
 ## Core Architecture & Rules
 - QA Gate: All existing unit/integration tests must keep passing on every change. Add tests for new behavior.
-- Security: Form login redirects to `/admin/dashboard` on success, `/login?error=true` on failure with UI error handling.
+- Security: Form login redirects to `/admin/dashboard` on success, `/login?error=true` on failure with UI error handling (`/login?error=locked` while sign-in attempts are refused).
+  - Sign-in attempt limits apply to form login and HTTP Basic alike (`LoginAttemptLimiter`: per account in `users.failed_login_count`/`locked_until`, per IP in memory). Security failure audits are capped per IP per minute.
+  - Pages send a strict Content-Security-Policy (`script-src 'self'; style-src 'self'`, Swagger excluded): no inline `<script>`/`<style>`, no `style=""` or `on*=""` attributes, no external CDNs. Admin styles are Tailwind classes compiled into `static/admin/common-ui/admin.css`; after adding or changing classes run `scripts/build-admin-css.sh` and commit the CSS (see the script for getting the Tailwind CLI).
+  - Production runs with `SPRING_PROFILES_ACTIVE=prod` (`application-prod.yml`): Secure session cookie, forwarded headers from internal proxies, Swagger/API docs off.
 - Network: The server runs IPv4-only (`JavaboardApplication.main` sets `java.net.preferIPv4Stack=true` before startup) so audit logs record client IPs as IPv4. Keep this unless the user decides otherwise.
 - Audit Logging (`admin_access_logs`):
   - Successful admin actions (e.g. site setting update) are recorded in the same transaction as the business change (`Propagation.MANDATORY`), so they roll back together.

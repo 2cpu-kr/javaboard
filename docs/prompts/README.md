@@ -52,7 +52,7 @@ EOF
 - [x] DB 기반 운영 계정 연동(users & admin_users, BCrypt 해시, is_active 차단) 및 감사 로그 FK 매핑 완비
 - [x] Admin Web UI 구축 (사이트 설정 목록 조회, 추가/수정 폼, CSRF 자동 첨부, ProblemDetail 에러 처리, 총 39개 테스트 PASS)
 - [x] 인증/인가 실패(401/403/로그인 실패) 감사 로그 확장 (REQUIRES_NEW 독립 트랜잭션, 민감 정보 제외, 총 42개 테스트 PASS)
-- [x] DB 기반 admin 계정 비밀번호 해시 동기화 (`pgcrypto` 활용 `admin123!` 수동 갱신) 및 BAD_CREDENTIALS 해결
+- [x] DB 기반 admin 계정 비밀번호 해시 동기화 (`pgcrypto` 활용 수동 갱신) 및 BAD_CREDENTIALS 해결
 - [x] Form Login 성공 시 `/admin/settings` 이동 및 실패 시 `/login?error=true` 에러 메시지 표출 완료 (총 42개 테스트 PASS)
 - [x] Claude Code CLI (Claude 5.5 Sonnet) 환경 전환 및 `CLAUDE.md` 가이드라인 구축 완료
 - [x] 문서 정리: Codex 표현을 Claude Code 기준으로 변경, `docs/CODEX_GUIDE.md` → `docs/WORK_GUIDE.md`
@@ -87,16 +87,17 @@ EOF
 - [x] 최종 코드 리뷰 반영: 세션에 비밀번호 지문을 저장하지 못하면 로그인 실패로 처리, 지문 없는 로그인 세션은 끊음, 마이그레이션 테스트가 버전 목록을 고정하지 않도록 수정(V3 추가 시 테스트 수정 불필요) (총 118개 PASS, 1개 SKIP)
 - [x] 로그인 성공 감사 기록: 폼 로그인 성공 시 `LOGIN_SUCCESS`(계정·IP·User-Agent)를 `admin_access_logs`에 별도 트랜잭션으로 기록, 감사 로그·대시보드에 표시 (총 119개 PASS, 1개 SKIP)
 - [x] 로그인 성공 감사 코드 리뷰 반영: 계정 없는 감사 로그 행의 안내 문구를 성공·실패에 맞게 표시(완전 삭제된 회원), 통합 테스트가 남기는 LOGIN_SUCCESS 행 정리 (총 120개 PASS, 1개 SKIP)
+- [x] 보안 리뷰 반영: 문서의 개발용 관리자 비밀번호 삭제, 로그인 시도 제한(계정 연속 5회 실패 시 15분 잠금 — `users.failed_login_count`/`locked_until`, IP별 15분 20회), 보안 실패 감사 IP별 분당 30건 제한, Tailwind Play CDN → 직접 빌드한 CSS + CSP, 비밀번호 규칙(영문·숫자·특수문자 필수), 차단·탈퇴 시 기존 세션 종료, 운영 프로필(`prod`: Secure 쿠키, 프록시 헤더, Swagger 끔) (총 132개 PASS, 1개 SKIP)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V2까지 적용(V2: `users.last_login_ip`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
 - Security: Form Login 성공 시 `/admin/dashboard`, 실패 시 `/login?error=true`. `POST /logout` 후 `/login?logout`
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
-- Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS. 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
+- Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 회원: `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 120개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 132개 단위/통합 테스트 통과, 1개 SKIP (`./gradlew test`). 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
@@ -108,16 +109,17 @@ EOF
 - [ ] 회원 삭제·완전 삭제 화면 브라우저 확인
 - [ ] 같은 IP를 쓰는 회원 찾기(IP로 회원 검색·필터, 다중 계정 확인) 필요 여부 검토
 - [ ] 회원용 로그인 화면이 생기면 같은 `LastLoginSuccessHandler`·`CredentialSessionGuard`를 연결(마지막 로그인 기록, 비밀번호 변경 시 세션 종료)
-- [ ] 회원 차단·탈퇴 시에도 기존 세션을 끊을지 결정, 세션이 끊겨 로그인 화면으로 갈 때 안내 문구 표시 여부
+- [ ] 세션이 끊겨 로그인 화면으로 갈 때 안내 문구 표시 여부
 - [ ] 동시 요청 시 그룹 삭제·부여 경합(삭제 확인과 삭제 사이에 부여된 소속이 함께 지워질 수 있음) 처리 여부
 - [ ] 회원 정보 수정(이메일·닉네임·비밀번호 초기화), 탈퇴 처리, 회원 검색·필터(아이디·그룹·상태)
 - [ ] 회원그룹 정렬 순서, 그룹별 회원 목록·필터
 - [ ] 감사 로그 필터·검색 (작업 구분, 성공 여부, 기간)
 - [ ] 로그아웃 감사 기록 여부 결정, 감사 로그에서 로그인 성공만 따로 보는 필터(감사 로그 필터·검색과 함께)
 - [ ] 대시보드 확장: 방문 통계(`daily_visit_stats`), 회원 수 등 지표 추가 (해당 기능 구현 후)
-- [ ] 운영 전 Tailwind Play CDN → Tailwind standalone CLI 빌드 CSS로 전환 (외부 스크립트 의존 제거)
+- [ ] 관리자 화면에서 잠긴 계정 표시·잠금 해제 버튼, 오래된 보안 실패 감사 기록 보관 기간(자동 삭제) 정책
+- [ ] 직접 빌드한 Tailwind CSS로 바뀐 관리자 화면 브라우저 확인(모든 메뉴 모양이 이전과 같은지)
+- [ ] 운영 배포 시 `SPRING_PROFILES_ACTIVE=prod` 설정, 프록시(Nginx 등)가 `X-Forwarded-Proto`·`X-Forwarded-For`를 보내도록 구성
 - [ ] 로그아웃 후 로그인 화면 안내 문구 표시, 로그아웃 감사 로그 기록 여부 결정
 - [ ] 설정 저장 시 값 검증 여부 결정: BOOLEAN(true/false), NUMBER(숫자), `admin.page_size`(1~100). 현재는 저장 시 검증 없음
 - [ ] 관리자 화면 JavaScript 동작(라디오 전환·저장) 브라우저 테스트 방안 검토
-- [ ] 운영 프록시(Nginx 등) 뒤 실제 사용자 IP 기록: `X-Forwarded-For` 처리 + 신뢰 프록시 설정
 - [ ] CI에서 PostgreSQL 마이그레이션 테스트를 돌릴지(PostgreSQL 서비스 또는 Docker/Testcontainers 준비) 결정

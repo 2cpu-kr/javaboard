@@ -228,7 +228,7 @@ class SiteSettingAdminControllerTest {
             assertThat(page.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValueSatisfying(value ->
                     assertThat(value).startsWith(MediaType.TEXT_HTML_VALUE));
             assertThat(page.body()).contains("사이트 설정 관리", "settings-ui/settings.js",
-                    "<script src=\"https://cdn.tailwindcss.com/3.4.17\"></script>",
+                    "<link rel=\"stylesheet\" href=\"/admin/common-ui/admin.css\">",
                     "id=\"settingKey\"", "id=\"settingValue\"", "id=\"valueType\"", "id=\"description\"",
                     "name=\"settingValueBoolean\" value=\"true\"", "name=\"settingValueBoolean\" value=\"false\"");
             assertThat(page.body()).containsSubsequence("<aside class=\"sidebar ", "id=\"content\"", "id=\"setting-form\"");
@@ -271,7 +271,7 @@ class SiteSettingAdminControllerTest {
             for (var entry : pages.entrySet()) {
                 var page = client.send(htmlRequest(entry.getKey()).build(), HttpResponse.BodyHandlers.ofString());
                 assertThat(page.statusCode()).isEqualTo(200);
-                assertThat(page.body()).contains("cdn.tailwindcss.com", "javaboard <span class=\"text-indigo-600\">Admin</span>",
+                assertThat(page.body()).contains("/admin/common-ui/admin.css", "javaboard <span class=\"text-indigo-600\">Admin</span>",
                         ">test-admin</span>",
                         "href=\"/admin/dashboard\"", "href=\"/admin/settings\"", "href=\"/admin/audit-logs\"");
                 var links = Pattern.compile("<a href=\"(/admin/[^\"]+)\"([^>]*)>").matcher(page.body());

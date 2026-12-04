@@ -1,0 +1,10 @@
+# Test-only additions to src/main/resources/application.yml (files under config/ are read on top of it).
+# Every test signs in from 127.0.0.1, and some tests fail sign-ins on purpose, so the production limits would lock
+# test accounts and drop audit rows across unrelated tests. LoginThrottleTest sets low limits for its own context.
+javaboard:
+  security:
+    login:
+      max-failures-per-username: 1000
+      max-failures-per-ip: 100000
+    audit:
+      max-failures-per-ip-per-minute: 100000

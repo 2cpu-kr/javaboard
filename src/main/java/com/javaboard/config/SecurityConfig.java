@@ -3,9 +3,11 @@ package com.javaboard.config;
 import com.javaboard.security.CredentialSessionGuard;
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
 import com.javaboard.security.LastLoginSuccessHandler;
+import com.javaboard.security.LoginAttemptLimiter;
 import com.javaboard.security.ProblemAccessDeniedHandler;
 import com.javaboard.security.ProblemAuthenticationEntryPoint;
 import com.javaboard.security.SecurityFailureAuditor;
+import com.javaboard.security.ThrottledAuthenticationProvider;
 import com.javaboard.service.audit.AdminAccessLogService;
 import com.javaboard.service.member.LastLoginService;
 import jakarta.servlet.DispatcherType;
@@ -14,21 +16,31 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.AuthenticationProvider;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
-import org.springframework.security.web.authentication.SimpleUrlAuthenticationFailureHandler;
+import org.springframework.security.web.authentication.ExceptionMappingAuthenticationFailureHandler;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
+import java.util.Map;
 import java.util.Set;
 
 @Configuration(proxyBeanMethods = false)
@@ -36,10 +48,23 @@ import java.util.Set;
 public class SecurityConfig {
 
     private static final String LOGIN_FAILURE_URL = "/login?error=true";
+    private static final String LOGIN_LOCKED_URL = "/login?error=locked";
+    public static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; "
+            + "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+            + "form-action 'self'; frame-ancestors 'none'";
 
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    /** Password check behind the sign-in attempt limit, shared by form login and HTTP Basic. */
+    @Bean
+    AuthenticationProvider authenticationProvider(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder,
+                                                  LoginAttemptLimiter limiter) {
+        var passwordCheck = new DaoAuthenticationProvider(userDetailsService);
+        passwordCheck.setPasswordEncoder(passwordEncoder);
+        return new ThrottledAuthenticationProvider(passwordCheck, limiter);
     }
 
     @Bean
@@ -71,23 +96,34 @@ public class SecurityConfig {
                                             AdminAccessLogService auditService, CredentialSessionGuard credentialGuard)
             throws Exception {
         var adminPages = PathPatternRequestMatcher.withDefaults().matcher("/admin/**");
+        var paths = PathPatternRequestMatcher.withDefaults();
+        RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
+                paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
         var html = new MediaTypeRequestMatcher(MediaType.TEXT_HTML);
         html.setIgnoredMediaTypes(Set.of(MediaType.ALL));
         var basic = new BasicAuthenticationEntryPoint();
         basic.setRealmName("Realm");
         var auditedBasic = auditor.entryPoint(basic);
-        var loginFailure = auditor.formLogin(new SimpleUrlAuthenticationFailureHandler(LOGIN_FAILURE_URL));
+        // Refused attempts (too many failures) get their own message on the login page.
+        var failureRedirect = new ExceptionMappingAuthenticationFailureHandler();
+        failureRedirect.setDefaultFailureUrl(LOGIN_FAILURE_URL);
+        failureRedirect.setExceptionMappings(Map.of(LockedException.class.getName(), LOGIN_LOCKED_URL));
+        var loginFailure = auditor.formLogin(failureRedirect);
         return http
                 // Sessions end once the account's password changes (see CredentialSessionGuard).
                 .addFilterAfter(credentialGuard.filter(), SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/login").permitAll()
-                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs",
-                                "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/login", "/login.css").permitAll()
+                        .requestMatchers(swaggerUi).permitAll()
                         .requestMatchers("/admin/**").access(adminAuthorization)
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
+                // Only this app's own scripts and styles may run on its pages, so a stray injected tag cannot
+                // load or execute anything. Swagger UI (off in production) keeps the browser defaults.
+                .headers(headers -> headers.addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(
+                        new NegatedRequestMatcher(swaggerUi),
+                        new ContentSecurityPolicyHeaderWriter(CONTENT_SECURITY_POLICY))))
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(auditor.entryPoint(new LoginUrlAuthenticationEntryPoint("/login")),
                                 new AndRequestMatcher(adminPages, html))

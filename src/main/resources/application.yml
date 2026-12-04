@@ -1,3 +1,10 @@
+server:
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+
 spring:
   application:
     name: javaboard
@@ -29,3 +36,9 @@ springdoc:
     disable-swagger-default-url: true
     csrf:
       enabled: true
+
+logging:
+  level:
+    # SecurityConfig builds the DaoAuthenticationProvider itself (behind the sign-in attempt limit), which this
+    # class reports as a warning at startup.
+    org.springframework.security.config.annotation.authentication.configuration.InitializeUserDetailsBeanManagerConfigurer: ERROR

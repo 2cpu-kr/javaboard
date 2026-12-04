@@ -18,6 +18,8 @@ public class AdminLoginPageController {
 
     private static final String LOGIN_ERROR =
             "<p class=\"login-error\" role=\"alert\">아이디 또는 비밀번호가 올바르지 않습니다.</p>";
+    private static final String LOGIN_LOCKED =
+            "<p class=\"login-error\" role=\"alert\">로그인 실패가 너무 많아 잠시 로그인할 수 없습니다. 잠시 후 다시 시도하세요.</p>";
 
     private final String template;
 
@@ -28,7 +30,8 @@ public class AdminLoginPageController {
     @GetMapping(value = "/login", produces = "text/html;charset=UTF-8")
     @ResponseBody
     public String loginPage(HttpServletRequest request, CsrfToken csrfToken) {
-        String error = request.getParameterMap().containsKey("error") ? LOGIN_ERROR : "";
+        String errorParameter = request.getParameter("error");
+        String error = errorParameter == null ? "" : "locked".equals(errorParameter) ? LOGIN_LOCKED : LOGIN_ERROR;
         return template.replace("<!-- LOGIN_ERROR -->", error)
                 .replace("{{csrfName}}", HtmlUtils.htmlEscape(csrfToken.getParameterName()))
                 .replace("{{csrfToken}}", HtmlUtils.htmlEscape(csrfToken.getToken()));

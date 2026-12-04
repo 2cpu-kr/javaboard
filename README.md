@@ -30,6 +30,7 @@ SPRING_DATASOURCE_PASSWORD=your_password ./gradlew bootRun
 
 DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI](http://localhost:8080/swagger-ui.html)에서
 문서를 볼 수 있습니다. OpenAPI JSON은 `/v3/api-docs`에 있습니다.
+운영 프로필(`SPRING_PROFILES_ACTIVE=prod`)에서는 Swagger UI와 API 문서를 끕니다.
 
 브라우저에서 [관리자 화면](http://localhost:8080/login)에 DB 관리자 계정으로 로그인하면
 [대시보드](http://localhost:8080/admin/dashboard)로 이동합니다. 대시보드에서 설정 수, 감사 로그 요약, 최근 감사 로그를 확인할 수 있습니다.

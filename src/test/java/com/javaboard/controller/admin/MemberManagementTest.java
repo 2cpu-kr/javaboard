@@ -187,6 +187,14 @@ class MemberManagementTest {
                 """, true), 400, API);
         assertThat(problem.read("$.errors", Map.class)).containsKeys("username", "password", "email", "nickname");
         assertThat(problem.jsonString()).doesNotContain("short");
+
+        // Long enough but missing a letter, a digit or a special character.
+        for (var weak : List.of("aaaaaaaa", "12345678", "password1", "pass!word", "1234!@#$")) {
+            var weakProblem = assertProblemAt(post("""
+                    {"username":"weak-password","password":"%s","email":"weak@example.com","nickname":"약한비번"}
+                    """.formatted(weak), true), 400, API);
+            assertThat(weakProblem.read("$.errors", Map.class)).as(weak).containsOnlyKeys("password");
+        }
     }
 
     @Test
@@ -482,7 +490,7 @@ class MemberManagementTest {
                 "class=\"admin-name ", "</header>", "id=\"content\"");
         assertThat(html).contains("/admin/common-ui/notice.js").doesNotContain("id=\"page-status\"");
         // Empty until a notice arrives: the slot starts hidden and the hidden attribute beats Tailwind's display class.
-        assertThat(html).containsPattern("<div id=\"admin-notice\" hidden").contains("#admin-notice[hidden] { display: none !important; }");
+        assertThat(html).containsPattern("<div id=\"admin-notice\" hidden").contains("/admin/common-ui/admin.css");
         assertThat(html.indexOf("/admin/common-ui/notice.js")).isLessThan(html.indexOf("members-ui/members.js"));
 
         try (var client = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {

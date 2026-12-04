@@ -47,7 +47,7 @@ class CredentialSessionGuardUnitTest {
 
     @Test
     void aSessionEndedByAParallelRequestSignsThisRequestOutInsteadOfFailing() {
-        when(userRepository.findPasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
         var session = new MockHttpSession() {
             @Override
             public Object getAttribute(String name) {
@@ -84,7 +84,7 @@ class CredentialSessionGuardUnitTest {
 
     @Test
     void aStaleSessionIsCheckedEvenWhenTheUrlEndsLikeAFile() throws Exception {
-        when(userRepository.findPasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
         var session = new MockHttpSession();
         session.setAttribute(CredentialSessionGuard.FINGERPRINT_ATTRIBUTE, CredentialSessionGuard.fingerprint("$2a$old"));
         var request = new MockHttpServletRequest("PUT", "/api/admin/settings/site.logo.svg");
@@ -141,7 +141,7 @@ class CredentialSessionGuardUnitTest {
         RequestContextHolder.resetRequestAttributes();
 
         // The new hash is already committed, but afterCompletion has not run for the editing request yet.
-        when(userRepository.findPasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
         var parallel = new MockHttpServletRequest("GET", "/admin/dashboard");
         parallel.setSession(session);
         guard.filter().doFilter(parallel, new MockHttpServletResponse(), new MockFilterChain());
@@ -166,7 +166,7 @@ class CredentialSessionGuardUnitTest {
 
     @Test
     void aSignedInSessionWithoutAFingerprintIsEndedInsteadOfTrusted() throws Exception {
-        when(userRepository.findPasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
+        when(userRepository.findActivePasswordHashById(USER_ID)).thenReturn(Optional.of("$2a$new"));
         var session = new MockHttpSession();
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, new SecurityContextImpl());
         var request = new MockHttpServletRequest("GET", "/admin/dashboard");
