@@ -1,0 +1,77 @@
+`javaboard` 프로젝트의 메인 홈페이지 및 공통 레이아웃을 Thymeleaf Fragment 구조(head, tail, side, main)로 철저히 모듈화하여 구현해줘.
+
+[레이아웃 모듈화 디렉토리 및 파일 구조]
+`templates/fragments/` 하위에 공통 템플릿 파일 생성:
+1. `templates/fragments/header.html` (~head):
+   - 상단 글로벌 네비게이션 바 (서비스 로고 `javaboard`, 주요 메뉴 링크)
+   - 모바일 반응형 햄버거 메뉴 포함
+2. `templates/fragments/sidebar.html` (~side):
+   - 우측 사이드바 영역 (네이버 스타일 로그인/프로필 카드)
+   - 비로그인 시: 큼직한 로그인 버튼 (`/login`), 회원가입 (`/register`), 아이디/비밀번호 찾기 링크
+   - 로그인 시: 사용자 프로필 (닉네임, 아이디, 소속 회원그룹 뱃지, 마이페이지/로그아웃/관리자포털 링크)
+3. `templates/fragments/footer.html` (~tail):
+   - 하단 공통 푸터 (카피라이트, 이용약관/개인정보처리방침 링크, 시스템 타임존/서버 정보)
+4. `templates/layouts/default.html` (공통 뼈대 레이아웃):
+   - Header, Footer, Sidebar를 조합하고, 가운데 Content 영역을 `layout:fragment="content"` (또는 Thymeleaf layout dialect / `th:replace`) 형태로 주입받는 메인 뼈대
+5. `templates/index.html` (~main):
+   - 위의 default 레이아웃을 상속받아 **메인 콘텐츠 영역만 전담**
+   - 최근 게시글 목록 및 게시판별 2컬럼 Grid 위젯 Placeholder 배치
+
+[백엔드 및 프론트엔드 반응형 디자인 (Tailwind CSS)]
+- Desktop: 2컬럼 레이아웃 (좌측 Main Content 75~80%, 우측 Sidebar 20~25%)
+- Mobile (Mobile-First): 1컬럼 스택 구조 (`grid-cols-1 lg:grid-cols-4`)
+- 컨트롤러(GET `/`)에서 Spring Security 인증 정보를 확인하여 비로그인/로그인 상태에 따라 Sidebar Fragment가 적절한 프로필 정보를 렌더링하도록 처리
+
+[검증]
+- `index.html`이 Fragment로 분리된 header, footer, sidebar를 정상 조합하여 렌더링하는지 확인
+- 로그인 전/후 우측 사이드바(Sidebar Fragment)의 카드 전환 동작 테스트
+- 전체 테스트 (`./gradlew test`) 전원 통과 유지 및 `docs/prompts/README.md` 스냅샷 자동 갱신
+
+(함께 받은 지시: "다음은 사이트의 기본 골격을 만들고, 그곳에 회원가입 버튼을 달려고 해. 지시사항이 부족한 부분은 알아서 판단해서 추가해줘")
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 홈 `GET /`(누구나): `templates/index.html`은 본문만 담당(최근 게시글 자리, 게시판별 위젯 4개를 2컬럼 그리드로 배치한 자리)
+- 레이아웃
+  - `layouts/default.html`: 헤더 + 본문(데스크톱 3/4) + 우측 사이드바(1/4) + 푸터. `grid-cols-1 lg:grid-cols-4`, 모바일은 1컬럼이고 로그인 카드가 맨 위
+  - `layouts/narrow.html`: 회원가입·마이페이지 같은 폼 화면용(사이드바 없음). 기존 `site/layout.html`을 대체해 모든 공개 화면이 같은 헤더·푸터를 씀
+- 조각(`templates/fragments/`)
+  - `head.html`: 공통 head(뷰포트, `site.css`, 헤더 스크립트, 화면별 자원)
+  - `header.html`: 로고, 메뉴(홈, 게시판 준비 중), 계정 링크(로그인·회원가입 또는 마이페이지/관리자 포털·로그아웃), 모바일 햄버거 메뉴(`site-ui/header.js`, `aria-expanded` 전환)
+  - `sidebar.html`: 비로그인 → 큰 로그인 버튼·회원가입·아이디/비밀번호 찾기(준비 중), 로그인 → 프로필 카드(첫 글자 아바타, 닉네임, 아이디, 활성 회원그룹 뱃지, 회원은 마이페이지·관리자는 관리자 포털과 관리자 표시, 로그아웃)
+  - `footer.html`: 이용약관·개인정보처리방침(준비 중), 서비스 시간대와 현재 시각, 저작권 연도
+  - `form.html`: 기존 `site/form.html`을 옮김
+- 로그인 상태 처리: 화면마다 컨트롤러에 같은 코드를 넣지 않고, `@SitePage` 표시가 붙은 컨트롤러 전체에 `SiteLayoutAdvice`가 Spring Security 인증 정보로 `siteMember`(없으면 null)를 넣음. 홈·회원가입·마이페이지 컨트롤러가 `@SitePage`를 사용
+
+## 알아서 판단해 정한 것
+- 회원 로그인 후 이동을 `/my/profile`에서 홈 `/`로 바꿈(사이드바 프로필 카드에서 마이페이지로 이동). 관리자는 그대로 대시보드
+- 아직 없는 기능(게시판, 아이디·비밀번호 찾기, 이용약관, 개인정보처리방침)은 깨진 링크 대신 "준비 중" 표시
+- 푸터의 "서버 정보"는 서비스 시간대와 그 시간대의 현재 시각만 표시. 서버 이름·버전·OS는 공격에 도움이 되므로 노출하지 않음. 시각·연도는 서비스 시간대 기준(서버 시간대 사용 금지 규칙)
+- 관리자는 마이페이지를 쓸 수 없으므로 프로필 카드에 마이페이지 대신 관리자 포털 링크
+- 비활성 회원그룹은 뱃지에서 뺌. 프로필이 없는 계정(시드 관리자 등)은 아이디를 닉네임 대신 표시
+- Thymeleaf Layout Dialect는 의존성을 늘리지 않고 기존 방식(`th:replace` + 조각 매개변수)을 그대로 사용
+- 마이페이지의 로그아웃 버튼은 헤더에 생겼으므로 화면에서 뺌
+- 회원가입 버튼은 헤더(데스크톱·모바일 메뉴)와 사이드바 로그인 카드 두 곳에 둠
+
+## 변경 파일
+- 추가(Java): `controller/site/SitePage.java`, `controller/site/SiteLayoutAdvice.java`, `controller/site/HomePageController.java`, `service/member/MemberCardService.java`, `dto/member/MemberCardView.java`
+- 수정(Java): `config/SecurityConfig.java`(`GET /` 누구나), `security/LandingPageSuccessHandler.java`(회원 → `/`), `controller/member/RegisterPageController.java`·`MyPageController.java`(`@SitePage`)
+- 템플릿·자원: 추가 `templates/index.html`, `layouts/default.html`, `layouts/narrow.html`, `fragments/head.html`·`header.html`·`sidebar.html`·`footer.html`, `static/site-ui/header.js`. 이동 `site/form.html` → `fragments/form.html`. 삭제 `site/layout.html`. 수정 `register.html`, `my/profile.html`, `static/site-ui/site.css`(재빌드)
+- 테스트: 추가 `controller/site/HomePageWebTest.java`(8개), `browser/HomeScreensBrowserTest.java`(2개). 수정 `support/WebIntegrationTest.java`(`loginMember`는 홈으로 이동 확인), `controller/member/MemberSelfServiceWebTest.java`, `browser/MemberScreensBrowserTest.java`(홈 → 사이드바 카드 → 마이페이지, 44px 검사는 본문 폼과 햄버거 버튼만), 그리고 `/`를 "로그인이 필요한 화면" 예로 쓰던 `AdminSecurityFailureTest`·`SiteSettingAdminControllerTest`·`SwaggerConfigTest`를 `/my/profile`로 바꿈
+- 문서: `CLAUDE.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 재사용·분리한 공통 코드
+- 재사용: `@AdminPage`·`AdminLayoutAdvice`와 같은 방식(표시 애너테이션 + ControllerAdvice), `MemberViews.group`, `DisplayTime`·`ServiceTimeZone`, `fragments/form.html`, `BrowserTestSupport`·`@BrowserTest`, `submitForm`·`loginMember`
+- 새로 분리: `@SitePage` + `SiteLayoutAdvice`(새 공개 화면은 표시만 붙이면 레이아웃 값이 들어감, `HomePageWebTest`가 표시 누락을 검사), `fragments/head.html`(두 레이아웃 공통 head), 헤더의 `menu`·`account` 조각(데스크톱 메뉴와 모바일 메뉴가 같은 항목을 공유), `MemberCardService`
+
+## 테스트 결과
+- `./gradlew test`: 총 230개 — 220개 PASS, 10개 SKIP(opt-in: PostgreSQL 3개·브라우저 7개)
+- 브라우저 테스트: 8개 PASS(관리자 4, 회원 모바일·데스크톱 2, 홈 2). 홈: 데스크톱에서 사이드바가 본문 오른쪽·폭 약 1/4, 모바일(360px)에서 로그인 카드가 본문 위·가로 스크롤 없음·햄버거 메뉴 열림과 회원가입 이동 확인
+- HTTP 테스트: 조각 조합 순서(헤더 → 본문 → 사이드바 → 푸터), 로그인 전/후 카드 전환(로그인 카드 ↔ 프로필 카드, 로그아웃 후 복귀), 회원/관리자 카드 차이, 비활성 그룹 제외, 푸터 시간대·연도와 서버 정보 미노출
+- 개발 서버 재기동 후 로그아웃 상태 `/` 200(로그인 카드·푸터·2컬럼 그리드 확인). 실제 DB에 계정은 만들지 않음
+
+## 남은 일
+- 게시판이 생기면 헤더 메뉴와 홈의 최근 게시글·위젯 자리를 실제 데이터로 교체
+- 아이디·비밀번호 찾기, 이용약관·개인정보처리방침 화면
+- 로그인 화면은 아직 단독 화면(`login.css`) — 공통 레이아웃으로 옮길지 결정
+- 스크린샷의 한글은 WSL headless Chromium에 한글 글꼴이 없어 네모로 보임 — 실제 브라우저 확인은 하지 않음

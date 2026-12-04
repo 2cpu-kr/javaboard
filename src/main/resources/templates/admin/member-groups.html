@@ -77,21 +77,22 @@
         <form id="create-form" method="dialog" novalidate class="p-6">
             <h2 id="create-title" class="text-lg font-semibold text-slate-900">신규 그룹 등록</h2>
             <p class="mt-1 text-sm text-slate-500">코드는 등록 후 바꿀 수 없습니다.</p>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
             <div th:replace="~{admin/dialogs :: errors('create-errors')}"></div>
             <div class="mt-4 space-y-4">
                 <label class="block">
-                    <span class="text-sm font-medium text-slate-700">코드</span>
+                    <span class="text-sm font-medium text-slate-700">코드<span th:replace="~{fragments/form :: requiredMark}"></span></span>
                     <input name="code" required autocomplete="off" maxlength="50"
                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                     <span class="mt-1 block text-xs text-slate-500">영문 대문자로 시작, 2~50자 (대문자, 숫자, _). 예: COMPANY</span>
                 </label>
                 <label class="block">
-                    <span class="text-sm font-medium text-slate-700">이름</span>
+                    <span class="text-sm font-medium text-slate-700">이름<span th:replace="~{fragments/form :: requiredMark}"></span></span>
                     <input name="name" required autocomplete="off" maxlength="100"
                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                 </label>
                 <label class="block">
-                    <span class="text-sm font-medium text-slate-700">설명 <span class="font-normal text-slate-400">(선택)</span></span>
+                    <span class="text-sm font-medium text-slate-700">설명</span>
                     <input name="description" autocomplete="off" maxlength="255"
                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                 </label>
@@ -104,6 +105,7 @@
             class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
         <form id="edit-form" method="dialog" novalidate class="p-6">
             <h2 id="edit-title" class="text-lg font-semibold text-slate-900">회원그룹 수정</h2>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
             <div th:replace="~{admin/dialogs :: errors('edit-errors')}"></div>
             <div class="mt-4 space-y-4">
                 <label class="block">
@@ -112,12 +114,12 @@
                            class="mt-1 block w-full cursor-not-allowed rounded-md border border-slate-200 bg-slate-100 px-3 py-2 font-mono text-sm text-slate-600">
                 </label>
                 <label class="block">
-                    <span class="text-sm font-medium text-slate-700">이름</span>
+                    <span class="text-sm font-medium text-slate-700">이름<span th:replace="~{fragments/form :: requiredMark}"></span></span>
                     <input name="name" required autocomplete="off" maxlength="100"
                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                 </label>
                 <label class="block">
-                    <span class="text-sm font-medium text-slate-700">설명 <span class="font-normal text-slate-400">(선택)</span></span>
+                    <span class="text-sm font-medium text-slate-700">설명</span>
                     <input name="description" autocomplete="off" maxlength="255"
                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                 </label>

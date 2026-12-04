@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The site's global navigation bar (layouts/default.html, layouts/narrow.html). On small screens the menu folds
+       behind a hamburger button (site-ui/header.js). siteMember is null when nobody is signed in (SiteLayoutAdvice). */-->
+<header th:fragment="header" id="site-header" class="border-b border-slate-200 bg-white">
+    <div class="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+        <a th:href="@{/}" class="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight text-slate-900">
+            <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-extrabold text-white">J</span>
+            <span>javaboard</span>
+        </a>
+        <nav aria-label="주 메뉴" class="hidden flex-1 items-center justify-between md:flex">
+            <ul th:replace="~{fragments/header :: menu('md:flex-row md:items-center md:gap-1', 'rounded-md px-3 py-2 text-sm font-medium')}"></ul>
+            <div th:replace="~{fragments/header :: account('flex items-center gap-2', 'rounded-md px-3 py-2 text-sm font-medium')}"></div>
+        </nav>
+        <button type="button" id="menu-toggle" aria-controls="mobile-menu" aria-expanded="false" aria-label="메뉴 열기"
+                class="flex h-11 w-11 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 md:hidden">
+            <svg class="h-6 w-6" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5"/></svg>
+        </button>
+    </div>
+    <nav id="mobile-menu" aria-label="주 메뉴" class="border-t border-slate-200 px-4 py-2 md:hidden" hidden>
+        <ul th:replace="~{fragments/header :: menu('', 'block rounded-md px-3 py-3 text-base font-medium')}"></ul>
+        <div th:replace="~{fragments/header :: account('mt-2 flex flex-col gap-1 border-t border-slate-200 pt-2', 'block rounded-md px-3 py-3 text-base font-medium')}"></div>
+    </nav>
+</header>
+
+<!--/* Main menu items. Boards are not built yet, so the board menu is shown as coming soon (no dead link). */-->
+<ul th:fragment="menu(listClass, linkClass)" class="flex flex-col" th:classappend="${listClass}">
+    <li><a th:href="@{/}" th:class="${linkClass} + ' text-slate-700 hover:bg-slate-100 hover:text-slate-900'">홈</a></li>
+    <li><span th:class="${linkClass} + ' cursor-default text-slate-400'" aria-disabled="true">게시판 <span class="text-xs">(준비 중)</span></span></li>
+</ul>
+
+<!--/* Account links: sign in and sign up, or the member page (the admin portal for administrators) and sign out. */-->
+<div th:fragment="account(boxClass, linkClass)" th:class="${boxClass}">
+    <th:block th:if="${siteMember == null}">
+        <a th:href="@{/login}" th:class="${linkClass} + ' text-slate-700 hover:bg-slate-100'">로그인</a>
+        <a th:href="@{/register}" th:class="${linkClass} + ' bg-indigo-600 text-center text-white hover:bg-indigo-500'">회원가입</a>
+    </th:block>
+    <th:block th:if="${siteMember != null}">
+        <a th:if="${siteMember.admin}" th:href="@{/admin/dashboard}" th:class="${linkClass} + ' text-slate-700 hover:bg-slate-100'">관리자 포털</a>
+        <a th:unless="${siteMember.admin}" th:href="@{/my/profile}" th:class="${linkClass} + ' text-slate-700 hover:bg-slate-100'">마이페이지</a>
+        <form th:action="@{/logout}" method="post">
+            <button type="submit" th:class="${linkClass} + ' w-full text-left text-slate-700 hover:bg-slate-100'">로그아웃</button>
+        </form>
+    </th:block>
+</div>
+</body>
+</html>

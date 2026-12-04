@@ -12,11 +12,14 @@ import com.javaboard.support.BrowserTest;
 import com.javaboard.support.BrowserTestSupport;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.nio.file.Path;
 
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -76,6 +79,10 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("#open-create").click();
         var create = page.locator("#create-dialog");
         assertThat(create).isVisible();
+        // Required fields carry the red * (code, name), the optional description does not.
+        assertThat(create.locator(".required-mark")).hasCount(2);
+        page.screenshot(new Page.ScreenshotOptions()
+                .setPath(Path.of("build/browser-screenshots/admin-group-create.png")));
         create.locator("input[name=code]").fill("x");
         create.locator("input[name=name]").fill("잘못된코드");
         page.locator("#create-submit").click();

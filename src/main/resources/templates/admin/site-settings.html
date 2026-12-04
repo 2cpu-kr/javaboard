@@ -56,13 +56,14 @@
                 <div class="px-5 py-4">
                     <p class="mb-4 text-sm text-slate-500">기존 키를 저장하면 해당 설정을 수정합니다. 설명을 비워두면 기존 설명을 유지합니다.</p>
                     <form id="setting-form" method="post" class="space-y-4">
+                        <p th:replace="~{fragments/form :: requiredNote}"></p>
                         <div>
-                            <label for="settingKey" class="block text-sm font-medium text-slate-700">설정 키</label>
+                            <label for="settingKey" class="block text-sm font-medium text-slate-700">설정 키<span th:replace="~{fragments/form :: requiredMark}"></span></label>
                             <input id="settingKey" name="settingKey" maxlength="100" required placeholder="예: site.title"
                                    class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 read-only:bg-slate-100 read-only:text-slate-500">
                         </div>
                         <div>
-                            <label for="valueType" class="block text-sm font-medium text-slate-700">값 유형</label>
+                            <label for="valueType" class="block text-sm font-medium text-slate-700">값 유형<span th:replace="~{fragments/form :: requiredMark}"></span></label>
                             <select id="valueType" name="valueType" required
                                     class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
                                 <option value="STRING">STRING</option>

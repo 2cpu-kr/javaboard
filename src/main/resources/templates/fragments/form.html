@@ -4,17 +4,31 @@
 <!--/* Form parts of the public and member pages. Use them inside a form with th:object; field names are properties of
        that object. Inputs and buttons are tall (py-3, text-base) for touch screens. */-->
 
-<!--/* A labelled input with its validation errors below. */-->
-<div th:fragment="field(name, label, type, autocomplete)" class="space-y-1.5">
-    <label th:for="${name}" th:text="${label}" class="block text-sm font-medium text-slate-700">항목</label>
+<!--/* A labelled input with an optional hint and its validation errors below. Required fields get a small red *
+       after the label (read out as "필수" by screen readers) and aria-required; pass null as hint for none. */-->
+<div th:fragment="field(name, label, type, autocomplete, required, hint)" class="space-y-1.5"
+     th:with="describedBy=${(hint != null ? name + '-hint ' : '') + (#fields.hasErrors(name) ? name + '-error' : '')}">
+    <label th:for="${name}" class="block text-sm font-medium text-slate-700">
+        <span th:text="${label}">항목</span><th:block th:if="${required}"><span th:replace="~{fragments/form :: requiredMark}"></span></th:block>
+    </label>
     <input th:id="${name}" th:type="${type}" th:field="*{__${name}__}" th:autocomplete="${autocomplete}"
-           th:attr="aria-invalid=${#fields.hasErrors(name)}, aria-describedby=${#fields.hasErrors(name)} ? ${name + '-error'}"
+           th:attr="aria-required=${required} ? 'true', aria-invalid=${#fields.hasErrors(name)}, aria-describedby=${describedBy.isBlank()} ? null : ${describedBy.strip()}"
            class="block w-full rounded-lg border px-3 py-3 text-base text-slate-900 placeholder-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
            th:classappend="${#fields.hasErrors(name)} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+    <p th:if="${hint != null}" th:id="${name + '-hint'}" th:text="${hint}" class="text-xs text-slate-500">도움말</p>
     <ul th:if="${#fields.hasErrors(name)}" th:id="${name + '-error'}" class="space-y-0.5 text-sm text-rose-700">
         <li th:each="message : ${#fields.errors(name)}" th:text="${message}">오류</li>
     </ul>
 </div>
+
+<!--/* The small red * after the label of a required field; screen readers hear "(필수)" instead. Shared by the site
+       forms (through field) and the admin dialogs. */-->
+<span th:fragment="requiredMark"><span class="required-mark ml-0.5 text-xs text-rose-600" aria-hidden="true">*</span><span class="sr-only">(필수)</span></span>
+
+<!--/* Explains the red * of required fields; put it at the top of a form that has them. */-->
+<p th:fragment="requiredNote" class="text-xs text-slate-500">
+    <span class="text-rose-600" aria-hidden="true">*</span> 표시는 필수 입력 항목입니다.
+</p>
 
 <!--/* Errors of the form as a whole (e.g. a rule not tied to one field). */-->
 <div th:fragment="globalErrors" th:if="${#fields.hasGlobalErrors()}" role="alert"

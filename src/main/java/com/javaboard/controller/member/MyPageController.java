@@ -1,19 +1,18 @@
 package com.javaboard.controller.member;
 
 import com.javaboard.controller.FormErrors;
+import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.member.ProfileForm;
 import com.javaboard.dto.member.WithdrawForm;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.member.MemberSelfService;
-import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
-import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,8 +24,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
  * The member's own page ({@code templates/my/profile.html}): change the profile, or withdraw (which signs the
  * member out and ends the session). Only signed-in members reach it ({@code MemberAuthorizationManager}).
  */
-@Hidden
-@Controller
+@SitePage
 @RequestMapping("/my")
 public class MyPageController {
 

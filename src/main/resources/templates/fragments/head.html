@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--/* The head element of every site page (layouts/default.html, layouts/narrow.html): the page's title, the site stylesheet,
+       the header script and the page's own assets. */-->
+<head th:fragment="head(title, assets)">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:replace="${title}">Javaboard</title>
+    <!-- Tailwind CSS for the public and member pages, built from src/main/tailwind/site.css
+         (scripts/build-admin-css.sh); open to everyone, unlike the admin stylesheet. -->
+    <link rel="stylesheet" th:href="@{/site-ui/site.css}">
+    <script defer th:src="@{/site-ui/header.js}"></script>
+    <th:block th:replace="${assets}"></th:block>
+</head>
+<body></body>
+</html>

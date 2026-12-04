@@ -1,0 +1,26 @@
+관리자 폼의 선택 항목(예: 설명)에는 원래 있던 "(선택)" 문구가 * 표시와 함께 남아 있습니다. 둘 다 둘지 하나로 정리할지 -> 1개로 정리해줘
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 필수/선택 표시를 `*` 하나로 정리: 필수 항목에만 빨간 `*`, `*`가 없으면 선택 항목. 공개·회원 화면과 같은 방식
+- 관리자 폼의 "(선택)" 문구 3곳 삭제: 회원그룹 등록·수정의 설명, 관리자 수정의 새 비밀번호
+- 관리자 수정의 새 비밀번호는 "(선택)"이 "비우면 그대로 둔다"는 뜻도 하고 있어서, 도움말을 "바꾸지 않으려면 비워 두세요. 8~72자, …"로 바꿈(마이페이지 새 비밀번호 도움말과 같은 문구)
+- `RequiredFieldMarkTest`: 관리자 템플릿에 "(선택)" 문구가 다시 생기면 실패하도록 검사 추가
+- 두 CSS 재빌드(지운 문구에만 쓰던 클래스 정리)
+
+## 변경 파일
+- 템플릿: `admin/member-groups.html`, `admin/users.html`
+- CSS: `static/admin/common-ui/admin.css`, `static/site-ui/site.css`
+- 테스트: `config/RequiredFieldMarkTest.java`
+- 문서: `AGENTS.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 재사용·분리한 공통 코드
+- 재사용: `fragments/form :: requiredMark`·`requiredNote`(변경 없음), `RequiredFieldMarkTest`에 검사만 추가
+- 새로 분리한 공통 코드 없음
+
+## 테스트 결과
+- `./gradlew test`: 총 232개 — 222개 PASS, 10개 SKIP(opt-in: PostgreSQL 3개·브라우저 7개)
+- 브라우저 테스트: 8개 PASS
+
+## 남은 일
+- 없음(개발 서버 8080은 이번 변경 전 상태로 실행 중 — 화면 확인이 필요하면 재기동)

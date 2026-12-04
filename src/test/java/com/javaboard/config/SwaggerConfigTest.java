@@ -35,7 +35,7 @@ class SwaggerConfigTest extends WebIntegrationTest {
             assertThat(properties)
                     .containsKeys("settingKey", "settingValue", "valueType", "description", "updatedAt");
 
-            assertThat(getJson(client, "/").statusCode()).isEqualTo(401);
+            assertThat(getJson(client, "/my/profile").statusCode()).isEqualTo(401);
         }
     }
 

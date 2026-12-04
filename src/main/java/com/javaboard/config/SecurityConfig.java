@@ -127,6 +127,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
                         .requestMatchers(loginStyles, siteAssets).permitAll()
                         .requestMatchers("/register").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/").permitAll()
                         // Page scripts and styles hold no data: any signed-in user may load them, without the
                         // per-request administrator lookup below.
                         .requestMatchers(adminAssets).authenticated()
@@ -155,7 +156,7 @@ public class SecurityConfig {
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
                 .formLogin(form -> form
                         .loginPage("/login")
-                        // Administrators land on the dashboard and members on their own page, after recording the
+                        // Administrators land on the dashboard and members on the home page, after recording the
                         // last login time and address.
                         // A sign-in whose session cannot remember the password fingerprint fails like a bad password.
                         .successHandler(sessionAccountGuard.rememberOnLogin(

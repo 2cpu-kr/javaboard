@@ -165,7 +165,7 @@ class AdminSecurityFailureTest extends AdminWebTestSupport {
 
     @Test
     void nonApiPathStillRedirectsToFormLogin() throws Exception {
-        var response = send(request("/", null).setHeader("Accept", MediaType.TEXT_HTML_VALUE));
+        var response = send(request("/my/profile", null).setHeader("Accept", MediaType.TEXT_HTML_VALUE));
 
         assertThat(response.statusCode()).isEqualTo(302);
         assertThat(response.headers().firstValue(HttpHeaders.LOCATION)).hasValueSatisfying(value ->

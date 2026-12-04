@@ -10,13 +10,13 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import java.io.IOException;
 
 /**
- * Sends a signed-in user to their home page: administrators to the admin dashboard, members to their own page.
+ * Sends a signed-in user to their home page: administrators to the admin dashboard, members to the site home page (with their profile card).
  * Members never land in the admin area.
  */
 public class LandingPageSuccessHandler implements AuthenticationSuccessHandler {
 
     public static final String ADMIN_HOME = "/admin/dashboard";
-    public static final String MEMBER_HOME = "/my/profile";
+    public static final String MEMBER_HOME = "/";
 
     private final RedirectStrategy redirects = new DefaultRedirectStrategy();
 

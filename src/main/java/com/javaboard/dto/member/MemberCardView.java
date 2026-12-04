@@ -1,0 +1,18 @@
+package com.javaboard.dto.member;
+
+import java.util.List;
+
+/**
+ * The signed-in account as the site header and sidebar show it.
+ *
+ * @param nickname the profile nickname, or the username for accounts without a profile (e.g. the seeded admin)
+ * @param groups   the member's active groups
+ * @param admin    whether the account is an administrator (links to the admin portal instead of the member page)
+ */
+public record MemberCardView(String username, String nickname, List<MemberGroupView> groups, boolean admin) {
+
+    /** The first letter of the nickname, for the round avatar. */
+    public String initial() {
+        return nickname.isEmpty() ? "?" : nickname.substring(0, nickname.offsetByCodePoints(0, 1)).toUpperCase(java.util.Locale.ROOT);
+    }
+}

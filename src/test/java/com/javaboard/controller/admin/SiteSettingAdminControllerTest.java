@@ -74,7 +74,7 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
         String key = "site.ui-test";
         var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
         try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
-            assertThat(client.send(htmlRequest("/").build(), HttpResponse.BodyHandlers.ofString()).statusCode())
+            assertThat(client.send(htmlRequest("/my/profile").build(), HttpResponse.BodyHandlers.ofString()).statusCode())
                     .isEqualTo(302);
             login(client, "test-admin");
 

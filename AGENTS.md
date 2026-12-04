@@ -29,12 +29,13 @@
   - 계정: `service/member/AccountService`(users+user_profiles 생성, 아이디·이메일·닉네임 중복 확인, 이메일·닉네임·비밀번호 변경, 비밀번호 확인)
   - 회원: 조회는 `MemberQueryService`, 관리자 변경은 `MemberAdminService`, 회원 본인(가입·정보 수정·탈퇴)은 `MemberSelfService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
   - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`
+  - 공개·회원 화면 컨트롤러: `@SitePage`(`SiteLayoutAdvice`가 로그인 카드 `siteMember`·서비스 시간대·저작권 연도 제공), 로그인 계정 카드는 `MemberCardService`
   - 감사: 기록은 `service/audit/AuditRecorder`(`recordAdminAction`, 회원 본인 작업은 `recordMemberAction` 등), 화면 조회는 `AuditLogQueryService`
   - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
-  - 공통 레이아웃: `admin/layout.html`(관리자), `site/layout.html`(공개·회원 화면)
-  - 공개·회원 화면 폼 조각: `site/form.html`(`field`, `globalErrors`, `submit`)
+  - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음)
+  - 공개·회원 화면 조각: `fragments/head.html`, `header.html`(메뉴·햄버거), `sidebar.html`(로그인/프로필 카드), `footer.html`, `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `submit`)
   - 조각: `admin/pagination.html`, `admin/badges.html`, `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)

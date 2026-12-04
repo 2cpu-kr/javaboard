@@ -157,9 +157,9 @@ public abstract class WebIntegrationTest {
         assertThat(loginRedirect(client, username, password)).isEqualTo("/admin/dashboard");
     }
 
-    /** Signs a member in with the login form; fails unless it lands on the member's own page. */
+    /** Signs a member in with the login form; fails unless it lands on the site home page. */
     protected void loginMember(HttpClient client, String username, String password) throws IOException, InterruptedException {
-        assertThat(loginRedirect(client, username, password)).isEqualTo("/my/profile");
+        assertThat(loginRedirect(client, username, password)).isEqualTo("/");
     }
 
     /** Asserts an RFC 9457 problem answer and returns it for further checks. */

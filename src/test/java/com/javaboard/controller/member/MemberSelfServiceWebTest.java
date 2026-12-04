@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -89,6 +90,36 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
                 "max-w-md", "w-full", "mx-auto", "px-4", "sm:px-6", "py-3", "text-base", "/site-ui/site-");
         var login = get(browser(), "/login");
         assertThat(login.body()).contains("href=\"/register\"");
+    }
+
+    /** The input tag of a field, and the label that comes before it. */
+    private static String labelAndInput(String html, String id) {
+        var matcher = java.util.regex.Pattern.compile("<label for=\"" + id + "\".*?<input[^>]*id=\"" + id + "\"[^>]*>",
+                java.util.regex.Pattern.DOTALL).matcher(html);
+        assertThat(matcher.find()).as(id).isTrue();
+        return matcher.group();
+    }
+
+    @Test
+    void requiredFieldsAreMarkedWithARedStarAndForScreenReaders() throws Exception {
+        var register = get(browser(), "/register").body();
+        assertThat(register).contains("표시는 필수 입력 항목입니다.");
+        for (var id : List.of("username", "password", "passwordConfirm", "nickname", "email")) {
+            assertThat(labelAndInput(register, id)).contains("class=\"required-mark", "(필수)", "aria-required=\"true\"");
+        }
+        // Hints sit right under their input and are read out with it.
+        assertThat(labelAndInput(register, "username")).contains("aria-describedby=\"username-hint\"");
+        assertThat(register).contains("id=\"username-hint\"");
+
+        registered("self-required");
+        var client = signedIn("self-required", PASSWORD);
+        var profile = get(client, "/my/profile").body();
+        for (var id : List.of("nickname", "email", "currentPassword")) {
+            assertThat(labelAndInput(profile, id)).as(id).contains("required-mark", "aria-required=\"true\"");
+        }
+        for (var id : List.of("newPassword", "newPasswordConfirm")) {
+            assertThat(labelAndInput(profile, id)).as(id).doesNotContain("required-mark", "aria-required");
+        }
     }
 
     @Test
@@ -163,7 +194,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
     }
 
     @Test
-    void membersLandOnTheirOwnPageAndNeverInTheAdminArea() throws Exception {
+    void membersReachTheirOwnPageButNeverTheAdminArea() throws Exception {
         registered("self-landing");
         var client = signedIn("self-landing", PASSWORD);
 
@@ -230,7 +261,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         assertThat(get(editor, "/my/profile").statusCode()).isEqualTo(200);
         assertThat(location(get(other, "/my/profile"))).isEqualTo("/login");
         assertThat(loginRedirect(browser(), "self-password", PASSWORD)).isEqualTo("/login?error=true");
-        assertThat(loginRedirect(browser(), "self-password", NEW_PASSWORD)).isEqualTo("/my/profile");
+        assertThat(loginRedirect(browser(), "self-password", NEW_PASSWORD)).isEqualTo("/");
 
         var mismatch = new LinkedHashMap<>(fields);
         mismatch.put("currentPassword", NEW_PASSWORD);

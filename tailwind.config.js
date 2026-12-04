@@ -2,6 +2,8 @@
 module.exports = {
     content: [
         './src/main/resources/templates/admin/**/*.html',
+        // The required-field mark and note are shared with the site pages.
+        './src/main/resources/templates/fragments/form.html',
         './src/main/resources/static/admin/**/*.js',
         // Badge colors kept in Java (AuditActionBadges). Its Java keywords add one unused rule (.static).
         './src/main/java/**/*Badges.java',

@@ -16,8 +16,9 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The member journey in headless Chromium on a small phone (360px, touch) and on a desktop screen: sign up, sign in,
- * change the profile, withdraw through the dialog, and the blocked sign-in afterwards. Checks that nothing scrolls
+ * The member journey in headless Chromium on a small phone (360px, touch) and on a desktop screen: sign up, sign in
+ * (landing on the home page), open the member page from the sidebar card, change the profile, withdraw through the
+ * dialog, and the blocked sign-in afterwards. Checks that nothing scrolls
  * sideways and that inputs and buttons are tall enough to tap. Screenshots go to build/browser-screenshots.
  * Opt-in, like every {@link BrowserTestSupport} test.
  */
@@ -63,6 +64,10 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         page.locator("#username").fill(username);
         page.locator("#password").fill(PASSWORD);
         page.locator("button[type=submit]").click();
+        // Members land on the home page, whose sidebar card leads to their own page.
+        page.waitForURL(url -> url.endsWith(":" + port + "/"));
+        assertThat(page.locator("#profile-card .profile-nickname")).hasText(username + "-nick");
+        page.locator("#profile-card a[href='/my/profile']").click();
         page.waitForURL("**/my/profile");
         expectFitsTheScreen(screen + "-profile");
         assertThat(page.locator("#nickname")).hasValue(username + "-nick");
@@ -107,12 +112,15 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator(".login-error")).isVisible();
     }
 
-    /** No sideways scrolling, and every visible input and button is at least 44px tall (touch target). */
+    /**
+     * No sideways scrolling, and every visible input and button of the page's forms is at least 44px tall (touch
+     * target). The desktop header's menu links are smaller on purpose; on phones the header has the 44px hamburger.
+     */
     private void expectFitsTheScreen(String name) {
         screenshot(name);
         assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
                 .as(name + ": no horizontal scroll").isTrue();
-        var controls = page.locator("input:visible:not([type=hidden]), button:visible");
+        var controls = page.locator("main input:visible:not([type=hidden]), main button:visible, #menu-toggle:visible");
         for (int i = 0; i < controls.count(); i++) {
             var box = controls.nth(i).boundingBox();
             assertThat(box.height).as(name + ": height of control " + i).isGreaterThanOrEqualTo(44);

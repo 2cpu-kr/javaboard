@@ -1,0 +1,163 @@
+package com.javaboard.controller.site;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserGroup;
+import com.javaboard.domain.member.UserGroupMember;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.member.UserGroupRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.settings.ServiceTimeZone;
+import com.javaboard.support.WebIntegrationTest;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Controller;
+import org.springframework.util.ClassUtils;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Year;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The home page put together from the site layout and its fragments (header, sidebar, footer), and the sidebar card
+ * switching from the login card to the profile card once signed in. Usernames start with "home-".
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class HomePageWebTest extends WebIntegrationTest {
+
+    private static final String PASSWORD = "Home!pass1";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private UserGroupRepository groupRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private ServiceTimeZone serviceTimeZone;
+
+    @Autowired
+    private ApplicationContext context;
+
+    @BeforeAll
+    void seedAccounts() {
+        if (userRepository.findByUsername("home-member").isPresent()) {
+            return;
+        }
+        transactionTemplate.executeWithoutResult(status -> {
+            var member = userRepository.save(new User("home-member", passwordEncoder.encode(PASSWORD)));
+            entityManager.persist(new UserProfile(member, "홈회원"));
+            var active = groupRepository.save(new UserGroup("HOME_ACTIVE", "홈활성그룹", null));
+            var inactive = new UserGroup("HOME_OFF", "홈비활성그룹", null);
+            inactive.setIsActive(false);
+            groupRepository.save(inactive);
+            entityManager.persist(new UserGroupMember(member, active));
+            entityManager.persist(new UserGroupMember(member, inactive));
+            adminUserRepository.save(new AdminUser(
+                    userRepository.save(new User("home-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
+        });
+    }
+
+    @Test
+    void theHomePageIsOpenAndAssembledFromTheLayoutAndItsFragments() throws Exception {
+        var page = get(browser(), "/");
+        assertThat(page.statusCode()).isEqualTo(200);
+        var html = page.body();
+        // Header, then the content and the sidebar in the two-column grid, then the footer, in one document.
+        assertThat(html).containsSubsequence("<html lang=\"ko\">", "<meta name=\"viewport\"", "/site-ui/site-",
+                "/site-ui/header-", "id=\"site-header\"", "id=\"menu-toggle\"", "id=\"mobile-menu\"",
+                "grid-cols-1", "lg:grid-cols-4", "lg:col-span-3", "id=\"recent-posts\"", "id=\"board-widgets\"",
+                "lg:col-span-1", "id=\"site-sidebar\"", "id=\"site-footer\"");
+        assertThat(html).containsOnlyOnce("<html").containsOnlyOnce("<body").containsOnlyOnce("id=\"site-header\"");
+        assertThat(html.split("class=\"board-widget ", -1)).hasSize(5);
+        assertThat(html).contains("md:grid-cols-2");
+    }
+
+    @Test
+    void visitorsSeeTheLoginCardWithSignUp() throws Exception {
+        var html = get(browser(), "/").body();
+        assertThat(html).contains("id=\"login-card\"", "href=\"/login\"", "javaboard 로그인", "href=\"/register\"",
+                "아이디·비밀번호 찾기").doesNotContain("id=\"profile-card\"", "action=\"/logout\"");
+    }
+
+    @Test
+    void signedInMembersSeeTheirProfileCardWithActiveGroups() throws Exception {
+        var client = browser();
+        loginMember(client, "home-member", PASSWORD);
+        var html = get(client, "/").body();
+        assertThat(html).contains("id=\"profile-card\"", "홈회원", "home-member", "홈활성그룹", "href=\"/my/profile\"",
+                "action=\"/logout\"").doesNotContain("id=\"login-card\"", "홈비활성그룹", "href=\"/admin/dashboard\"");
+    }
+
+    @Test
+    void administratorsSeeTheAdminPortalInsteadOfTheMemberPage() throws Exception {
+        var client = browser();
+        login(client, "home-admin", PASSWORD);
+        var html = get(client, "/").body();
+        // No profile row: the card falls back to the username.
+        assertThat(html).contains("id=\"profile-card\"", "home-admin", "관리자 포털", "href=\"/admin/dashboard\"")
+                .doesNotContain("href=\"/my/profile\"", "id=\"login-card\"");
+    }
+
+    @Test
+    void signingOutBringsTheLoginCardBack() throws Exception {
+        var client = browser();
+        loginMember(client, "home-member", PASSWORD);
+        assertThat(get(client, "/").body()).contains("id=\"profile-card\"");
+        var logout = submitForm(client, "/", "/logout", Map.of());
+        assertThat(logout.statusCode()).isEqualTo(302);
+        assertThat(get(client, "/").body()).contains("id=\"login-card\"").doesNotContain("id=\"profile-card\"");
+    }
+
+    @Test
+    void theFooterShowsTheServiceTimeZoneAndYearButNoServerDetails() throws Exception {
+        var html = get(browser(), "/").body();
+        var zone = serviceTimeZone.zone();
+        assertThat(html).contains("서비스 시간대 <span>" + zone.getId() + "</span>", "&copy; <span>" + Year.now(zone) + "</span>",
+                "이용약관", "개인정보처리방침");
+        assertThat(html).doesNotContainIgnoringCase("tomcat").doesNotContain("Java 25", System.getProperty("os.name"));
+    }
+
+    @Test
+    void everySitePageControllerIsMarkedSoItGetsTheLayoutValues() {
+        var pages = context.getBeansWithAnnotation(Controller.class).values().stream()
+                .map(bean -> ClassUtils.getUserClass(bean.getClass()))
+                .filter(type -> type.getPackageName().startsWith("com.javaboard.controller"))
+                .filter(type -> !type.getPackageName().startsWith("com.javaboard.controller.admin"))
+                .filter(type -> !type.isAnnotationPresent(RestController.class))
+                .toList();
+        assertThat(pages).hasSizeGreaterThanOrEqualTo(3)
+                .allSatisfy(type -> assertThat(type.isAnnotationPresent(SitePage.class)).as(type.getName()).isTrue());
+    }
+
+    @Test
+    void theFormPagesShareTheHeaderAndFooter() throws Exception {
+        var html = get(browser(), "/register").body();
+        assertThat(html).containsSubsequence("id=\"site-header\"", "회원가입", "id=\"site-footer\"")
+                .doesNotContain("id=\"site-sidebar\"");
+    }
+}
