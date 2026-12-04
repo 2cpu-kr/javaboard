@@ -14,6 +14,7 @@ src/main/resources/application.yml은 아래 환경변수를 사용합니다.
 - SPRING_DATASOURCE_URL (기본값: jdbc:postgresql://127.0.0.1:5432/app_db)
 - SPRING_DATASOURCE_USERNAME (기본값: app_user)
 - SPRING_DATASOURCE_PASSWORD
+- JAVABOARD_STORAGE_TIME_ZONE (선택, 기본값: Asia/Seoul) — DB `TIMESTAMP` 컬럼에 저장하는 시각의 시간대. 서버 시간대와 무관하며, 잘못된 시간대 ID면 기동이 실패합니다. 데이터가 있는 DB에서 바꾸면 기존 행을 먼저 변환해야 합니다.
 
 빈 PostgreSQL DB를 준비한 뒤 앱을 기동하면 Flyway가 `src/main/resources/db/migration`의
 마이그레이션을 적용하고, Hibernate가 스키마를 검증합니다(`ddl-auto=validate`).

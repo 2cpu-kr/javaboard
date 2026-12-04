@@ -53,6 +53,12 @@ springdoc:
     csrf:
       enabled: true
 
+javaboard:
+  storage:
+    # Time zone of the wall-clock times stored in TIMESTAMP columns (not the server's zone). Asia/Seoul matches the
+    # rows written so far; changing it on a database with data needs those rows converted. See StorageTimeZone.
+    time-zone: ${JAVABOARD_STORAGE_TIME_ZONE:Asia/Seoul}
+
 logging:
   level:
     # SecurityConfig builds the DaoAuthenticationProvider itself (behind the sign-in attempt limit), which this

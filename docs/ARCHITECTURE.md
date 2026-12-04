@@ -19,4 +19,5 @@
 
 ## 운영 원칙
 - 민감한 DB 접속 정보는 환경변수(`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`)로 주입
+- 시간대: DB 저장 시각은 `JAVABOARD_STORAGE_TIME_ZONE`(기본 `Asia/Seoul`, `config/StorageTimeZone`), 화면 표시 시각은 사이트 설정 `site.time_zone`(`DisplayTime`). 둘 다 서버 시간대와 무관
 - 코드 작성·수정·테스트는 AI 코딩 도구(Claude Code)가 이 저장소 기준으로 수행하고, 스키마·도메인 정책·작업 단위는 설계 문서 기준으로 협의 후 반영

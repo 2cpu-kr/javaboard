@@ -32,6 +32,7 @@
 - 감사 로그 전체 건수(페이지 번호, 대시보드 "전체 감사 로그")는 30초 동안 재사용하므로 최대 30초 늦게 반영될 수 있음. 목록의 행 자체는 항상 최신(`javaboard.admin.audit-total-cache-ttl`)
 - 목록 건수 설정(`admin.page_size`)은 60초 동안 메모리에 두고, 설정 화면에서 저장하면 즉시 반영(다른 서버 인스턴스는 최대 60초 뒤, `javaboard.admin.page-size-cache-ttl`)
 - 화면·API에 보이는 시각(`yyyy-MM-dd HH:mm:ss`)은 서버 시간대가 아니라 서비스 시간대(`site.time_zone`, 기본 `Asia/Seoul`) 기준. 저장 시 올바른 시간대 ID(`Asia/Seoul`, `UTC`, `+09:00` 등)만 허용하고, 60초 캐시이지만 설정 화면에서 저장하면 즉시 반영(`javaboard.site.time-zone-cache-ttl`)
+- DB에 저장하는 시각은 화면용 서비스 시간대와 별개인 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 `Asia/Seoul`) 기준. 서버 시간대가 바뀌어도 저장·조회 시각이 어긋나지 않음. 잘못된 시간대 ID면 기동 실패
 - 모든 페이지의 문서 언어(`<html lang>`)는 사이트 설정 `site.language`(기본 `ko`). BCP 47 언어 태그(`ko`, `en`, `en-US` 등)만 저장되고 표준 표기로 바뀜. 60초 캐시이지만 설정 화면에서 저장하면 즉시 반영(`javaboard.site.language-cache-ttl`)
 - 앱이 아는 설정(목록 건수·포인트 사용·시간대·문서 언어 등)은 저장 시 검증하고 정해진 값 유형으로 저장(클라이언트가 보낸 유형은 무시): `admin.page_size`는 1~100 정수, `point.enabled`는 true/false(소문자로 저장). 그 밖의 키는 입력한 값·유형 그대로 저장
 - 사이트 설정은 `site_settings` 키-값 테이블로 관리하며 초기 시드는 앱 기동 시 멱등하게 처리

@@ -1,0 +1,34 @@
+시간 정보를 서버의 시간이 아닌, 환경에서 설정한 타임존의 시간으로 저장해줘.
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- DB에 저장하는 시각을 서버(JVM) 시간대가 아니라 환경변수 `JAVABOARD_STORAGE_TIME_ZONE`(설정 키 `javaboard.storage.time-zone`, 기본 `Asia/Seoul`)의 벽시계 시각으로 저장·조회하도록 변경
+  - 시각 컬럼은 시간대 없는 `TIMESTAMP` 그대로(스키마·엔티티 변경 없음)
+  - `StorageTimeZone`(Hibernate 설정 커스터마이저)이 `hibernate.jdbc.time_zone`을 이 시간대로 설정하고, `Instant` 필드를 일반 TIMESTAMP로 바인딩(`hibernate.type.preferred_instant_jdbc_type=TIMESTAMP`)
+  - 이전에는 `Instant`가 UTC 타입으로 바인딩되어 DB(세션) 시간대, 즉 서버 시간대로 저장됐고 `hibernate.jdbc.time_zone`만으로는 바뀌지 않음(확인함)
+  - 잘못된 시간대 ID(`KST`, 빈 값 등)는 기동 실패. Hibernate는 잘못된 값을 GMT로 조용히 바꾸기 때문
+- 기본값 Asia/Seoul은 지금까지 서버(KST)에서 저장된 행과 같아 기존 데이터 변환 불필요. 데이터가 있는 DB에서 바꾸려면 기존 행을 먼저 변환해야 함(문서에 기록)
+- 화면 표시 시간대(`site.time_zone`, `DisplayTime`)는 그대로이며 저장 시간대와 별개
+
+## 변경 파일
+- 추가: `src/main/java/com/javaboard/config/StorageTimeZone.java`
+- 수정: `src/main/resources/application.yml`(`javaboard.storage.time-zone`)
+- 테스트 추가: `src/test/java/com/javaboard/config/StorageTimeZoneTest.java`(시간대 검증, Hibernate 설정, 기본값, 다른 시간대로 저장한 원시 컬럼 값 확인), `src/test/java/com/javaboard/support/StoredTimeCheck.java`(H2·PostgreSQL 공통 저장 값 검사)
+- 테스트 수정: `src/test/java/com/javaboard/db/PostgresFlywayMigrationTest.java`(실제 PostgreSQL에서 저장 값 검사)
+- 문서: `CLAUDE.md`, `README.md`(환경변수), `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 재사용·분리한 공통 코드
+- 재사용: `ServiceTimeZone.parse`(시간대 ID 규칙 — 서비스 시간대 설정과 같은 규칙으로 검증)
+- 새로 분리: `support/StoredTimeCheck`(H2 테스트와 PostgreSQL 테스트가 같은 저장 값 검사를 공유)
+
+## 테스트 결과
+- `./gradlew test`: 총 207개 — 200개 PASS, 7개 SKIP(opt-in: PostgreSQL 3개·브라우저 4개)
+- `PostgresFlywayMigrationTest`(실제 PostgreSQL): 3개 PASS — 저장 시간대 Pacific/Kiritimati(UTC+14)에서 원시 컬럼 값이 그 시간대 시각인지 확인
+- 설정을 빼고 돌리면 저장 값 검사가 실패함을 확인(서버 시간 12:04 저장, 기대값 17:04)
+- 개발 서버 재기동(기본 Asia/Seoul) 후 `/login` 200, 기동 오류 없음
+
+## 확인하지 못한 것·남은 일
+- 저장 시간대를 바꿔야 할 때 기존 행 변환 절차는 없음(지금은 필요 없음)
+- 직접 SQL로 행을 넣을 때 컬럼 `DEFAULT CURRENT_TIMESTAMP`는 DB 세션 시간대를 따름(앱 코드는 모두 Java에서 시각을 넣음)
+- MariaDB/MySQL에서는 확인하지 않음
+- 브라우저 테스트는 화면·스크립트 변경이 없어 돌리지 않음

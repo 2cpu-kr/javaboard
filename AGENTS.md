@@ -11,6 +11,10 @@
 4. 감사 필드: created_at, updated_at은 엔티티의 @PrePersist / @PreUpdate로 관리합니다.
 5. 작업 단위: 한 번에 너무 넓은 범위(예: 전체 CRUD + 컨트롤러 + 보안 설정 한 번에)를 바꾸지 말고, 요청한 단위(예: Repository, 시드 로더, 서비스)에 집중하세요.
 6. 확장성·모듈화·중복 방지: 모든 개발·수정에 아래 "코드 구조와 재사용" 규칙을 적용합니다.
+7. 시각 기록은 서버 시간대와 무관하게: 서버가 서비스 지역과 다른 시간대에 있을 수 있으므로(예: 서버는 미국, 서비스는 한국) 모든 시각·날짜는 환경설정에서 지정한 시간대 기준으로 저장합니다.
+   - 저장 시간대: `JAVABOARD_STORAGE_TIME_ZONE`(`config/StorageTimeZone`, 기본 `Asia/Seoul`). 화면 표시는 서비스 시간대(`DisplayTime`)
+   - 시각은 `Instant.now()`로 넣고, 날짜는 `LocalDate.now(storageTimeZone.zone())`처럼 시간대를 명시
+   - 서버 시간대를 쓰는 `LocalDate.now()`·`LocalDateTime.now()`(인자 없음), `ZoneId.systemDefault()`, `new Date()`, `Calendar.getInstance()`, SQL/JPQL의 `CURRENT_TIMESTAMP`·`CURRENT_DATE`는 쓰지 않음(`ServerTimeZoneUsageTest`가 검사)
 
 ## 코드 구조와 재사용
 새 코드를 쓰기 전에 이미 있는 공통 코드를 찾아 쓰고, 같은 코드를 두 번째로 쓰게 되면 그때 공통으로 분리합니다.
@@ -20,7 +24,7 @@
   - 상수·enum: `AuditAction`(+ `AuditActionBadges`), `MemberStatus`·`AdminRole`(엔티티에 enum으로 저장), `AdminRoles`(애너테이션용 문자열)
   - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호 규칙과 메시지)
   - 페이징: `dto/common/PageNavigation`
-  - 시각 표시: `service/settings/DisplayTime`(서비스 시간대)
+  - 시각 표시: `service/settings/DisplayTime`(서비스 시간대), 저장 시간대: `config/StorageTimeZone`
   - 설정: 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음
   - 계정 생성: `service/member/AccountService`(users+user_profiles 생성, 아이디·이메일·닉네임 중복 확인)
   - 회원: 조회는 `MemberQueryService`, 변경은 `MemberAdminService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
@@ -38,7 +42,7 @@
     - `notice.js`: `adminNotice.show`/`reloadWith`
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트
-  - `support/WebIntegrationTest`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미
+  - `support/WebIntegrationTest`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(소스 규칙 검사는 `support/SourceRules`)
 
 ### 규칙
 1. 복사·붙여넣기 금지: 다른 파일의 코드 블록(대략 5줄 이상)을 그대로 옮겨 쓰지 않습니다.

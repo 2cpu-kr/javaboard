@@ -1,0 +1,27 @@
+이후에도 모든 작업을 할때, 시간의 기록은 서버의 시간이 아닌, 환경설정에서 지정한 timezone의 시간으로 저장해줘. 서버는 미국에 있는데, 서비스는 한국에서 하는 경우 등의 이유 때문이야
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 앞으로의 모든 작업에 적용할 규칙 추가: 시각·날짜는 서버 시간대가 아니라 환경설정 시간대(`JAVABOARD_STORAGE_TIME_ZONE`, `StorageTimeZone`, 기본 Asia/Seoul)로 기록
+  - `AGENTS.md` 핵심 제약 7번: 이유(서버는 미국, 서비스는 한국 등), 시각은 `Instant.now()`, 날짜는 `LocalDate.now(storageTimeZone.zone())`처럼 시간대 명시, 금지 API 목록
+  - `CLAUDE.md` Time zone 항목에 같은 규칙
+- 규칙을 테스트로 강제: `ServerTimeZoneUsageTest`가 `src/main/java`에서 서버 시간대를 쓰는 코드를 찾으면 실패
+  - 인자 없는 `LocalDate.now()`·`LocalDateTime.now()`·`ZonedDateTime.now()` 등, `ZoneId.systemDefault()`, `TimeZone.getDefault()`, `Clock.systemDefaultZone()`, `new Date()`, `Calendar.getInstance()`, SQL/JPQL `CURRENT_TIMESTAMP`·`CURRENT_DATE`·`LOCALTIMESTAMP`
+  - 규칙이 잡아야 할 것과 잡지 말아야 할 것(`Instant.now()`, 시간대를 준 `LocalDate.now(zone)`)도 확인
+- 현재 애플리케이션 코드에는 서버 시간대를 쓰는 곳이 없음(검사 통과). 날짜만 저장하는 `visit_date`·`stat_date`는 아직 값을 만드는 코드가 없음
+
+## 변경 파일
+- `AGENTS.md`, `CLAUDE.md`, `docs/prompts/README.md`
+- 추가: `src/test/java/com/javaboard/config/ServerTimeZoneUsageTest.java`, `src/test/java/com/javaboard/support/SourceRules.java`
+- 수정: `src/test/java/com/javaboard/config/TemplateContentSecurityPolicyTest.java`(공통 도우미 사용)
+
+## 재사용·분리한 공통 코드
+- 새로 분리: `support/SourceRules`(소스 파일 줄 단위 금지 패턴 검사 — CSP 템플릿 검사에 있던 코드를 옮겨 두 검사가 함께 사용)
+- 재사용: `config/StorageTimeZone`(저장 시간대)
+
+## 테스트 결과
+- `./gradlew test`: 총 209개 — 202개 PASS, 7개 SKIP(opt-in: PostgreSQL 3개·브라우저 4개)
+
+## 남은 일
+- 방문 기록·일별 통계 구현 시 날짜 기준 시간대(저장 시간대 또는 서비스 시간대) 결정
+- 마이그레이션 V1의 `DEFAULT CURRENT_TIMESTAMP`는 적용된 마이그레이션이라 그대로 둠(앱은 항상 Java에서 시각을 넣음)

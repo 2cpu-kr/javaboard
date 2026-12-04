@@ -1,15 +1,14 @@
 package com.javaboard.config;
 
+import com.javaboard.support.SourceRules.Rule;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
+import static com.javaboard.support.SourceRules.matches;
+import static com.javaboard.support.SourceRules.violations;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -35,12 +34,6 @@ class TemplateContentSecurityPolicyTest {
             new Rule("on* handler in generated HTML (use addEventListener)", "\\son[a-z]+=[\"']"),
             new Rule("eval or string code", "\\beval\\(|new Function\\("));
 
-    private record Rule(String description, String regex) {
-        Pattern pattern() {
-            return Pattern.compile(regex, Pattern.CASE_INSENSITIVE);
-        }
-    }
-
     @Test
     void templatesHaveNoInlineScriptsStylesOrUnhashedAssets() throws IOException {
         assertThat(violations(TEMPLATES, ".html", TEMPLATE_RULES)).isEmpty();
@@ -62,27 +55,5 @@ class TemplateContentSecurityPolicyTest {
         assertThat(matches(TEMPLATE_RULES, "<script th:src=\"@{x}\" src=\"https://cdn.example.com/x.js\"></script>")).isTrue();
         assertThat(matches(SCRIPT_RULES, "row.innerHTML = '<td style=\"x\">'")).isTrue();
         assertThat(matches(SCRIPT_RULES, "button.addEventListener('click', go)")).isFalse();
-    }
-
-    private static boolean matches(List<Rule> rules, String text) {
-        return rules.stream().anyMatch(rule -> rule.pattern().matcher(text).find());
-    }
-
-    private static List<String> violations(Path root, String extension, List<Rule> rules) throws IOException {
-        assertThat(root).isDirectory();
-        var found = new ArrayList<String>();
-        try (Stream<Path> files = Files.walk(root)) {
-            for (var file : files.filter(path -> path.toString().endsWith(extension)).sorted().toList()) {
-                var lines = Files.readAllLines(file);
-                for (int i = 0; i < lines.size(); i++) {
-                    for (var rule : rules) {
-                        if (rule.pattern().matcher(lines.get(i)).find()) {
-                            found.add(file + ":" + (i + 1) + " " + rule.description() + ": " + lines.get(i).strip());
-                        }
-                    }
-                }
-            }
-        }
-        return found;
     }
 }

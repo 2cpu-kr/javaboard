@@ -1,6 +1,8 @@
 package com.javaboard.db;
 
+import com.javaboard.repository.member.UserRepository;
 import com.javaboard.support.SessionStoreCheck;
+import com.javaboard.support.StoredTimeCheck;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -13,6 +15,7 @@ import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(properties = {
         "spring.flyway.enabled=true",
         "spring.flyway.create-schemas=true",
-        "spring.jpa.hibernate.ddl-auto=validate"
+        "spring.jpa.hibernate.ddl-auto=validate",
+        // A zone far from the JVM's, so the stored-time check sees whether the storage zone is applied.
+        "javaboard.storage.time-zone=Pacific/Kiritimati"
 })
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PostgresFlywayMigrationTest {
@@ -46,6 +51,9 @@ class PostgresFlywayMigrationTest {
     @Autowired
     private JdbcIndexedSessionRepository sessions;
 
+    @Autowired
+    private UserRepository users;
+
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
         String url = System.getenv("JAVABOARD_PG_TEST_URL");
@@ -60,6 +68,11 @@ class PostgresFlywayMigrationTest {
     @AfterAll
     void dropSchema() {
         jdbcTemplate.execute("DROP SCHEMA IF EXISTS " + SCHEMA + " CASCADE");
+    }
+
+    @Test
+    void timestampsAreStoredAsWallTimeOfTheStorageTimeZone() {
+        StoredTimeCheck.storesWallTimeIn(ZoneId.of("Pacific/Kiritimati"), users, jdbcTemplate, "pg-storage-zone-user");
     }
 
     @Test
