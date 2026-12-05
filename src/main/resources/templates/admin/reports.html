@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'reports')}">
+<head>
+    <title>신고 관리 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/reports-ui/reports.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+      th:with="listUrl=${boardId == null} ? '/admin/reports' : '/admin/reports?board=' + ${boardId}">
+    <div class="mx-auto max-w-6xl space-y-6">
+        <header>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">신고 관리</h1>
+            <p class="mt-1 text-sm text-slate-500">신고를 쓰는 게시판(게시판 관리에서 "신고 사용")에서 회원이 글·댓글을 신고한 내역입니다.
+                신고만으로 글이 숨겨지지는 않으며, 필요하면 글을 열어 직접 처리하세요.</p>
+        </header>
+
+        <!--/* The reasons members pick from (site setting report.reasons); reports.js saves them through PUT /api/admin/reports/reasons. */-->
+        <form id="reasons-form" class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="space-y-2 px-5 py-5">
+                <label for="reasons" class="text-sm font-semibold text-slate-900">신고 항목</label>
+                <p id="reasons-help" class="text-xs leading-5 text-slate-500">회원이 신고할 때 고르는 항목입니다. 한 줄에 하나씩, 보이는 순서대로 입력하세요.
+                    "<span th:text="${other}">기타</span>"는 항상 마지막에 따로 표시되고, 고르면 사유를 꼭 입력해야 합니다. 이미 접수된 신고의 항목은 바뀌지 않습니다.</p>
+                <textarea id="reasons" name="reasons" rows="8" th:text="${reasons}" aria-describedby="reasons-help"
+                          class="block w-full max-w-xl resize-y rounded-md border border-slate-300 px-3 py-2 text-sm leading-6 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+                <p class="text-xs text-slate-500"><span id="reason-count" th:text="${reasonCount}">0</span>개 / <span th:text="${maxReasons}">20</span>개</p>
+            </div>
+            <div class="space-y-3 border-t border-slate-200 px-5 py-4">
+                <div th:replace="~{admin/dialogs :: errors('reasons-errors')}"></div>
+                <div class="flex justify-end">
+                    <button type="submit"
+                            class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">저장</button>
+                </div>
+            </div>
+        </form>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
+            <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                <div>
+                    <h2 id="list-title" class="text-base font-semibold text-slate-900">신고 내역</h2>
+                    <p class="mt-0.5 text-sm text-slate-500">
+                        총 <span class="report-total" th:text="${reports.totalElements}">0</span>건,
+                        <span th:text="${nav.total == 0 ? 0 : nav.current}">1</span> / <span th:text="${nav.total}">1</span> 페이지
+                    </p>
+                </div>
+                <form method="get" th:action="@{/admin/reports}" class="flex items-end gap-2">
+                    <label class="text-sm"><span class="block text-xs font-medium text-slate-600">게시판</span>
+                        <select name="board" id="report-board"
+                                class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                            <option value="">전체 게시판</option>
+                            <option th:each="board : ${boards}" th:value="${board.id()}" th:text="|${board.groupName()} › ${board.name()}|"
+                                    th:selected="${board.id() == boardId}">게시판</option>
+                        </select>
+                    </label>
+                    <button type="submit" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">보기</button>
+                </form>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="신고 내역 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">신고 시각</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">게시판</th>
+                        <th scope="col" class="px-4 py-3">신고된 글 · 댓글</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">항목 · 사유</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">신고자</th>
+                    </tr>
+                    </thead>
+                    <tbody id="reports" class="divide-y divide-slate-100">
+                    <tr th:each="report : ${reports.content}" class="report-row align-top hover:bg-slate-50/60" th:attr="data-id=${report.id()}">
+                        <td class="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-slate-600" th:text="${report.reportedAt()}">2026-01-01 00:00:00</td>
+                        <td class="whitespace-nowrap px-4 py-3 text-slate-700" th:text="${report.board()}">자유게시판</td>
+                        <td class="min-w-[16rem] max-w-md px-4 py-3">
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="report-target inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600" th:text="${report.target()}">게시글</span>
+                                <span th:if="${report.targetCount() > 1}" class="report-count inline-flex rounded-full bg-rose-50 px-2 py-0.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200"
+                                      th:text="|신고 ${report.targetCount()}건|">신고 2건</span>
+                                <span th:if="${report.link() == null}" class="report-gone text-xs text-slate-400">(삭제됨)</span>
+                            </div>
+                            <a th:if="${report.link()}" th:href="${report.link()}" target="_blank" rel="noopener"
+                               class="report-summary mt-1 block break-words font-medium text-indigo-700 hover:underline" th:text="${report.summary()}">신고된 글</a>
+                            <span th:unless="${report.link()}" class="report-summary mt-1 block break-words text-slate-500" th:text="${report.summary()}">신고된 글</span>
+                            <span class="mt-0.5 block text-xs text-slate-500">글쓴이 <span class="report-author" th:text="${report.author()}">회원</span></span>
+                        </td>
+                        <td class="max-w-xs px-4 py-3">
+                            <span class="report-reason font-medium text-slate-800" th:text="${report.reason()}">스팸·광고</span>
+                            <p th:if="${report.detail()}" class="report-detail mt-0.5 whitespace-pre-wrap break-words text-xs text-slate-600" th:text="${report.detail()}">사유</p>
+                        </td>
+                        <td class="report-reporter whitespace-nowrap px-4 py-3 text-slate-700" th:text="${report.reporter()}">회원</td>
+                    </tr>
+                    <tr th:if="${reports.content.isEmpty()}">
+                        <td colspan="5" class="px-4 py-8 text-center text-slate-500">신고 내역이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:if="${nav.total > 1}" class="border-t border-slate-200 px-5 py-4">
+                <nav th:replace="~{admin/pagination :: pagination(${nav}, ${listUrl})}"></nav>
+            </div>
+        </section>
+        <noscript><p class="text-sm text-red-700">신고 항목을 저장하려면 JavaScript를 활성화하세요.</p></noscript>
+    </div>
+</main>
+</body>
+</html>

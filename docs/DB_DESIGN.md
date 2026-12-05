@@ -10,6 +10,7 @@
 - 쪽지(V13): `messages`, `message_blocks`
 - 현재 접속자(V14): `current_visitors`
 - 검색어 통계(V15): `search_logs`, `daily_search_stats`
+- 신고(V17): `board_reports`, `boards.use_report`
 - 추천·비추천(V16): `article_votes`, `boards.use_recommend`·`use_disrecommend`·`show_votes_in_list`, `articles.recommend_count`·`disrecommend_count`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
@@ -30,6 +31,7 @@
 - V14: 현재 접속자 `current_visitors`(방문자 키 PK `pk_current_visitors` — 회원 id 또는 비회원 IP+브라우저의 SHA-256 해시 64자라 IP·회원 id를 저장하지 않고 FK 없음, 마지막 요청 시각 `last_seen_at`, 인덱스 `idx_current_visitors_last_seen`). 허용시간 밖의 행은 앱이 주기적으로 삭제. `javaboard.presence.store=redis`이면 이 테이블 대신 Redis를 씀
 - V15: 게시판 검색 기록 `search_logs`(id, `board_id`, `search_field` — CHECK `ck_search_logs_field`로 TITLE_CONTENT·TITLE·CONTENT·AUTHOR만, `keyword` 50자(입력 그대로, 앞뒤 공백 제거), `is_member`, `created_at`, 인덱스 `idx_search_logs_created_at`; 회원 id·IP·브라우저 없음, FK 없음 — 게시판을 지워도 통계가 남음, 사이트 설정 `search.log_retention_days`일 지나면 앱이 삭제)와 날짜별 검색어 집계 `daily_search_stats`(PK `pk_daily_search_stats` = `stat_date`·`board_id`·`keyword`(소문자·공백 하나로 맞춘 값), `search_count` = 그날 그 게시판에서 그 검색어를 찾은 사람 수, 인덱스 `idx_daily_search_stats_board`; 수정 후 없으면 추가, 계속 보관). 글쓴이 검색은 `search_logs`에만 남음
 - V16: 추천·비추천. `boards`에 `use_recommend`·`use_disrecommend`·`show_votes_in_list`(BOOLEAN NOT NULL DEFAULT FALSE), `articles`에 `recommend_count`·`disrecommend_count`(INT NOT NULL DEFAULT 0, 투표와 같은 트랜잭션에서 증감). `article_votes`(PK `pk_article_votes` = `article_id`+`user_id` — 회원마다 글 하나에 한 표, `article_id` FK `fk_article_votes_article`, `user_id` FK `fk_article_votes_user`, `vote_type` VARCHAR(10) CHECK `ck_article_votes_type`로 UP·DOWN만, `created_at` — 마지막으로 누른 시각, 인덱스 `idx_article_votes_user`). 글을 지우면 그 투표도 지우고, 회원 완전 삭제 때 그 회원의 투표를 지우며 수를 줄임
+- V17: 신고. `boards.use_report`(BOOLEAN NOT NULL DEFAULT FALSE). `board_reports`(id, `board_id`, `article_id` — 글 또는 댓글이 달린 글, `target_type` CHECK `ck_board_reports_target`로 ARTICLE·COMMENT만, `target_id`, `target_author_id` FK `fk_board_reports_target_author` NULL 허용, `target_summary` 200자 — 신고 당시 제목·댓글 앞부분, `reporter_id` FK `fk_board_reports_reporter` NULL 허용, `reason` 50자 — 신고 당시 항목 문구, NULL이면 '기타', `detail` 500자, `created_at`; UNIQUE `uk_board_reports_once`(target_type, target_id, reporter_id) — 회원마다 한 번; 인덱스 `created_at`, `(board_id, created_at)`, `reporter_id`, `target_author_id`). 글·댓글에는 FK가 없어 지워져도 신고는 남고, 회원 완전 삭제 때 `reporter_id`·`target_author_id`는 NULL로. 신고 항목은 테이블 없이 사이트 설정 `report.reasons`(한 줄에 하나)
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 

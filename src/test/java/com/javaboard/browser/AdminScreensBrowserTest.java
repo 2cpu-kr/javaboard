@@ -2,6 +2,7 @@ package com.javaboard.browser;
 
 import com.javaboard.service.settings.SiteSettingChangedEvent;
 import com.javaboard.service.wordfilter.WordFilter;
+import com.javaboard.service.report.ReportReasons;
 import com.javaboard.service.wordfilter.WordFilterList;
 import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.User;
@@ -41,6 +42,9 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     private static final String SUPER_ADMIN = "browser-super";
     private static final byte[] ONE_PIXEL_PNG = java.util.Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    @Autowired
+    private ReportReasons reportReasons;
 
     @Autowired
     private WordFilter wordFilter;
@@ -405,6 +409,33 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("#search-total")).containsText("이 기간 검색 0회");
         screenshot("admin-search-stats");
         expectNoSidewaysScroll("admin-search-stats");
+    }
+
+    @Test
+    void reportReasonsAreSavedAndShownAsStored() {
+        try {
+            page.navigate("/admin/dashboard");
+            page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/reports']").click();
+            page.waitForURL("**/admin/reports");
+            assertThat(page.locator("#reasons")).hasValue(java.util.regex.Pattern.compile("스팸·광고"));
+            page.locator("#reasons").fill("가".repeat(51));
+            page.locator("#reasons-form button[type=submit]").click();
+            assertThat(page.locator("#reasons-errors")).containsText("50자 이하");
+
+            page.locator("#reasons").fill(" 광고 \n광고\n기타\n허위 사실");
+            page.locator("#reasons-form button[type=submit]").click();
+            expectNotice("신고 항목을 저장했습니다.");
+            assertThat(page.locator("#reasons")).hasValue("광고\n허위 사실");
+            assertThat(page.locator("#reason-count")).hasText("2");
+            assertThat(page.locator("#reports")).containsText("신고 내역이 없습니다.");
+            screenshot("admin-reports");
+            expectNoSidewaysScroll("admin-reports");
+        } finally {
+            var reasons = settingRepository.findById(ReportReasons.KEY).orElseThrow();
+            reasons.setSettingValue(String.join("\n", "스팸·광고", "욕설·비방", "음란·선정적인 내용", "개인정보 노출", "불법 정보", "도배"));
+            settingRepository.save(reasons);
+            reportReasons.onSaved(new SiteSettingChangedEvent(ReportReasons.KEY));
+        }
     }
 
     @Test

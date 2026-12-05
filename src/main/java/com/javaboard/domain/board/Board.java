@@ -51,6 +51,9 @@ public class Board {
     @Column(name = "show_votes_in_list", nullable = false)
     private Boolean showVotesInList = false;
 
+    @Column(name = "use_report", nullable = false)
+    private Boolean useReport = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -87,6 +90,7 @@ public class Board {
         this.useRecommend = settings.voting().recommend();
         this.useDisrecommend = settings.voting().disrecommend();
         this.showVotesInList = settings.voting().showInList();
+        this.useReport = settings.reports();
     }
 
     public Long getId() { return id; }
@@ -102,6 +106,8 @@ public class Board {
         return new BoardVoting(Boolean.TRUE.equals(useRecommend), Boolean.TRUE.equals(useDisrecommend),
                 Boolean.TRUE.equals(showVotesInList));
     }
+    /** Members may report its posts and comments. */
+    public boolean isReportable() { return Boolean.TRUE.equals(useReport); }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

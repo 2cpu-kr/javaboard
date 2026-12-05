@@ -1,0 +1,51 @@
+신고기능을 넣어줘. 관리자가 신고의 항목을 설정할 수 있게 해주고, 사요자가 게시글을 신고하면서 신고항목을 선택하거나, 입력할 수 있게. 신고내역은 별도의 테이블에 저장하고, 신고기능을 사용할지 말지 여부는 관리자가 게시판별로 게시판 관리에서 설정할 수 있게 해주고
+
+(선택)
+- 신고 처리: 목록만 보기 — 관리자는 신고 내역 목록과 글 링크만 봄(처리 상태 없음)
+- 직접 입력: 항목+선택 입력 (권장) — 항목 하나 또는 '기타'를 고르고 사유 입력란은 항상 있음, '기타'면 사유 필수
+- 중복·자동: 1인 1회, 자동 조치 없음 (권장)
+- 신고 대상: 게시글+댓글
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- V17 마이그레이션(`V17__Board_reports.sql`)
+  - `boards.use_report` (BOOLEAN NOT NULL DEFAULT FALSE, 기존 게시판은 꺼짐)
+  - `board_reports`: 신고 내역. 게시판·글 id, 대상 종류(ARTICLE·COMMENT, CHECK)·대상 id, 대상 글쓴이, 신고 당시 제목·댓글 앞부분(200자), 신고자, 항목(신고 당시 문구, '기타'는 NULL), 사유(500자), 시각. UNIQUE(대상 종류, 대상 id, 신고자)로 회원마다 한 번. 글·댓글에는 FK를 두지 않아 지워져도 신고가 남고, 회원 완전 삭제 때 신고자·글쓴이 id만 NULL로
+  - 설계 변경 안내: 질문에서 말한 신고 항목 테이블(`report_reasons`) 대신 사이트 설정 `report.reasons`(한 줄에 하나)로 둠 — 순서·편집·기본값 시드가 설정 체계로 바로 되고, 신고에는 항목 문구를 복사해 두므로 항목을 바꿔도 지난 신고는 그대로
+- 관리자 게시판 관리: 등록·수정 대화상자에 "신고 사용" 체크박스, 목록 "추천 · 신고" 칸에 신고 사용 여부. API `POST/PUT /api/admin/boards`에 선택 항목 `useReport`(없으면 false)
+- 관리자 "신고 관리"(`/admin/reports`, 메뉴 `reports`)
+  - 신고 항목: 한 줄에 하나, 최대 20개·50자, 빈 줄·중복·'기타' 제외하고 저장(`PUT /api/admin/reports/reasons`, `SITE_SETTING_UPDATE` 감사). 기본 항목: 스팸·광고, 욕설·비방, 음란·선정적인 내용, 개인정보 노출, 불법 정보, 도배
+  - 신고 내역: 최신순, 게시판 필터, 페이지(`admin.page_size`). 시각·게시판·대상(게시글/댓글, 같은 대상 "신고 N건", 지워졌으면 "(삭제됨)")·제목/댓글 앞부분(살아 있으면 링크)·글쓴이·항목·사유·신고자. 쿼리 수는 행 수와 무관(게시판·글·댓글·이름·건수 묶음 조회)
+- 회원 화면
+  - 신고를 켠 게시판의 글 아래 버튼 줄과 각 댓글에 "신고"(다른 사람의 글·댓글만, 비로그인에게도 보이고 누르면 로그인 화면, 관리자 로그인에는 안 보임)
+  - 신고 화면 `GET/POST /boards/{code}/{id}/report`, `/boards/{code}/{id}/comments/{commentId}/report`(좁은 레이아웃 `board/report.html`): 대상 앞부분, 항목 라디오 + '기타', 사유 입력(500자). 이미 신고했으면 안내만 보임
+  - 신고하면 글(또는 그 댓글 위치)로 돌아가 "신고했습니다. 관리자가 확인합니다." 표시
+  - 거부: 신고를 쓰지 않는 게시판 400, 읽기 권한 없음 403, 자기 글·댓글 403, 없는·지워진 대상 404, 다시 신고·알 수 없는 항목·'기타'인데 사유 없음은 폼에 오류 표시(입력 유지). 두 번 빨리 눌러도 하나만 남음
+- 신고만으로 글을 숨기지 않음(요청: 목록만 보기). 감사 로그는 남기지 않음(`board_reports`가 기록)
+
+## 재사용한 공통 코드
+- `BoardAccess`(게시판 열기·권한·`require`), `ArticleQueryService.find`, `CommentQueryService.find`, `BoardPages.postPath`, `MemberDisplayNames`(글쓴이·신고자 이름, "탈퇴한 회원"), `DisplayTime`, `AdminListSettings`·`AdminListPage.show`·`admin/pagination`, `BoardAdminService.findAll`(게시판 필터), `CachedSetting`·`SiteSettingDefinitions`·`SiteSettingService`·`SiteSettingChangedEvent`(신고 항목 설정), `FormErrors`, `@PlainText`, `fragments/form`(`requiredNote`·`requiredMark`·`globalErrors`·`submit`), `admin/dialogs :: errors`, `adminApi.client`·`adminApi.showErrors`·`adminNotice.show`, `adminDialogs.editor`(게시판 대화상자), `MemberDataCleaner`
+- 테스트: `BoardWebTest`, `WebIntegrationTest`, `BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `domain/board/BoardReport.summarize`: 신고 대상 앞부분 한 줄(신고 화면·저장 공용)
+- `BoardReportService.alreadyReported(type)`: "이미 신고한 게시글/댓글입니다." 409(서비스·컨트롤러의 중복 클릭 처리 공용)
+- `BoardSettings`에 `reports` 추가(7인자 생성자는 신고 꺼짐으로 유지)
+- 브라우저 테스트 신고 단계는 기존 `BoardScreensBrowserTest.signIn` 재사용
+
+## 변경 파일
+- 새 파일: `db/migration/V17__Board_reports.sql`, `domain/board/{BoardReport,ReportTarget}.java`, `repository/board/BoardReportRepository.java`, `dto/report/{ReportForm,ReportTargetView,BoardReportView,ReportReasonsRequest}.java`, `service/report/{ReportReasons,ReportReasonAdminService,BoardReportService,BoardReportQueryService,BoardReportMemberCleaner}.java`, `controller/board/ReportController.java`, `controller/admin/report/{ReportPageAdminController,ReportAdminController}.java`, 템플릿 `board/report.html`·`admin/reports.html`, `static/admin/reports-ui/reports.js`, 테스트 `controller/board/BoardReportTest.java`
+- 수정: `domain/board/{Board,BoardSettings}.java`, `dto/board/{BoardRequest,BoardAdminView,BoardSummary}.java`, `service/board/BoardAdminService.java`, `config/SecurityConfig.java`(신고 화면 GET 로그인 필요), 템플릿 `board/view.html`·`admin/boards.html`·`admin/layout.html`(메뉴), `static/admin/boards-ui/boards.js`, CSS 빌드(`admin.css`·`site.css`), 테스트 설정 `src/test/resources/config/application.yml`(`javaboard.report.reasons-cache-ttl: 0s`), 테스트 `BoardAdminTest`·`FlywayMigrationTest`(V17)·`PostgresFlywayMigrationTest`(board 테이블 목록에 `board_reports`)·`SiteSettingAdminControllerTest`(설정 키 목록, 항목을 위치 대신 키로 찾게)·`AdminScreensBrowserTest`·`BoardScreensBrowserTest`
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 395개 중 371개 PASS, 24개 SKIP(opt-in), 실패 0
+  - 새 테스트(`BoardReportTest` 6개): 항목·사유로 글 신고와 저장 내용, 다시 신고 거부, '기타' 사유 필수·알 수 없는 항목 거부, 자기 글·신고 안 쓰는 게시판·비로그인 거부, 댓글 신고, 글 삭제·신고자 완전 삭제 후에도 신고 유지와 관리자 목록, 관리자 신고 항목 저장·감사·검증. `BoardAdminTest`에 신고 설정 저장
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 24개 PASS — 휴대폰·PC 신고 화면에서 항목 선택·사유 입력·신고·중복 안내, 관리자 신고 항목 저장(검증 오류 포함), 가로 스크롤 없음, 콘솔 오류 없음
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`): 3개 PASS(V17 포함)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(실제 PostgreSQL, V17 적용)에서 실제 브라우저로 게시판 설정·신고 화면·신고 관리 확인(한글 글꼴 포함)
+- 기존 일반 관리자에게 "신고 관리" 메뉴 권한 부여(슈퍼 관리자는 바로 사용 가능)
+- 처리 상태(접수·처리 완료·기각), 신고 화면에서 글 숨김, N회 이상 자동 숨김, 쪽지 신고, 새 신고 알림(대시보드 카드) 필요 여부 결정

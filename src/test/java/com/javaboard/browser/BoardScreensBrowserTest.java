@@ -68,7 +68,7 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         for (var code : new String[]{"brw_mobile", "brw_desktop"}) {
             boardRepository.save(new Board(group, code,
                     new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
-                            new BoardVoting(true, true, true))));
+                            new BoardVoting(true, true, true), true)));
         }
         aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.READ,
                 AclSubjectType.EVERYONE, "*"));
@@ -177,6 +177,18 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator(".vote-message")).hasText("추천을 비추천으로 바꿨습니다.");
         assertThat(page.locator("#votes .vote-up-count")).hasText("0");
         assertThat(page.locator("#votes .vote-down-count")).hasText("1");
+        // The same member reports the post with a reason and a note, and cannot report it twice.
+        page.locator("main a.report-link").click();
+        page.waitForURL("**/report");
+        page.locator("label:has-text('스팸·광고') input[type=radio]").check();
+        page.locator("#report-detail").fill("광고 글입니다");
+        screenshot(screen + "-board-report");
+        expectNoSidewaysScroll(screen + "-board-report");
+        page.locator("main form button[type=submit]").click();
+        assertThat(page.locator(".report-message")).hasText("신고했습니다. 관리자가 확인합니다.");
+        page.locator("main a.report-link").click();
+        assertThat(page.locator("#report-done")).containsText("이미 신고한 게시글입니다.");
+
         page.navigate("/boards/brw_" + screen);
         assertThat(page.locator(".article-row .vote-down-count").first()).hasText("1");
         expectNoSidewaysScroll(screen + "-board-list-votes");

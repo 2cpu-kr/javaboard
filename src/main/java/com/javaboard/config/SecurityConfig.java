@@ -177,6 +177,7 @@ public class SecurityConfig {
         // per board by the member ACL (BoardAccess).
         RequestMatcher boardWriting = new OrRequestMatcher(paths.matcher(HttpMethod.GET, "/boards/*/write"),
                 paths.matcher(HttpMethod.GET, "/boards/*/*/reply"), paths.matcher(HttpMethod.GET, "/boards/*/*/edit"),
+                paths.matcher(HttpMethod.GET, "/boards/*/*/report"), paths.matcher(HttpMethod.GET, "/boards/*/*/comments/*/report"),
                 paths.matcher(HttpMethod.POST, "/boards/**"));
         RequestMatcher signInFirst = new OrRequestMatcher(memberPages, boardWriting);
         var auditedBasic = auditor.entryPoint(basicEntryPoint());

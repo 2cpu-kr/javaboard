@@ -1,0 +1,98 @@
+package com.javaboard.service.report;
+
+import com.javaboard.domain.board.Article;
+import com.javaboard.domain.board.ArticleComment;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardReport;
+import com.javaboard.domain.board.ReportTarget;
+import com.javaboard.dto.board.BoardPermissions;
+import com.javaboard.dto.report.ReportForm;
+import com.javaboard.dto.report.ReportTargetView;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.BoardReportRepository;
+import com.javaboard.service.board.ArticleQueryService;
+import com.javaboard.service.board.BoardAccess;
+import com.javaboard.service.board.CommentQueryService;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Members reporting (신고) posts and comments on boards that use it: a member who may read the board reports another
+ * member's post or comment once, with one of {@link ReportReasons} or "기타" and what is wrong (required for "기타").
+ * Reports are kept in {@code board_reports} for administrators; nothing happens to the post by itself.
+ */
+@Service
+public class BoardReportService {
+
+    private final BoardReportRepository reports;
+    private final ArticleQueryService articles;
+    private final CommentQueryService comments;
+    private final ReportReasons reasons;
+
+    public BoardReportService(BoardReportRepository reports, ArticleQueryService articles, CommentQueryService comments,
+                              ReportReasons reasons) {
+        this.reports = reports;
+        this.articles = articles;
+        this.comments = comments;
+        this.reasons = reasons;
+    }
+
+    /** The report page of a post ({@code commentId} null) or one of its comments. */
+    @Transactional(readOnly = true)
+    public ReportTargetView target(Board board, Long articleId, Long commentId, Long memberId, BoardPermissions permissions) {
+        var target = open(board, articleId, commentId, memberId, permissions);
+        return new ReportTargetView(target.type(), articleId, commentId, BoardReport.summarize(target.text()),
+                reasons.list(), reports.existsByTargetTypeAndTargetIdAndReporterId(target.type(), target.id(), memberId));
+    }
+
+    /** Records the report; 409 when the member reported it already, 400 for an unknown reason or "기타" without text. */
+    @Transactional
+    public void report(Board board, Long articleId, Long commentId, Long memberId, ReportForm form,
+                       BoardPermissions permissions) {
+        var target = open(board, articleId, commentId, memberId, permissions);
+        boolean other = ReportReasons.OTHER.equals(form.getReason());
+        if (!other && !reasons.list().contains(form.getReason())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "reason", "신고 항목을 다시 선택하세요.");
+        }
+        if (other && form.getDetail() == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "detail", "'기타'를 고르면 신고 사유를 입력해야 합니다.");
+        }
+        if (reports.existsByTargetTypeAndTargetIdAndReporterId(target.type(), target.id(), memberId)) {
+            throw alreadyReported(target.type());
+        }
+        var reason = other ? null : form.getReason();
+        reports.saveAndFlush(target.comment() == null
+                ? BoardReport.of(target.article(), memberId, reason, form.getDetail())
+                : BoardReport.of(target.comment(), memberId, reason, form.getDetail()));
+    }
+
+    /** "이미 신고한 게시글입니다." as a 409. */
+    public static BusinessException alreadyReported(ReportTarget type) {
+        return new BusinessException(HttpStatus.CONFLICT, "이미 신고한 " + type.label() + "입니다.");
+    }
+
+    private record Target(Article article, ArticleComment comment) {
+        ReportTarget type() { return comment == null ? ReportTarget.ARTICLE : ReportTarget.COMMENT; }
+        Long id() { return comment == null ? article.getId() : comment.getId(); }
+        String text() { return comment == null ? article.getTitle() : comment.getContent(); }
+    }
+
+    /** The post or comment, when this member may report it. */
+    private Target open(Board board, Long articleId, Long commentId, Long memberId, BoardPermissions permissions) {
+        if (!board.isReportable()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "이 게시판은 신고 기능을 쓰지 않습니다.");
+        }
+        BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        var article = articles.find(board, articleId);
+        var target = new Target(article, commentId == null ? null : comments.find(articleId, commentId));
+        if (target.comment() != null && target.comment().isDeleted()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");
+        }
+        boolean own = target.comment() == null ? article.isWrittenBy(memberId) : target.comment().isWrittenBy(memberId);
+        if (own) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "내가 쓴 " + target.type().label() + "은 신고할 수 없습니다.");
+        }
+        return target;
+    }
+}

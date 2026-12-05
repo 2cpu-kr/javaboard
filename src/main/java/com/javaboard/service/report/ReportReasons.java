@@ -1,0 +1,79 @@
+package com.javaboard.service.report;
+
+import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.settings.CachedSetting;
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.service.settings.SiteSettingDefinition;
+import com.javaboard.service.settings.SiteSettingDefinitions;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.time.Duration;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The reasons members pick from when they report a post or comment (site setting {@value #KEY}, one per line, in the
+ * order shown), kept by administrators on {@code /admin/reports}. "기타" is always offered after them and is not part of
+ * the list. Saved by {@link ReportReasonAdminService}.
+ */
+@Component
+public class ReportReasons implements SiteSettingDefinitions {
+
+    public static final String KEY = "report.reasons";
+    /** The reason that is not in the list: the member must type what is wrong. */
+    public static final String OTHER = "기타";
+    public static final int MAX_REASONS = 20;
+    public static final int MAX_LENGTH = 50;
+    static final String DEFAULTS = String.join("\n", "스팸·광고", "욕설·비방", "음란·선정적인 내용", "개인정보 노출", "불법 정보", "도배");
+    static final String INVALID = "신고 항목은 한 줄에 하나씩, " + MAX_LENGTH + "자 이하로 " + MAX_REASONS
+            + "개까지 입력하세요('" + OTHER + "'는 항상 따로 표시됩니다).";
+
+    private final CachedSetting<List<String>> reasons;
+
+    public ReportReasons(SiteSettingRepository repository,
+                         @Value("${javaboard.report.reasons-cache-ttl:60s}") Duration cacheTtl) {
+        this.reasons = new CachedSetting<>(repository, KEY, ReportReasons::parse, parse(DEFAULTS).orElseThrow(), cacheTtl);
+    }
+
+    /**
+     * The reasons of a typed list: lines trimmed, in order, without blanks, repeats or "기타"; empty when a reason is
+     * too long or there are too many.
+     */
+    static Optional<List<String>> parse(String value) {
+        var reasons = new LinkedHashSet<String>();
+        for (var line : (value == null ? "" : value).split("\\R")) {
+            var reason = line.strip();
+            if (reason.length() > MAX_LENGTH) {
+                return Optional.empty();
+            }
+            if (!reason.isEmpty() && !reason.equals(OTHER)) {
+                reasons.add(reason);
+            }
+        }
+        return reasons.size() > MAX_REASONS ? Optional.empty() : Optional.of(List.copyOf(reasons));
+    }
+
+    @Override
+    public List<SiteSettingDefinition> siteSettings() {
+        return List.of(new SiteSettingDefinition(KEY, "STRING", DEFAULTS,
+                "신고 항목 (한 줄에 하나, 관리자 > 신고 관리 화면에서 수정)",
+                value -> parse(value).map(list -> String.join("\n", list)), INVALID));
+    }
+
+    /** The reasons now offered, without "기타". */
+    @Transactional(readOnly = true)
+    public List<String> list() {
+        return reasons.get();
+    }
+
+    @TransactionalEventListener
+    public void onSaved(SiteSettingChangedEvent event) {
+        if (KEY.equals(event.key())) {
+            reasons.evict();
+        }
+    }
+}

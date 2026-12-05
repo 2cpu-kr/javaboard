@@ -196,16 +196,18 @@ class BoardAdminTest extends WebIntegrationTest {
 
         var saved = call("PUT", BOARDS + "/" + id, """
                 {"groupId":%d,"name":"추천 게시판","pageRows":20,"deletedCommentDisplay":"SHOW_TEXT","sortOrder":0,
-                 "active":true,"useRecommend":true,"useDisrecommend":false,"showVotesInList":true}
+                 "active":true,"useRecommend":true,"useDisrecommend":false,"showVotesInList":true,"useReport":true}
                 """.formatted(group));
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
         var json = JsonPath.parse(saved.body());
         assertThat(json.read("$.useRecommend", Boolean.class)).isTrue();
         assertThat(json.read("$.useDisrecommend", Boolean.class)).isFalse();
         assertThat(json.read("$.showVotesInList", Boolean.class)).isTrue();
+        assertThat(json.read("$.useReport", Boolean.class)).isTrue();
         assertThat(lastAudit("BOARD_UPDATE")).containsEntry("target_id", String.valueOf(id));
         assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list FROM boards WHERE id = ?", id))
                 .containsEntry("USE_RECOMMEND", true).containsEntry("USE_DISRECOMMEND", false).containsEntry("SHOW_VOTES_IN_LIST", true);
+        assertThat(jdbcTemplate.queryForObject("SELECT use_report FROM boards WHERE id = ?", Boolean.class, id)).isTrue();
     }
 
     @Test

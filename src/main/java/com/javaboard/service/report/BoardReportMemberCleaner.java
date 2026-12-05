@@ -1,0 +1,31 @@
+package com.javaboard.service.report;
+
+import com.javaboard.domain.board.BoardReport;
+import com.javaboard.service.member.MemberDataCleaner;
+import jakarta.persistence.EntityManager;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+
+/** Reports stay after a member is purged: their reports lose the reporter, reports about them lose the author. */
+@Component
+public class BoardReportMemberCleaner implements MemberDataCleaner {
+
+    private final EntityManager entityManager;
+
+    public BoardReportMemberCleaner(EntityManager entityManager) {
+        this.entityManager = entityManager;
+    }
+
+    @Override
+    public List<Class<?>> entities() {
+        return List.of(BoardReport.class);
+    }
+
+    @Override
+    public void clean(Long userId) {
+        MemberDataCleaner.execute(entityManager, userId, "update BoardReport r set r.reporterId = null where r.reporterId = :id");
+        MemberDataCleaner.execute(entityManager, userId,
+                "update BoardReport r set r.targetAuthorId = null where r.targetAuthorId = :id");
+    }
+}

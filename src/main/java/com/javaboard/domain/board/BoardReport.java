@@ -1,0 +1,113 @@
+package com.javaboard.domain.board;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+
+/**
+ * A member's report (신고) of a post or comment (V17 {@code board_reports}): the reason picked (as it read then, or
+ * {@code null} for "기타"), what they typed, and the start of what was reported. Kept after the post or comment is
+ * deleted; a purged member's ids are set to {@code null}.
+ */
+@Entity
+@Table(name = "board_reports")
+public class BoardReport {
+
+    /** The longest {@link #getTargetSummary() summary} kept. */
+    public static final int SUMMARY_LENGTH = 200;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "board_id", nullable = false)
+    private Long boardId;
+
+    @Column(name = "article_id", nullable = false)
+    private Long articleId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "target_type", nullable = false, length = 10)
+    private ReportTarget targetType;
+
+    @Column(name = "target_id", nullable = false)
+    private Long targetId;
+
+    @Column(name = "target_author_id")
+    private Long targetAuthorId;
+
+    @Column(name = "target_summary", nullable = false, length = SUMMARY_LENGTH)
+    private String targetSummary;
+
+    @Column(name = "reporter_id")
+    private Long reporterId;
+
+    @Column(length = 50)
+    private String reason;
+
+    @Column(length = 500)
+    private String detail;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    protected BoardReport() {
+    }
+
+    /** A report of a post. */
+    public static BoardReport of(Article article, Long reporterId, String reason, String detail) {
+        return new BoardReport(article.getBoard().getId(), article.getId(), ReportTarget.ARTICLE, article.getId(),
+                article.getAuthor() == null ? null : article.getAuthor().getId(), article.getTitle(), reporterId, reason, detail);
+    }
+
+    /** A report of a comment. */
+    public static BoardReport of(ArticleComment comment, Long reporterId, String reason, String detail) {
+        var article = comment.getArticle();
+        return new BoardReport(article.getBoard().getId(), article.getId(), ReportTarget.COMMENT, comment.getId(),
+                comment.getAuthorId(), comment.getContent(), reporterId, reason, detail);
+    }
+
+    private BoardReport(Long boardId, Long articleId, ReportTarget targetType, Long targetId, Long targetAuthorId,
+                        String summary, Long reporterId, String reason, String detail) {
+        this.boardId = boardId;
+        this.articleId = articleId;
+        this.targetType = targetType;
+        this.targetId = targetId;
+        this.targetAuthorId = targetAuthorId;
+        this.targetSummary = summarize(summary);
+        this.reporterId = reporterId;
+        this.reason = reason;
+        this.detail = detail;
+    }
+
+    /** One line, at most {@link #SUMMARY_LENGTH} characters. */
+    public static String summarize(String text) {
+        var line = text == null ? "" : text.strip().replaceAll("\\s+", " ");
+        return line.length() <= SUMMARY_LENGTH ? line : line.substring(0, SUMMARY_LENGTH - 1) + "…";
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = Instant.now();
+    }
+
+    public Long getId() { return id; }
+    public Long getBoardId() { return boardId; }
+    public Long getArticleId() { return articleId; }
+    public ReportTarget getTargetType() { return targetType; }
+    public Long getTargetId() { return targetId; }
+    public Long getTargetAuthorId() { return targetAuthorId; }
+    public String getTargetSummary() { return targetSummary; }
+    public Long getReporterId() { return reporterId; }
+    public String getReason() { return reason; }
+    public String getDetail() { return detail; }
+    public Instant getCreatedAt() { return createdAt; }
+}
