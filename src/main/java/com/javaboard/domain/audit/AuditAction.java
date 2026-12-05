@@ -59,6 +59,14 @@ public enum AuditAction {
     BOARD_UPDATE("PUT", "/api/admin/boards/{id}", "BOARD"),
     BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD"),
 
+    BANNER_GROUP_CREATE("POST", "/api/admin/banner-groups", "BANNER_GROUP"),
+    BANNER_GROUP_UPDATE("PUT", "/api/admin/banner-groups/{id}", "BANNER_GROUP"),
+    BANNER_GROUP_DELETE("DELETE", "/api/admin/banner-groups/{id}", "BANNER_GROUP"),
+    /** Detail {@code type=IMAGE|ADSENSE}. */
+    BANNER_CREATE("POST", "/api/admin/banners", "BANNER"),
+    BANNER_UPDATE("PUT", "/api/admin/banners/{id}", "BANNER"),
+    BANNER_DELETE("DELETE", "/api/admin/banners/{id}", "BANNER"),
+
     /** Posts by members (actor: the member; target: the post; detail: {@code board=<code>}). */
     ARTICLE_CREATE(AuditLogKind.BOARD, "POST", "/boards/{code}/write", "ARTICLE"),
     ARTICLE_REPLY(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/reply", "ARTICLE"),

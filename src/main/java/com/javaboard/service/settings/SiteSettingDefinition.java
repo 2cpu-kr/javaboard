@@ -24,6 +24,39 @@ public record SiteSettingDefinition(String key, String valueType, String default
                 "true 또는 false만 입력할 수 있습니다.");
     }
 
+    /**
+     * A whole number from {@code min} to {@code max}, stored without spaces; saving anything else fails with
+     * {@code invalidMessage}.
+     */
+    public static SiteSettingDefinition number(String key, int defaultValue, int min, int max, String description,
+                                               String invalidMessage) {
+        return new SiteSettingDefinition(key, "NUMBER", String.valueOf(defaultValue), description,
+                value -> wholeNumber(value, min, max), invalidMessage);
+    }
+
+    /** {@code value} as a whole number from {@code min} to {@code max} in its stored form; empty otherwise. */
+    public static Optional<String> wholeNumber(String value, int min, int max) {
+        try {
+            int number = Integer.parseInt(value == null ? "" : value.strip());
+            return number >= min && number <= max ? Optional.of(String.valueOf(number)) : Optional.empty();
+        } catch (NumberFormatException exception) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Reads a stored number for use: a missing or non-numeric value gives {@code fallback}, one outside
+     * {@code min}..{@code max} is clamped.
+     */
+    public static int clampedNumber(String value, int min, int max, int fallback) {
+        try {
+            long number = Long.parseLong(value == null ? "" : value.strip());
+            return (int) Math.clamp(number, min, max);
+        } catch (NumberFormatException exception) {
+            return fallback;
+        }
+    }
+
     public Optional<String> normalize(String value) {
         return normalizer.apply(value);
     }

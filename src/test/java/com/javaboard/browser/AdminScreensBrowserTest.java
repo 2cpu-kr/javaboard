@@ -13,6 +13,7 @@ import com.javaboard.support.BrowserTestSupport;
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.FilePayload;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import com.microsoft.playwright.options.SelectOption;
@@ -35,6 +36,8 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
 
     private static final String PASSWORD = "Br0wser!pass";
     private static final String SUPER_ADMIN = "browser-super";
+    private static final byte[] ONE_PIXEL_PNG = java.util.Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
     @Autowired
     private UserRepository userRepository;
@@ -332,6 +335,72 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
 
     private java.util.stream.Stream<String> groupCodes() {
         return groupRepository.findAllByOrderByIdAsc().stream().map(UserGroup::getCode);
+    }
+
+    @Test
+    void bannersAreSetUpWithAnUploadedImageAndShownOnTheHomePage() {
+        page.navigate("/admin/banner-groups");
+        page.locator("#open-create").click();
+        var group = page.locator("#group-dialog");
+        group.locator("select[name=slot]").selectOption("HOME_TOP");
+        group.locator("input[name=code]").fill("browser_banner");
+        group.locator("input[name=name]").fill("브라우저 배너 그룹");
+        page.locator("#group-submit").click();
+        expectNotice("배너 그룹 '브라우저 배너 그룹'을(를) 등록했습니다.");
+
+        page.navigate("/admin/banners");
+        page.locator("#open-create").click();
+        var dialog = page.locator("#banner-dialog");
+        assertThat(dialog.locator("#image-fields")).isVisible();
+        assertThat(dialog.locator("#adsense-fields")).isHidden();
+        // Choosing AdSense shows only its two ids, and back.
+        dialog.locator("input[name=type][value=ADSENSE]").check();
+        assertThat(dialog.locator("#image-fields")).isHidden();
+        assertThat(dialog.locator("input[name=adsenseClient]")).isVisible();
+        dialog.locator("input[name=type][value=IMAGE]").check();
+
+        dialog.locator("input[name=name]").fill("브라우저 배너");
+        dialog.locator("input[name=imageUpload]").setInputFiles(new FilePayload("not-image.png", "image/png",
+                "<svg/>".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertThat(page.locator("#banner-errors")).containsText("PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.");
+        dialog.locator("input[name=imageUpload]").setInputFiles(new FilePayload("banner.png", "image/png", ONE_PIXEL_PNG));
+        assertThat(dialog.locator("#image-preview")).isVisible();
+        assertThat(dialog.locator("input[name=imageFile]")).hasValue(java.util.regex.Pattern.compile("[0-9a-f]{32}\\.png"));
+        dialog.locator("input[name=imageAlt]").fill("브라우저 배너 안내");
+        dialog.locator("input[name=linkUrl]").fill("https://example.com/browser");
+        screenshot("admin-banner-create");
+        page.locator("#banner-submit").click();
+        expectNotice("배너 '브라우저 배너'을(를) 등록했습니다.");
+        var row = page.locator("tr.banner-row:has-text('브라우저 배너')");
+        assertThat(row.locator(".banner-status")).hasText("게시 중");
+
+        // Editing keeps the uploaded image.
+        row.locator(".edit-banner").click();
+        assertThat(dialog.locator("#image-preview")).isVisible();
+        dialog.locator("input[name=sortOrder]").fill("3");
+        page.locator("#banner-submit").click();
+        expectNotice("배너 '브라우저 배너'을(를) 수정했습니다.");
+
+        page.locator("#settings-form input[name=flushSeconds]").fill("2");
+        page.locator("#settings-submit").click();
+        assertThat(page.locator("#settings-errors")).containsText("통계 반영 주기는 5~3600초");
+        page.locator("#settings-form input[name=flushSeconds]").fill("60");
+        page.locator("#settings-submit").click();
+        expectNotice("통계 반영 주기를 60초로 저장했습니다.");
+
+        page.navigate("/");
+        assertThat(page.locator(".banner-slot[data-slot=HOME_TOP] img[alt='브라우저 배너 안내']")).isVisible();
+        page.navigate("/admin/banner-stats");
+        assertThat(page.locator("#banner-totals")).containsText("브라우저 배너");
+
+        page.navigate("/admin/banners");
+        page.locator("tr.banner-row:has-text('브라우저 배너') .delete-banner").click();
+        page.locator("#delete-confirm").click();
+        expectNotice("배너 '브라우저 배너'을(를) 삭제했습니다.");
+        page.navigate("/admin/banner-groups");
+        page.locator("tr.banner-group-row:has-text('browser_banner') .delete-group").click();
+        page.locator("#delete-confirm").click();
+        expectNotice("배너 그룹 '브라우저 배너 그룹'을(를) 삭제했습니다.");
     }
 
     private void expectNotice(String message) {

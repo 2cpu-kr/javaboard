@@ -22,10 +22,10 @@
 ### 먼저 찾아볼 공통 코드
 - Java
   - 상수·enum: `AuditAction`(+ `AuditActionBadges`), `MemberStatus`·`AdminRole`(엔티티에 enum으로 저장), `AdminRoles`(애너테이션용 문자열)
-  - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호·닉네임·이메일 규칙과 메시지, 입력값 정규화), 확인 필드 일치는 `@FieldsMatch`
+  - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호·닉네임·이메일 규칙과 메시지, 입력값 정규화), 확인 필드 일치는 `@FieldsMatch`, 관리용 코드(게시판·배너 그룹 등 `^[a-z][a-z0-9_]{1,29}$`, 정규화)는 `dto/common/Codes`
   - 페이징: `dto/common/PageNavigation`
   - 시각 표시: `service/settings/DisplayTime`(서비스 시간대), 저장 시간대: `config/StorageTimeZone`
-  - 설정: 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음
+  - 설정: 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음. 범위가 있는 정수 설정은 `SiteSettingDefinition.number`(검증 `wholeNumber`, 읽을 때 범위 밖 값 대체 `clampedNumber`)
   - 계정: `service/member/AccountService`(users+user_profiles 생성(SNS 가입은 자동 아이디·비밀번호 없음), 아이디·이메일·닉네임 중복 확인, 이메일·닉네임·비밀번호 변경, 자동 아이디 1회 변경, 비밀번호 확인), 가입 그룹 소속은 `SignupGroups`
   - 로그인 화면 분리: 관리자 `/admin/login`·회원 `/login`은 `security/AccountKind`(화면 주소·로그아웃·감사 작업)와 `security/SignInForms`(폼 로그인·로그아웃·로그인 화면 이동 설정)로 두 보안 체인에 같은 방식으로 연결. 아이디·비밀번호 입력칸은 `fragments/form :: credentials`
   - SNS 로그인: 새 SNS는 `security/social`에 `ConfiguredSocialProvider` 구현 빈 + application.yml 설정 + `site.css`의 `.social-<id>` 색만 추가(관리자 사용 설정 `social.<id>.enabled`는 `SocialLoginSettings`가 자동 생성). 화면 버튼은 `fragments/social :: buttons(동사)`(로그인·회원가입 화면에만, 사이드바 카드에는 없음), 비밀번호 없이 로그인시키기는 `security/SessionSignIn`, 회원 쪽 처리는 `MemberSocialService`·`SocialLinkConfirmService`·`SocialAccountQueryService`
@@ -40,10 +40,12 @@
   - 권한(ACL): 회원 대상 권한(게시판·게시판 그룹 등)은 새 대상 종류마다 `service/acl/AclResourceType` 구현 빈만 추가(상위 대상 `parentOf`로 상속), 권한을 받는 새 주체 종류(회원 등급 등)는 `AclSubjectType` 상수 + `service/acl/subject/AclSubjectSource` 구현 빈(요청자 해당 여부·키 검증·권한 표 행), 판정 규칙·주체 값은 `security/acl`(`AclDecision`, `AclSubject`), 다른 모듈의 삭제에 따른 규칙 정리는 이벤트(`MemberGroupDeletedEvent`) + `AclSubjectCleaner`, 판정은 `MemberAclService.hasPermission`(목록 화면은 `allowedKeys`로 한 번에, 상위 찾기에 쿼리가 들면 `parentsOf` 재정의) 또는 `@PreAuthorize("hasPermission(#id, '종류', '권한')")`, 관리자 화면 권한 표는 `AclRuleService`(`/api/admin/acl/{종류}/{키}`)를 그대로 사용하고 화면은 `admin/acl :: dialog` + `common-ui/acl.js`(`adminAcl.attach`, 상위 대상은 `data-parent-*`), 대상을 지울 때 규칙은 `AclRuleService.forget`, 목록에 자기 권한 여부는 `keysWithOwnRules`. 게시판 권한 대상 이름·권한 목록·새 그룹 기본 권한은 `service/board/BoardAcl`. 한 대상에 대한 요청자의 권한 전체는 `MemberAclService.permissionsOn`(상속 단계마다 쿼리 1번). 관리자 메뉴 권한: 새 관리자 컨트롤러에는 `@AdminMenu(키, label = 이름)`(같은 메뉴의 다른 컨트롤러는 키만, 서비스가 직접 검사하면 `AdminMenu.CHECKED_BY_SERVICE`)를 붙이고, 메뉴 항목 키를 같게 맞추면 권한 없는 관리자에게 숨겨짐. 서비스 안에서 검사는 `AdminMenuAccess.require(메뉴, 권한)`
   - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
   - 요청 안에서 한 번만 계산할 값(권한 규칙 등): `security/RequestMemo`
+  - 배너: 화면 자리는 `fragments/banner :: slot('위치')` 한 줄(새 위치는 `domain/banner/BannerSlot` 상수 + 템플릿 한 줄), 표시·클릭은 `service/banner/SiteBanners`, 집계는 `BannerCounter`(메모리 → 주기 반영), 업로드 이미지는 `BannerImageStore`(내용으로 형식 확인), 배너가 바뀌면 `BannersChangedEvent`
+  - 페이지 CSP: `config/PageContentSecurityPolicy`(기본은 엄격한 정책, 요청에 `allowAds`를 표시한 공개 화면만 광고용 정책)
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
   - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음)
-  - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `board.html`(게시판 탭 `tabs`, 목록 행 `row(row, href)`, 제목 `title(row)`, 페이지 `pagination(nav, base, search)`, 댓글 폼 `commentForm(id, action, parentId, content, 버튼, 접힘)` — 여닫기는 `site-ui/board.js`의 `button[data-toggle]`), `policy.html`(약관·방침 본문 `document(policy)` — 공개 화면과 가입 팝업 공용), `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `policyConsent`(가입 약관 동의), `submit`)
+  - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `board.html`(게시판 탭 `tabs`, 목록 행 `row(row, href)`, 제목 `title(row)`, 페이지 `pagination(nav, base, search)`, 댓글 폼 `commentForm(id, action, parentId, content, 버튼, 접힘)` — 여닫기는 `site-ui/board.js`의 `button[data-toggle]`), `policy.html`(약관·방침 본문 `document(policy)` — 공개 화면과 가입 팝업 공용), `banner.html`(배너 자리 `slot(위치)`), `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `policyConsent`(가입 약관 동의), `submit`)
   - 조각: `admin/nav.html`(관리자 메뉴 항목), `admin/pagination.html`, `admin/badges.html`(활성/비활성 `active` 포함), `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
@@ -53,7 +55,7 @@
     - `notice.js`: `adminNotice.show`/`reloadWith`
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트
-  - `support/WebIntegrationTest`(폼 제출 `submitForm`, CSRF 토큰 없이 보내기 `postForm`, 게시판 테스트는 `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미), 회원 로그인 `loginMember`, 리다이렉트 위치 `location`, 최근 감사 행 `lastAudit` 포함), SNS 흐름은 `support/FakeSocialServer.shared()`(4개 SNS 흉내, `src/testFixtures`에 있어 개발 서버 `bootRunFakeSns`도 같이 사용), 브라우저 스크린샷은 `BrowserTestSupport.screenshot`, 가로 스크롤 없음 확인은 `expectNoSidewaysScroll`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)
+  - `support/WebIntegrationTest`(폼 제출 `submitForm`, CSRF 토큰 없이 보내기 `postForm`, 게시판 테스트는 `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미), 회원 로그인 `loginMember`, 리다이렉트 위치 `location`, 최근 감사 행 `lastAudit` 포함), SNS 흐름은 `support/FakeSocialServer.shared()`(4개 SNS 흉내, `src/testFixtures`에 있어 개발 서버 `bootRunFakeSns`도 같이 사용), 브라우저 스크린샷은 `BrowserTestSupport.screenshot`, 가로 스크롤 없음 확인은 `expectNoSidewaysScroll`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(테스트가 실제 DB에 붙지 않게 막는 `support/TestDatabaseGuard`(H2·PostgreSQL 마이그레이션 테스트의 임시 스키마만 허용), 소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)
 
 ### 규칙
 1. 복사·붙여넣기 금지: 다른 파일의 코드 블록(대략 5줄 이상)을 그대로 옮겨 쓰지 않습니다.

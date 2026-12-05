@@ -13,6 +13,7 @@
 <main id="content" class="space-y-4"
       th:with="base=@{/boards/{code}(code=${board.code})}, back=${search.link(page)}, postUrl=@{/boards/{code}/{id}(code=${board.code},id=${article.id})}">
     <nav th:replace="~{fragments/board :: tabs(${tabs}, ${board.code})}"></nav>
+    <th:block th:replace="~{fragments/banner :: slot('BOARD_TOP')}"></th:block>
 
     <article class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="article-title">
         <header class="border-b border-slate-200 px-4 py-4 sm:px-6">

@@ -1,11 +1,12 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (24개)
+## 테이블 구성 (27개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
 - 포인트/감사/통계/설정: `point_histories`, `visit_logs`, `daily_visit_stats`, `site_settings`
 - 감사(V11, 목적별): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`
 - 게시판: `board_groups`, `boards`(V8), `articles`(V9), `article_comments`(V10)
+- 배너(V12): `banner_groups`, `banners`, `banner_daily_stats`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -20,6 +21,7 @@
 - V9: 게시글 `articles`(게시판 FK, 작성자 `author_id` users FK NULL 허용 — 회원 완전 삭제 때 NULL로 끊음, 공지 `is_notice`, 제목 200자, 내용 TEXT, 조회수, 시각). 답글 순서는 그누보드 방식: `thread_no`(스레드 첫 글 id의 음수, 작을수록 최신 스레드)와 `reply_path`(단계마다 36진수 2글자, 첫 글은 빈 문자열, 최대 10단계·한 글에 답글 1296개)로 `(thread_no, reply_path)` 오름차순이 목록 순서. 같은 경로 중복은 unique 제약 대신 답글 저장 때 스레드 첫 글 행 잠금(`PESSIMISTIC_WRITE`)으로 막음(DB 공통 문법). 인덱스 `idx_articles_list`(board_id, thread_no, reply_path), `idx_articles_notice`, `idx_articles_author`, `idx_articles_recent`(board_id, created_at)
 - V10: 댓글 `article_comments`(글 FK, 상위 댓글 `parent_id` 자기 FK — 2단계만, 답글의 답글은 같은 댓글 아래, 작성자 `author_id` NULL 허용(완전 삭제 시 NULL), 내용 TEXT, `is_deleted`, 시각). 답글이 있는 댓글을 지우면 행은 남기고 `is_deleted` TRUE·내용 비움, 아니면 행 삭제(답글이 모두 없어진 삭제 댓글도 함께). 글을 지울 때는 답글 → 댓글 순서로 지움(MySQL은 FK를 행마다 검사). 인덱스 `idx_article_comments_article`(article_id, id), `idx_article_comments_parent`, `idx_article_comments_author`
 - V11: 감사 로그를 목적별 4개 테이블로 분리. `admin_access_logs` → `admin_audit_logs`로 이름 변경(관리자 작업만 남고 `success` 컬럼 삭제, 인덱스 `idx_admin_audit_logs_user`·`_created`로 새 이름. 기본 키 이름은 DB가 만든 그대로), 새 `member_audit_logs`(회원 본인 계정 작업), `board_audit_logs`(글·댓글, `board_id` — FK 없음: 게시판이 지워져도 기록 유지, `target_type`·`target_id`), `security_audit_logs`(로그인 성공·인증/인가 실패, `path`·`success`). 모두 `user_id` users FK ON DELETE SET NULL, `created_at`은 기본값 없이 애플리케이션이 저장 시간대로 기록. 기존 행은 작업(`action`)별로 새 테이블로 옮기고 원래 테이블에서 삭제(시각 그대로, 옮긴 게시판 기록은 `board_id` 없음). `audit-logs` 메뉴 권한(`ADMIN_MENU`)이 있던 관리자는 새 메뉴 `member-audit-logs`·`board-audit-logs`·`security-logs`에도 같은 권한을 받음
+- V12: 배너. `banner_groups`(코드 UNIQUE `uq_banner_groups_code`, 표시 위치 `slot` — CHECK 없음: 위치는 앱의 `BannerSlot` enum이라 새 위치는 마이그레이션 없이 추가, 정렬·활성), `banners`(그룹 FK `fk_banners_group`, `banner_type` IMAGE/ADSENSE·`device` ALL/PC/MOBILE CHECK, 이미지는 서버가 준 파일 이름 `image_file`만, 애드센스는 게시자 ID·광고 단위 ID만 저장 — 스크립트·HTML은 저장하지 않음, 게시 기간 `starts_at`·`ends_at`), `banner_daily_stats`(배너·날짜 PK, 노출·클릭 수; 누적 클릭 수 컬럼 대신 일별 합계로 계산, 배너 삭제 때 서비스가 먼저 지움 — ON DELETE CASCADE 없음). 날짜는 저장 시간대 기준
 
 ## ACL(`acl_policies`) 사용 방식
 - 한 행 = 한 규칙: 대상(`resource_type`+`resource_key`, 예: `BOARD`+`12`, `ADMIN_MENU`+`members`)에 대해 누가(`subject_type`+`subject_key`) 무엇을(`action`) 허용/거부(`effect`)하는지와 우선순위(`priority`, 작을수록 먼저, 기본 100). 새 테이블 없이 V1 테이블을 그대로 사용

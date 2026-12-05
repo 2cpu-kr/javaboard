@@ -17,6 +17,12 @@ javaboard:
     language-cache-ttl: 0s
   social:
     settings-cache-ttl: 0s
+  # Banner tests write the statistics themselves (BannerCounter.flush) and keep images in a throwaway folder.
+  banner:
+    cache-ttl: 0s
+    settings-cache-ttl: 0s
+    scheduled-flush: false
+    upload-dir: ${java.io.tmpdir}/javaboard-test-banners-${random.uuid}
 spring:
   # One in-memory database per Spring context (random name), built by Hibernate. Test classes with the same
   # configuration share a context; FlywayMigrationTest and PostgresFlywayMigrationTest set their own database.

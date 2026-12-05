@@ -1,0 +1,25 @@
+package com.javaboard.repository.banner;
+
+import com.javaboard.domain.banner.Banner;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.List;
+
+public interface BannerRepository extends JpaRepository<Banner, Long> {
+
+    /** Every banner with its group, in display order (group, then banner). */
+    @Query("select b from Banner b join fetch b.group g order by g.slot, g.sortOrder, g.id, b.sortOrder, b.id")
+    List<Banner> findAllInOrder();
+
+    /** The active banners of active groups (their period is checked when shown), with their groups. */
+    @Query("select b from Banner b join fetch b.group g where b.active = true and g.active = true "
+            + "order by g.slot, g.sortOrder, g.id, b.sortOrder, b.id")
+    List<Banner> findLive();
+
+    boolean existsByGroup_Id(Long groupId);
+
+    /** Banner count per group id: {@code [groupId, count]}. */
+    @Query("select b.group.id, count(b) from Banner b group by b.group.id")
+    List<Object[]> countByGroup();
+}

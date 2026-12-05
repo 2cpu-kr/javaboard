@@ -40,6 +40,11 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  servlet:
+    multipart:
+      # Banner images are checked against javaboard.banner.max-image-size; this only stops larger requests early.
+      max-file-size: 5MB
+      max-request-size: 6MB
   session:
     timeout: 30m
     jdbc:
@@ -58,6 +63,13 @@ javaboard:
     # Time zone of the wall-clock times stored in TIMESTAMP columns (not the server's zone). Asia/Seoul matches the
     # rows written so far; changing it on a database with data needs those rows converted. See StorageTimeZone.
     time-zone: ${JAVABOARD_STORAGE_TIME_ZONE:Asia/Seoul}
+  banner:
+    # Where uploaded banner images are kept (served at /banner-images/<name>). Keep it outside the deployed files and
+    # back it up with the database.
+    upload-dir: ${JAVABOARD_BANNER_UPLOAD_DIR:./data/banners}
+    max-image-size: 2MB
+    # How long the banners shown on site pages are kept in memory; a change on the admin screen applies at once.
+    cache-ttl: 30s
   # SNS sign-up and sign-in (SocialProviders). A provider is offered only when its credentials are set; keep them in
   # .env or the environment, never in this file. Register this site's callback at each provider:
   # <site address>/login/oauth2/code/<naver|kakao|google|apple>

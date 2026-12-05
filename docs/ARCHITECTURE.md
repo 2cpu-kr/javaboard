@@ -8,11 +8,11 @@
 
 ## 패키지 기준
 - 루트 패키지: `com.javaboard`
-- 도메인 엔티티: `com.javaboard.domain.{member,security,point,audit,analytics,settings,board}`
+- 도메인 엔티티: `com.javaboard.domain.{member,security,point,audit,analytics,settings,board,banner}`
   - 회원그룹(`UserGroup`, `UserGroupMember`)은 회원 기능이므로 `domain.member`(저장소는 `repository.member`)
   - `domain.security`에는 관리자 계정·역할·접근 정책(`AdminUser`, `AdminRole`, `AclPolicy`, `AccessBlock`)
 - 상태·역할 값은 enum으로 저장(`@Enumerated(EnumType.STRING)`, 컬럼은 VARCHAR 그대로): `users.status` → `MemberStatus`, `admin_users.admin_role` → `AdminRole`. enum에 없는 값이 DB에 있으면 그 행을 읽을 때 오류가 나므로, 새 값은 enum에 먼저 추가
-- 관리자 화면·API 컨트롤러: `com.javaboard.controller.admin.{member,account,settings,policy,audit,dashboard,board,acl}` 기능별 패키지
+- 관리자 화면·API 컨트롤러: `com.javaboard.controller.admin.{member,account,settings,policy,audit,dashboard,board,acl,banner}` 기능별 패키지
   - 공통(`@AdminPage`, `AdminLayoutAdvice`, `AdminListPage`)은 `controller.admin`, 관리자 로그인 화면은 `controller.admin.login`
 - 공개 화면 공통(`@SitePage`, `SiteLayoutAdvice`, 홈 `/`): `com.javaboard.controller.site`. 템플릿은 `layouts/`(default·narrow)와 `fragments/`(head·header·sidebar·footer·form)로 나눔
 - 회원 로그인 화면(`/login`, `templates/login.html`, 사이트 레이아웃 사용): `controller.site.LoginPageController`
@@ -24,6 +24,7 @@
 - 권한(ACL): 판정 규칙·주체 값(`AclDecision`, `AclSubject`)은 `com.javaboard.security.acl`(회원 ACL·관리자 메뉴 공용, 의존 방향은 서비스 → 보안 한쪽). 회원 대상 권한은 `com.javaboard.service.acl` — 주체 종류마다 `service.acl.subject.AclSubjectSource` 빈(모든 방문자·모든 회원·그룹·회원, `@Order` 순서가 권한 표 행 순서), 메서드 보안 연결 `AclPermissionEvaluator`, 회원 완전 삭제·그룹 삭제(`MemberGroupDeletedEvent`) 때 규칙 정리 `AclSubjectCleaner`. 대상 종류마다 `AclResourceType` 구현 빈(종류 이름, 관리하는 관리자 메뉴, 줄 수 있는 권한, 존재 확인, 상위 대상)을 추가하면 `AclResourceTypes`에 연결. 판정은 `MemberAclService.hasPermission`·목록용 `allowedKeys`(상속 단계마다 규칙 쿼리 1번, 회원 주체는 요청당 1번 계산 `security.RequestMemo`, 메서드 보안 `@PreAuthorize("hasPermission(#id, 'BOARD', 'READ')")`은 `service.acl.AclPermissionEvaluator`가 연결), 규칙 계산은 `AclDecision`, 관리자 화면용 표 조회·저장은 `AclRuleService`(API `GET/PUT /api/admin/acl/{resourceType}/{resourceKey}`). 관리자 메뉴 권한은 `com.javaboard.security.menu` — 관리자 컨트롤러마다 `@AdminMenu(키, 라벨)`(메뉴 목록 `AdminMenuRegistry`), 요청 검사 `AdminMenuInterceptor`(GET·HEAD는 보기, 나머지는 관리), 판정·사이드바 숨김 `AdminMenuAccess`(관리자 규칙은 요청당 쿼리 1번), 관리자별 부여 `service.admin.AdminPermissionService`
 - 서비스: `com.javaboard.service.{member,admin,audit,settings,policy,point,analytics,acl,board}` 기능별 패키지(게시판: 그룹·게시판 관리 `BoardGroupAdminService`·`BoardAdminService`, ACL 대상 종류 `BoardGroupAclType`·`BoardAclType`, 이름·권한 목록 `BoardAcl`, 공개 화면용 게시판 열기·권한·메뉴 `BoardAccess`, 글 조회 `ArticleQueryService`·변경 `ArticleService`, 댓글 조회 `CommentQueryService`·변경 `CommentService`, 홈 위젯 `BoardHomeService`; 글쓴이 이름은 `service.member.MemberDisplayNames`), 조회(`*QueryService`)와 변경 서비스를 나눔
 - 감사 로그(`domain/audit`, `repository/audit`, `service/audit`, `controller/admin/audit`): 목적별 4개 테이블(관리자·회원·게시판·보안, `AuditLogKind`)마다 엔티티(공통 `AuditLogEntry`)·리포지토리(공통 `AuditLogRepository`)·조회(`AuditLogReader` 하위 클래스)·관리자 화면 컨트롤러(`@AdminMenu` 메뉴별, 공통 `AuditLogScreen` + `admin/audit-logs.html`). 기록은 `AuditRecorder` 하나가 작업 상수의 `kind()`를 확인하고 해당 테이블에 씀
+- 배너(`domain/banner`, `repository/banner`, `service/banner`, `controller/admin/banner`, 공개 `controller/banner`): 관리는 `BannerGroupAdminService`·`BannerAdminService`, 이미지 저장·검사는 `BannerImageStore`(디스크 `javaboard.banner.upload-dir`, 내용으로 형식 확인), 화면 표시는 `SiteBanners`(빈 이름 `siteBanners`, 살아 있는 배너 목록 캐시 + `BannersChangedEvent`로 비움, 템플릿 `fragments/banner :: slot('위치')`), 노출·클릭 집계는 `BannerCounter`(메모리에 모았다가 관리자가 정한 주기 `banner.stats_flush_seconds`마다 `BannerStatsWriter`가 DB 방언 없는 갱신→없으면 추가 방식으로 씀, `config/SchedulingConfig`), 통계 조회 `BannerStatsQueryService`, 설정 `BannerSettings`. 애드센스가 보이는 동안만 공개 화면이 구글 광고 주소를 허용하는 CSP를 받음(`config/PageContentSecurityPolicy` + `controller/site/BannerPageAdvice`)
 - 세션 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`): V1 마이그레이션이 만들고 Spring Session JDBC가 사용하며(쿠키 이름 `SESSION`, 30분 유휴 만료), 별도 JPA 엔티티를 두지 않음. 세션이 DB에 있으므로 재시작 후에도 로그인이 유지되고 여러 서버가 세션을 공유함
 
 ## 운영 원칙

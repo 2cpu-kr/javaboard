@@ -1,0 +1,192 @@
+package com.javaboard.controller.banner;
+
+import com.javaboard.config.PageContentSecurityPolicy;
+import com.javaboard.config.SecurityConfig;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+
+import java.net.http.HttpResponse;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Banners on the site: which ones each slot shows (period, device, active), how impressions and clicks are counted
+ * into the daily statistics, and the page policy that lets Google's ad script run only while AdSense is showing.
+ */
+class BannerSiteTest extends BannerTestSupport {
+
+    private static final String PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148";
+    private static final String ROBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+
+    @Override
+    protected String admin() {
+        return "banner-site-admin";
+    }
+
+    private HttpResponse<String> page(String path, String userAgent) throws Exception {
+        return send(htmlRequest(path).setHeader(HttpHeaders.USER_AGENT, userAgent));
+    }
+
+    private HttpResponse<String> page(String path) throws Exception {
+        return send(htmlRequest(path));
+    }
+
+    /** The markup of one slot: from its data-slot up to the next slot or the end of its column. */
+    private static String slot(String html, String name) {
+        int start = html.indexOf("data-slot=\"" + name + "\"");
+        if (start < 0) {
+            return "";
+        }
+        int end = html.length();
+        for (var stop : new String[]{"data-slot=", "</main>", "</aside>"}) {
+            int at = html.indexOf(stop, start + 1);
+            if (at >= 0) {
+                end = Math.min(end, at);
+            }
+        }
+        return html.substring(start, end);
+    }
+
+    private Map<String, Object> stats(long bannerId) {
+        return jdbcTemplate.queryForMap("SELECT COALESCE(SUM(impressions), 0) AS impressions, COALESCE(SUM(clicks), 0) "
+                + "AS clicks FROM banner_daily_stats WHERE banner_id = ?", bannerId);
+    }
+
+    private static long number(Object value) {
+        return ((Number) value).longValue();
+    }
+
+    @Test
+    void slotsShowBannersInTheirPeriodForTheVisitorsDevice() throws Exception {
+        long home = createGroup("site_home", "HOME_TOP");
+        long side = createGroup("site_side", "SIDEBAR_BOTTOM");
+        long live = createBanner(imageBanner(home, "지금", uploadPng(), "https://example.com/now", ""));
+        long noLink = createBanner(imageBanner(home, "링크없음", uploadPng(), null, ",\"sortOrder\":5"));
+        long future = createBanner(imageBanner(home, "예정", uploadPng(), null, ",\"startsAt\":\"2099-01-01T00:00\""));
+        long ended = createBanner(imageBanner(home, "종료", uploadPng(), null,
+                ",\"startsAt\":\"2000-01-01T00:00\",\"endsAt\":\"2000-01-02T00:00\""));
+        long off = createBanner(imageBanner(home, "꺼짐", uploadPng(), null, "").replace("\"active\":true", "\"active\":false"));
+        long pc = createBanner(imageBanner(side, "PC전용", uploadPng(), null, ",\"device\":\"PC\""));
+        long mobile = createBanner(imageBanner(side, "모바일전용", uploadPng(), null, ",\"device\":\"MOBILE\""));
+
+        var desktop = page("/");
+        assertThat(desktop.statusCode()).isEqualTo(200);
+        String top = slot(desktop.body(), "HOME_TOP");
+        assertThat(top).contains("data-banner=\"" + live + "\"", "href=\"/banners/" + live + "/click\"",
+                        "target=\"_blank\"", "rel=\"nofollow sponsored noopener\"", "alt=\"지금 안내\"",
+                        "data-banner=\"" + noLink + "\"")
+                .containsSubsequence("data-banner=\"" + live + "\"", "data-banner=\"" + noLink + "\"")
+                .doesNotContain("/banners/" + noLink + "/click", "data-banner=\"" + future + "\"",
+                        "data-banner=\"" + ended + "\"", "data-banner=\"" + off + "\"");
+        assertThat(slot(desktop.body(), "SIDEBAR_BOTTOM")).contains("data-banner=\"" + pc + "\"")
+                .doesNotContain("data-banner=\"" + mobile + "\"");
+        assertThat(desktop.body()).containsSubsequence("data-slot=\"HOME_TOP\"", "data-slot=\"SIDEBAR_BOTTOM\"");
+
+        var phone = page("/", PHONE);
+        assertThat(slot(phone.body(), "SIDEBAR_BOTTOM")).contains("data-banner=\"" + mobile + "\"")
+                .doesNotContain("data-banner=\"" + pc + "\"");
+
+        // A switched-off group shows nothing.
+        call("PUT", GROUPS + "/" + home, """
+                {"name":"꺼진 그룹","slot":"HOME_TOP","sortOrder":0,"active":false}""");
+        assertThat(page("/").body()).doesNotContain("data-slot=\"HOME_TOP\"");
+    }
+
+    @Test
+    void theBoardSlotShowsAboveBoardPages() throws Exception {
+        var group = call("POST", "/api/admin/board-groups", "{\"code\":\"banner_boards\",\"name\":\"배너 게시판\",\"sortOrder\":1}");
+        assertThat(group.statusCode()).as(group.body()).isEqualTo(201);
+        long groupId = JsonPath.parse(group.body()).read("$.id", Long.class);
+        var board = call("POST", "/api/admin/boards", """
+                {"groupId":%d,"code":"banner_free","name":"배너 자유","description":" ","pageRows":20,
+                 "deletedCommentDisplay":"SHOW_TEXT","sortOrder":0}""".formatted(groupId));
+        assertThat(board.statusCode()).as(board.body()).isEqualTo(201);
+        long banner = createBanner(imageBanner(createGroup("site_board", "BOARD_TOP"), "게시판 배너", uploadPng(), null, ""));
+
+        var list = page("/boards/banner_free");
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(slot(list.body(), "BOARD_TOP")).contains("data-banner=\"" + banner + "\"");
+        assertThat(slot(page("/").body(), "BOARD_TOP")).isEmpty();
+    }
+
+    @Test
+    void impressionsAreCountedPerDayButNotForRobots() throws Exception {
+        long group = createGroup("site_count", "HOME_TOP");
+        long banner = createBanner(imageBanner(group, "집계", uploadPng(), null, ""));
+        counter.flush();
+
+        page("/");
+        page("/");
+        page("/", PHONE);
+        page("/", ROBOT);
+        page("/", "curl/8.5.0");
+        assertThat(stats(banner).get("impressions")).as("counted only in memory until the batch").satisfies(value ->
+                assertThat(number(value)).isZero());
+
+        counter.flush();
+        assertThat(number(stats(banner).get("impressions"))).isEqualTo(3);
+        page("/");
+        counter.flush();
+        assertThat(number(stats(banner).get("impressions"))).isEqualTo(4);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM banner_daily_stats WHERE banner_id = ?",
+                Integer.class, banner)).as("one row per day").isEqualTo(1);
+    }
+
+    @Test
+    void aClickGoesToTheLinkAndIsCountedOncePerVisitorADay() throws Exception {
+        long group = createGroup("site_click", "HOME_TOP");
+        long banner = createBanner(imageBanner(group, "클릭", uploadPng(), "https://example.com/landing?from=banner", ""));
+        long noLink = createBanner(imageBanner(group, "링크없음", uploadPng(), null, ""));
+
+        var click = send(request("/banners/" + banner + "/click").GET());
+        assertThat(click.statusCode()).isEqualTo(302);
+        assertThat(click.headers().firstValue(HttpHeaders.LOCATION)).hasValue("https://example.com/landing?from=banner");
+        assertThat(click.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value ->
+                assertThat(value).contains("no-store"));
+        send(request("/banners/" + banner + "/click").GET());
+        send(request("/banners/" + banner + "/click").GET().setHeader(HttpHeaders.USER_AGENT, ROBOT));
+        counter.flush();
+        assertThat(number(stats(banner).get("clicks"))).isEqualTo(1);
+
+        assertThat(send(request("/banners/" + noLink + "/click").GET()).statusCode()).isEqualTo(404);
+        assertThat(send(request("/banners/999999/click").GET()).statusCode()).isEqualTo(404);
+        assertThat(send(request("/banners/abc/click").GET()).statusCode()).isIn(400, 404);
+
+        // A page shown before the banner ended still leads to its link, without counting.
+        call("PUT", BANNERS + "/" + banner, imageBanner(group, "클릭", jdbcTemplate.queryForObject(
+                "SELECT image_file FROM banners WHERE id = ?", String.class, banner), "https://example.com/landing", "")
+                .replace("\"active\":true", "\"active\":false"));
+        var late = send(request("/banners/" + banner + "/click").GET().setHeader(HttpHeaders.USER_AGENT, "Other-Browser"));
+        assertThat(late.statusCode()).isEqualTo(302);
+        counter.flush();
+        assertThat(number(stats(banner).get("clicks"))).isEqualTo(1);
+    }
+
+    @Test
+    void sitePagesLetTheAdScriptRunOnlyWhileAdSenseIsShowing() throws Exception {
+        assertThat(page("/").headers().firstValue("Content-Security-Policy"))
+                .hasValue(SecurityConfig.CONTENT_SECURITY_POLICY);
+
+        long group = createGroup("site_ads", "HOME_TOP");
+        long ads = createBanner(adSenseBanner(group, "애드센스"));
+        var home = page("/");
+        assertThat(home.headers().firstValue("Content-Security-Policy")).hasValue(PageContentSecurityPolicy.AD_PAGE_POLICY);
+        assertThat(slot(home.body(), "HOME_TOP")).contains("class=\"banner adsbygoogle", "data-banner=\"" + ads + "\"",
+                "data-ad-client=\"ca-pub-1234567890123456\"", "data-ad-slot=\"9876543210\"");
+        assertThat(home.body()).contains("/site-ui/banner").doesNotContain("pagead2.googlesyndication.com/pagead/js");
+        assertThat(page("/login").headers().firstValue("Content-Security-Policy"))
+                .hasValue(PageContentSecurityPolicy.AD_PAGE_POLICY);
+
+        try (var client = browser()) {
+            login(client, admin(), PASSWORD);
+            assertThat(get(client, "/admin/banners").headers().firstValue("Content-Security-Policy"))
+                    .hasValue(SecurityConfig.CONTENT_SECURITY_POLICY);
+        }
+
+        call("DELETE", BANNERS + "/" + ads, "");
+        assertThat(page("/").headers().firstValue("Content-Security-Policy"))
+                .hasValue(SecurityConfig.CONTENT_SECURITY_POLICY);
+    }
+}

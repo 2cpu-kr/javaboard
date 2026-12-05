@@ -1,0 +1,118 @@
+package com.javaboard.controller.banner;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.banner.BannerCounter;
+import com.javaboard.support.WebIntegrationTest;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.io.ByteArrayOutputStream;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Accounts and helpers for the banner tests. Banners show on every site page of the shared Spring context (an AdSense
+ * banner even changes their Content-Security-Policy), so each test removes the banners it made.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+abstract class BannerTestSupport extends WebIntegrationTest {
+
+    protected static final String PASSWORD = "Banner!pass1";
+    protected static final String GROUPS = "/api/admin/banner-groups";
+    protected static final String BANNERS = "/api/admin/banners";
+    /** The smallest valid PNG start: the signature, then anything. */
+    protected static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+
+    @Autowired
+    protected UserRepository userRepository;
+
+    @Autowired
+    protected AdminUserRepository adminUserRepository;
+
+    @Autowired
+    protected PasswordEncoder passwordEncoder;
+
+    @Autowired
+    protected BannerCounter counter;
+
+    /** The administrator with every menu, created once per class. */
+    protected abstract String admin();
+
+    @BeforeAll
+    void seedAdmin() {
+        var user = userRepository.save(new User(admin(), passwordEncoder.encode(PASSWORD)));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(user, AdminRole.ADMIN)));
+    }
+
+    @AfterEach
+    void removeBanners() {
+        counter.flush();
+        jdbcTemplate.update("DELETE FROM banner_daily_stats");
+        jdbcTemplate.update("DELETE FROM banners");
+        jdbcTemplate.update("DELETE FROM banner_groups");
+    }
+
+    protected HttpResponse<String> call(String method, String path, String body) throws Exception {
+        return sendJson(method, path, admin(), PASSWORD, body);
+    }
+
+    protected long createGroup(String code, String slot) throws Exception {
+        var response = call("POST", GROUPS, """
+                {"code":"%s","name":"그룹 %s","slot":"%s","sortOrder":0,"active":true}""".formatted(code, code, slot));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return JsonPath.parse(response.body()).read("$.id", Long.class);
+    }
+
+    /** Uploads a file as the admin dialog does; returns the answer. */
+    protected HttpResponse<String> upload(String filename, byte[] content) throws Exception {
+        String boundary = "----banner" + UUID.randomUUID();
+        var body = new ByteArrayOutputStream();
+        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename
+                + "\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(content);
+        body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        var request = request(BANNERS + "/images", admin(), PASSWORD)
+                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
+        return send(withCsrf(request, admin(), PASSWORD));
+    }
+
+    /** Uploads a PNG and returns the stored name. */
+    protected String uploadPng() throws Exception {
+        var response = upload("banner.png", PNG);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return JsonPath.parse(response.body()).read("$.imageFile", String.class);
+    }
+
+    protected static String imageBanner(long groupId, String name, String imageFile, String link, String extra) {
+        return """
+                {"groupId":%d,"name":"%s","type":"IMAGE","imageFile":"%s","imageAlt":"%s 안내",
+                 "linkUrl":%s,"openInNewWindow":true,"sortOrder":0,"active":true%s}"""
+                .formatted(groupId, name, imageFile, name, link == null ? "null" : "\"" + link + "\"", extra);
+    }
+
+    protected static String adSenseBanner(long groupId, String name) {
+        return """
+                {"groupId":%d,"name":"%s","type":"ADSENSE","adsenseClient":"ca-pub-1234567890123456",
+                 "adsenseSlot":"9876543210","sortOrder":0,"active":true}""".formatted(groupId, name);
+    }
+
+    protected long createBanner(String body) throws Exception {
+        var response = call("POST", BANNERS, body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return JsonPath.parse(response.body()).read("$.id", Long.class);
+    }
+}

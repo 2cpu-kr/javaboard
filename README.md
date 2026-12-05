@@ -20,6 +20,7 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 | `SPRING_DATASOURCE_PASSWORD` | 필수 | | DB 비밀번호 |
 | `JAVABOARD_STORAGE_TIME_ZONE` | | `Asia/Seoul` | DB에 저장하는 시각의 시간대 (아래 참고) |
 | `JAVABOARD_OAUTH_*` | | | SNS 로그인 키 ([SNS 로그인 설정](#sns-로그인-설정) 참고) |
+| `JAVABOARD_BANNER_UPLOAD_DIR` | | `./data/banners` | 배너 이미지를 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
 
 `JAVABOARD_STORAGE_TIME_ZONE` 참고:
 
@@ -153,6 +154,8 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 게시판 등 회원 대상 권한 표는 `GET`/`PUT /api/admin/acl/{대상 종류}/{대상 키}`로 조회·저장합니다(게시판 그룹·게시판 관리 화면의 "권한" 대화상자가 사용).
 
 [게시판 그룹](http://localhost:8080/admin/board-groups)·[게시판 관리](http://localhost:8080/admin/boards)에서 게시판을 만들고 권한을 정하면, 홈 화면과 `/boards/<코드>`에서 회원이 글을 읽고 쓰고 답글을 달 수 있습니다(그누보드 기본 스킨처럼 목록·글 보기·이전/다음 글·검색·페이지·댓글과 대댓글).
+
+[배너 그룹](http://localhost:8080/admin/banner-groups)에서 표시 위치(홈 상단·사이드바 하단·게시판 상단)를 정하고, [배너 관리](http://localhost:8080/admin/banners)에서 이미지(업로드) 또는 구글 애드센스(게시자 ID·광고 단위 ID) 배너를 게시 기간·기기·순서와 함께 등록합니다. [배너 통계](http://localhost:8080/admin/banner-stats)에서 배너별·일별 노출·클릭 수와 클릭률을 보고, 통계 반영 주기(초)는 배너 관리 화면에서 정합니다.
 
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.

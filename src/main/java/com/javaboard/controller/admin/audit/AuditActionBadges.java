@@ -49,6 +49,12 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.BOARD_CREATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_UPDATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_DELETE, "bg-pink-50 text-pink-700 ring-pink-200");
+        CLASSES.put(AuditAction.BANNER_GROUP_CREATE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");
+        CLASSES.put(AuditAction.BANNER_GROUP_UPDATE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");
+        CLASSES.put(AuditAction.BANNER_GROUP_DELETE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");
+        CLASSES.put(AuditAction.BANNER_CREATE, "bg-sky-50 text-sky-700 ring-sky-200");
+        CLASSES.put(AuditAction.BANNER_UPDATE, "bg-sky-50 text-sky-700 ring-sky-200");
+        CLASSES.put(AuditAction.BANNER_DELETE, "bg-sky-50 text-sky-700 ring-sky-200");
         CLASSES.put(AuditAction.ARTICLE_CREATE, "bg-green-50 text-green-700 ring-green-200");
         CLASSES.put(AuditAction.ARTICLE_REPLY, "bg-green-50 text-green-700 ring-green-200");
         CLASSES.put(AuditAction.ARTICLE_UPDATE, "bg-blue-50 text-blue-700 ring-blue-200");

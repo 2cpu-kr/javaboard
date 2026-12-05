@@ -9,6 +9,7 @@
        search form. On phones each post is two lines (title, then author · date · views). */-->
 <main id="content" class="space-y-4" th:with="base=@{/boards/{code}(code=${board.code})}">
     <nav th:replace="~{fragments/board :: tabs(${tabs}, ${board.code})}"></nav>
+    <th:block th:replace="~{fragments/banner :: slot('BOARD_TOP')}"></th:block>
 
     <section class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="board-title">
         <header class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-5">

@@ -1,5 +1,6 @@
 package com.javaboard.dto.board;
 
+import com.javaboard.dto.common.Codes;
 import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -15,7 +16,7 @@ public record BoardRequest(
         @NotNull(message = "게시판 그룹을 선택하세요.")
         @Schema(description = "소속 게시판 그룹 id", example = "1")
         Long groupId,
-        @Pattern(regexp = BoardCodes.PATTERN, message = BoardCodes.MESSAGE)
+        @Pattern(regexp = Codes.PATTERN, message = Codes.MESSAGE)
         @Schema(description = "게시판 코드(등록 때 필수, 주소 /boards/<코드>). 앞뒤 공백을 지우고 소문자로 바꿉니다.", example = "free")
         String code,
         @NotBlank(message = "게시판 이름을 입력하세요.") @Size(max = 100, message = "게시판 이름은 100자 이하여야 합니다.")
@@ -40,9 +41,9 @@ public record BoardRequest(
         Boolean active
 ) {
     public BoardRequest {
-        code = BoardCodes.normalize(code);
+        code = Codes.normalize(code);
         name = name == null ? null : name.strip();
-        description = BoardCodes.optional(description);
+        description = Codes.optional(description);
         active = active == null || active;
     }
 

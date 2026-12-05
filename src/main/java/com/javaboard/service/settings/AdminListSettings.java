@@ -34,9 +34,8 @@ public class AdminListSettings implements SiteSettingDefinitions {
 
     @Override
     public List<SiteSettingDefinition> siteSettings() {
-        return List.of(new SiteSettingDefinition(PAGE_SIZE_KEY, "NUMBER", String.valueOf(DEFAULT_PAGE_SIZE),
+        return List.of(SiteSettingDefinition.number(PAGE_SIZE_KEY, DEFAULT_PAGE_SIZE, MIN_PAGE_SIZE, MAX_PAGE_SIZE,
                 "관리자 화면 목록 한 페이지당 건수 (" + MIN_PAGE_SIZE + "~" + MAX_PAGE_SIZE + ")",
-                AdminListSettings::validPageSize,
                 "목록 건수는 " + MIN_PAGE_SIZE + "~" + MAX_PAGE_SIZE + " 사이의 정수여야 합니다."));
     }
 
@@ -63,20 +62,10 @@ public class AdminListSettings implements SiteSettingDefinitions {
 
     /** A whole number from {@value #MIN_PAGE_SIZE} to {@value #MAX_PAGE_SIZE}, as stored; empty otherwise. */
     static Optional<String> validPageSize(String value) {
-        try {
-            int size = Integer.parseInt(value == null ? "" : value.strip());
-            return size >= MIN_PAGE_SIZE && size <= MAX_PAGE_SIZE ? Optional.of(String.valueOf(size)) : Optional.empty();
-        } catch (NumberFormatException exception) {
-            return Optional.empty();
-        }
+        return SiteSettingDefinition.wholeNumber(value, MIN_PAGE_SIZE, MAX_PAGE_SIZE);
     }
 
     static int parsePageSize(String value) {
-        try {
-            long size = Long.parseLong(value == null ? "" : value.strip());
-            return (int) Math.clamp(size, MIN_PAGE_SIZE, MAX_PAGE_SIZE);
-        } catch (NumberFormatException exception) {
-            return DEFAULT_PAGE_SIZE;
-        }
+        return SiteSettingDefinition.clampedNumber(value, MIN_PAGE_SIZE, MAX_PAGE_SIZE, DEFAULT_PAGE_SIZE);
     }
 }

@@ -13,3 +13,6 @@ build/
 .env
 *.local
 .tools/
+
+# Uploaded files of a local server (banner images)
+/data/

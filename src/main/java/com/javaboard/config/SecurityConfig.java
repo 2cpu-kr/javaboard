@@ -51,7 +51,6 @@ import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
-import org.springframework.security.web.header.writers.ContentSecurityPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
@@ -169,6 +168,8 @@ public class SecurityConfig {
         var paths = PathPatternRequestMatcher.withDefaults();
         // Styles and scripts of the public pages (login, sign-up, member pages); they hold no data.
         RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
+        // Banner images (named once, cached for a year) and banner clicks are for every visitor.
+        RequestMatcher bannerImages = paths.matcher(HttpMethod.GET, "/banner-images/*");
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
         // Writing on boards (form pages and every board POST) is for signed-in members; reading is open and decided
@@ -185,6 +186,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()
                         .requestMatchers(siteAssets).permitAll()
+                        .requestMatchers(bannerImages).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/banners/*/click").permitAll()
                         .requestMatchers("/register").permitAll()
                         // Finishing an SNS sign-in (sign-up details, link to the account with the same email): they
                         // need the SNS account waiting in the session, see SocialSignupController.
@@ -199,7 +202,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
                 // Swagger UI (off in production) keeps the browser defaults.
-                .headers(pageHeaders(swaggerUi, siteAssets))
+                .headers(pageHeaders(swaggerUi, new OrRequestMatcher(siteAssets, bannerImages)))
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(signInForms.loginPage(AccountKind.MEMBER),
                                 new AndRequestMatcher(signInFirst, htmlRequests()))
@@ -231,7 +234,7 @@ public class SecurityConfig {
                                                                            RequestMatcher staticFiles) {
         return headers -> headers
                 .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(new NegatedRequestMatcher(withoutCsp),
-                        new ContentSecurityPolicyHeaderWriter(CONTENT_SECURITY_POLICY)))
+                        new PageContentSecurityPolicy()))
                 .cacheControl(cache -> cache.disable())
                 .addHeaderWriter(new DelegatingRequestMatcherHeaderWriter(new NegatedRequestMatcher(staticFiles),
                         new CacheControlHeadersWriter()));

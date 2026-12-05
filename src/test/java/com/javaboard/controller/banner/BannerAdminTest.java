@@ -1,0 +1,246 @@
+package com.javaboard.controller.banner;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.service.banner.BannerSettings;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+
+import java.net.http.HttpResponse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Banner groups, banners, uploaded images, the statistics interval and the statistics page on the admin screens.
+ */
+class BannerAdminTest extends BannerTestSupport {
+
+    private static final String NO_MENU = "banner-no-menu";
+
+    @Autowired
+    private BannerSettings settings;
+
+    @Override
+    protected String admin() {
+        return "banner-admin";
+    }
+
+    @BeforeAll
+    void seedAdminWithoutMenus() {
+        adminUserRepository.save(new AdminUser(userRepository.save(new User(NO_MENU, passwordEncoder.encode(PASSWORD))),
+                AdminRole.ADMIN));
+    }
+
+    private HttpResponse<String> image(String url) throws Exception {
+        return send(request(url).GET());
+    }
+
+    @Test
+    void groupsAreCreatedChangedAndDeletedOnceEmpty() throws Exception {
+        var response = call("POST", GROUPS, """
+                {"code":" Main_Top ","name":" 메인 상단 ","slot":"HOME_TOP","sortOrder":2,"active":true}""");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        var json = JsonPath.parse(response.body());
+        long id = json.read("$.id", Long.class);
+        assertThat(json.read("$.code", String.class)).isEqualTo("main_top");
+        assertThat(json.read("$.name", String.class)).isEqualTo("메인 상단");
+        assertThat(json.read("$.slotLabel", String.class)).isEqualTo("홈 상단");
+        assertThat(lastAudit("BANNER_GROUP_CREATE")).containsEntry("target_id", String.valueOf(id));
+
+        assertProblem(call("POST", GROUPS, """
+                {"code":"main_top","name":"x","slot":"HOME_TOP","sortOrder":0}"""), 409, GROUPS, "이미 사용 중인 그룹 코드입니다.");
+        assertThat(call("POST", GROUPS, """
+                {"code":"9bad","name":"x","slot":"HOME_TOP","sortOrder":0}""").statusCode()).isEqualTo(400);
+        assertThat(call("POST", GROUPS, """
+                {"code":"no_slot","name":"x","sortOrder":0}""").statusCode()).isEqualTo(400);
+        assertThat(call("POST", GROUPS, """
+                {"code":"bad_slot","name":"x","slot":"NOWHERE","sortOrder":0}""").statusCode()).isEqualTo(400);
+
+        var updated = call("PUT", GROUPS + "/" + id, """
+                {"code":"ignored","name":"사이드","slot":"SIDEBAR_BOTTOM","sortOrder":1,"active":false}""");
+        assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(updated.body()).read("$.code", String.class)).isEqualTo("main_top");
+        assertThat(JsonPath.parse(updated.body()).read("$.slot", String.class)).isEqualTo("SIDEBAR_BOTTOM");
+        assertThat(lastAudit("BANNER_GROUP_UPDATE")).containsEntry("target_id", String.valueOf(id));
+
+        long banner = createBanner(adSenseBanner(id, "광고"));
+        assertProblem(call("DELETE", GROUPS + "/" + id, ""), 409, GROUPS + "/" + id,
+                "배너가 있는 그룹은 삭제할 수 없습니다. 배너를 다른 그룹으로 옮기거나 먼저 삭제하세요.");
+        assertThat(call("DELETE", BANNERS + "/" + banner, "").statusCode()).isEqualTo(204);
+        assertThat(call("DELETE", GROUPS + "/" + id, "").statusCode()).isEqualTo(204);
+        assertThat(lastAudit("BANNER_GROUP_DELETE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(call("DELETE", GROUPS + "/" + id, "").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void onlyRealImagesAreUploadedAndServedWithALongCache() throws Exception {
+        assertProblem(upload("evil.png", "<svg onload=alert(1)>".getBytes()), 400, BANNERS + "/images",
+                "PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.");
+        assertProblem(upload("page.html", "<html><script>alert(1)</script>".getBytes()), 400, BANNERS + "/images",
+                "PNG, JPEG, GIF, WebP 이미지만 올릴 수 있습니다.");
+        assertThat(upload("empty.png", new byte[0]).statusCode()).isEqualTo(400);
+        var large = new byte[2 * 1024 * 1024 + 1];
+        System.arraycopy(PNG, 0, large, 0, PNG.length);
+        assertProblem(upload("large.png", large), 400, BANNERS + "/images", "이미지는 2048KB 이하여야 합니다.");
+
+        var response = upload("../../../etc/passwd.png", PNG);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        String name = JsonPath.parse(response.body()).read("$.imageFile", String.class);
+        assertThat(name).matches("[0-9a-f]{32}\\.png");
+        String url = JsonPath.parse(response.body()).read("$.url", String.class);
+        assertThat(url).isEqualTo("/banner-images/" + name);
+
+        var served = image(url);
+        assertThat(served.statusCode()).isEqualTo(200);
+        assertThat(served.headers().firstValue(HttpHeaders.CONTENT_TYPE)).hasValue("image/png");
+        assertThat(served.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value ->
+                assertThat(value).contains("max-age=31536000", "immutable"));
+        assertThat(served.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        assertThat(image("/banner-images/" + "0".repeat(32) + ".png").statusCode()).isEqualTo(404);
+        assertThat(image("/banner-images/passwd").statusCode()).isEqualTo(404);
+        assertThat(image("/banner-images/..%2Fapplication.yml").statusCode()).isIn(400, 404);
+
+        assertThat(send(request(BANNERS + "/images", NO_MENU, PASSWORD).POST(java.net.http.HttpRequest.BodyPublishers.noBody()))
+                .statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void bannersAreValidatedSavedAndAuditedAndTheirImagesGoWithThem() throws Exception {
+        long group = createGroup("admin_main", "HOME_TOP");
+        String first = uploadPng();
+
+        assertProblem(call("POST", BANNERS, imageBanner(group, "링크", first, "javascript:alert(1)", "")), 400, BANNERS,
+                "링크 주소는 http:// 또는 https://로 시작하는 전체 주소여야 합니다.");
+        assertProblem(call("POST", BANNERS, imageBanner(group, "이미지", "", null, "").replace("\"imageFile\":\"\",", "")),
+                400, BANNERS, "배너 이미지를 올려 주세요.");
+        assertThat(call("POST", BANNERS, imageBanner(group, "남의 파일", "../secret.png", null, "")).statusCode()).isEqualTo(400);
+        assertProblem(call("POST", BANNERS, imageBanner(group, "기간", first, null,
+                ",\"startsAt\":\"2026-12-10T00:00\",\"endsAt\":\"2026-12-01T00:00\"")), 400, BANNERS,
+                "게시 종료는 게시 시작보다 뒤여야 합니다.");
+        assertThat(call("POST", BANNERS, adSenseBanner(group, "광고").replace("ca-pub-1234567890123456",
+                "<script>")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", BANNERS, adSenseBanner(group, "광고").replace("9876543210", "1\" onload=\"x"))
+                .statusCode()).isEqualTo(400);
+        assertThat(call("POST", BANNERS, imageBanner(999_999, "그룹 없음", first, null, "")).statusCode()).isEqualTo(404);
+
+        var created = call("POST", BANNERS, imageBanner(group, "겨울 이벤트", first, "https://example.com/winter",
+                ",\"device\":\"PC\",\"startsAt\":\"2026-01-01T09:00\""));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+        var json = JsonPath.parse(created.body());
+        long id = json.read("$.id", Long.class);
+        assertThat(json.read("$.status", String.class)).isEqualTo("LIVE");
+        assertThat(json.read("$.startsAtInput", String.class)).isEqualTo("2026-01-01T09:00");
+        assertThat(json.read("$.deviceLabel", String.class)).isNotBlank();
+        assertThat(lastAudit("BANNER_CREATE")).containsEntry("target_id", String.valueOf(id))
+                .containsEntry("detail", "username=banner-admin, type=IMAGE");
+
+        // Switching to AdSense clears the image fields and removes the file.
+        var switched = call("PUT", BANNERS + "/" + id, adSenseBanner(group, "겨울 광고"));
+        assertThat(switched.statusCode()).as(switched.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(switched.body()).read("$.imageFile", String.class)).isNull();
+        assertThat(jdbcTemplate.queryForMap("SELECT image_file, image_alt, link_url FROM banners WHERE id = ?", id))
+                .containsEntry("image_file", null).containsEntry("image_alt", null).containsEntry("link_url", null);
+        assertThat(image("/banner-images/" + first).statusCode()).isEqualTo(404);
+        assertThat(lastAudit("BANNER_UPDATE")).containsEntry("detail", "username=banner-admin, type=ADSENSE");
+
+        String second = uploadPng();
+        String third = uploadPng();
+        assertThat(call("PUT", BANNERS + "/" + id, imageBanner(group, "봄", second, null, "")).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", BANNERS + "/" + id, imageBanner(group, "봄", third, null, "")).statusCode()).isEqualTo(200);
+        assertThat(image("/banner-images/" + second).statusCode()).isEqualTo(404);
+        assertThat(image("/banner-images/" + third).statusCode()).isEqualTo(200);
+
+        jdbcTemplate.update("INSERT INTO banner_daily_stats (banner_id, stat_date, impressions, clicks) VALUES (?, DATE '2026-12-01', 5, 1)", id);
+        assertThat(call("DELETE", BANNERS + "/" + id, "").statusCode()).isEqualTo(204);
+        assertThat(lastAudit("BANNER_DELETE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM banner_daily_stats WHERE banner_id = ?", Integer.class, id))
+                .isZero();
+        assertThat(image("/banner-images/" + third).statusCode()).isEqualTo(404);
+        assertThat(call("DELETE", BANNERS + "/" + id, "").statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void anAdministratorWithoutTheMenusIsRefused() throws Exception {
+        assertThat(sendJson("POST", GROUPS, NO_MENU, PASSWORD, "{}").statusCode()).isEqualTo(403);
+        assertThat(sendJson("POST", BANNERS, NO_MENU, PASSWORD, "{}").statusCode()).isEqualTo(403);
+        assertThat(sendJson("PUT", BANNERS + "/settings", NO_MENU, PASSWORD, "{\"flushSeconds\":30}").statusCode())
+                .isEqualTo(403);
+        try (var client = browser()) {
+            login(client, NO_MENU, PASSWORD);
+            for (var page : new String[]{"/admin/banner-groups", "/admin/banners", "/admin/banner-stats"}) {
+                assertThat(get(client, page).statusCode()).as(page).isEqualTo(403);
+            }
+            assertThat(get(client, "/admin/dashboard").body()).doesNotContain("href=\"/admin/banners\"");
+        }
+    }
+
+    @Test
+    void theStatisticsIntervalIsCheckedSavedAndAudited() throws Exception {
+        String path = BANNERS + "/settings";
+        assertThat(call("PUT", path, "{\"flushSeconds\":4}").statusCode()).isEqualTo(400);
+        assertThat(call("PUT", path, "{\"flushSeconds\":3601}").statusCode()).isEqualTo(400);
+        assertThat(call("PUT", path, "{}").statusCode()).isEqualTo(400);
+        try {
+            var saved = call("PUT", path, "{\"flushSeconds\":15}");
+            assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+            assertThat(JsonPath.parse(saved.body()).read("$.flushSeconds", Integer.class)).isEqualTo(15);
+            assertThat(settings.flushSeconds()).isEqualTo(15);
+            var audit = lastAudit("SITE_SETTING_UPDATE");
+            assertThat(audit.get("target_id")).isEqualTo(BannerSettings.FLUSH_KEY);
+            assertThat(String.valueOf(audit.get("detail"))).doesNotContain("15");
+        } finally {
+            call("PUT", path, "{\"flushSeconds\":60}");
+        }
+    }
+
+    @Test
+    void theAdminPagesOpenBeforeAnythingIsSetUp() throws Exception {
+        try (var client = browser()) {
+            login(client, admin(), PASSWORD);
+            assertThat(get(client, "/admin/banner-groups").statusCode()).isEqualTo(200);
+            var banners = get(client, "/admin/banners");
+            assertThat(banners.statusCode()).isEqualTo(200);
+            assertThat(banners.body()).contains("배너 그룹을 먼저 만든 뒤 배너를 등록하세요.");
+            createGroup("empty_main", "HOME_TOP");
+            assertThat(get(client, "/admin/banners").body()).contains("등록된 배너가 없습니다. 배너 등록 버튼으로 추가하세요.");
+            assertThat(get(client, "/admin/banner-stats").body()).contains("등록된 배너가 없습니다.");
+        }
+    }
+
+    @Test
+    void theAdminPagesListBannersAndTheStatisticsPageShowsTotalsAndDays() throws Exception {
+        long group = createGroup("stats_main", "HOME_TOP");
+        long image = createBanner(imageBanner(group, "통계 배너", uploadPng(), "https://example.com/", ""));
+        long ads = createBanner(adSenseBanner(group, "통계 광고"));
+        String insert = "INSERT INTO banner_daily_stats (banner_id, stat_date, impressions, clicks) VALUES (?, ?, ?, ?)";
+        jdbcTemplate.update(insert, image, java.sql.Date.valueOf("2026-11-01"), 1000, 25);
+        jdbcTemplate.update(insert, image, java.sql.Date.valueOf("2026-11-03"), 200, 3);
+        jdbcTemplate.update(insert, ads, java.sql.Date.valueOf("2026-11-02"), 300, 0);
+        jdbcTemplate.update(insert, image, java.sql.Date.valueOf("2026-10-01"), 99, 99);
+
+        try (var client = browser()) {
+            login(client, admin(), PASSWORD);
+            var list = get(client, "/admin/banners");
+            assertThat(list.statusCode()).isEqualTo(200);
+            assertThat(list.body()).contains("통계 배너", "통계 광고", "그룹 stats_main", "게시 중", "name=\"flushSeconds\"");
+            assertThat(get(client, "/admin/banner-groups").body()).contains("stats_main", "홈 상단");
+
+            var stats = get(client, "/admin/banner-stats?from=2026-11-01&to=2026-11-03");
+            assertThat(stats.statusCode()).isEqualTo(200);
+            assertThat(stats.body()).contains("통계 배너", "1,200", "2.33%", "통계 광고", "300", "0.00%")
+                    .contains("1,500", "28", "1.87%").doesNotContain("1,299");
+
+            var daily = get(client, "/admin/banner-stats?from=2026-11-01&to=2026-11-03&banner=" + image);
+            assertThat(daily.body()).contains("통계 배너&#39; 일별", "2026-11-03", "2026-11-02", "2026-11-01", "2.50%", "1.50%")
+                    .containsSubsequence("2026-11-03", "2026-11-02", "2026-11-01").contains("<meter");
+
+            // Swapped dates are put in order; a missing period is the last 30 days.
+            assertThat(get(client, "/admin/banner-stats?from=2026-11-03&to=2026-11-01").body()).contains("1,200");
+            assertThat(get(client, "/admin/banner-stats").statusCode()).isEqualTo(200);
+        }
+    }
+}

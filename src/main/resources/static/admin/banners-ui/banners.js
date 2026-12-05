@@ -1,0 +1,130 @@
+"use strict";
+
+const request = window.adminApi.client("../api/admin/banners");
+const form = document.querySelector("#banner-form");
+const errors = document.querySelector("#banner-errors");
+const preview = document.querySelector("#image-preview");
+const imageStatus = document.querySelector("#image-status");
+const imageHint = imageStatus.textContent;
+const labels = {
+    groupId: "배너 그룹", name: "이름", type: "유형", imageFile: "이미지", file: "이미지", imageAlt: "대체 텍스트",
+    linkUrl: "링크 주소", adsenseClient: "게시자 ID", adsenseSlot: "광고 단위 ID", device: "보일 기기",
+    startsAt: "게시 시작", endsAt: "게시 종료", sortOrder: "정렬 순서", active: "활성"
+};
+
+// Shows the fields of the chosen type only.
+function showTypeFields() {
+    const image = form.elements.type.value === "IMAGE";
+    document.querySelector("#image-fields").hidden = !image;
+    document.querySelector("#adsense-fields").hidden = image;
+}
+
+function showImage(url) {
+    preview.hidden = !url;
+    if (url) {
+        preview.src = url;
+    } else {
+        preview.removeAttribute("src");
+    }
+    imageStatus.textContent = imageHint;
+}
+
+for (const radio of form.elements.type) {
+    radio.addEventListener("change", showTypeFields);
+}
+
+// Uploads a chosen image at once; the banner is saved with the name the server gives it.
+form.elements.imageUpload.addEventListener("change", async () => {
+    const file = form.elements.imageUpload.files[0];
+    if (!file) {
+        return;
+    }
+    const body = new FormData();
+    body.append("file", file);
+    imageStatus.textContent = "올리는 중…";
+    try {
+        const uploaded = await request("images", { method: "POST", body });
+        form.elements.imageFile.value = uploaded.imageFile;
+        showImage(uploaded.url);
+        errors.hidden = true;
+    } catch (error) {
+        form.elements.imageUpload.value = "";
+        imageStatus.textContent = imageHint;
+        window.adminApi.showErrors(errors, error, labels);
+    }
+});
+
+window.adminDialogs.editor({
+    dialog: document.querySelector("#banner-dialog"),
+    title: document.querySelector("#banner-title"),
+    titles: { create: "배너 등록", edit: "배너 수정" },
+    createButton: "#open-create",
+    editButtons: ".edit-banner",
+    errors,
+    submit: document.querySelector("#banner-submit"),
+    labels,
+    fill(fields, data) {
+        // reset() leaves hidden inputs as they were, so the uploaded name is always set here.
+        fields.imageFile.value = data?.imageFile ?? "";
+        if (data) {
+            fields.groupId.value = data.groupId;
+            fields.name.value = data.name;
+            fields.type.value = data.type;
+            fields.imageAlt.value = data.imageAlt ?? "";
+            fields.linkUrl.value = data.linkUrl ?? "";
+            fields.openInNewWindow.checked = data.newWindow === "true";
+            fields.adsenseClient.value = data.adsenseClient ?? "";
+            fields.adsenseSlot.value = data.adsenseSlot ?? "";
+            fields.device.value = data.device;
+            fields.startsAt.value = data.startsAt ?? "";
+            fields.endsAt.value = data.endsAt ?? "";
+            fields.sortOrder.value = data.sortOrder;
+            fields.active.checked = data.active === "true";
+        }
+        showImage(data?.imageUrl);
+        showTypeFields();
+    },
+    save(id, fields) {
+        const image = fields.type.value === "IMAGE";
+        return request(id ? encodeURIComponent(id) : "", {
+            method: id ? "PUT" : "POST",
+            json: {
+                groupId: fields.groupId.value, name: fields.name.value, type: fields.type.value,
+                imageFile: image ? fields.imageFile.value : null, imageAlt: image ? fields.imageAlt.value : null,
+                linkUrl: image ? fields.linkUrl.value : null, openInNewWindow: image && fields.openInNewWindow.checked,
+                adsenseClient: image ? null : fields.adsenseClient.value, adsenseSlot: image ? null : fields.adsenseSlot.value,
+                device: fields.device.value, startsAt: fields.startsAt.value || null, endsAt: fields.endsAt.value || null,
+                sortOrder: fields.sortOrder.value, active: fields.active.checked
+            }
+        });
+    },
+    doneMessage: (fields, adding) => `배너 '${fields.name.value.trim()}'을(를) ${adding ? "등록" : "수정"}했습니다.`
+});
+
+window.adminDialogs.confirmEach({
+    buttons: ".delete-banner",
+    dialog: document.querySelector("#delete-dialog"),
+    name: document.querySelector("#delete-name"),
+    nameKey: "name",
+    errors: document.querySelector("#delete-errors"),
+    confirm: document.querySelector("#delete-confirm"),
+    action: id => request(encodeURIComponent(id), { method: "DELETE" }),
+    doneMessage: name => `배너 '${name}'을(를) 삭제했습니다.`
+});
+
+const settingsForm = document.querySelector("#settings-form");
+settingsForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const submit = document.querySelector("#settings-submit");
+    const settingsErrors = document.querySelector("#settings-errors");
+    submit.disabled = true;
+    try {
+        const saved = await request("settings", { method: "PUT", json: { flushSeconds: settingsForm.elements.flushSeconds.value } });
+        settingsErrors.hidden = true;
+        window.adminNotice.show(`통계 반영 주기를 ${saved.flushSeconds}초로 저장했습니다.`);
+    } catch (error) {
+        window.adminApi.showErrors(settingsErrors, error, { flushSeconds: "주기" });
+    } finally {
+        submit.disabled = false;
+    }
+});

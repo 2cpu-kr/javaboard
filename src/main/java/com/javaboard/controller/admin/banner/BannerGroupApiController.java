@@ -1,0 +1,55 @@
+package com.javaboard.controller.admin.banner;
+
+import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.dto.banner.BannerGroupAdminView;
+import com.javaboard.dto.banner.BannerGroupRequest;
+import com.javaboard.security.menu.AdminMenu;
+import com.javaboard.service.banner.BannerGroupAdminService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@AdminMenu(BannerGroupAdminService.MENU)
+@RestController
+@RequestMapping("/api/admin/banner-groups")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
+@Tag(name = "Admin - Banner Groups", description = "배너 그룹 API")
+public class BannerGroupApiController {
+
+    private final BannerGroupAdminService service;
+
+    public BannerGroupApiController(BannerGroupAdminService service) {
+        this.service = service;
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "배너 그룹 등록", description = "표시 위치(slot)를 정해 그룹을 만듭니다. CSRF 토큰이 필요하고 BANNER_GROUP_CREATE로 감사 기록됩니다.")
+    public BannerGroupAdminView create(@Valid @RequestBody BannerGroupRequest request) {
+        return service.create(request);
+    }
+
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "배너 그룹 수정", description = "코드는 바꿀 수 없습니다(보낸 값은 무시). CSRF 토큰이 필요하고 BANNER_GROUP_UPDATE로 감사 기록됩니다.")
+    public BannerGroupAdminView update(@PathVariable Long id, @Valid @RequestBody BannerGroupRequest request) {
+        return service.update(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "배너 그룹 삭제", description = "배너가 있는 그룹은 삭제할 수 없습니다(409). CSRF 토큰이 필요하고 BANNER_GROUP_DELETE로 감사 기록됩니다.")
+    public void delete(@PathVariable Long id) {
+        service.delete(id);
+    }
+}
