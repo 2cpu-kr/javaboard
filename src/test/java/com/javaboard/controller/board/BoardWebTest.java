@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Seeding boards and members, and writing posts over HTTP, for the public board tests. */
-abstract class BoardWebTest extends WebIntegrationTest {
+public abstract class BoardWebTest extends WebIntegrationTest {
 
     protected static final String PASSWORD = "Board!pass1";
     private static final Pattern POST_ID = Pattern.compile("/boards/[a-z_]+/(\\d+)$");

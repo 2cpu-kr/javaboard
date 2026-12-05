@@ -1,5 +1,6 @@
 package com.javaboard.dto.message;
 
+import com.javaboard.service.wordfilter.NoBannedWords;
 import com.javaboard.dto.common.AccountRules;
 import com.javaboard.dto.common.PlainText;
 import jakarta.validation.constraints.NotBlank;
@@ -26,11 +27,13 @@ public class MessageForm {
     @NotBlank(message = "제목을 입력하세요.")
     @Size(max = 200, message = "제목은 200자 이하로 입력하세요.")
     @PlainText(message = "제목에 줄바꿈이나 제어 문자는 넣을 수 없습니다.")
+    @NoBannedWords
     private String title;
 
     @NotBlank(message = "내용을 입력하세요.")
     @Size(max = 5000, message = "내용은 5,000자 이하로 입력하세요.")
     @PlainText(multiline = true, message = "내용에 입력할 수 없는 문자(제어 문자)가 들어 있습니다.")
+    @NoBannedWords
     private String content;
 
     public MessageForm() {

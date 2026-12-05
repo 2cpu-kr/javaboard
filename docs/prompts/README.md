@@ -132,6 +132,7 @@ EOF
 - [x] 게시판 입력 보안 리뷰(SQL 인젝션·CSRF·XSS 모두 대응 확인)와 보완: 제목·내용·댓글의 제어 문자 거부(`@PlainText`, NUL이 PostgreSQL 오류로 500이 되던 문제), 게시판 쓰기 요청의 CSRF 토큰 누락·위조 403 테스트, 제목에 넣은 HTML·스크립트가 모든 화면에서 글자 그대로 보이는지 테스트, 테스트 도우미 `postForm` (321개 중 304개 PASS, 17개 SKIP)
 - [x] 배너 관리(V12 `banner_groups`·`banners`·`banner_daily_stats`): 정해진 자리(홈 상단·사이드바 하단·게시판 상단)에 그룹 배치, 이미지(업로드·내용으로 형식 확인)·애드센스(ID만 저장, 태그는 사이트가 작성, 광고 있을 때만 구글 허용 CSP) 배너, 게시 기간·기기·순서, 일별 노출·클릭 통계 화면(클릭률), 메모리 묶음 집계(관리자가 정하는 반영 주기 5~3600초), 클릭 IP당 하루 1번·로봇 제외, 감사 `BANNER_GROUP_*`·`BANNER_*`, 공통 `Codes`·`SiteSettingDefinition.number`·`PageContentSecurityPolicy` (337개 중 320개 PASS, 17개 SKIP; 브라우저 포함 334 PASS; PostgreSQL 마이그레이션 3 PASS)
 - [x] 회원 간 쪽지(V13 `messages`·`message_blocks`): 1대1 원칙에 여러 명(최대 10명) 발송은 받는 사람마다 1행, 닉네임으로만 지정(서버 확인 후 이름표), 서로 차단(양방향, 알리지 않음, 받을 수 없는 이유는 같은 문구), 쪽지 창(새 창 팝업·휴대폰은 새 탭, 탭 받은/보낸 쪽지함·쪽지 보내기·차단 목록), 헤더·사이드바 ✉ 안 읽은 수 뱃지(쪽지 창에서 읽으면 갱신), 글쓴이 옆 "쪽지", 양쪽 삭제 후 행 삭제, 남의 쪽지 403, 하루 발송 한도 `message.daily_send_limit`, 감사 `MESSAGE_SEND`·`MESSAGE_BLOCK`·`MESSAGE_UNBLOCK`, 완전 삭제 정리, 공통 `site-ui/common.js`·`layouts/popup.html`·`fragments/message.html` (346개 중 327개 PASS, 19개 SKIP; 브라우저 19 PASS; PostgreSQL 마이그레이션 3 PASS)
+- [x] 금지어: 글·댓글·쪽지 금지어(닉네임에도 적용), 닉네임 전용 금지어(기본 admin·관리자·운영자 등, 글·쪽지에서는 허용), 허용어(예외), 포함만 돼도 걸림·띄어쓰기·특수문자·대소문자 무시, 걸리면 저장하지 않고 어떤 단어인지 알림(쓰던 글 유지), 관리자 화면 "금지어"(`/admin/word-filter`)·API, 사이트 설정 3개(`word_filter.*`, 스키마 변경 없음), 공통 `@NoBannedWords`·`WordFilter` (354개 중 334개 PASS, 20개 SKIP; 브라우저 20 PASS)
 - [x] 테스트 DB 안전장치 `TestDatabaseGuard`: `.env`를 읽은 셸에서 테스트가 실제 개발 DB에 붙어 `create-drop`으로 테이블을 지운 사고 후, H2(와 PostgreSQL 마이그레이션 테스트 임시 스키마)가 아니면 테스트 컨텍스트를 멈춤. 개발 DB는 빈 DB로 다시 만듦(V1~V12, 기존 데이터·관리자 계정 없음)
 
 ## 2. 현재 상태 (Current Architecture State)
@@ -146,14 +147,17 @@ EOF
 - 공개 화면: 홈(`/`, 최근 글·그룹별 게시판 위젯)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드·게시판 메뉴, 게시판 화면(`/boards/**`)
 - 배너: 관리자 "배너 그룹"·"배너 관리"·"배너 통계", 자리 홈 상단·사이드바 하단·게시판 상단, 이미지·애드센스, 일별 노출·클릭(메모리 묶음 → `banner.stats_flush_seconds`마다 반영), 이미지는 `JAVABOARD_BANNER_UPLOAD_DIR`(기본 `./data/banners`)
 - 쪽지: 회원 간 1대1(여러 명 발송은 받는 사람마다 1통), 닉네임 지정, 서로 차단, 쪽지 창(`layouts/popup.html`)에서 받은/보낸 쪽지함·보내기·차단 목록, 헤더·사이드바 ✉ 뱃지, 하루 발송 한도 `message.daily_send_limit`(기본 100)
+- 금지어: 글·댓글·쪽지 제목·본문과 닉네임 검사(`service/wordfilter`), 관리자 "금지어" 화면에서 금지어·닉네임 금지어·허용어 관리
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 346개 테스트 중 327개 통과, 19개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 16개 — 브라우저 테스트를 켜면 19개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 354개 테스트 중 334개 통과, 20개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 17개 — 브라우저 테스트를 켜면 20개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
+- [ ] 개발 서버에서 금지어 관리 화면·글쓰기/쪽지/닉네임 거부 실제 브라우저 확인
+- [ ] 기본 욕설 목록 제공 여부, 숫자 섞기("병1신")·초성·비슷한 글자 변형까지 막을지, 이미 저장된 글·닉네임 중 금지어 찾기 기능, 회원 아이디·관리자 입력에도 적용할지 결정
 - [ ] 개발 서버에서 쪽지 창 실제 브라우저 확인(새 창 팝업·휴대폰 새 탭·한글 글꼴·✉ 뱃지 갱신)
 - [ ] 새 쪽지 실시간 알림 필요 여부(지금은 화면을 열 때·쪽지 창에서 읽을 때만 뱃지 갱신)
 - [ ] 쪽지 신고·관리자 확인(스팸 대응), 오래된 쪽지 자동 삭제(보관 기간), 회원그룹별 쪽지 권한 필요 여부 결정

@@ -12,7 +12,7 @@
   - 회원그룹(`UserGroup`, `UserGroupMember`)은 회원 기능이므로 `domain.member`(저장소는 `repository.member`)
   - `domain.security`에는 관리자 계정·역할·접근 정책(`AdminUser`, `AdminRole`, `AclPolicy`, `AccessBlock`)
 - 상태·역할 값은 enum으로 저장(`@Enumerated(EnumType.STRING)`, 컬럼은 VARCHAR 그대로): `users.status` → `MemberStatus`, `admin_users.admin_role` → `AdminRole`. enum에 없는 값이 DB에 있으면 그 행을 읽을 때 오류가 나므로, 새 값은 enum에 먼저 추가
-- 관리자 화면·API 컨트롤러: `com.javaboard.controller.admin.{member,account,settings,policy,audit,dashboard,board,acl,banner}` 기능별 패키지
+- 관리자 화면·API 컨트롤러: `com.javaboard.controller.admin.{member,account,settings,policy,audit,dashboard,board,acl,banner,wordfilter}` 기능별 패키지
   - 공통(`@AdminPage`, `AdminLayoutAdvice`, `AdminListPage`)은 `controller.admin`, 관리자 로그인 화면은 `controller.admin.login`
 - 공개 화면 공통(`@SitePage`, `SiteLayoutAdvice`, 홈 `/`): `com.javaboard.controller.site`. 템플릿은 `layouts/`(default·narrow)와 `fragments/`(head·header·sidebar·footer·form)로 나눔
 - 회원 로그인 화면(`/login`, `templates/login.html`, 사이트 레이아웃 사용): `controller.site.LoginPageController`
@@ -26,6 +26,7 @@
 - 감사 로그(`domain/audit`, `repository/audit`, `service/audit`, `controller/admin/audit`): 목적별 4개 테이블(관리자·회원·게시판·보안, `AuditLogKind`)마다 엔티티(공통 `AuditLogEntry`)·리포지토리(공통 `AuditLogRepository`)·조회(`AuditLogReader` 하위 클래스)·관리자 화면 컨트롤러(`@AdminMenu` 메뉴별, 공통 `AuditLogScreen` + `admin/audit-logs.html`). 기록은 `AuditRecorder` 하나가 작업 상수의 `kind()`를 확인하고 해당 테이블에 씀
 - 배너(`domain/banner`, `repository/banner`, `service/banner`, `controller/admin/banner`, 공개 `controller/banner`): 관리는 `BannerGroupAdminService`·`BannerAdminService`, 이미지 저장·검사는 `BannerImageStore`(디스크 `javaboard.banner.upload-dir`, 내용으로 형식 확인), 화면 표시는 `SiteBanners`(빈 이름 `siteBanners`, 살아 있는 배너 목록 캐시 + `BannersChangedEvent`로 비움, 템플릿 `fragments/banner :: slot('위치')`), 노출·클릭 집계는 `BannerCounter`(메모리에 모았다가 관리자가 정한 주기 `banner.stats_flush_seconds`마다 `BannerStatsWriter`가 DB 방언 없는 갱신→없으면 추가 방식으로 씀, `config/SchedulingConfig`), 통계 조회 `BannerStatsQueryService`, 설정 `BannerSettings`. 애드센스가 보이는 동안만 공개 화면이 구글 광고 주소를 허용하는 CSP를 받음(`config/PageContentSecurityPolicy` + `controller/site/BannerPageAdvice`)
 - 쪽지(`domain/message`, `repository/message`, `dto/message`, `service/message`, `controller/message`): 보내기·삭제 `MessageService`(받는 사람 닉네임 확인은 `MemberLookup.activeByNickname`, 하루 발송 한도 `MessageSettings`), 쪽지함·읽기·안 읽은 수 `MessageQueryService`, 차단 `MessageBlockService`, 완전 삭제 정리 `MessageMemberCleaner`. 화면은 사이트 레이아웃이 아닌 쪽지 창 레이아웃 `layouts/popup.html`(탭은 `fragments/message :: tabs`), 헤더·사이드바의 ✉ 링크와 안 읽은 수 뱃지는 `fragments/message :: link`·`badge`(`MessageBadgeAdvice`가 `unreadMessages` 제공), 글쓴이 옆 "쪽지"는 `fragments/message :: sendTo`. `a[data-popup]` 새 창 열기·쪽지 창에서 원래 화면 뱃지 갱신·`form[data-confirm]`은 모든 공개 화면 공통 `site-ui/common.js`, 받는 사람 고르기는 `site-ui/messages.js`
+- 금지어(`service/wordfilter`, `dto/wordfilter`, `controller/admin/wordfilter`, 테이블 없음 — 사이트 설정 3개): 목록 정의 `WordFilterList`, 비교 규칙 `WordFilterText`(글자·숫자만 남기고 소문자), 찾기 `WordMatcher`(허용어를 먼저 지우고 포함 여부), 캐시와 검사 `WordFilter`, 글 필드 검사 애너테이션 `@NoBannedWords`(검사기는 Spring이 `WordFilter`를 넣어 만듦), 관리자 저장 `WordFilterAdminService`(`SiteSettingService`로 저장·감사)
 - 세션 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`): V1 마이그레이션이 만들고 Spring Session JDBC가 사용하며(쿠키 이름 `SESSION`, 30분 유휴 만료), 별도 JPA 엔티티를 두지 않음. 세션이 DB에 있으므로 재시작 후에도 로그인이 유지되고 여러 서버가 세션을 공유함
 
 ## 운영 원칙

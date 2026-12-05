@@ -1,5 +1,6 @@
 package com.javaboard.service.member;
 
+import com.javaboard.service.wordfilter.WordFilter;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
@@ -50,16 +51,18 @@ public class MemberSocialService {
     private final UserProfileRepository profileRepository;
     private final SignupGroups signupGroups;
     private final AuditRecorder auditRecorder;
+    private final WordFilter wordFilter;
 
     public MemberSocialService(AccountService accountService, MemberLookup members, UserOAuthAccountRepository links,
                                UserProfileRepository profileRepository, SignupGroups signupGroups,
-                               AuditRecorder auditRecorder) {
+                               AuditRecorder auditRecorder, WordFilter wordFilter) {
         this.accountService = accountService;
         this.members = members;
         this.links = links;
         this.profileRepository = profileRepository;
         this.signupGroups = signupGroups;
         this.auditRecorder = auditRecorder;
+        this.wordFilter = wordFilter;
     }
 
     @Transactional(readOnly = true)
@@ -78,14 +81,18 @@ public class MemberSocialService {
         return new Resolution(Outcome.NEW, null);
     }
 
-    /** The sign-up form filled with what the provider shared, leaving out an email or nickname already in use. */
+    /**
+     * The sign-up form filled with what the provider shared, leaving out an email or nickname already in use and a
+     * nickname with a banned word.
+     */
     @Transactional(readOnly = true)
     public SocialSignupForm suggestedForm(SocialProfile profile) {
         var form = new SocialSignupForm(profile.nickname(), profile.email());
         if (form.getEmail() != null && profileRepository.existsByEmail(form.getEmail())) {
             form.setEmail(null);
         }
-        if (form.getNickname() != null && profileRepository.existsByNickname(form.getNickname())) {
+        if (form.getNickname() != null && (profileRepository.existsByNickname(form.getNickname())
+                || wordFilter.findInNickname(form.getNickname()).isPresent())) {
             form.setNickname(null);
         }
         return form;
@@ -98,6 +105,7 @@ public class MemberSocialService {
     @Transactional
     public User register(SocialProfile profile, SocialSignupForm form) {
         requireUnlinked(profile);
+        wordFilter.requireAllowedNickname(form.getNickname());
         var user = accountService.createWithGeneratedUsername(profile.provider(), form.getNickname(), form.getEmail()).user();
         user.agreeToPolicies(Instant.now());
         signupGroups.join(user);

@@ -42,6 +42,7 @@
   - 요청 안에서 한 번만 계산할 값(권한 규칙 등): `security/RequestMemo`
   - 배너: 화면 자리는 `fragments/banner :: slot('위치')` 한 줄(새 위치는 `domain/banner/BannerSlot` 상수 + 템플릿 한 줄), 표시·클릭은 `service/banner/SiteBanners`, 집계는 `BannerCounter`(메모리 → 주기 반영), 업로드 이미지는 `BannerImageStore`(내용으로 형식 확인), 배너가 바뀌면 `BannersChangedEvent`
   - 쪽지: 보내기·삭제 `service/message/MessageService`, 쪽지함·읽기·안 읽은 수 `MessageQueryService`, 차단 `MessageBlockService`, 닉네임으로 활성 회원 찾기(관리자 제외)는 `MemberLookup.activeByNickname`
+  - 금지어: 회원이 쓰는 글(제목·본문·댓글·쪽지 등) 필드에는 `@NoBannedWords`(`service/wordfilter`, 글·쪽지 금지어 + 허용어), 닉네임은 `WordFilter.requireAllowedNickname`(닉네임 금지어 + 글 금지어). 비교 규칙은 `WordFilterText.normalize`(글자·숫자만, 소문자), 새 목록은 `WordFilterList` 상수
   - 페이지 CSP: `config/PageContentSecurityPolicy`(기본은 엄격한 정책, 요청에 `allowAds`를 표시한 공개 화면만 광고용 정책)
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿

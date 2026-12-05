@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'word-filter')}">
+<head>
+    <title>금지어 관리 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/word-filter-ui/word-filter.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-5xl">
+        <header class="mb-6">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">금지어 관리</h1>
+            <p class="mt-1 text-sm text-slate-500">회원이 쓰는 글에 금지어가 들어가면 저장하지 않고 어떤 단어 때문인지 알려 줍니다(쓰던 내용은 그대로 남음).
+                띄어쓰기·특수문자·대소문자는 무시하고, 단어가 포함되기만 해도 걸립니다. 예: "병신"을 등록하면 "개병신", "병 신", "병.신"도 걸립니다.</p>
+        </header>
+
+        <!--/* One box per list (WordFilterList); word-filter.js saves them together through PUT /api/admin/word-filter. */-->
+        <form id="word-filter-form" class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="grid gap-5 px-5 py-5 lg:grid-cols-3">
+                <div th:each="list : ${lists}" class="word-list flex flex-col gap-2">
+                    <label th:for="|words-${list.id()}|" class="text-sm font-semibold text-slate-900" th:text="${list.title()}">금지어</label>
+                    <p th:id="|words-${list.id()}-help|" class="text-xs leading-5 text-slate-500" th:text="${list.description()}">설명</p>
+                    <textarea th:id="|words-${list.id()}|" th:name="${list.id()}" rows="14" th:text="${list.words()}"
+                              th:attr="aria-describedby=|words-${list.id()}-help|,data-label=${list.title()}"
+                              class="block w-full resize-y rounded-md border border-slate-300 px-3 py-2 text-sm leading-6 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+                    <p class="text-xs text-slate-500"><span class="word-count" th:attr="data-for=${list.id()}" th:text="${list.count()}">0</span>개
+                        / <span th:text="${#numbers.formatInteger(maxWords, 1, 'COMMA')}">1,000</span>개</p>
+                </div>
+            </div>
+            <div class="space-y-3 border-t border-slate-200 px-5 py-4">
+                <p class="text-xs text-slate-500">한 줄에 하나씩 입력합니다(쉼표로 나눠도 됨). 저장하면 같은 단어는 하나로 합쳐지고 바로 적용됩니다.
+                    "admin"처럼 짧은 단어는 "badminton"도 막으므로, 그런 단어는 허용어에 넣으세요.</p>
+                <div th:replace="~{admin/dialogs :: errors('word-filter-errors')}"></div>
+                <div class="flex justify-end">
+                    <button type="submit"
+                            class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">저장</button>
+                </div>
+            </div>
+        </form>
+        <noscript><p class="mt-6 text-sm text-red-700">금지어를 저장하려면 JavaScript를 활성화하세요.</p></noscript>
+    </div>
+</main>
+</body>
+</html>

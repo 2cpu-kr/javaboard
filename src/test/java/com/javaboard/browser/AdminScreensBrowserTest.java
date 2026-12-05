@@ -1,5 +1,8 @@
 package com.javaboard.browser;
 
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.service.wordfilter.WordFilter;
+import com.javaboard.service.wordfilter.WordFilterList;
 import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
@@ -38,6 +41,9 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     private static final String SUPER_ADMIN = "browser-super";
     private static final byte[] ONE_PIXEL_PNG = java.util.Base64.getDecoder().decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+    @Autowired
+    private WordFilter wordFilter;
 
     @Autowired
     private UserRepository userRepository;
@@ -330,6 +336,34 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
             var terms = settingRepository.findById("policy.terms").orElseThrow();
             terms.setSettingValue("");
             settingRepository.save(terms);
+        }
+    }
+
+    @Test
+    void bannedWordsAreSavedTogetherAndShownAsStored() {
+        try {
+            page.navigate("/admin/dashboard");
+            page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/word-filter']").click();
+            page.waitForURL("**/admin/word-filter");
+            assertThat(page.locator("#words-nickname")).hasValue(java.util.regex.Pattern.compile("관리자"));
+
+            page.locator("#words-content").fill("정상\n!!!");
+            page.locator("#word-filter-form button[type=submit]").click();
+            assertThat(page.locator("#word-filter-errors")).containsText("글자나 숫자가 없는 단어");
+
+            page.locator("#words-content").fill(" 병신 \n병 신, 지랄");
+            assertThat(page.locator(".word-count[data-for='content']")).hasText("3");
+            page.locator("#word-filter-form button[type=submit]").click();
+            expectNotice("금지어를 저장했습니다.");
+            assertThat(page.locator("#words-content")).hasValue("병신\n지랄");
+            assertThat(page.locator(".word-count[data-for='content']")).hasText("2");
+            assertThat(page.locator("#word-filter-errors")).isHidden();
+            screenshot("admin-word-filter");
+        } finally {
+            var content = settingRepository.findById(WordFilterList.CONTENT.settingKey()).orElseThrow();
+            content.setSettingValue("");
+            settingRepository.save(content);
+            wordFilter.onSaved(new SiteSettingChangedEvent(WordFilterList.CONTENT.settingKey()));
         }
     }
 

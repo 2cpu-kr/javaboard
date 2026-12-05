@@ -1,0 +1,59 @@
+게시판에 글을 쓰거나 쪽지를 보내거나 할 때, 금지어 기능을 넣고 싶어. "병신" 같은 단어를 금지어로 지정하면 "개병신" "병신지랄"처럼 들어가는 단어를 금지하는 기능이야. 최소한의 방어기능인데, 관리자가 변경 등록 가능하고.
+
+금지어 들어가면 1) 쓰기 금지한다, 2) 금지어 들어간 단어블락을 삭제하고 등록한다. 어떤 것이 더 좋아?
+
+(답변: 1) 쓰기 금지 권장 — 자동 삭제는 "시발점"처럼 정상 단어도 지우고 글 뜻을 바꾸며 쓴 사람이 모름. 허용어 목록, 띄어쓰기·특수문자 무시, 닉네임 적용 여부를 물음)
+
+닉네임 금지어는 별도로 만들어줘. admin 관리자 이런 것은 쪽지나 게시판에서는 가능하지만, 닉네임에서는 금지하는게 필요해. 금지를 하는 경우 쓰던 글을 날려 버리는 것은 바람직하지 않아. 알림만 줬으면 해.
+그리고 띄어쓰기 특수 문자를 무시하는 우회 막기도 넣어줘
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 결과: 금지어(글·댓글·쪽지 금지어, 닉네임 금지어, 허용어)
+
+### 정한 방식
+- 금지어가 들어가면 저장하지 않고 항목 옆에 "금지어가 들어 있어 저장할 수 없습니다: 병신"처럼 어떤 단어인지 알림. 쓰던 글은 폼에 그대로 남음(삭제·가림 없음)
+- 포함 검사: "병신" → "개병신", "병신지랄"도 걸림. 우회 막기: 비교할 때 글자·숫자만 남기고 소문자로(NFKC — 전각 문자도 같게), "병 신", "병.신", "병_신!", "ADMIN"도 걸림.
+  저장되는 글은 바꾸지 않음
+- 목록 3개(새 테이블 없이 사이트 설정 3개): 글·댓글·쪽지 금지어(`word_filter.content`, 닉네임에도 적용), 닉네임 금지어(`word_filter.nickname`, 닉네임에만 —
+  기본 admin·administrator·webmaster·sysop·관리자·운영자·운영진·운영팀, 글·쪽지에서는 쓸 수 있음), 허용어(`word_filter.allowed`, "시발점"·"badminton"처럼 오탐 예외)
+- 닉네임은 새로 정하거나 바꿀 때만 검사: 예전 닉네임이 나중에 금지어가 돼도 이메일·비밀번호 변경은 막지 않음. SNS가 준 닉네임이 금지어면 가입 화면에 채우지 않음.
+  관리자가 만드는 계정(관리자는 아이디가 닉네임)은 검사하지 않음
+- 관리자 화면 "금지어"(`/admin/word-filter`, 메뉴 권한 `word-filter`): 목록 3개를 한 번에 저장, 저장 결과(정리된 목록·개수)를 다시 보여 줌. 감사는 사이트 설정 변경
+  (`SITE_SETTING_UPDATE`, 바뀐 목록만, 단어는 기록하지 않음). 사이트 설정 화면에서 직접 바꿔도 같은 검사·정리 적용
+
+### 바뀐 점
+- 새 모듈 `service/wordfilter`: `WordFilterList`(목록 정의 enum), `WordFilterText`(비교 규칙·목록 정리·검증), `WordMatcher`(허용어 제외 후 포함 검사), `WordFilter`(설정 정의·캐시·검사,
+  `requireAllowedNickname`), `@NoBannedWords`·`NoBannedWordsValidator`(폼 필드 검사, 단어는 메시지 매개변수로만 넣어 해석되지 않음), `WordFilterAdminService`
+- `@NoBannedWords`: `ArticleForm` 제목·본문, `CommentForm` 내용, `MessageForm` 제목·내용
+- 닉네임: `MemberSelfService.register`·`updateProfile`(바뀐 닉네임만), `MemberSocialService.register`·`suggestedForm`
+- 관리자: `controller/admin/wordfilter`(화면·API `GET/PUT /api/admin/word-filter`), 템플릿 `admin/word-filter.html`, 스크립트 `admin/word-filter-ui/word-filter.js`, 메뉴 항목 1줄
+
+### 재사용한 공통 코드
+- `SiteSettingDefinitions`·`SiteSettingDefinition`(정리·검증 함수)·`CachedSetting`·`SiteSettingChangedEvent`·`SiteSettingService.updateSetting`(감사 포함),
+  `BusinessException`·`FormErrors`(항목 옆 오류, 입력 유지), Bean Validation(`@PlainText`와 같은 방식), `@AdminMenu`·`@AdminPage`·`admin/nav :: item`,
+  `adminApi.client`·`showErrors`·`adminNotice`, `admin/dialogs :: errors`
+- 테스트: `BoardWebTest`(공개 클래스로 바꿔 다른 패키지에서도 회원·게시판 시드·글쓰기 도우미 사용), `WebIntegrationTest`, `BrowserTestSupport`
+
+### 새로 분리한 공통 코드
+- `@NoBannedWords`(회원이 쓰는 글 필드에 붙이면 금지어 검사), `WordFilterText.normalize`(비교 규칙)
+
+### 주요 파일
+- 추가: `service/wordfilter/*`(7개), `dto/wordfilter/{WordFilterListView,WordFilterUpdateRequest}`, `controller/admin/wordfilter/{WordFilterAdminController,WordFilterPageAdminController}`,
+  `templates/admin/word-filter.html`, `static/admin/word-filter-ui/word-filter.js`, 테스트 `service/wordfilter/WordMatcherTest`, `controller/wordfilter/WordFilterWebTest`
+- 변경: `ArticleForm`, `CommentForm`, `MessageForm`, `MemberSelfService`, `MemberSocialService`, `admin/layout.html`, `admin.css`(재빌드),
+  테스트 `BoardWebTest`(public), `SiteSettingAdminControllerTest`(설정 키 3개), `AdminScreensBrowserTest`(금지어 화면)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DOMAIN_RULES.md` (스키마 변경 없음)
+
+### 테스트 결과
+- `./gradlew test`: 354개 중 334개 PASS, 20개 SKIP(opt-in: PostgreSQL 3개, 브라우저 17개), 실패 0. 새 테스트 7개:
+  포함·띄어쓰기·특수문자·대소문자·전각·자모 우회, 허용어 예외, 목록 정리·검증(글자 없는 단어·50자·1,000개), 관리자 저장·감사(단어 미기록)·잘못된 목록 400·메뉴 권한 없는 관리자 403,
+  글 본문·제목·수정·댓글 거부와 입력 유지, 쪽지 거부(닉네임 금지어 "관리자"·"admin"은 쪽지에서 허용), 회원가입·정보 수정 닉네임 거부(닉네임 목록·글 목록), 허용어 닉네임, 예전 닉네임 유지
+- 브라우저 테스트: 20개 PASS(새 금지어 관리 화면: 잘못된 목록 오류, 저장 후 정리된 목록·개수, 알림)
+- PostgreSQL 마이그레이션 테스트: 스키마 변경이 없어 실행하지 않음
+
+### 남은 일·확인하지 못한 것
+- 개발 서버에서 금지어 화면과 글쓰기 거부를 실제 브라우저로 확인(한글 글꼴 포함)
+- 기본 욕설 목록을 넣을지(지금 글 금지어는 비어 있음, 관리자가 입력), 숫자 섞기("병1신")·초성 변형·비슷한 글자 바꾸기까지 막을지
+- 이미 저장된 글·닉네임 중 금지어가 든 것을 찾아 보여 주는 관리자 기능 필요 여부
+- 게시판 이름·배너 등 관리자 입력, 회원 아이디에도 금지어를 적용할지

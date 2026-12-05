@@ -1,0 +1,185 @@
+package com.javaboard.controller.wordfilter;
+
+import com.javaboard.controller.board.BoardWebTest;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.service.wordfilter.WordFilter;
+import com.javaboard.service.wordfilter.WordFilterList;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Banned words: administrators keep the lists; posts, comments and messages with a content-list word are sent back
+ * with the word named and the text kept; nicknames are also checked against their own list (e.g. "관리자", which posts
+ * may use); allowed words are exceptions.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class WordFilterWebTest extends BoardWebTest {
+
+    private static final String API = "/api/admin/word-filter";
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private WordFilter wordFilter;
+
+    private Board board;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("wf-writer", "금지어작성자", "wf-reader", "금지어독자", "wf-legacy", "옛관리자"));
+        jdbcTemplate.update("UPDATE user_profiles SET email = CONCAT(nickname, '@example.com')");
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("wf-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("wf-no-menu", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
+        board = board(openGroup("wf_group", "금지어 그룹"), "wf_free", "금지어 자유", true);
+    }
+
+    @AfterEach
+    void restoreLists() {
+        for (var list : WordFilterList.values()) {
+            jdbcTemplate.update("UPDATE site_settings SET setting_value = ? WHERE setting_key = ?", list.defaultWords(),
+                    list.settingKey());
+            wordFilter.onSaved(new SiteSettingChangedEvent(list.settingKey()));
+        }
+    }
+
+    private void lists(String content, String allowed) throws Exception {
+        var body = """
+                {"lists":{"content":%s,"allowed":%s}}""".formatted(json(content), json(allowed));
+        var saved = sendJson("PUT", API, "wf-admin", PASSWORD, body);
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+    }
+
+    private static String json(String text) {
+        return "\"" + text.replace("\n", "\\n") + "\"";
+    }
+
+    private static Map<String, Object> profile(String nickname, String email) {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("nickname", nickname);
+        fields.put("email", email);
+        fields.put("newPassword", "");
+        fields.put("newPasswordConfirm", "");
+        fields.put("currentPassword", PASSWORD);
+        return fields;
+    }
+
+    @Test
+    void administratorsKeepTheListsAndSavingIsAuditedWithoutTheWords() throws Exception {
+        var saved = sendJson("PUT", API, "wf-admin", PASSWORD, """
+                {"lists":{"content":" 병신 \\n병 신, 지랄\\n\\n","allowed":"시발점"}}""");
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        var json = JsonPath.parse(saved.body());
+        assertThat(json.read("$[?(@.id=='content')].words", List.class)).containsExactly("병신\n지랄");
+        assertThat(json.read("$[?(@.id=='content')].count", List.class)).containsExactly(2);
+        assertThat(json.read("$[?(@.id=='nickname')].words", List.class).getFirst().toString()).contains("관리자", "admin");
+        var audit = lastAudit("SITE_SETTING_UPDATE");
+        assertThat(audit.get("target_id").toString()).startsWith("word_filter.");
+        assertThat(String.valueOf(audit.get("detail"))).doesNotContain("병신", "지랄", "시발점");
+
+        assertThat(send(request(API, "wf-admin", PASSWORD).GET()).body()).contains("병신\\n지랄", "시발점");
+        var admin = browser();
+        login(admin, "wf-admin", PASSWORD);
+        assertThat(page(admin, "/admin/word-filter")).contains("금지어 관리", "id=\"words-content\"", "병신\n지랄");
+
+        var invalid = sendJson("PUT", API, "wf-admin", PASSWORD, """
+                {"lists":{"content":"정상\\n!!!"}}""");
+        assertProblemAt(invalid, 400, API);
+        assertThat(invalid.body()).contains("글·댓글·쪽지 금지어: 글자나 숫자가 없는 단어");
+        assertProblemAt(sendJson("PUT", API, "wf-admin", PASSWORD, "{\"lists\":{\"unknown\":\"a\"}}"), 400, API);
+        assertThat(wordFilter.words(WordFilterList.CONTENT)).containsExactly("병신", "지랄");
+
+        assertThat(sendJson("PUT", API, "wf-no-menu", PASSWORD, "{\"lists\":{\"content\":\"\"}}").statusCode()).isEqualTo(403);
+        assertThat(sendJson("PUT", API, "wf-admin", PASSWORD, "{\"lists\":{\"content\":\"\"}}").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void postsAndCommentsWithABannedWordAreSentBackWithTheTextKept() throws Exception {
+        lists("병신", "시발점");
+        var writer = member("wf-writer");
+        var path = "/boards/wf_free/write";
+        var refused = submitForm(writer, path, path, fields("제목은 괜찮음", "이런 개병 신 같은", false));
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains("금지어가 들어 있어 저장할 수 없습니다: 병신", "이런 개병 신 같은", "value=\"제목은 괜찮음\"");
+        var title = submitForm(writer, path, path, fields("병.신 제목", "본문", false));
+        assertThat(title.body()).contains("금지어가 들어 있어 저장할 수 없습니다: 병신", "id=\"title-error\"");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE board_id = ?", Integer.class,
+                board.getId())).isZero();
+
+        long article = write(writer, board, "관리자 공지 같은 글", "시발점에서 출발합니다");
+        var reader = member("wf-reader");
+        var postPath = "/boards/wf_free/" + article;
+        var comment = submitForm(reader, postPath, postPath + "/comments", Map.of("content", "ㅋㅋ 병신"));
+        assertThat(location(comment)).endsWith("#comment-form");
+        assertThat(page(reader, postPath)).contains("금지어가 들어 있어 저장할 수 없습니다: 병신", "ㅋㅋ 병신");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_comments WHERE article_id = ?",
+                Integer.class, article)).isZero();
+
+        var edit = postPath + "/edit";
+        assertThat(submitForm(writer, edit, edit, fields("고친 제목", "고친 병신", false)).body())
+                .contains("금지어가 들어 있어 저장할 수 없습니다: 병신");
+        assertThat(jdbcTemplate.queryForObject("SELECT content FROM articles WHERE id = ?", String.class, article))
+                .isEqualTo("시발점에서 출발합니다");
+    }
+
+    @Test
+    void messagesWithABannedWordAreSentBackButNicknameWordsAreFine() throws Exception {
+        lists("지랄", "");
+        var writer = member("wf-writer");
+        var refused = submitForm(writer, "/messages/write", "/messages/write",
+                Map.of("recipients", "금지어독자", "title", "안녕", "content", "지 랄 하네"));
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains("금지어가 들어 있어 저장할 수 없습니다: 지랄", "지 랄 하네");
+        var sent = submitForm(writer, "/messages/write", "/messages/write",
+                Map.of("recipients", "금지어독자", "title", "관리자에게 문의", "content", "admin 계정 문의"));
+        assertThat(location(sent)).isEqualTo("/messages/sent?sent=1");
+        jdbcTemplate.update("DELETE FROM messages");
+    }
+
+    @Test
+    void nicknamesAreCheckedAgainstTheirOwnListAndTheContentList() throws Exception {
+        lists("병신", "badminton");
+        for (var nickname : List.of("관리자1", "진짜 운영자", "ADMIN_kim", "병신이")) {
+            var fields = new LinkedHashMap<String, Object>();
+            fields.put("username", "wf-new");
+            fields.put("password", PASSWORD);
+            fields.put("passwordConfirm", PASSWORD);
+            fields.put("nickname", nickname);
+            fields.put("email", "wf-new@example.com");
+            fields.put("agreeTerms", "true");
+            fields.put("agreePrivacy", "true");
+            var refused = submitForm(browser(), "/register", "/register", fields);
+            assertThat(refused.statusCode()).as(nickname).isEqualTo(200);
+            assertThat(refused.body()).as(nickname).contains("닉네임에 쓸 수 없는 단어가 들어 있습니다:", "id=\"nickname-error\"");
+        }
+        assertThat(userRepository.findByUsername("wf-new")).isEmpty();
+
+        var writer = member("wf-writer");
+        assertThat(submitForm(writer, "/my/profile", "/my/profile", profile("운영진 김씨", "금지어작성자@example.com")).body())
+                .contains("닉네임에 쓸 수 없는 단어가 들어 있습니다: 운영진");
+        assertThat(location(submitForm(writer, "/my/profile", "/my/profile", profile("badminton왕", "금지어작성자@example.com"))))
+                .as("allowed word").isEqualTo("/my/profile?updated");
+
+        // A nickname that became banned later does not stop other changes.
+        var legacy = member("wf-legacy");
+        assertThat(location(submitForm(legacy, "/my/profile", "/my/profile", profile("옛관리자", "new-legacy@example.com"))))
+                .isEqualTo("/my/profile?updated");
+    }
+}

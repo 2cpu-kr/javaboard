@@ -1,5 +1,6 @@
 package com.javaboard.service.member;
 
+import com.javaboard.service.wordfilter.WordFilter;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
@@ -37,15 +38,18 @@ public class MemberSelfService {
     private final SignupGroups signupGroups;
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
+    private final WordFilter wordFilter;
 
     public MemberSelfService(AccountService accountService, MemberLookup members, UserProfileRepository profileRepository,
-                             SignupGroups signupGroups, AuditRecorder auditRecorder, DisplayTime displayTime) {
+                             SignupGroups signupGroups, AuditRecorder auditRecorder, DisplayTime displayTime,
+                             WordFilter wordFilter) {
         this.accountService = accountService;
         this.members = members;
         this.profileRepository = profileRepository;
         this.signupGroups = signupGroups;
         this.auditRecorder = auditRecorder;
         this.displayTime = displayTime;
+        this.wordFilter = wordFilter;
     }
 
     /**
@@ -54,6 +58,7 @@ public class MemberSelfService {
      */
     @Transactional
     public User register(RegisterForm form) {
+        wordFilter.requireAllowedNickname(form.getNickname());
         var account = accountService.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail(),
                 AccountService.NICKNAME_TAKEN);
         var user = account.user();
@@ -81,6 +86,10 @@ public class MemberSelfService {
         var user = requireActive(userId);
         requireIdentity(user, form.getCurrentPassword(), "currentPassword", form.getConfirmUsername(), "confirmUsername");
         var profile = requireProfile(user);
+        if (!form.getNickname().equals(profile.getNickname())) {
+            // Only a new nickname is checked: a member whose old one became banned can still change other things.
+            wordFilter.requireAllowedNickname(form.getNickname());
+        }
         boolean changed = accountService.changeNickname(profile, form.getNickname());
         changed |= accountService.changeEmail(profile, form.getEmail());
         if (form.getNewPassword() != null) {
