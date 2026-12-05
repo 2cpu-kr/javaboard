@@ -63,6 +63,7 @@
     - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침), `adminDialogs.editor`(등록·수정 겸용 폼 대화상자: 채우기·저장·완료 문구만 넘김, 완료 문구는 저장 응답도 받음, 수정 때 읽기 전용 칸)
     - `acl.js`(권한 표가 필요한 화면만 불러옴): `adminAcl.attach(버튼)`
     - `notice.js`: `adminNotice.show`/`reloadWith`
+    - `nav.js`: 왼쪽 메뉴(사이드바 안에서 스크롤)에서 현재 화면 항목이 안 보이면 보이게 스크롤
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트
   - `support/WebIntegrationTest`(폼 제출 `submitForm`, CSRF 토큰 없이 보내기 `postForm` — 값이 컬렉션이면 같은 이름으로 여러 번 보냄, 게시판 테스트는 `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미), 회원 로그인 `loginMember`, 리다이렉트 위치 `location`, 최근 감사 행 `lastAudit` 포함), SNS 흐름은 `support/FakeSocialServer.shared()`(4개 SNS 흉내, `src/testFixtures`에 있어 개발 서버 `bootRunFakeSns`도 같이 사용), 브라우저 스크린샷은 `BrowserTestSupport.screenshot`, 가로 스크롤 없음 확인은 `expectNoSidewaysScroll`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(테스트가 실제 DB에 붙지 않게 막는 `support/TestDatabaseGuard`(H2·PostgreSQL 마이그레이션 테스트의 임시 스키마만 허용), 소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)

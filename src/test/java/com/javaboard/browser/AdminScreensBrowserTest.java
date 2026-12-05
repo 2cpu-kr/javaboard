@@ -99,6 +99,21 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
+    void theMenuScrollsInsideTheSidebarAndShowsTheCurrentPage() {
+        page.setViewportSize(1280, 560);
+        page.navigate("/admin/security-logs");
+        var sidebar = page.locator("aside.sidebar");
+        assertThat(sidebar.evaluate("box => getComputedStyle(box).overflowY")).isEqualTo("auto");
+        assertThat((Boolean) sidebar.evaluate("box => box.scrollHeight > box.clientHeight")).isTrue();
+        // The last item, the current page, lies inside the dark sidebar, not over the page below it.
+        assertThat((Boolean) page.locator("aside.sidebar a.active").evaluate("""
+                item => { const a = item.getBoundingClientRect(), s = item.closest('aside').getBoundingClientRect();
+                          return a.top >= s.top && a.bottom <= s.bottom; }""")).isTrue();
+        assertThat((Number) page.evaluate("window.scrollY")).isEqualTo(0);
+        screenshot("admin-menu-short-window");
+    }
+
+    @Test
     void memberGroupsAreCreatedEditedAndDeletedThroughTheirDialogs() {
         page.navigate("/admin/member-groups");
 

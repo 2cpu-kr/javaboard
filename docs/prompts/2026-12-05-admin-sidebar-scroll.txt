@@ -1,0 +1,31 @@
+(관리자 화면 왼쪽 메뉴 아래쪽을 표시한 스크린샷과 함께)
+관리자의 왼쪽 아래의 ux가 좀 이상한 것 같아
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 원인
+- 관리자 사이드바(`aside.sidebar`)는 넓은 화면에서 화면 높이(헤더 제외)로 고정(sticky)되어 있는데 스크롤 설정이 없어, 메뉴가 늘어나면(첨부 "다운로드 기록" 등 메뉴 25개) 화면보다 긴 부분이 어두운 배경 밖, 밝은 본문 배경 위로 넘쳐 흐린 글씨처럼 보였음
+
+## 변경 내용
+- 사이드바를 그 안에서 세로 스크롤(`md:overflow-y-auto`), 끝까지 스크롤해도 페이지가 이어서 스크롤되지 않게(`md:overscroll-contain`), 어두운 배경에 맞춘 얇은 스크롤바
+- 현재 화면 메뉴가 보이지 않는 위치(예: 아래쪽 "배너 관리"·"보안 로그")면 화면을 열 때 사이드바 안에서 가운데로 스크롤(본문은 움직이지 않음). 휴대폰의 가로 메뉴도 같은 방식으로 현재 항목을 보이게 함
+
+## 재사용한 공통 코드
+- `admin/layout.html`(모든 관리자 화면이 불러오는 공통 스크립트 자리), 테스트 `BrowserTestSupport`(`openPage`·`screenshot`)
+
+## 새로 분리한 공통 코드
+- `static/admin/common-ui/nav.js`: 관리자 메뉴에서 현재 항목 보이게 하기(모든 관리자 화면 공용)
+
+## 변경 파일
+- 새 파일: `static/admin/common-ui/nav.js`
+- 수정: `templates/admin/layout.html`, CSS 빌드(`admin.css`), 테스트 `browser/AdminScreensBrowserTest.java`(짧은 창에서 사이드바 안 스크롤·현재 메뉴가 어두운 사이드바 안에 보임·본문은 맨 위)
+- 문서: `AGENTS.md`(공통 스크립트 목록), `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 427개 중 402개 PASS, 25개 SKIP(opt-in), 실패 0
+- 관리자 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*AdminScreensBrowserTest'`): 14개 PASS(새 테스트 포함, 스크린샷 `admin-menu-short-window`)
+- 전체 테스트와 브라우저 테스트를 개발 서버와 함께 한꺼번에 돌리다 WSL 메모리가 부족해 멈춘 일이 있어, 나눠서 실행함
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 실제 브라우저로 확인(사용자)
+- 메뉴가 계속 늘어나므로 메뉴 묶음(회원·게시판·통계·배너·보안 등 접기) 필요 여부

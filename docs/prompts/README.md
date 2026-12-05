@@ -145,6 +145,7 @@ EOF
 - [x] 게시글 투표(V20 `polls`·`poll_options`·`poll_votes`·`poll_vote_options`, `boards.use_poll`): 게시판 관리에서 게시판마다 투표 사용, 글쓴이가 글당 투표 1개(제목·시작/마감 일시·항목 2~10개·1개 또는 최대 N개 선택·결과 즉시/참여 후/마감 후 공개), 회원 1번 무기명 투표(바꿀 수 없음, 회원 ID 유니크), 참여자가 생기면 마감 일시만 수정·지금 마감, 마감 후 수정 불가, 참여자 있는 투표·글은 글쓴이가 삭제 불가; 공통 `ArticleDeletingEvent`·`DisplayTime.fromInput`/`toInput` (416개 중 392개 PASS, 24개 SKIP; 브라우저 24 PASS; PostgreSQL 마이그레이션 3 PASS)
 - [x] 봇 차단(User-Agent)·User-Agent 통계(V21 `user_agent_daily_stats`): 관리자 "봇 차단"에서 막을 User-Agent 문자열(사이트 설정 목록, 한 줄에 하나, 포함되면 대소문자 무시)·빈 User-Agent 차단·robots.txt 편집, 공개 화면 403·빈 본문(관리자 영역·/robots.txt 제외), 규칙별 차단 횟수(서버 메모리); 관리자 "User-Agent 통계"에서 일별·월별 요청·차단 수와 하루·한 달 상위 100개(봇 표시·걸리는 규칙); 공통 `Sha256`·`SettingLines`·`StatsMonth`·`AdminArea` (421개 중 397개 PASS, 24개 SKIP; 브라우저 24 PASS; PostgreSQL 마이그레이션 3 PASS)
 - [x] 게시글 첨부 파일(V22 `article_attachments`·`attachment_downloads`·게시판 첨부 설정): 게시판별 사용·개수·크기·허용 확장자·이미지만·이미지 위치(위/아래)·표시 너비(넓은 이미지는 작은 사본)·원본 보기, 파일은 웹 밖 무작위 이름으로 저장하고 권한 확인 후 애플리케이션만 전송(nosniff·sandbox), 받기 권한 DOWNLOAD 분리(기존 READ 규칙 복사), 받기·원본 보기마다 회원·IP·브라우저 기록(관리자 "다운로드 기록", 보관 365일), 글 삭제 시 파일 삭제·기록 유지; 공통 `ImageType`·`LocalFiles`·`VisitorAgent.forStorage`·`admin/stats :: boardFilter` (426개 중 402개 PASS, 24개 SKIP; 브라우저 24 PASS; PostgreSQL 마이그레이션 3 PASS)
+- [x] 관리자 왼쪽 메뉴 UX 수정: 화면 높이에 고정된 사이드바가 스크롤되지 않아 아래쪽 메뉴가 밝은 본문 배경 위로 넘쳐 흐리게 보이던 문제 — 사이드바 안에서 세로 스크롤(어두운 얇은 스크롤바, 끝에서 페이지까지 스크롤되지 않음), 현재 화면 메뉴가 안 보이면 열 때 가운데로 보이게(공통 `common-ui/nav.js`, 휴대폰 가로 메뉴도 같음) (427개 중 402개 PASS, 25개 SKIP; 관리자 브라우저 14 PASS)
 - [x] 테스트 DB 안전장치 `TestDatabaseGuard`: `.env`를 읽은 셸에서 테스트가 실제 개발 DB에 붙어 `create-drop`으로 테이블을 지운 사고 후, H2(와 PostgreSQL 마이그레이션 테스트 임시 스키마)가 아니면 테스트 컨텍스트를 멈춤. 개발 DB는 빈 DB로 다시 만듦(V1~V12, 기존 데이터·관리자 계정 없음)
 
 ## 2. 현재 상태 (Current Architecture State)
@@ -167,7 +168,7 @@ EOF
 - 첨부 파일: 게시판 관리에서 게시판별 첨부 규칙, 관리자 "다운로드 기록"에서 받기·원본 보기 기록 확인
 - 봇 차단: 관리자 "봇 차단"에서 User-Agent 차단 규칙(기본 없음)·빈 User-Agent 차단·robots.txt, "User-Agent 통계"에서 일별·월별·상위 User-Agent 확인
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 426개 테스트 중 402개 통과, 24개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 21개 — 브라우저 테스트를 켜면 24개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 427개 테스트 중 402개 통과, 25개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 22개 — 브라우저 테스트를 켜면 25개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
@@ -203,7 +204,6 @@ EOF
 - [ ] 개발 서버(실제 PostgreSQL)에서 게시판 화면 직접 확인(글쓰기·답글·공지·검색·댓글·삭제 표시, 한글 글꼴 포함)
 - [ ] 게시판 목록·홈 화면 쿼리 수 고정 테스트(`AclQueryCountTest`처럼)
 - [ ] 글 내용 에디터(서식) 필요 여부 결정(지금은 일반 텍스트)
-- [ ] 첨부 파일(업로드·다운로드, `DOWNLOAD` 권한)
 - [ ] 댓글이 매우 많은 글의 댓글 페이지 나누기 필요 여부, 댓글 알림·신고 검토
 - [ ] 감사 로그 화면 보강: 게시판 감사 로그에 게시판 이름 표시(지금은 `ARTICLE #id`, 게시판 코드는 상세 `board=`에만), 테이블별 검색·기간 필터, 보안 로그의 실패만 보기
 - [ ] 개발 서버(실제 PostgreSQL)에서 V11 적용 후 네 감사 로그 화면 직접 확인
