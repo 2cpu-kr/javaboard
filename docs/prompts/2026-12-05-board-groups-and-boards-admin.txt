@@ -1,0 +1,97 @@
+다음은 게시판, 게시판 그룹을 만들고, 그것을 지금까지 작업한 ACL과 연결하는 것이야. 게시판의 경우 그누보드 5의 기본스킨처럼 ux를 만들어줘. 제미나이가 만든 프롬프트인데, 이것에 없는 것은 클로드가 추가하고 보완하고, 부적절하다 판단되는 것은 더 좋은 방법으로 진행해줘
+
+`javaboard` 프로젝트에 게시판 그룹(BoardGroup), 게시판(Board), 게시글 답글 및 대댓글(Comment) 모듈과 관리자 삭제 댓글 표시 옵션이 포함된 어드민 페이지를 통합 구현해줘.
+
+[1. 도메인 및 DB 스키마 설계 (PostgreSQL 18)]
+- `BoardGroup` (게시판 그룹):
+  * id, code (unique slug), name, sort_order, enabled, created_at
+  * (그누보드 레거시 필드인 그룹관리자, 접근회원수, 접속기기 등 전면 배제)
+- `Board` (개별 게시판):
+  * id, board_group_id (FK -> board_groups), code (unique slug), name, description, page_rows (기본 20), use_comment, use_upload, sort_order, enabled, created_at
+  * **`delete_comment_type`**: VARCHAR(20) NOT NULL DEFAULT 'SHOW_TEXT'
+    (옵션값: 'SHOW_TEXT' -> "삭제된 댓글입니다." 표시 / 'HIDE_ALL' -> 화면에서 흔적 없이 완전 숨김)
+- `Article` (게시글 & 답글):
+  * id, board_id (FK), member_id (FK), title, content, view_count, group_id, reply_key, reply_depth, created_at, updated_at
+  * 답글(Article Reply)은 그누보드 5 방식의 경량 문자열/그룹 정렬(`ORDER BY group_id DESC, reply_key ASC`)로 단일 인덱스 페이징 최적화
+- `Comment` (댓글 & 대댓글):
+  * id, article_id (FK), member_id (FK), parent_id (Self FK, Nullable), content, is_deleted (BOOLEAN, 기본 false), created_at, updated_at
+  * Parent-Child 1~2단계 대댓글 구조
+
+[2. 백엔드 서비스 및 삭제 댓글 제어 로직]
+- **범용 ACL 연동:** 게시판/그룹 접근 시 UniversalAclService 권한 검증 (개별 BOARD ACL 미설정 시 상위 BOARD_GROUP ACL 상속)
+- **삭제 댓글 처리 로직 (`CommentService` & Controller):**
+  * 게시판의 `delete_comment_type` 옵션값에 따라 분기 처리:
+    1) `SHOW_TEXT` 모드: 대댓글이 있는 댓글 삭제 시 `is_deleted = true` 처리 후 화면에 "삭제된 댓글입니다." 문구로 전환 표출
+    2) `HIDE_ALL` 모드: `is_deleted = true`인 댓글 및 하위 대댓글을 화면 렌더링 목록에서 완전히 제외
+  * 하위 대댓글이 없거나 마지막 대댓글 삭제 시에는 DB에서 실제 DELETE 수행 (부모가 이미 삭제 상태면 함께 정제)
+
+[3. 어드민 관리 UI 및 컨트롤러 (`/admin`)]
+- `/admin/board-groups`: 게시판 그룹 목록 및 등록/수정 Modal (코드, 그룹명, 정렬순서, 활성화 여부)
+- `/admin/boards`: 게시판 목록 및 등록/수정 Form
+  * 소속 BoardGroup 선택 드롭다운
+  * **삭제 댓글 표시 옵션 라디오 버튼/드롭다운**: ['삭제된 댓글입니다' 문구 표시 (SHOW_TEXT), '흔적 없이 숨김' (HIDE_ALL)]
+  * **범용 ACL 연동 UI**: MemberGroup별 READ, WRITE 권한을 체크박스로 쉽게 바인딩하여 저장
+- 그룹 또는 게시판 삭제 시 하위 데이터 존재 시 삭제 방지 예외 처리
+
+[4. 프론트엔드 UI (Thymeleaf + Tailwind CSS)]
+- `templates/index.html` (메인): 게시판 그룹별 탭/섹션 카드 배치 및 최근 글 목록 렌더링
+- `templates/articles/list.html` & `detail.html`: 게시글 목록, 상세, 답글 작성, 댓글/대댓글 타임라인 UI
+- `templates/admin/boards/form.html`: 게시판 삭제 댓글 표시 설정 항목 추가
+
+[5. Security & 감사 로그 & 검증]
+- CUD 작업 발생 시 `admin_access_logs`에 `BOARD_GROUP_CREATE`, `BOARD_CREATE`, `ARTICLE_CREATE`, `COMMENT_DELETE` 등의 Action 기록 (`REQUIRES_NEW`)
+- 게시판 설정의 `delete_comment_type` 옵션 변경에 따라 댓글 삭제 시 화면 표출(문구 전환 vs 완전 숨김)이 올바르게 전환되는지 통합 테스트 작성 및 검증
+- 전체 테스트 (`./gradlew test`) 전원 통과 유지 및 `docs/prompts/README.md` 스냅샷 자동 갱신
+
+(협의 결과 사용자 선택)
+- 진행 방식: 3단계로 나눔 — ① 스키마·관리자 게시판 그룹·게시판 화면·ACL 연결(이번 작업) ② 공개 게시판·홈 최근 글 ③ 댓글·대댓글·삭제 댓글 표시
+- 권한 종류: 답글·댓글 추가(READ·WRITE·REPLY·COMMENT·MANAGE)
+- 숨김 방식: 삭제된 댓글만 숨기고 다른 회원의 대댓글은 보임
+- 감사 범위: 회원 글·댓글도 모두 기록
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 1단계 결과: 게시판 그룹·게시판 관리 + ACL 연결
+
+### 프롬프트에서 바꾼 점(이유)
+- `UniversalAclService`는 없으므로 기존 회원 ACL에 대상 종류 빈 `BOARD_GROUP`·`BOARD`(`AclResourceType`)를 추가하고, 권한 표는 기존 `AclRuleService`(`/api/admin/acl/{종류}/{키}`)를 그대로 사용. 권한 표 행은 회원그룹뿐 아니라 모든 방문자·모든 회원·회원그룹·개별 회원
+- 감사는 `REQUIRES_NEW`가 아니라 업무와 같은 트랜잭션(`MANDATORY`)으로 기록(프로젝트 규칙: 성공한 작업은 업무와 함께 커밋·롤백)
+- `use_comment`는 ACL의 댓글 권한과 겹쳐 빼고 권한으로만 관리. `use_upload`는 첨부 파일 작업 때 `DOWNLOAD` 권한과 함께 추가
+- `delete_comment_type`/`HIDE_ALL` → `deleted_comment_display`/`HIDE`: 숨겨도 대댓글은 보이도록 정했으므로 이름을 동작에 맞춤
+- `enabled` → `is_active`(기존 `user_groups`와 같은 이름), `updated_at` 추가, 시각 컬럼은 DB 기본값 없이 Java에서 저장 시간대로 넣음
+- 게시판 등록·수정은 별도 form 화면 대신 기존 관리자 화면과 같은 대화상자
+- 새 그룹은 권한이 없으면 모두 거부되므로 바로 쓸 수 있게 기본 권한(모든 방문자 읽기, 모든 회원 글쓰기·답글·댓글)으로 시작
+- 게시글·댓글 테이블은 각 단계에서 새 마이그레이션으로 추가(이번 V8은 그룹·게시판만)
+
+### 변경 내용
+- V8 마이그레이션: `board_groups`, `boards`(목록 글 수 5~100, 삭제된 댓글 표시 SHOW_TEXT·HIDE CHECK), `ck_acl_action`에 `REPLY`·`COMMENT` 추가
+- 엔티티 `domain/board`(`BoardGroup`, `Board`, `BoardSettings`, `DeletedCommentDisplay`), 저장소 `repository/board`
+- 서비스 `service/board`: `BoardGroupAdminService`(새 그룹 기본 권한, 게시판 있는 그룹 삭제 금지, 삭제 시 권한 규칙 삭제), `BoardAdminService`(다른 그룹으로 이동, 목록에 자기 권한 여부 한 쿼리), ACL 대상 종류 `BoardGroupAclType`·`BoardAclType`(상위 그룹 일괄 조회 `parentsOf`), `BoardAcl`(종류 이름·권한 목록·기본 권한)
+- 관리자 API `/api/admin/board-groups`, `/api/admin/boards`(POST·PUT·DELETE), 화면 `/admin/board-groups`(메뉴 "게시판 그룹"), `/admin/boards`(메뉴 "게시판 관리"), 사이드바 항목 2개
+- 감사 `BOARD_GROUP_CREATE/UPDATE/DELETE`, `BOARD_CREATE/UPDATE/DELETE`(+ 배지 색)
+- 권한 표 대화상자: 체크박스 표, "그룹 권한을 따릅니다" 안내(따르는 동안은 그룹의 체크 상태로 시작), 화면에 없는 규칙 수 안내, "그룹 권한 따르기"(게시판 규칙 삭제)
+
+### 변경 파일
+- 신규: src/main/resources/db/migration/V8__Board_groups_and_boards.sql, src/main/java/com/javaboard/domain/board/*, repository/board/*, service/board/*, dto/board/*, controller/admin/board/*, templates/admin/board-groups.html, boards.html, acl.html, static/admin/board-groups-ui/board-groups.js, boards-ui/boards.js, common-ui/acl.js, src/test/java/com/javaboard/controller/admin/board/BoardAdminTest.java
+- 수정: AclPermission(REPLY·COMMENT), AclPolicyRepository(`deleteByResource`, `findKeysWithRules`), AclRuleService(`forget`, `keysWithOwnRules`), AuditAction·AuditActionBadges, admin/layout.html(메뉴), admin/badges.html(`active`), admin/member-groups.html(활성 배지 조각 사용), common-ui/dialogs.js(`editor`), admin.css(재빌드), FlywayMigrationTest·PostgresFlywayMigrationTest(V8), AdminScreensBrowserTest(게시판 화면), CLAUDE.md, AGENTS.md, docs/ARCHITECTURE.md, docs/DB_DESIGN.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+### 재사용한 공통 코드
+- `AclRuleService.replace`(새 그룹 기본 권한 저장·`ACL_UPDATE` 감사), `AclResourceType`/`AclResourceTypes`, `AuditRecorder.recordAdminAction`, `DisplayTime`, `@AdminPage`·`@AdminMenu`, `admin/nav :: item`, `admin/dialogs :: errors/formActions/confirmActions`, `fragments/form :: requiredMark/requiredNote`, `adminApi.client`, `adminDialogs.confirmEach`, `adminNotice.reloadWith`, `BusinessException`
+
+### 새로 분리한 공통 코드
+- `adminDialogs.editor`(등록·수정 겸용 폼 대화상자 — 게시판 그룹·게시판이 함께 사용)
+- `admin/acl :: dialog` + `common-ui/acl.js`(`adminAcl.attach`, 모든 회원 대상 권한 표 화면 공용)
+- `admin/badges :: active`(활성/비활성 배지 — 회원그룹·게시판 그룹·게시판 공용)
+- `AclRuleService.forget`·`keysWithOwnRules`, `dto/board/BoardCodes`(코드 형식·정규화)
+
+### 테스트
+- ./gradlew test: 298개 중 282개 PASS, 16개 SKIP(opt-in PostgreSQL 3·브라우저 13), 실패 0
+- 브라우저 테스트(JAVABOARD_BROWSER_TESTS=true): 14개 PASS(게시판 그룹 등록 → 기본 권한 확인 → 게시판 만들기(숨김) → 게시판 권한 저장 → 그룹 권한 따르기 → 삭제 추가)
+- PostgreSQL 마이그레이션 테스트: 3개 PASS(V8 테이블·`ck_acl_action`의 REPLY·COMMENT 확인)
+- 개발 서버(bootRunFakeSns)에 V8 적용, /admin/login 200, 로그 ERROR 0
+
+### 남은 일·미확인
+- 게시판 2단계(공개 게시판·답글·홈 최근 글), 3단계(댓글·삭제 댓글 표시)
+- 기존 일반 관리자는 새 메뉴 2개 권한이 없음(슈퍼 관리자가 부여해야 함)
+- 회원그룹 관리 스크립트를 `adminDialogs.editor`로 정리하는 일은 범위 밖이라 다음 작업으로 남김
+- 개발 서버 화면을 실제 브라우저(한글 글꼴)로는 확인하지 않음

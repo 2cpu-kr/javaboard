@@ -14,6 +14,7 @@ import com.javaboard.service.acl.subject.AclSubjectSources;
 import com.javaboard.service.audit.AuditRecorder;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -77,6 +78,18 @@ public class AclRuleService {
                 .toList());
         auditRecorder.recordAdminAction(AuditAction.ACL_UPDATE, resource.toString(), changes(shown, saved));
         return view(resource, type);
+    }
+
+    /** The resources (keys of one type) with rules of their own; the others follow their parent. */
+    @Transactional(readOnly = true)
+    public Set<String> keysWithOwnRules(String resourceType, Collection<String> resourceKeys) {
+        return resourceKeys.isEmpty() ? Set.of() : Set.copyOf(rules.findKeysWithRules(resourceType, resourceKeys));
+    }
+
+    /** Drops every rule of a resource that is being deleted (by the module that owns it, in its transaction). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void forget(AclResourceRef resource) {
+        rules.deleteByResource(resource.type(), resource.key());
     }
 
     /** The table's rows per subject kind (key → label), in order: what each source shows given the keys with rules. */

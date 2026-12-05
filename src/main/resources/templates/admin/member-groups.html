@@ -47,8 +47,7 @@
                         <td class="px-4 py-3 text-slate-800" th:text="${group.name}">기업회원</td>
                         <td class="px-4 py-3 text-slate-500 min-w-[10rem]" th:text="${group.description} ?: '-'">사업자 회원</td>
                         <td class="px-4 py-3">
-                            <span th:if="${group.active}" class="group-status inline-flex rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">활성</span>
-                            <span th:unless="${group.active}" class="group-status inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">비활성</span>
+                            <th:block th:replace="~{admin/badges :: active(${group.active})}"></th:block>
                         </td>
                         <td class="member-count px-4 py-3 text-right tabular-nums text-slate-700" th:text="${group.memberCount}">0</td>
                         <td class="px-4 py-3 whitespace-nowrap text-slate-600" th:text="${group.createdAt} ?: '-'">2026-01-01 00:00:00</td>

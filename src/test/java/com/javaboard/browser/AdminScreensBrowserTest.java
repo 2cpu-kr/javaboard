@@ -15,6 +15,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import com.microsoft.playwright.options.SelectOption;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -123,6 +124,73 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         expectNotice("회원그룹 '브라우저VIP2'을(를) 삭제했습니다.");
         assertThat(page.locator("tr.group-row:has(.group-code:text-is('BROWSER_VIP'))")).hasCount(0);
         assertThat(groupCodes()).doesNotContain("BROWSER_VIP");
+    }
+
+    @Test
+    void boardGroupsAndBoardsAreSetUpWithTheirPermissionTables() {
+        page.navigate("/admin/board-groups");
+        page.locator("#open-create").click();
+        var group = page.locator("#group-dialog");
+        assertThat(group.locator(".required-mark")).hasCount(3);
+        group.locator("input[name=code]").fill("browser_group");
+        group.locator("input[name=name]").fill("브라우저 그룹");
+        page.locator("#group-submit").click();
+        expectNotice("게시판 그룹 '브라우저 그룹'을(를) 등록했습니다.");
+
+        // A new group starts with everyone reading and members writing, replying and commenting.
+        page.locator("tr.board-group-row:has-text('browser_group') .edit-acl").click();
+        var acl = page.locator("#acl-dialog");
+        assertThat(acl.locator("#acl-title")).hasText("브라우저 그룹 권한");
+        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]")).isChecked();
+        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=WRITE]")).not().isChecked();
+        assertThat(acl.locator("input[data-subject-type=MEMBERS][data-permission=COMMENT]")).isChecked();
+        assertThat(acl.locator("#acl-inherit")).isHidden();
+        screenshot("admin-board-group-acl");
+        acl.locator("[data-close]").click();
+
+        page.navigate("/admin/boards");
+        page.locator("#open-create").click();
+        var board = page.locator("#board-dialog");
+        board.locator("select[name=groupId]").selectOption(new SelectOption().setLabel("브라우저 그룹"));
+        board.locator("input[name=code]").fill("browser_free");
+        board.locator("input[name=name]").fill("브라우저 자유");
+        board.locator("input[name=deletedCommentDisplay][value=HIDE]").check();
+        screenshot("admin-board-create");
+        page.locator("#board-submit").click();
+        expectNotice("게시판 '브라우저 자유'을(를) 만들었습니다.");
+        var row = page.locator("tr.board-row:has-text('browser_free')");
+        assertThat(row).containsText("그룹 따름");
+        assertThat(row.locator(".comment-display")).hasText("숨김");
+
+        // While the board follows its group, the table starts from the group's checkboxes; saving makes them its own.
+        row.locator(".edit-acl").click();
+        assertThat(acl.locator("#acl-status")).containsText("'브라우저 그룹'의 권한을 따릅니다");
+        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]")).isChecked();
+        acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]").uncheck();
+        acl.locator("input[data-subject-type=MEMBERS][data-permission=READ]").check();
+        page.locator("#acl-save").click();
+        expectNotice("'브라우저 자유' 권한을 저장했습니다.");
+        assertThat(page.locator("tr.board-row:has-text('browser_free') .acl-state")).hasText("게시판 권한");
+
+        page.locator("tr.board-row:has-text('browser_free') .edit-acl").click();
+        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]")).not().isChecked();
+        assertThat(acl.locator("#acl-inherit")).hasText("'브라우저 그룹' 권한 따르기");
+        acl.locator("#acl-inherit").click();
+        expectNotice("'브라우저 자유'이(가) 이제 '브라우저 그룹'의 권한을 따릅니다.");
+        assertThat(page.locator("tr.board-row:has-text('browser_free') .acl-state")).hasText("그룹 따름");
+
+        page.locator("tr.board-row:has-text('browser_free') .edit-board").click();
+        assertThat(board.locator("input[name=code]")).hasAttribute("readonly", "");
+        assertThat(board.locator("input[name=deletedCommentDisplay][value=HIDE]")).isChecked();
+        board.locator("[data-close]").click();
+        page.locator("tr.board-row:has-text('browser_free') .delete-board").click();
+        page.locator("#delete-confirm").click();
+        expectNotice("게시판 '브라우저 자유'을(를) 삭제했습니다.");
+
+        page.navigate("/admin/board-groups");
+        page.locator("tr.board-group-row:has-text('browser_group') .delete-group").click();
+        page.locator("#delete-confirm").click();
+        expectNotice("게시판 그룹 '브라우저 그룹'을(를) 삭제했습니다.");
     }
 
     @Test

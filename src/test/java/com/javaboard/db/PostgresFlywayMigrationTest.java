@@ -104,5 +104,10 @@ class PostgresFlywayMigrationTest {
         assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
                 + "where n.nspname = ? and conname like 'ck_acl_%'", String.class, SCHEMA))
                 .as("V7").containsExactlyInAnyOrder("ck_acl_subject_type", "ck_acl_action", "ck_acl_effect");
+        assertThat(jdbcTemplate.queryForObject("select pg_get_constraintdef(c.oid) from pg_constraint c join pg_namespace n "
+                + "on n.oid = c.connamespace where n.nspname = ? and conname = 'ck_acl_action'", String.class, SCHEMA))
+                .as("V8 allows REPLY and COMMENT").contains("REPLY", "COMMENT");
+        assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
+                + "and table_name like 'board%'", String.class, SCHEMA)).as("V8").containsExactlyInAnyOrder("board_groups", "boards");
     }
 }

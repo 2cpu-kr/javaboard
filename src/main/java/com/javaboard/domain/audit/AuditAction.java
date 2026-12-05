@@ -49,7 +49,14 @@ public enum AuditAction {
 
     GROUP_CREATE("POST", "/api/admin/member-groups", "MEMBER_GROUP"),
     GROUP_UPDATE("PUT", "/api/admin/member-groups/{id}", "MEMBER_GROUP"),
-    GROUP_DELETE("DELETE", "/api/admin/member-groups/{id}", "MEMBER_GROUP");
+    GROUP_DELETE("DELETE", "/api/admin/member-groups/{id}", "MEMBER_GROUP"),
+
+    BOARD_GROUP_CREATE("POST", "/api/admin/board-groups", "BOARD_GROUP"),
+    BOARD_GROUP_UPDATE("PUT", "/api/admin/board-groups/{id}", "BOARD_GROUP"),
+    BOARD_GROUP_DELETE("DELETE", "/api/admin/board-groups/{id}", "BOARD_GROUP"),
+    BOARD_CREATE("POST", "/api/admin/boards", "BOARD"),
+    BOARD_UPDATE("PUT", "/api/admin/boards/{id}", "BOARD"),
+    BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD");
 
     private final String httpMethod;
     private final String path;

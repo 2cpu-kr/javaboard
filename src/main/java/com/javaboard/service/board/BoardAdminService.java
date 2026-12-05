@@ -1,0 +1,101 @@
+package com.javaboard.service.board;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardGroup;
+import com.javaboard.dto.board.BoardAdminView;
+import com.javaboard.dto.board.BoardRequest;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.BoardGroupRepository;
+import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.service.acl.AclRuleService;
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.settings.DisplayTime;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Boards ({@code boards}), on the admin menu {@value #MENU}. The code (the board's address) is fixed once created; a
+ * board can move to another group. A new board has no permissions of its own and follows its group's. Deleting a
+ * board drops its permissions. Every change is audited in the same transaction.
+ */
+@Service
+public class BoardAdminService {
+
+    public static final String MENU = "boards";
+
+    private final BoardRepository boards;
+    private final BoardGroupRepository groups;
+    private final AclRuleService aclRules;
+    private final AuditRecorder auditRecorder;
+    private final DisplayTime displayTime;
+
+    public BoardAdminService(BoardRepository boards, BoardGroupRepository groups, AclRuleService aclRules,
+                             AuditRecorder auditRecorder, DisplayTime displayTime) {
+        this.boards = boards;
+        this.groups = groups;
+        this.aclRules = aclRules;
+        this.auditRecorder = auditRecorder;
+        this.displayTime = displayTime;
+    }
+
+    /** Every board, by group and then the board's order; whether each has permissions of its own in one query. */
+    @Transactional(readOnly = true)
+    public List<BoardAdminView> findAll() {
+        var all = boards.findAllInOrder();
+        var own = aclRules.keysWithOwnRules(BoardAcl.BOARD,
+                all.stream().map(board -> String.valueOf(board.getId())).toList());
+        return all.stream().map(board -> toView(board, own)).toList();
+    }
+
+    @Transactional
+    public BoardAdminView create(BoardRequest request) {
+        if (request.code() == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "code", "게시판 코드를 입력하세요.");
+        }
+        if (boards.existsByCode(request.code())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "code", "이미 사용 중인 게시판 코드입니다.");
+        }
+        var board = boards.save(new Board(group(request), request.code(), request.settings()));
+        auditRecorder.recordAdminAction(AuditAction.BOARD_CREATE, String.valueOf(board.getId()));
+        return toView(board, Set.of());
+    }
+
+    @Transactional
+    public BoardAdminView update(Long id, BoardRequest request) {
+        var board = find(id);
+        board.change(group(request), request.settings());
+        auditRecorder.recordAdminAction(AuditAction.BOARD_UPDATE, String.valueOf(id));
+        return toView(board, aclRules.keysWithOwnRules(BoardAcl.BOARD, List.of(String.valueOf(id))));
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        var board = find(id);
+        aclRules.forget(BoardAcl.board(id));
+        boards.delete(board);
+        auditRecorder.recordAdminAction(AuditAction.BOARD_DELETE, String.valueOf(id));
+    }
+
+    private Board find(Long id) {
+        return boards.findById(id)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다."));
+    }
+
+    private BoardGroup group(BoardRequest request) {
+        return groups.findById(request.groupId())
+                .orElseThrow(() -> new BusinessException(HttpStatus.BAD_REQUEST, "groupId", "게시판 그룹을 찾을 수 없습니다."));
+    }
+
+    private BoardAdminView toView(Board board, Set<String> withOwnRules) {
+        var group = board.getGroup();
+        return new BoardAdminView(board.getId(), group.getId(), group.getName(), board.getCode(), board.getName(),
+                board.getDescription(), board.getPageRows(), board.getDeletedCommentDisplay(), board.getSortOrder(),
+                board.isActive(), withOwnRules.contains(String.valueOf(board.getId())),
+                displayTime.format(board.getCreatedAt()));
+    }
+}

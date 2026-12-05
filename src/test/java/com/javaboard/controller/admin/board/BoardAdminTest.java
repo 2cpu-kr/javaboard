@@ -1,0 +1,261 @@
+package com.javaboard.controller.admin.board;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserGroup;
+import com.javaboard.domain.member.UserGroupMember;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.member.UserGroupMemberRepository;
+import com.javaboard.repository.member.UserGroupRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.security.DatabaseUserDetailsService;
+import com.javaboard.service.acl.MemberAclService;
+import com.javaboard.support.WebIntegrationTest;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Board groups and boards on the admin screens, and how their permissions reach the member ACL: a new group starts
+ * usable (everyone reads, members write, reply and comment), a board follows its group until it has rules of its
+ * own, and deleting either drops its rules.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class BoardAdminTest extends WebIntegrationTest {
+
+    private static final String GROUPS = "/api/admin/board-groups";
+    private static final String BOARDS = "/api/admin/boards";
+    private static final String PASSWORD = "Board!pass1";
+    private static final String ADMIN = "board-admin";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private UserGroupRepository groupRepository;
+
+    @Autowired
+    private UserGroupMemberRepository membershipRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private MemberAclService acl;
+
+    @Autowired
+    private DatabaseUserDetailsService userDetailsService;
+
+    @BeforeAll
+    void seed() {
+        var hash = passwordEncoder.encode(PASSWORD);
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(new User(ADMIN, hash)), AdminRole.ADMIN)));
+        adminUserRepository.save(new AdminUser(userRepository.save(new User("board-no-menu", hash)), AdminRole.ADMIN));
+        var vip = groupRepository.save(new UserGroup("BOARD_VIP", "게시판VIP", null));
+        membershipRepository.save(new UserGroupMember(userRepository.save(new User("board-vip", hash)), vip));
+        userRepository.save(new User("board-member", hash));
+    }
+
+    private HttpResponse<String> call(String method, String path, String body) throws Exception {
+        return sendJson(method, path, ADMIN, PASSWORD, body);
+    }
+
+    private long createGroup(String code, String name) throws Exception {
+        var response = call("POST", GROUPS, "{\"code\":\"" + code + "\",\"name\":\"" + name + "\",\"sortOrder\":1}");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return JsonPath.parse(response.body()).read("$.id", Long.class);
+    }
+
+    private long createBoard(long groupId, String code) throws Exception {
+        var response = call("POST", BOARDS, board(groupId, code, 20, "SHOW_TEXT"));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return JsonPath.parse(response.body()).read("$.id", Long.class);
+    }
+
+    private static String board(long groupId, String code, int pageRows, String display) {
+        return """
+                {"groupId":%d,"code":"%s","name":"게시판 %s","description":" ","pageRows":%d,
+                 "deletedCommentDisplay":"%s","sortOrder":0}
+                """.formatted(groupId, code, code, pageRows, display);
+    }
+
+    private boolean can(String username, String type, long id, AclPermission permission) {
+        var authentication = username == null ? null : signedIn(username);
+        return acl.hasPermission(authentication, type, String.valueOf(id), permission);
+    }
+
+    private UsernamePasswordAuthenticationToken signedIn(String username) {
+        var principal = userDetailsService.loadUserByUsername(username);
+        return UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities());
+    }
+
+    private List<Map<String, Object>> rules(String type, long id) {
+        return jdbcTemplate.queryForList("SELECT subject_type, subject_key, action FROM acl_policies "
+                + "WHERE resource_type = ? AND resource_key = ? ORDER BY subject_type, action", type, String.valueOf(id));
+    }
+
+    @Test
+    void aNewGroupStartsUsableAndCanBeChangedAndDeleted() throws Exception {
+        var response = call("POST", GROUPS, "{\"code\":\" Community \",\"name\":\" 커뮤니티 \",\"sortOrder\":3}");
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        var json = JsonPath.parse(response.body());
+        long id = json.read("$.id", Long.class);
+        assertThat(json.read("$.code", String.class)).isEqualTo("community");
+        assertThat(json.read("$.name", String.class)).isEqualTo("커뮤니티");
+        assertThat(json.read("$.active", Boolean.class)).isTrue();
+        assertThat(lastAudit("BOARD_GROUP_CREATE")).containsEntry("target_id", String.valueOf(id))
+                .containsEntry("path", GROUPS);
+        assertThat(lastAudit("ACL_UPDATE").get("detail").toString())
+                .contains("EVERYONE:*:READ", "MEMBERS:*:COMMENT", "MEMBERS:*:REPLY", "MEMBERS:*:WRITE");
+        assertThat(rules("BOARD_GROUP", id)).hasSize(4);
+        assertThat(can(null, "BOARD_GROUP", id, AclPermission.READ)).isTrue();
+        assertThat(can(null, "BOARD_GROUP", id, AclPermission.WRITE)).isFalse();
+        assertThat(can("board-member", "BOARD_GROUP", id, AclPermission.WRITE)).isTrue();
+        assertThat(can("board-member", "BOARD_GROUP", id, AclPermission.MANAGE)).isFalse();
+
+        var duplicate = call("POST", GROUPS, "{\"code\":\"community\",\"name\":\"다른 이름\",\"sortOrder\":0}");
+        assertProblem(duplicate, 409, GROUPS, "이미 사용 중인 그룹 코드입니다.");
+        assertProblem(call("POST", GROUPS, "{\"name\":\"코드 없음\",\"sortOrder\":0}"), 400, GROUPS, "그룹 코드를 입력하세요.");
+        assertThat(call("POST", GROUPS, "{\"code\":\"9bad\",\"name\":\"x\",\"sortOrder\":0}").statusCode()).isEqualTo(400);
+        assertThat(call("POST", GROUPS, "{\"code\":\"neg\",\"name\":\"x\",\"sortOrder\":-1}").statusCode()).isEqualTo(400);
+
+        var updated = call("PUT", GROUPS + "/" + id, "{\"code\":\"ignored\",\"name\":\"모임\",\"sortOrder\":7,\"active\":false}");
+        assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(updated.body()).read("$.code", String.class)).isEqualTo("community");
+        assertThat(JsonPath.parse(updated.body()).read("$.active", Boolean.class)).isFalse();
+        assertThat(lastAudit("BOARD_GROUP_UPDATE")).containsEntry("target_id", String.valueOf(id));
+        assertProblemAt(call("PUT", GROUPS + "/999999", "{\"name\":\"x\",\"sortOrder\":0}"), 404, GROUPS + "/999999");
+
+        long boardId = createBoard(id, "community_free");
+        assertProblem(call("DELETE", GROUPS + "/" + id, ""), 409, GROUPS + "/" + id,
+                "게시판이 있는 그룹은 삭제할 수 없습니다. 게시판을 다른 그룹으로 옮기거나 먼저 삭제하세요.");
+        assertThat(call("DELETE", BOARDS + "/" + boardId, "").statusCode()).isEqualTo(204);
+        assertThat(call("DELETE", GROUPS + "/" + id, "").statusCode()).isEqualTo(204);
+        assertThat(rules("BOARD_GROUP", id)).as("the group's rules go with it").isEmpty();
+        assertThat(lastAudit("BOARD_GROUP_DELETE")).containsEntry("target_id", String.valueOf(id));
+    }
+
+    @Test
+    void boardsAreValidatedAndCanMoveToAnotherGroup() throws Exception {
+        long notice = createGroup("notice_group", "공지");
+        long other = createGroup("other_group", "기타");
+
+        var response = call("POST", BOARDS, board(notice, " Notice ", 15, "HIDE"));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        var json = JsonPath.parse(response.body());
+        long id = json.read("$.id", Long.class);
+        assertThat(json.read("$.code", String.class)).isEqualTo("notice");
+        assertThat(json.read("$.groupName", String.class)).isEqualTo("공지");
+        assertThat(json.read("$.description", String.class)).as("blank is none").isNull();
+        assertThat(json.read("$.pageRows", Integer.class)).isEqualTo(15);
+        assertThat(json.read("$.deletedCommentDisplay", String.class)).isEqualTo("HIDE");
+        assertThat(json.read("$.ownRules", Boolean.class)).isFalse();
+        assertThat(lastAudit("BOARD_CREATE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(rules("BOARD", id)).as("a new board follows its group").isEmpty();
+
+        assertProblem(call("POST", BOARDS, board(notice, "notice", 20, "SHOW_TEXT")), 409, BOARDS, "이미 사용 중인 게시판 코드입니다.");
+        assertThat(call("POST", BOARDS, board(notice, "rows", 4, "SHOW_TEXT")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", BOARDS, board(notice, "rows", 101, "SHOW_TEXT")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", BOARDS, board(notice, "Bad-Code", 20, "SHOW_TEXT")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", BOARDS, board(notice, "display", 20, "HIDE_ALL")).statusCode()).isEqualTo(400);
+        assertProblem(call("POST", BOARDS, board(999999, "orphan", 20, "SHOW_TEXT")), 400, BOARDS, "게시판 그룹을 찾을 수 없습니다.");
+
+        var moved = call("PUT", BOARDS + "/" + id, board(other, "renamed", 30, "SHOW_TEXT"));
+        assertThat(moved.statusCode()).as(moved.body()).isEqualTo(200);
+        json = JsonPath.parse(moved.body());
+        assertThat(json.read("$.code", String.class)).as("the code never changes").isEqualTo("notice");
+        assertThat(json.read("$.groupId", Long.class)).isEqualTo(other);
+        assertThat(json.read("$.deletedCommentDisplay", String.class)).isEqualTo("SHOW_TEXT");
+        assertThat(lastAudit("BOARD_UPDATE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(jdbcTemplate.queryForObject("SELECT board_group_id FROM boards WHERE id = ?", Long.class, id)).isEqualTo(other);
+    }
+
+    @Test
+    void aBoardFollowsItsGroupUntilItHasPermissionsOfItsOwn() throws Exception {
+        long group = createGroup("acl_group", "권한 그룹");
+        long id = createBoard(group, "vip_only");
+        assertThat(can(null, "BOARD", id, AclPermission.READ)).as("from the group's starting rules").isTrue();
+        assertThat(can("board-member", "BOARD", id, AclPermission.COMMENT)).isTrue();
+
+        var saved = call("PUT", "/api/admin/acl/BOARD/" + id, """
+                {"grants":[{"subjectType":"GROUP","subjectKey":"BOARD_VIP","permission":"READ"},
+                           {"subjectType":"GROUP","subjectKey":"BOARD_VIP","permission":"WRITE"}]}
+                """);
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(saved.body()).read("$.permissions", List.class))
+                .containsExactly("READ", "WRITE", "REPLY", "COMMENT", "MANAGE");
+        assertThat(can(null, "BOARD", id, AclPermission.READ)).isFalse();
+        assertThat(can("board-member", "BOARD", id, AclPermission.READ)).isFalse();
+        assertThat(can("board-vip", "BOARD", id, AclPermission.WRITE)).isTrue();
+        assertThat(can("board-vip", "BOARD", id, AclPermission.COMMENT)).as("unchecked is denied").isFalse();
+        assertThat(get("/admin/boards")).contains("게시판 권한");
+
+        assertThat(call("PUT", "/api/admin/acl/BOARD/" + id, "{\"grants\":[]}").statusCode()).isEqualTo(200);
+        assertThat(can(null, "BOARD", id, AclPermission.READ)).as("back to the group's").isTrue();
+
+        call("PUT", "/api/admin/acl/BOARD/" + id, "{\"grants\":[{\"subjectType\":\"MEMBERS\",\"subjectKey\":\"*\",\"permission\":\"READ\"}]}");
+        assertThat(call("DELETE", BOARDS + "/" + id, "").statusCode()).isEqualTo(204);
+        assertThat(rules("BOARD", id)).as("the board's rules go with it").isEmpty();
+        assertThat(lastAudit("BOARD_DELETE")).containsEntry("target_id", String.valueOf(id));
+    }
+
+    @Test
+    void theScreensShowGroupsBoardsAndThePermissionDialog() throws Exception {
+        long group = createGroup("screen_group", "화면 그룹");
+        createBoard(group, "screen_board");
+
+        var groups = get("/admin/board-groups");
+        assertThat(groups).contains("<title>게시판 그룹 | Javaboard</title>", "board-groups-ui/board-groups-",
+                "common-ui/acl-", "id=\"acl-dialog\"", "screen_group", "화면 그룹", "data-type=\"BOARD_GROUP\"");
+        assertThat(groups).containsPattern("<a href=\"/admin/board-groups\"[^>]*class=\"[^\"]*\\bactive\\b");
+        assertThat(groups).containsSubsequence("href=\"/admin/member-groups\"", "href=\"/admin/board-groups\"",
+                "게시판 그룹", "href=\"/admin/boards\"", "게시판 관리", "href=\"/admin/users\"");
+
+        var boards = get("/admin/boards");
+        assertThat(boards).contains("<title>게시판 관리 | Javaboard</title>", "boards-ui/boards-", "screen_board",
+                "그룹 따름", "data-parent-type=\"BOARD_GROUP\"", "name=\"deletedCommentDisplay\" value=\"HIDE\"",
+                "흔적 없이 숨김");
+        assertThat(boards).containsPattern("<option value=\"" + group + "\">화면 그룹</option>");
+    }
+
+    @Test
+    void administratorsWithoutTheMenusAreRefused() throws Exception {
+        long group = createGroup("menu_group", "메뉴 그룹");
+        long id = createBoard(group, "menu_board");
+        for (var path : List.of("/admin/board-groups", "/admin/boards")) {
+            assertThat(send(request(path, "board-no-menu", PASSWORD).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE))
+                    .statusCode()).as(path).isEqualTo(403);
+        }
+        assertThat(sendJson("POST", GROUPS, "board-no-menu", PASSWORD, "{\"code\":\"nope\",\"name\":\"x\",\"sortOrder\":0}")
+                .statusCode()).isEqualTo(403);
+        assertThat(send(request("/api/admin/acl/BOARD/" + id, "board-no-menu", PASSWORD)).statusCode()).isEqualTo(403);
+        assertThat(sendJson("POST", GROUPS, "board-member", PASSWORD, "{\"code\":\"nope\",\"name\":\"x\",\"sortOrder\":0}")
+                .statusCode()).isEqualTo(403);
+    }
+
+    private String get(String path) throws Exception {
+        try (var client = browser()) {
+            login(client, ADMIN, PASSWORD);
+            var response = get(client, path);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            return response.body();
+        }
+    }
+}

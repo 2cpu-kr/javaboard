@@ -1,0 +1,15 @@
+package com.javaboard.dto.board;
+
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/**
+ * One board in the board management list.
+ *
+ * @param ownRules whether the board has permissions of its own; otherwise it follows its group's
+ */
+@Schema(description = "게시판 관리 항목")
+public record BoardAdminView(Long id, Long groupId, String groupName, String code, String name, String description,
+                             int pageRows, DeletedCommentDisplay deletedCommentDisplay, int sortOrder, boolean active,
+                             boolean ownRules, String createdAt) {
+}

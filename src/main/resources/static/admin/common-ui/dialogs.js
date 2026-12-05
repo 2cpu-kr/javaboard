@@ -3,6 +3,10 @@
 // Dialog behavior shared by admin pages. Buttons marked data-close close their dialog.
 // adminDialogs.confirmEach({...}) wires row buttons (data-id and a name attribute) that open a confirm dialog;
 // confirming runs action(id), then reloads the page with doneMessage(name) in the header notice.
+// adminDialogs.editor({...}) runs one form dialog for adding (createButton) and changing (editButtons, whose data-*
+// attributes fill the form): fill(fields, data) gets null data when adding, save(id, fields) gets a null id when
+// adding, and doneMessage(fields, adding) is shown after the page reloads. Fields named in readonlyWhenEditing are
+// read-only while changing (e.g. a code fixed once created).
 (() => {
     for (const button of document.querySelectorAll("dialog [data-close]")) {
         button.addEventListener("click", () => button.closest("dialog").close());
@@ -37,5 +41,40 @@
         });
     }
 
-    window.adminDialogs = { confirmEach };
+    function editor({ dialog, title, titles, createButton, editButtons, errors, submit, labels = {}, readonlyWhenEditing = [],
+                      fill, save, doneMessage }) {
+        const form = dialog.querySelector("form");
+        let targetId = null;
+
+        function open(data) {
+            targetId = data ? data.id : null;
+            form.reset();
+            title.textContent = data ? titles.edit : titles.create;
+            for (const name of readonlyWhenEditing) {
+                form.elements[name].readOnly = Boolean(data);
+            }
+            fill(form.elements, data);
+            errors.hidden = true;
+            dialog.showModal();
+        }
+
+        document.querySelector(createButton)?.addEventListener("click", () => open(null));
+        for (const button of document.querySelectorAll(editButtons)) {
+            button.addEventListener("click", () => open(button.dataset));
+        }
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            submit.disabled = true;
+            try {
+                await save(targetId, form.elements);
+                window.adminNotice.reloadWith(doneMessage(form.elements, targetId === null));
+            } catch (error) {
+                window.adminApi.showErrors(errors, error, labels);
+            } finally {
+                submit.disabled = false;
+            }
+        });
+    }
+
+    window.adminDialogs = { confirmEach, editor };
 })();

@@ -36,18 +36,19 @@
   - 약관·방침: 문서 목록은 `service/policy/PolicyDocuments`(항목 추가 시 설정·공개 화면·푸터 링크·관리자 폼이 자동 연결), 읽기·저장은 `PolicyDocumentService`
   - 공개·회원 화면 컨트롤러: `@SitePage`(`SiteLayoutAdvice`가 로그인 카드 `siteMember`·서비스 시간대·저작권 연도 제공), 로그인 계정 카드는 `MemberCardService`
   - 감사: 기록은 `service/audit/AuditRecorder`(`recordAdminAction`, 회원 본인 작업은 `recordMemberAction` 등), 화면 조회는 `AuditLogQueryService`
-  - 권한(ACL): 회원 대상 권한(게시판·게시판 그룹 등)은 새 대상 종류마다 `service/acl/AclResourceType` 구현 빈만 추가(상위 대상 `parentOf`로 상속), 권한을 받는 새 주체 종류(회원 등급 등)는 `AclSubjectType` 상수 + `service/acl/subject/AclSubjectSource` 구현 빈(요청자 해당 여부·키 검증·권한 표 행), 판정 규칙·주체 값은 `security/acl`(`AclDecision`, `AclSubject`), 다른 모듈의 삭제에 따른 규칙 정리는 이벤트(`MemberGroupDeletedEvent`) + `AclSubjectCleaner`, 판정은 `MemberAclService.hasPermission`(목록 화면은 `allowedKeys`로 한 번에, 상위 찾기에 쿼리가 들면 `parentsOf` 재정의) 또는 `@PreAuthorize("hasPermission(#id, '종류', '권한')")`, 관리자 화면 권한 표는 `AclRuleService`(`/api/admin/acl/{종류}/{키}`)를 그대로 사용. 관리자 메뉴 권한: 새 관리자 컨트롤러에는 `@AdminMenu(키, label = 이름)`(같은 메뉴의 다른 컨트롤러는 키만, 서비스가 직접 검사하면 `AdminMenu.CHECKED_BY_SERVICE`)를 붙이고, 메뉴 항목 키를 같게 맞추면 권한 없는 관리자에게 숨겨짐. 서비스 안에서 검사는 `AdminMenuAccess.require(메뉴, 권한)`
+  - 권한(ACL): 회원 대상 권한(게시판·게시판 그룹 등)은 새 대상 종류마다 `service/acl/AclResourceType` 구현 빈만 추가(상위 대상 `parentOf`로 상속), 권한을 받는 새 주체 종류(회원 등급 등)는 `AclSubjectType` 상수 + `service/acl/subject/AclSubjectSource` 구현 빈(요청자 해당 여부·키 검증·권한 표 행), 판정 규칙·주체 값은 `security/acl`(`AclDecision`, `AclSubject`), 다른 모듈의 삭제에 따른 규칙 정리는 이벤트(`MemberGroupDeletedEvent`) + `AclSubjectCleaner`, 판정은 `MemberAclService.hasPermission`(목록 화면은 `allowedKeys`로 한 번에, 상위 찾기에 쿼리가 들면 `parentsOf` 재정의) 또는 `@PreAuthorize("hasPermission(#id, '종류', '권한')")`, 관리자 화면 권한 표는 `AclRuleService`(`/api/admin/acl/{종류}/{키}`)를 그대로 사용하고 화면은 `admin/acl :: dialog` + `common-ui/acl.js`(`adminAcl.attach`, 상위 대상은 `data-parent-*`), 대상을 지울 때 규칙은 `AclRuleService.forget`, 목록에 자기 권한 여부는 `keysWithOwnRules`. 게시판 권한 대상 이름·권한 목록·새 그룹 기본 권한은 `service/board/BoardAcl`. 관리자 메뉴 권한: 새 관리자 컨트롤러에는 `@AdminMenu(키, label = 이름)`(같은 메뉴의 다른 컨트롤러는 키만, 서비스가 직접 검사하면 `AdminMenu.CHECKED_BY_SERVICE`)를 붙이고, 메뉴 항목 키를 같게 맞추면 권한 없는 관리자에게 숨겨짐. 서비스 안에서 검사는 `AdminMenuAccess.require(메뉴, 권한)`
   - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
   - 요청 안에서 한 번만 계산할 값(권한 규칙 등): `security/RequestMemo`
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
   - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음)
   - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `policy.html`(약관·방침 본문 `document(policy)` — 공개 화면과 가입 팝업 공용), `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `policyConsent`(가입 약관 동의), `submit`)
-  - 조각: `admin/nav.html`(관리자 메뉴 항목), `admin/pagination.html`, `admin/badges.html`, `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
+  - 조각: `admin/nav.html`(관리자 메뉴 항목), `admin/pagination.html`, `admin/badges.html`(활성/비활성 `active` 포함), `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
     - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`
-    - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침)
+    - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침), `adminDialogs.editor`(등록·수정 겸용 폼 대화상자: 채우기·저장·완료 문구만 넘김, 수정 때 읽기 전용 칸)
+    - `acl.js`(권한 표가 필요한 화면만 불러옴): `adminAcl.attach(버튼)`
     - `notice.js`: `adminNotice.show`/`reloadWith`
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트

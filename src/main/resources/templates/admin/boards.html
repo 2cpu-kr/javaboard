@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'boards')}">
+<head>
+    <title>게시판 관리 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/common-ui/acl.js}"></script>
+        <script defer th:src="@{/admin/boards-ui/boards.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl">
+        <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">게시판 관리</h1>
+                <p class="mt-1 text-sm text-slate-500">게시판을 만들고 설정과 권한을 관리합니다. 새 게시판은 그룹의 권한을 따릅니다.</p>
+            </div>
+            <button type="button" id="open-create" th:disabled="${#lists.isEmpty(groups)}"
+                    class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                게시판 만들기
+            </button>
+        </header>
+
+        <p th:if="${#lists.isEmpty(groups)}" class="no-groups mb-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            게시판 그룹이 없습니다. <a th:href="@{/admin/board-groups}" class="font-semibold underline">게시판 그룹</a>을 먼저 등록하세요.</p>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 id="list-title" class="text-base font-semibold text-slate-900">게시판 목록</h2>
+                <p class="mt-0.5 text-sm text-slate-500">총 <span class="board-count" th:text="${#lists.size(boards)}">0</span>개. 그룹 순서, 그룹 안 정렬 순서대로 보입니다.</p>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="게시판 목록 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">그룹</th>
+                        <th scope="col" class="px-4 py-3 text-right">순서</th>
+                        <th scope="col" class="px-4 py-3">코드 · 이름</th>
+                        <th scope="col" class="px-4 py-3 text-right">목록 글 수</th>
+                        <th scope="col" class="px-4 py-3">삭제된 댓글</th>
+                        <th scope="col" class="px-4 py-3">권한</th>
+                        <th scope="col" class="px-4 py-3">상태</th>
+                        <th scope="col" class="px-4 py-3 text-right">관리</th>
+                    </tr>
+                    </thead>
+                    <tbody id="boards" class="divide-y divide-slate-100">
+                    <tr th:each="board : ${boards}" class="board-row" th:attr="data-id=${board.id}">
+                        <td class="px-4 py-3 whitespace-nowrap text-slate-700" th:text="${board.groupName}">커뮤니티</td>
+                        <td class="px-4 py-3 text-right tabular-nums text-slate-600" th:text="${board.sortOrder}">0</td>
+                        <td class="px-4 py-3 min-w-[12rem]">
+                            <span class="block font-medium text-slate-900" th:text="${board.name}">자유게시판</span>
+                            <span class="block font-mono text-xs text-slate-500" th:text="${board.code}">free</span>
+                        </td>
+                        <td class="px-4 py-3 text-right tabular-nums text-slate-700" th:text="${board.pageRows}">20</td>
+                        <td class="comment-display px-4 py-3 whitespace-nowrap text-slate-600"
+                            th:text="${board.deletedCommentDisplay.name() == 'HIDE'} ? '숨김' : '문구 표시'">문구 표시</td>
+                        <td class="acl-state px-4 py-3 whitespace-nowrap">
+                            <span th:if="${board.ownRules}" class="inline-flex rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">게시판 권한</span>
+                            <span th:unless="${board.ownRules}" class="inline-flex rounded-full bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">그룹 따름</span>
+                        </td>
+                        <td class="px-4 py-3"><th:block th:replace="~{admin/badges :: active(${board.active})}"></th:block></td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button type="button"
+                                    class="edit-acl mr-1 inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    th:attr="data-type='BOARD',data-key=${board.id},data-name=${board.name},data-parent-type='BOARD_GROUP',data-parent-key=${board.groupId},data-parent-name=${board.groupName}">권한</button>
+                            <button type="button"
+                                    class="edit-board mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active}">수정</button>
+                            <button type="button"
+                                    class="delete-board inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                    th:attr="data-id=${board.id},data-name=${board.name}">삭제</button>
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(boards)}">
+                        <td colspan="8" class="px-4 py-8 text-center text-slate-500">만든 게시판이 없습니다. '게시판 만들기'로 추가하세요.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <dialog id="board-dialog" aria-labelledby="board-title"
+            class="w-full max-w-lg rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="board-form" method="dialog" novalidate class="p-6">
+            <h2 id="board-title" class="text-lg font-semibold text-slate-900">게시판 만들기</h2>
+            <p class="mt-1 text-sm text-slate-500">코드는 게시판 주소(/boards/코드)이며 만든 뒤 바꿀 수 없습니다.</p>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
+            <div th:replace="~{admin/dialogs :: errors('board-errors')}"></div>
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                <label class="block sm:col-span-2">
+                    <span class="text-sm font-medium text-slate-700">게시판 그룹<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <select name="groupId" required
+                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option th:each="group : ${groups}" th:value="${group.id}"
+                                th:text="${group.active} ? ${group.name} : ${group.name} + ' (비활성)'">커뮤니티</option>
+                    </select>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">코드<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input name="code" required autocomplete="off" maxlength="30"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm read-only:cursor-not-allowed read-only:bg-slate-100 read-only:text-slate-600 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">영문 소문자로 시작, 2~30자. 예: free</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">이름<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input name="name" required autocomplete="off" maxlength="100"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+                <label class="block sm:col-span-2">
+                    <span class="text-sm font-medium text-slate-700">설명</span>
+                    <input name="description" autocomplete="off" maxlength="255"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">게시판 목록 위에 보입니다.</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">목록 글 수<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input name="pageRows" type="number" required min="5" max="100" value="20"
+                           class="mt-1 block w-32 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">한 페이지에 보이는 글 수 (5~100)</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">정렬 순서<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input name="sortOrder" type="number" required min="0" max="9999" value="0"
+                           class="mt-1 block w-32 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">그룹 안에서 작을수록 먼저</span>
+                </label>
+                <fieldset class="sm:col-span-2">
+                    <legend class="text-sm font-medium text-slate-700">삭제된 댓글 표시<span th:replace="~{fragments/form :: requiredMark}"></span></legend>
+                    <p class="mt-0.5 text-xs text-slate-500">답글이 달린 댓글을 지웠을 때 보이는 방법입니다. 답글이 없는 댓글은 바로 지워집니다.</p>
+                    <div class="mt-2 space-y-2 text-sm">
+                        <label class="flex items-start gap-2">
+                            <input type="radio" name="deletedCommentDisplay" value="SHOW_TEXT" checked required
+                                   class="mt-0.5 h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span><span class="font-medium text-slate-700">'삭제된 댓글입니다' 문구 표시</span>
+                                <span class="block text-xs text-slate-500">지운 댓글 자리에 문구를 남기고 그 아래 답글을 보여 줍니다.</span></span>
+                        </label>
+                        <label class="flex items-start gap-2">
+                            <input type="radio" name="deletedCommentDisplay" value="HIDE"
+                                   class="mt-0.5 h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span><span class="font-medium text-slate-700">흔적 없이 숨김</span>
+                                <span class="block text-xs text-slate-500">지운 댓글은 보이지 않고, 다른 회원이 단 답글은 그대로 보입니다.</span></span>
+                        </label>
+                    </div>
+                </fieldset>
+                <label class="flex items-start gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" name="active" checked class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span><span class="font-medium text-slate-700">활성</span>
+                        <span class="block text-xs text-slate-500">해제하면 게시판이 화면에 보이지 않습니다(글은 그대로).</span></span>
+                </label>
+            </div>
+            <div th:replace="~{admin/dialogs :: formActions('board-submit', '저장')}"></div>
+        </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title"
+            class="w-full max-w-sm rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="p-6">
+            <h2 id="delete-title" class="text-lg font-semibold text-slate-900">게시판 삭제</h2>
+            <p class="mt-2 text-sm text-slate-600"><strong id="delete-name" class="font-semibold text-slate-900"></strong> 게시판과 그 권한을 삭제할까요? 되돌릴 수 없습니다.</p>
+            <div th:replace="~{admin/dialogs :: errors('delete-errors')}"></div>
+            <div th:replace="~{admin/dialogs :: confirmActions('delete-confirm', '삭제')}"></div>
+        </div>
+    </dialog>
+
+    <dialog th:replace="~{admin/acl :: dialog}"></dialog>
+</main>
+</body>
+</html>

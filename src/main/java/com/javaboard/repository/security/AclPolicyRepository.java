@@ -25,6 +25,14 @@ public interface AclPolicyRepository extends JpaRepository<AclPolicy, Long> {
     @Query("delete from AclPolicy a where a.subjectType = :subjectType and a.subjectKey = :subjectKey")
     void deleteBySubject(AclSubjectType subjectType, String subjectKey);
 
+    @Modifying
+    @Query("delete from AclPolicy a where a.resourceType = :resourceType and a.resourceKey = :resourceKey")
+    void deleteByResource(String resourceType, String resourceKey);
+
+    /** The keys among {@code resourceKeys} that have any rule of their own. */
+    @Query("select distinct a.resourceKey from AclPolicy a where a.resourceType = :resourceType and a.resourceKey in :resourceKeys")
+    List<String> findKeysWithRules(String resourceType, Collection<String> resourceKeys);
+
     /**
      * Saves what an admin screen sends: {@code replaced} (the screen-managed rules among {@code current}, see {@link
      * AclPolicy#isDefaultAllow()}) give way to {@code wanted}; the other rules in {@code current} are kept, and a
