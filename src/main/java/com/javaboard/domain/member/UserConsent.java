@@ -65,8 +65,9 @@ public class UserConsent {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 
+    /** Agrees or withdraws; {@code agreed_at} is when the member last agreed (cleared on withdrawal, see {@code updated_at}). */
     public void updateConsent(Boolean agreed) {
         this.agreed = agreed;
-        this.agreedAt = Instant.now();
+        this.agreedAt = Boolean.TRUE.equals(agreed) ? Instant.now() : null;
     }
 }

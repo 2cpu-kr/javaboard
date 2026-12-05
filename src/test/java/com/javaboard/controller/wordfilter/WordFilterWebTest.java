@@ -164,7 +164,7 @@ class WordFilterWebTest extends BoardWebTest {
             fields.put("nickname", nickname);
             fields.put("email", "wf-new@example.com");
             fields.put("agreeTerms", "true");
-            fields.put("agreePrivacy", "true");
+            fields.put("agreeCollection", "true");
             var refused = submitForm(browser(), "/register", "/register", fields);
             assertThat(refused.statusCode()).as(nickname).isEqualTo(200);
             assertThat(refused.body()).as(nickname).contains("닉네임에 쓸 수 없는 단어가 들어 있습니다:", "id=\"nickname-error\"");

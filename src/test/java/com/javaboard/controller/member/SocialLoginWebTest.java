@@ -125,7 +125,7 @@ class SocialLoginWebTest extends WebIntegrationTest {
         fields.put("nickname", nickname);
         fields.put("email", email);
         fields.put("agreeTerms", "true");
-        fields.put("agreePrivacy", "true");
+        fields.put("agreeCollection", "true");
         return fields;
     }
 
@@ -252,13 +252,13 @@ class SocialLoginWebTest extends WebIntegrationTest {
         assertThat(signInWith(browser, "naver", naver)).isEqualTo("/register/social");
         var page = get(browser, "/register/social").body();
         assertThat(page).contains("value=\"naver.new@example.com\"", "value=\"네이버새회원\"", "id=\"agreeAll\"",
-                "id=\"agreeTerms\"", "id=\"agreePrivacy\"", "href=\"/policies/terms\"", "href=\"/policies/privacy\"");
+                "id=\"agreeTerms\"", "id=\"agreeCollection\"", "href=\"/policies/terms\"", "href=\"/policies/privacy\"");
         var withoutAgreements = new LinkedHashMap<String, String>();
         withoutAgreements.put("nickname", "네이버새회원");
         withoutAgreements.put("email", "naver.new@example.com");
         var refused = submitForm(browser, "/register/social", "/register/social", withoutAgreements);
         assertThat(refused.statusCode()).isEqualTo(200);
-        assertThat(refused.body()).contains("이용약관에 동의해 주세요.", "개인정보처리방침에 동의해 주세요.");
+        assertThat(refused.body()).contains("이용약관에 동의해 주세요.", "개인정보 수집·이용에 동의해 주세요.");
         assertThat(userCount()).isEqualTo(users);
 
         var before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
@@ -267,7 +267,9 @@ class SocialLoginWebTest extends WebIntegrationTest {
 
         var member = userByEmail("naver.new@example.com");
         assertThat(member.getTermsAgreedAt()).isAfterOrEqualTo(before);
-        assertThat(member.getPrivacyAgreedAt()).isEqualTo(member.getTermsAgreedAt());
+        assertThat(member.getPrivacyAgreedAt()).isNull();
+        assertThat(jdbcTemplate.queryForObject("SELECT agreed FROM user_consents WHERE user_id = ? AND consent_type = ?",
+                Boolean.class, member.getId(), "collection")).isTrue();
         assertThat(member.getUsername()).matches("naver_[a-z0-9]{8}");
         assertThat(member.hasPassword()).isFalse();
         assertThat(member.getUsernameGenerated()).isTrue();

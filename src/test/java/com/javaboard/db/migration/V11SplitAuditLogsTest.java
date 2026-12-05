@@ -31,7 +31,7 @@ class V11SplitAuditLogsTest {
     private static final Set<AuditAction> AFTER_V11 = EnumSet.of(AuditAction.BANNER_GROUP_CREATE,
             AuditAction.BANNER_GROUP_UPDATE, AuditAction.BANNER_GROUP_DELETE, AuditAction.BANNER_CREATE,
             AuditAction.BANNER_UPDATE, AuditAction.BANNER_DELETE, AuditAction.MESSAGE_SEND, AuditAction.MESSAGE_BLOCK,
-            AuditAction.MESSAGE_UNBLOCK);
+            AuditAction.MESSAGE_UNBLOCK, AuditAction.MEMBER_CONSENT_UPDATE);
 
     private static List<AuditAction> v11Actions() {
         return Arrays.stream(AuditAction.values()).filter(action -> !AFTER_V11.contains(action)).toList();

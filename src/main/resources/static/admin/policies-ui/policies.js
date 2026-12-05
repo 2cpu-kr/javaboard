@@ -34,3 +34,24 @@ for (const form of document.querySelectorAll(".policy-form")) {
         }
     });
 }
+
+// An optional agreement's "사용" switch is saved as soon as it changes; on failure it goes back.
+for (const box of document.querySelectorAll(".policy-enabled")) {
+    const id = box.dataset.policyId;
+    const errors = document.querySelector(`#policy-${id}-enabled-errors`);
+    box.addEventListener("change", async () => {
+        box.disabled = true;
+        errors.replaceChildren();
+        errors.hidden = true;
+        try {
+            const saved = await request(`${id}/enabled`, { method: "PUT", json: { enabled: box.checked } });
+            box.checked = saved.enabled;
+            window.adminNotice.show(`${saved.title}을(를) ${saved.enabled ? "사용합니다" : "사용하지 않습니다"}.`);
+        } catch (error) {
+            box.checked = !box.checked;
+            window.adminApi.showErrors(errors, error, { enabled: "사용" });
+        } finally {
+            box.disabled = false;
+        }
+    });
+}

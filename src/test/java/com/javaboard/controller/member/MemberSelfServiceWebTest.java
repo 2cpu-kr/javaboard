@@ -58,7 +58,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         fields.put("nickname", username + "-nick");
         fields.put("email", username + "@example.com");
         fields.put("agreeTerms", "true");
-        fields.put("agreePrivacy", "true");
+        fields.put("agreeCollection", "true");
         return fields;
     }
 
@@ -138,8 +138,8 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
     @Test
     void signingUpNeedsBothAgreementsAndRecordsWhenTheyWereGiven() throws Exception {
         var page = get(browser(), "/register").body();
-        assertThat(page).contains("약관 동의", "id=\"agreeAll\"", "id=\"agreeTerms\"", "id=\"agreePrivacy\"",
-                "href=\"/policies/terms\"", "href=\"/policies/privacy\"", "/site-ui/consent-",
+        assertThat(page).contains("약관 동의", "id=\"agreeAll\"", "id=\"agreeTerms\"", "id=\"agreeCollection\"",
+                "href=\"/policies/terms\"", "href=\"/policies/collection\"", "href=\"/policies/privacy\"", "/site-ui/consent-",
                 // "보기" opens each document in a popup on the page rather than in a new window.
                 "data-policy-dialog=\"policy-dialog-terms\"", "<dialog id=\"policy-dialog-terms\"",
                 "data-policy-dialog=\"policy-dialog-privacy\"", "<dialog id=\"policy-dialog-privacy\"")
@@ -149,21 +149,24 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
 
         var withoutAgreements = signUp("self-no-consent");
         withoutAgreements.remove("agreeTerms");
-        withoutAgreements.remove("agreePrivacy");
+        withoutAgreements.remove("agreeCollection");
         var refused = register(browser(), withoutAgreements);
         assertThat(refused.statusCode()).isEqualTo(200);
-        assertThat(refused.body()).contains("이용약관에 동의해 주세요.", "개인정보처리방침에 동의해 주세요.",
-                "aria-describedby=\"agreeTerms-error\"", "id=\"agreePrivacy-error\"");
+        assertThat(refused.body()).contains("이용약관에 동의해 주세요.", "개인정보 수집·이용에 동의해 주세요.",
+                "aria-describedby=\"agreeTerms-error\"", "id=\"agreeCollection-error\"");
         var onlyTerms = signUp("self-no-consent");
-        onlyTerms.remove("agreePrivacy");
-        assertThat(register(browser(), onlyTerms).body()).contains("개인정보처리방침에 동의해 주세요.")
+        onlyTerms.remove("agreeCollection");
+        assertThat(register(browser(), onlyTerms).body()).contains("개인정보 수집·이용에 동의해 주세요.")
                 .doesNotContain("이용약관에 동의해 주세요.");
         assertThat(userRepository.findByUsername("self-no-consent")).isEmpty();
 
         var before = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         var user = registered("self-consent");
         assertThat(user.getTermsAgreedAt()).isAfterOrEqualTo(before);
-        assertThat(user.getPrivacyAgreedAt()).isEqualTo(user.getTermsAgreedAt());
+        // The collection agreement is a user_consents row; privacy_agreed_at stays for older accounts only.
+        assertThat(user.getPrivacyAgreedAt()).isNull();
+        assertThat(jdbcTemplate.queryForObject("SELECT agreed FROM user_consents WHERE user_id = ? AND consent_type = ?",
+                Boolean.class, user.getId(), "collection")).isTrue();
     }
 
     @Test

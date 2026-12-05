@@ -4,26 +4,49 @@ import com.javaboard.service.settings.SiteSettingDefinition;
 import com.javaboard.service.settings.SiteSettingDefinitions;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 /**
- * The site's policy documents, in footer order. Each keeps its current text as plain text in {@code site_settings}
- * (seeded empty); administrators edit it on {@code /admin/policies}. Add a document by adding it to {@link #DOCUMENTS}:
- * its setting, public page, footer link and admin form follow.
+ * The site's policy documents, in the order shown. Each keeps its current text as plain text in {@code site_settings}
+ * (seeded empty); administrators edit it on {@code /admin/policies}. Sign-up asks for the REQUIRED agreements (the terms
+ * of service and the consent to collecting personal data; the privacy policy is only linked, it discloses and is not
+ * agreed to) and offers the OPTIONAL ones administrators switch on ({@code policy.<id>.enabled}, off at first), which
+ * members change on their page. Add a document by adding it to {@link #DOCUMENTS}: its setting, public page, footer
+ * link, admin form and, for an optional one, its sign-up and member page checkbox follow (a new required one also needs
+ * its field in {@code PolicyConsentForm}).
  */
 @Component("policyDocuments")
 public class PolicyDocuments implements SiteSettingDefinitions {
 
     /** The longest text a document may have, in characters. */
     public static final int MAX_LENGTH = 30_000;
+    /** The terms of service: agreed to at sign-up, kept as {@code users.terms_agreed_at}. */
+    public static final String TERMS = "terms";
+    /** The consent to collecting and using personal data: agreed to at sign-up, kept in {@code user_consents}. */
+    public static final String COLLECTION = "collection";
 
     private static final List<PolicyDocument> DOCUMENTS = List.of(
-            new PolicyDocument("terms", "이용약관", "policy.terms", false),
-            new PolicyDocument("privacy", "개인정보처리방침", "policy.privacy", true));
+            new PolicyDocument(TERMS, "이용약관", "policy.terms", true, false, PolicyConsent.REQUIRED),
+            new PolicyDocument("privacy", "개인정보처리방침", "policy.privacy", true, true, PolicyConsent.NONE),
+            new PolicyDocument(COLLECTION, "개인정보 수집·이용 동의", "policy.collection", false, false, PolicyConsent.REQUIRED),
+            new PolicyDocument("marketing", "마케팅 정보 수신 동의", "policy.marketing", false, false, PolicyConsent.OPTIONAL),
+            new PolicyDocument("third_party", "개인정보 제3자 제공 동의", "policy.third_party", false, false,
+                    PolicyConsent.OPTIONAL));
 
     public List<PolicyDocument> all() {
         return DOCUMENTS;
+    }
+
+    /** The documents linked in the site footer. */
+    public List<PolicyDocument> footer() {
+        return DOCUMENTS.stream().filter(PolicyDocument::inFooter).toList();
+    }
+
+    /** The optional agreements, whether switched on or not. */
+    public List<PolicyDocument> optional() {
+        return DOCUMENTS.stream().filter(PolicyDocument::optional).toList();
     }
 
     public Optional<PolicyDocument> find(String id) {
@@ -32,7 +55,15 @@ public class PolicyDocuments implements SiteSettingDefinitions {
 
     @Override
     public List<SiteSettingDefinition> siteSettings() {
-        return DOCUMENTS.stream().map(document -> SiteSettingDefinition.text(document.settingKey(), "",
-                document.title() + " 본문 (관리자 > 약관·방침 화면에서 수정)")).toList();
+        var definitions = new ArrayList<SiteSettingDefinition>();
+        for (var document : DOCUMENTS) {
+            definitions.add(SiteSettingDefinition.text(document.settingKey(), "",
+                    document.title() + " 본문 (관리자 > 약관·방침 화면에서 수정)"));
+            if (document.optional()) {
+                definitions.add(SiteSettingDefinition.bool(document.enabledKey(), false,
+                        document.title() + "를 회원 가입·회원정보 수정에서 받을지 (관리자 > 약관·방침 화면에서 수정)"));
+            }
+        }
+        return List.copyOf(definitions);
     }
 }

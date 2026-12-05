@@ -64,10 +64,10 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         // "전체 동의" checks both required agreements and follows them.
         page.locator("#agreeAll").check();
         assertThat(page.locator("#agreeTerms")).isChecked();
-        assertThat(page.locator("#agreePrivacy")).isChecked();
-        page.locator("#agreePrivacy").uncheck();
+        assertThat(page.locator("#agreeCollection")).isChecked();
+        page.locator("#agreeCollection").uncheck();
         assertThat(page.locator("#agreeAll")).not().isChecked();
-        page.locator("#agreePrivacy").check();
+        page.locator("#agreeCollection").check();
         assertThat(page.locator("#agreeAll")).isChecked();
         page.locator("button[type=submit]").click();
         assertThat(page.locator("#passwordConfirm-error")).hasText("비밀번호 확인이 일치하지 않습니다.");

@@ -7,7 +7,7 @@
 <footer th:fragment="footer" id="site-footer" class="border-t border-slate-200 bg-white">
     <div class="mx-auto flex w-full max-w-6xl flex-col gap-3 px-4 py-6 text-sm text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between">
         <ul class="flex flex-wrap gap-x-4 gap-y-1">
-            <li th:each="document : ${@policyDocuments.all()}">
+            <li th:each="document : ${@policyDocuments.footer()}">
                 <a th:href="@{/policies/{id}(id=${document.id()})}" th:text="${document.title()}"
                    class="hover:text-slate-800 hover:underline"
                    th:classappend="${document.emphasized()} ? 'font-semibold text-slate-600'">이용약관</a>

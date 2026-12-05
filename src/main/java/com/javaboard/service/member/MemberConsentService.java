@@ -1,0 +1,105 @@
+package com.javaboard.service.member;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserConsent;
+import com.javaboard.dto.member.MemberConsentView;
+import com.javaboard.dto.member.PolicyConsentForm;
+import com.javaboard.dto.policy.PolicyDocumentView;
+import com.javaboard.repository.member.UserConsentRepository;
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.policy.PolicyDocumentService;
+import com.javaboard.service.policy.PolicyDocuments;
+import com.javaboard.service.settings.DisplayTime;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Members' agreements to the policy documents ({@link PolicyDocuments}). At sign-up: the terms of service
+ * ({@code users.terms_agreed_at}), the consent to collecting and using personal data and the optional agreements
+ * checked ({@code user_consents}, one row per document id). Afterwards members keep or withdraw the optional ones
+ * switched on now; a change is audited as {@code MEMBER_CONSENT_UPDATE} (detail e.g. {@code marketing=agreed,
+ * third_party=withdrawn}). Agreements to an optional document switched off later stay stored but are not shown.
+ */
+@Service
+public class MemberConsentService {
+
+    private final UserConsentRepository consents;
+    private final PolicyDocumentService policies;
+    private final MemberLookup members;
+    private final AuditRecorder auditRecorder;
+    private final DisplayTime displayTime;
+
+    public MemberConsentService(UserConsentRepository consents, PolicyDocumentService policies, MemberLookup members,
+                                AuditRecorder auditRecorder, DisplayTime displayTime) {
+        this.consents = consents;
+        this.policies = policies;
+        this.members = members;
+        this.auditRecorder = auditRecorder;
+        this.displayTime = displayTime;
+    }
+
+    /** Records a new member's agreements (the form was validated: the required ones are checked). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordSignup(User user, PolicyConsentForm form) {
+        var now = Instant.now();
+        user.agreeToTerms(now);
+        consents.save(new UserConsent(user, PolicyDocuments.COLLECTION, true));
+        for (var document : policies.enabledOptional()) {
+            if (form.getOptionalConsents().contains(document.id())) {
+                consents.save(new UserConsent(user, document.id(), true));
+            }
+        }
+    }
+
+    /** The optional agreements switched on now, with the member's answer. */
+    @Transactional(readOnly = true)
+    public List<MemberConsentView> optional(Long userId) {
+        var stored = stored(userId);
+        return policies.enabledOptional().stream().map(document -> {
+            var consent = stored.get(document.id());
+            boolean agreed = consent != null && Boolean.TRUE.equals(consent.getAgreed());
+            return new MemberConsentView(document, agreed, agreed && consent.getAgreedAt() != null
+                    ? displayTime.format(consent.getAgreedAt()) : null);
+        }).toList();
+    }
+
+    /** Keeps the checked optional agreements and withdraws the others (only those switched on now). */
+    @Transactional
+    public void updateOptional(Long userId, Collection<String> agreed) {
+        var user = members.requireActive(userId);
+        var stored = stored(userId);
+        var changes = new ArrayList<String>();
+        for (PolicyDocumentView document : policies.enabledOptional()) {
+            boolean wanted = agreed.contains(document.id());
+            var consent = stored.get(document.id());
+            boolean had = consent != null && Boolean.TRUE.equals(consent.getAgreed());
+            if (wanted == had) {
+                continue;
+            }
+            if (consent == null) {
+                consents.save(new UserConsent(user, document.id(), true));
+            } else {
+                consent.updateConsent(wanted);
+            }
+            changes.add(document.id() + "=" + (wanted ? "agreed" : "withdrawn"));
+        }
+        if (!changes.isEmpty()) {
+            auditRecorder.recordMemberAction(AuditAction.MEMBER_CONSENT_UPDATE, user, String.join(", ", changes));
+        }
+    }
+
+    private Map<String, UserConsent> stored(Long userId) {
+        return consents.findByUserId(userId).stream()
+                .collect(Collectors.toMap(consent -> consent.getId().getConsentType(), Function.identity()));
+    }
+}

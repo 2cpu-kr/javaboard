@@ -15,8 +15,9 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Reads and saves the policy documents ({@link PolicyDocuments}). Saving goes through {@link SiteSettingService}, so
- * it is audited as {@code SITE_SETTING_UPDATE} with the document's setting key, like any setting change.
+ * Reads and saves the policy documents ({@link PolicyDocuments}) and switches the optional agreements on or off.
+ * Saving goes through {@link SiteSettingService}, so it is audited as {@code SITE_SETTING_UPDATE} with the setting key,
+ * like any setting change.
  */
 @Service
 public class PolicyDocumentService {
@@ -47,6 +48,33 @@ public class PolicyDocumentService {
         return documents.find(id).map(this::view);
     }
 
+    /** The agreements a sign-up asks for: the required ones, then the optional ones switched on. */
+    @Transactional(readOnly = true)
+    public List<PolicyDocumentView> signupConsents() {
+        return documents.all().stream().filter(document -> document.consent() != PolicyConsent.NONE)
+                .map(this::view).filter(PolicyDocumentView::enabled).toList();
+    }
+
+    /** The optional agreements switched on now (offered at sign-up and on the member page). */
+    @Transactional(readOnly = true)
+    public List<PolicyDocumentView> enabledOptional() {
+        return documents.optional().stream().filter(this::enabled).map(this::view).toList();
+    }
+
+    /** Switches an optional agreement on or off (400 for a document that is not optional). */
+    @Transactional
+    public PolicyDocumentView setEnabled(String id, boolean enabled) {
+        var document = documents.find(id).orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, NOT_FOUND));
+        if (!document.optional()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "enabled", "선택 동의 항목만 사용 여부를 바꿀 수 있습니다.");
+        }
+        if (enabled != enabled(document)) {
+            siteSettingService.updateSetting(new SiteSettingUpdateRequest(document.enabledKey(), String.valueOf(enabled),
+                    "BOOLEAN", null));
+        }
+        return view(document);
+    }
+
     /** Replaces the document's text (line breaks kept as {@code \n}). */
     @Transactional
     public PolicyDocumentView update(String id, String content) {
@@ -60,6 +88,12 @@ public class PolicyDocumentService {
         var stored = settings.findById(document.settingKey());
         var content = stored.map(SiteSetting::getSettingValue).orElse("");
         var updatedAt = content.isBlank() ? null : stored.map(SiteSetting::getUpdatedAt).map(displayTime::formatDate).orElse(null);
-        return new PolicyDocumentView(document.id(), document.title(), content, updatedAt);
+        return new PolicyDocumentView(document.id(), document.title(), content, updatedAt, document.consent().name(),
+                document.consent().label(), enabled(document));
+    }
+
+    private boolean enabled(PolicyDocument document) {
+        return !document.optional() || settings.findById(document.enabledKey()).map(SiteSetting::getSettingValue)
+                .map(value -> value.strip().equalsIgnoreCase("true")).orElse(false);
     }
 }

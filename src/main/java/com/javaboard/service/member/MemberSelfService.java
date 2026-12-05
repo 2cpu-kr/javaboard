@@ -39,10 +39,11 @@ public class MemberSelfService {
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
     private final WordFilter wordFilter;
+    private final MemberConsentService consents;
 
     public MemberSelfService(AccountService accountService, MemberLookup members, UserProfileRepository profileRepository,
                              SignupGroups signupGroups, AuditRecorder auditRecorder, DisplayTime displayTime,
-                             WordFilter wordFilter) {
+                             WordFilter wordFilter, MemberConsentService consents) {
         this.accountService = accountService;
         this.members = members;
         this.profileRepository = profileRepository;
@@ -50,6 +51,7 @@ public class MemberSelfService {
         this.auditRecorder = auditRecorder;
         this.displayTime = displayTime;
         this.wordFilter = wordFilter;
+        this.consents = consents;
     }
 
     /**
@@ -62,7 +64,7 @@ public class MemberSelfService {
         var account = accountService.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail(),
                 AccountService.NICKNAME_TAKEN);
         var user = account.user();
-        user.agreeToPolicies(Instant.now());
+        consents.recordSignup(user, form);
         signupGroups.join(user);
         auditRecorder.recordMemberAction(AuditAction.MEMBER_REGISTER, user);
         return user;
@@ -70,7 +72,7 @@ public class MemberSelfService {
 
     @Transactional(readOnly = true)
     public MemberProfileView profile(Long userId) {
-        var user = requireActive(userId);
+        var user = members.requireActive(userId);
         var profile = requireProfile(user);
         return new MemberProfileView(user.getUsername(), profile.getNickname(), profile.getEmail(),
                 displayTime.format(user.getCreatedAt()), user.hasPassword(), Boolean.TRUE.equals(user.getUsernameGenerated()));
@@ -83,7 +85,7 @@ public class MemberSelfService {
      */
     @Transactional
     public void updateProfile(Long userId, ProfileForm form) {
-        var user = requireActive(userId);
+        var user = members.requireActive(userId);
         requireIdentity(user, form.getCurrentPassword(), "currentPassword", form.getConfirmUsername(), "confirmUsername");
         var profile = requireProfile(user);
         if (!form.getNickname().equals(profile.getNickname())) {
@@ -108,7 +110,7 @@ public class MemberSelfService {
      */
     @Transactional
     public void withdraw(Long userId, WithdrawForm form) {
-        var user = requireActive(userId);
+        var user = members.requireActive(userId);
         requireIdentity(user, form.getPassword(), "password", form.getWithdrawUsername(), "withdrawUsername");
         user.setStatus(MemberStatus.WITHDRAWN);
         user.setWithdrawnAt(Instant.now());
@@ -121,18 +123,9 @@ public class MemberSelfService {
      */
     @Transactional
     public void changeUsername(Long userId, String username) {
-        var user = requireActive(userId);
+        var user = members.requireActive(userId);
         accountService.changeGeneratedUsername(user, username);
         auditRecorder.recordMemberAction(AuditAction.MEMBER_USERNAME_CHANGE, user);
-    }
-
-    /** The signed-in member; administrators (404) and accounts that are no longer active (403) are refused. */
-    private User requireActive(Long userId) {
-        var user = members.require(userId);
-        if (user.getStatus() != MemberStatus.ACTIVE) {
-            throw new BusinessException(HttpStatus.FORBIDDEN, "사용할 수 없는 계정입니다.");
-        }
-        return user;
     }
 
     private UserProfile requireProfile(User user) {

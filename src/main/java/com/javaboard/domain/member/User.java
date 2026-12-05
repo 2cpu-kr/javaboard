@@ -133,10 +133,13 @@ public class User {
         this.username = username;
         this.usernameGenerated = false;
     }
-    /** Records that the member agreed to the terms of service and the privacy policy (at sign-up). */
-    public void agreeToPolicies(Instant agreedAt) {
+    /**
+     * Records that the member agreed to the terms of service (at sign-up). {@code privacy_agreed_at} is only kept for
+     * accounts that signed up when sign-up asked to agree to the privacy policy; the consent to collecting personal
+     * data that replaced it is a {@link UserConsent}.
+     */
+    public void agreeToTerms(Instant agreedAt) {
         this.termsAgreedAt = agreedAt;
-        this.privacyAgreedAt = agreedAt;
     }
 
     public void setMemberLevel(Integer memberLevel) { this.memberLevel = memberLevel; }

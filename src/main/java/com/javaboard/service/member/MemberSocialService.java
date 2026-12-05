@@ -2,7 +2,6 @@ package com.javaboard.service.member;
 
 import com.javaboard.service.wordfilter.WordFilter;
 import com.javaboard.domain.audit.AuditAction;
-import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.member.UserOAuthAccount;
 import com.javaboard.dto.member.SocialSignupForm;
@@ -52,10 +51,11 @@ public class MemberSocialService {
     private final SignupGroups signupGroups;
     private final AuditRecorder auditRecorder;
     private final WordFilter wordFilter;
+    private final MemberConsentService consents;
 
     public MemberSocialService(AccountService accountService, MemberLookup members, UserOAuthAccountRepository links,
                                UserProfileRepository profileRepository, SignupGroups signupGroups,
-                               AuditRecorder auditRecorder, WordFilter wordFilter) {
+                               AuditRecorder auditRecorder, WordFilter wordFilter, MemberConsentService consents) {
         this.accountService = accountService;
         this.members = members;
         this.links = links;
@@ -63,6 +63,7 @@ public class MemberSocialService {
         this.signupGroups = signupGroups;
         this.auditRecorder = auditRecorder;
         this.wordFilter = wordFilter;
+        this.consents = consents;
     }
 
     @Transactional(readOnly = true)
@@ -107,7 +108,7 @@ public class MemberSocialService {
         requireUnlinked(profile);
         wordFilter.requireAllowedNickname(form.getNickname());
         var user = accountService.createWithGeneratedUsername(profile.provider(), form.getNickname(), form.getEmail()).user();
-        user.agreeToPolicies(Instant.now());
+        consents.recordSignup(user, form);
         signupGroups.join(user);
         links.save(new UserOAuthAccount(user, profile.provider(), profile.providerUserId(), profile.email()));
         auditRecorder.recordMemberAction(AuditAction.MEMBER_SOCIAL_REGISTER, user, detail(profile.provider()));
@@ -117,7 +118,7 @@ public class MemberSocialService {
     /** Links the SNS account to an ACTIVE member (not an administrator, 404). */
     @Transactional
     public void link(Long userId, SocialProfile profile) {
-        var user = requireActiveMember(userId);
+        var user = members.requireActive(userId);
         requireUnlinked(profile);
         if (links.findByUser_IdAndProvider(userId, profile.provider()).isPresent()) {
             throw new BusinessException(HttpStatus.CONFLICT, PROVIDER_LINKED);
@@ -129,7 +130,7 @@ public class MemberSocialService {
     /** Unlinks a provider, unless it is the member's only way to sign in (no password, no other link). */
     @Transactional
     public void unlink(Long userId, String provider) {
-        var user = requireActiveMember(userId);
+        var user = members.requireActive(userId);
         var link = links.findByUser_IdAndProvider(userId, provider)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, NOT_LINKED));
         if (!user.hasPassword() && links.countByUser_Id(userId) <= 1) {
@@ -153,14 +154,6 @@ public class MemberSocialService {
         if (links.findByProviderAndProviderUserId(profile.provider(), profile.providerUserId()).isPresent()) {
             throw new BusinessException(HttpStatus.CONFLICT, IDENTITY_TAKEN);
         }
-    }
-
-    private User requireActiveMember(Long userId) {
-        var user = members.require(userId);
-        if (user.getStatus() != MemberStatus.ACTIVE) {
-            throw new BusinessException(HttpStatus.FORBIDDEN, "사용할 수 없는 계정입니다.");
-        }
-        return user;
     }
 
     static String detail(String provider) {

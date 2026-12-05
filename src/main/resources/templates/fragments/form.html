@@ -36,23 +36,31 @@
     <p th:each="message : ${#fields.globalErrors()}" th:text="${message}">오류</p>
 </div>
 
-<!--/* The required agreements of a sign-up form (PolicyConsentForm): "agree to all" (site-ui/consent.js checks both;
-       it is not sent), then the terms of service and the privacy policy. Pages that use it load site-ui/consent.js. */-->
+<!--/* The agreements of a sign-up form (PolicyConsentForm): "agree to all" (site-ui/consent.js checks every box; it is
+       not sent), the required ones (the terms of service and the consent to collecting personal data, form properties
+       agree<Id>), the optional ones administrators switched on (optionalConsents) and a link to the privacy policy,
+       which is disclosed, not agreed to. Pages that use it load site-ui/consent.js. */-->
 <fieldset th:fragment="policyConsent" class="policy-consent rounded-lg border border-slate-200 p-4">
     <legend class="px-1 text-sm font-medium text-slate-700">약관 동의</legend>
     <label class="flex min-h-11 cursor-pointer items-center gap-3 border-b border-slate-200 pb-2 text-base font-semibold text-slate-900">
         <input type="checkbox" id="agreeAll" class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
-        전체 동의
+        전체 동의 <span class="text-xs font-normal text-slate-500">(선택 항목 포함)</span>
     </label>
-    <div th:replace="~{fragments/form :: consentItem('agreeTerms', 'terms')}"></div>
-    <div th:replace="~{fragments/form :: consentItem('agreePrivacy', 'privacy')}"></div>
+    <th:block th:each="policy : ${@policyDocumentService.signupConsents()}">
+        <!--/* th:replace runs before th:if on the same element, so the choice sits on its own block. */-->
+        <th:block th:if="${policy.required()}"><div th:replace="~{fragments/form :: consentItem(${'agree' + #strings.capitalize(policy.id())}, ${policy})}"></div></th:block>
+        <th:block th:if="${policy.optional()}"><div th:replace="~{fragments/form :: optionalConsent(${policy}, 'optionalConsents', ${#object.optionalConsents.contains(policy.id())})}"></div></th:block>
+    </th:block>
+    <div class="flex items-center justify-between gap-3 border-t border-slate-200 pt-2 mt-2 text-sm text-slate-600"
+         th:with="privacy=${@policyDocumentService.find('privacy').orElseThrow()}">
+        <span th:text="|회원 정보는 ${privacy.title()}에 따라 처리됩니다.|">회원 정보는 개인정보처리방침에 따라 처리됩니다.</span>
+        <th:block th:replace="~{fragments/form :: policyView(${privacy})}"></th:block>
+    </div>
 </fieldset>
 
-<!--/* One required agreement: its checkbox (form property name), "보기" for the policy document (PolicyDocuments id)
-       and its error. "보기" opens the document in a popup on the page (site-ui/consent.js); without the script it is a
-       plain link to /policies/<document>. */-->
-<div th:fragment="consentItem(name, document)" class="pt-2"
-     th:with="policy=${@policyDocumentService.find(document).orElseThrow()}">
+<!--/* One required agreement: its checkbox (form property name), "보기" for the document (PolicyDocumentView) and its
+       error. */-->
+<div th:fragment="consentItem(name, policy)" class="pt-2">
     <div class="flex items-center justify-between gap-3">
         <label th:for="${name}" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-slate-700">
             <input type="checkbox" th:id="${name}" th:field="*{__${name}__}"
@@ -60,18 +68,37 @@
                    th:attr="aria-required='true', aria-invalid=${#fields.hasErrors(name)}, aria-describedby=${#fields.hasErrors(name)} ? ${name + '-error'} : null">
             <span><span class="text-rose-600">(필수)</span> <span th:text="${policy.title()}">이용약관</span>에 동의합니다</span>
         </label>
-        <a th:href="@{/policies/{id}(id=${document})}" th:data-policy-dialog="|policy-dialog-${document}|"
-           aria-haspopup="dialog" th:attr="aria-label=|${policy.title()} 보기|"
-           class="inline-flex min-h-11 shrink-0 items-center px-1 text-sm text-slate-500 underline hover:text-slate-800">보기</a>
+        <th:block th:replace="~{fragments/form :: policyView(${policy})}"></th:block>
     </div>
     <ul th:if="${#fields.hasErrors(name)}" th:id="${name + '-error'}" class="mt-1 space-y-0.5 pl-8 text-sm text-rose-700">
         <li th:each="message : ${#fields.errors(name)}" th:text="${message}">오류</li>
     </ul>
-    <dialog th:id="|policy-dialog-${document}|" th:attr="aria-labelledby=|policy-dialog-${document}-title|"
+</div>
+
+<!--/* One optional agreement: a checkbox sent as inputName=<document id> when checked, and "보기". Used at sign-up and on
+       the member page. */-->
+<div th:fragment="optionalConsent(policy, inputName, checked)" class="pt-2">
+    <div class="flex items-center justify-between gap-3">
+        <label th:for="|consent-${policy.id()}|" class="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-slate-700">
+            <input type="checkbox" th:id="|consent-${policy.id()}|" th:name="${inputName}" th:value="${policy.id()}" th:checked="${checked}"
+                   class="consent-item consent-optional h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+            <span><span class="text-slate-500">(선택)</span> <span th:text="${policy.title()}">마케팅 정보 수신 동의</span>에 동의합니다</span>
+        </label>
+        <th:block th:replace="~{fragments/form :: policyView(${policy})}"></th:block>
+    </div>
+</div>
+
+<!--/* "보기" for a policy document (PolicyDocumentView): opens it in a popup on the page (site-ui/consent.js); without
+       the script it is a plain link to /policies/<id>. */-->
+<th:block th:fragment="policyView(policy)">
+    <a th:href="@{/policies/{id}(id=${policy.id()})}" th:data-policy-dialog="|policy-dialog-${policy.id()}|"
+       aria-haspopup="dialog" th:attr="aria-label=|${policy.title()} 보기|"
+       class="inline-flex min-h-11 shrink-0 items-center px-1 text-sm text-slate-500 underline hover:text-slate-800">보기</a>
+    <dialog th:id="|policy-dialog-${policy.id()}|" th:attr="aria-labelledby=|policy-dialog-${policy.id()}-title|"
             class="policy-dialog w-[calc(100%-2rem)] max-w-2xl rounded-2xl p-0 shadow-xl backdrop:bg-slate-900/50">
         <div class="flex max-h-[85vh] flex-col">
             <div class="flex items-center justify-between gap-3 border-b border-slate-200 py-2 pl-6 pr-2">
-                <h2 th:id="|policy-dialog-${document}-title|" class="text-lg font-semibold text-slate-900" th:text="${policy.title()}">이용약관</h2>
+                <h2 th:id="|policy-dialog-${policy.id()}-title|" class="text-lg font-semibold text-slate-900" th:text="${policy.title()}">이용약관</h2>
                 <button type="button" data-close aria-label="닫기"
                         class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-2xl leading-none text-slate-500 hover:bg-slate-100 hover:text-slate-800">&times;</button>
             </div>
@@ -84,7 +111,7 @@
             </div>
         </div>
     </dialog>
-</div>
+</th:block>
 
 <!--/* The username and password inputs of the sign-in forms (members' /login, administrators' /admin/login). */-->
 <!--/* Sign-in refused after too many failures (LoginAttemptLimiter); lockMessage from LockPeriod.message. */-->

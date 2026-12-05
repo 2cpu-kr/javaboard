@@ -161,7 +161,7 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 브라우저에서 [관리자 로그인 화면](http://localhost:8080/admin/login)에 DB 관리자 계정으로 로그인하면
 [대시보드](http://localhost:8080/admin/dashboard)로 이동합니다. 대시보드에서 설정 수, 관리자 감사 로그 건수와 최근 목록, 최근 24시간 로그인 성공·실패 건수를 확인할 수 있습니다.
 [사이트 설정 관리](http://localhost:8080/admin/settings)에서는 설정을 조회·추가·수정하고,
-[약관·방침 관리](http://localhost:8080/admin/policies)에서는 푸터에 링크되는 이용약관·개인정보처리방침 본문(일반 텍스트, 최대 30,000자)을 입력·수정합니다. 공개 화면은 `/policies/terms`, `/policies/privacy`입니다. 회원가입·SNS 가입 화면에서는 두 문서 동의가 필수이며, 각 항목의 "보기"를 누르면 같은 본문이 가입 화면 위 팝업으로 열립니다.
+[약관·방침 관리](http://localhost:8080/admin/policies)에서는 이용약관·개인정보처리방침(푸터에 링크)·개인정보 수집·이용 동의와 선택 항목인 마케팅 정보 수신 동의·개인정보 제3자 제공 동의 본문(일반 텍스트, 최대 30,000자)을 입력·수정하고, 선택 항목은 "사용"을 체크해야 가입 화면에 나옵니다. 공개 화면은 `/policies/{terms|privacy|collection|marketing|third_party}`입니다. 회원가입·SNS 가입 화면에서는 이용약관과 개인정보 수집·이용 동의가 필수이고(개인정보처리방침은 "보기"로 안내만), 사용 중인 선택 항목은 고를 수 있으며, 각 항목의 "보기"를 누르면 같은 본문이 가입 화면 위 팝업으로 열립니다. 회원은 [회원 정보](http://localhost:8080/my/profile) "선택 동의"에서 비밀번호 없이 선택 항목 동의를 바꿀 수 있습니다.
 감사 로그는 목적별로 네 화면(각각 메뉴 권한 따로)에서 최신순으로 봅니다: [관리자 감사 로그](http://localhost:8080/admin/audit-logs)(관리자 작업), [회원 감사 로그](http://localhost:8080/admin/member-audit-logs)(회원 가입·정보 수정·탈퇴·SNS 연결), [게시판 감사 로그](http://localhost:8080/admin/board-audit-logs)(글·댓글 작성·수정·삭제), [보안 로그](http://localhost:8080/admin/security-logs)(로그인 성공, 인증·인가 실패).
 화면은 로그인 세션을 사용하고 저장 요청에 CSRF 토큰을 자동으로 붙입니다.
 

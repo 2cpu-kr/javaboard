@@ -47,6 +47,8 @@ public enum AuditAction {
     MEMBER_SOCIAL_REGISTER(AuditLogKind.MEMBER, "GET", "/login/oauth2/code/{provider}", "MEMBER"),
     MEMBER_SOCIAL_LINK(AuditLogKind.MEMBER, "GET", "/login/oauth2/code/{provider}", "MEMBER"),
     MEMBER_SOCIAL_UNLINK(AuditLogKind.MEMBER, "POST", "/my/social/{provider}/unlink", "MEMBER"),
+    /** Optional agreements kept or withdrawn on the member page (detail: {@code <document>=agreed|withdrawn}). */
+    MEMBER_CONSENT_UPDATE(AuditLogKind.MEMBER, "POST", "/my/consents", "MEMBER"),
     // Members' messages: who sent how many (never titles, text or receivers' names); blocks name the other member's id.
     MESSAGE_SEND(AuditLogKind.MEMBER, "POST", "/messages/write", "MESSAGE"),
     MESSAGE_BLOCK(AuditLogKind.MEMBER, "POST", "/messages/blocks", "MEMBER"),

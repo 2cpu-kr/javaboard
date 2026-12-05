@@ -1,5 +1,7 @@
 package com.javaboard.service.member;
 
+import com.javaboard.domain.member.MemberStatus;
+
 import com.javaboard.domain.member.User;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
@@ -49,5 +51,14 @@ public class MemberLookup {
         return userRepository.findById(memberId)
                 .filter(candidate -> adminUserRepository.findByUser_Id(candidate.getId()).isEmpty())
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
+    }
+
+    /** The signed-in member acting on their own account; administrators (404) and accounts no longer active (403) are refused. */
+    public User requireActive(Long memberId) {
+        var user = require(memberId);
+        if (user.getStatus() != MemberStatus.ACTIVE) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "사용할 수 없는 계정입니다.");
+        }
+        return user;
     }
 }

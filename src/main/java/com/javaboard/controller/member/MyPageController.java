@@ -2,12 +2,14 @@ package com.javaboard.controller.member;
 
 import com.javaboard.controller.FormErrors;
 import com.javaboard.controller.site.SitePage;
+import com.javaboard.dto.member.OptionalConsentForm;
 import com.javaboard.dto.member.ProfileForm;
 import com.javaboard.dto.member.UsernameForm;
 import com.javaboard.dto.member.WithdrawForm;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.security.SessionSignIn;
+import com.javaboard.service.member.MemberConsentService;
 import com.javaboard.service.member.MemberSelfService;
 import com.javaboard.service.member.SocialAccountQueryService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -25,7 +27,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * The member's own page ({@code templates/my/profile.html}): change the profile, replace a username generated at SNS
- * sign-up (once), see and change SNS links ({@link MySocialController}), or withdraw (which signs the member out and
+ * sign-up (once), keep or withdraw the optional agreements, see and change SNS links ({@link MySocialController}), or
+ * withdraw (which signs the member out and
  * ends the session). Only signed-in members reach it ({@code MemberAuthorizationManager}).
  */
 @SitePage
@@ -37,12 +40,14 @@ public class MyPageController {
     private final MemberSelfService memberSelfService;
     private final SocialAccountQueryService socialAccounts;
     private final SessionSignIn sessionSignIn;
+    private final MemberConsentService consents;
 
     public MyPageController(MemberSelfService memberSelfService, SocialAccountQueryService socialAccounts,
-                            SessionSignIn sessionSignIn) {
+                            SessionSignIn sessionSignIn, MemberConsentService consents) {
         this.memberSelfService = memberSelfService;
         this.socialAccounts = socialAccounts;
         this.sessionSignIn = sessionSignIn;
+        this.consents = consents;
     }
 
     @GetMapping("/profile")
@@ -81,6 +86,17 @@ public class MyPageController {
         return show(principal, model);
     }
 
+    /** Keeps the checked optional agreements and withdraws the unchecked ones (no password: see the page). */
+    @PostMapping("/consents")
+    public String updateConsents(@AuthenticationPrincipal DatabaseUserPrincipal principal,
+                                 @Valid @ModelAttribute OptionalConsentForm form, BindingResult result, Model model) {
+        if (result.hasErrors()) {
+            return show(principal, model);
+        }
+        consents.updateOptional(principal.getUserId(), form.getAgreed());
+        return "redirect:/my/profile?consentsSaved#consents";
+    }
+
     @PostMapping("/withdraw")
     public String withdraw(@AuthenticationPrincipal DatabaseUserPrincipal principal,
                            @Valid @ModelAttribute("withdrawForm") WithdrawForm form, BindingResult result, Model model,
@@ -114,6 +130,7 @@ public class MyPageController {
             model.addAttribute("withdrawForm", new WithdrawForm());
         }
         model.addAttribute("socialLinks", socialAccounts.links(principal.getUserId()));
+        model.addAttribute("consents", consents.optional(principal.getUserId()));
         return VIEW;
     }
 }

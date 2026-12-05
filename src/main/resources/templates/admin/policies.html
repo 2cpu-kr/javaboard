@@ -12,8 +12,10 @@
     <div class="mx-auto max-w-4xl">
         <header class="mb-6">
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">약관·방침 관리</h1>
-            <p class="mt-1 text-sm text-slate-500">사이트 하단(푸터)에 링크되는 이용약관과 개인정보처리방침의 본문을 입력하고 수정합니다.
-                저장하면 공개 화면에 바로 반영됩니다.</p>
+            <p class="mt-1 text-sm text-slate-500">약관·방침과 동의서의 본문을 입력하고 수정합니다. 저장하면 공개 화면에 바로 반영됩니다.
+                이용약관과 개인정보처리방침은 사이트 하단(푸터)에 링크됩니다. 회원 가입 때 <strong class="font-medium text-slate-700">필수 동의</strong>(이용약관,
+                개인정보 수집·이용 동의)를 받고, 개인정보처리방침은 동의 없이 링크로 보여 줍니다. <strong class="font-medium text-slate-700">선택 동의</strong>는
+                "사용"을 켜면 회원 가입 때 고를 수 있고 회원이 회원정보 수정에서 언제든 바꿀 수 있습니다.</p>
         </header>
 
         <div class="space-y-6">
@@ -22,7 +24,12 @@
                      class="rounded-xl border border-slate-200 bg-white shadow-sm" th:aria-labelledby="|policy-${policy.id()}-title|">
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
                     <div>
-                        <h2 th:id="|policy-${policy.id()}-title|" class="text-base font-semibold text-slate-900" th:text="${policy.title()}">이용약관</h2>
+                        <h2 th:id="|policy-${policy.id()}-title|" class="flex flex-wrap items-center gap-2 text-base font-semibold text-slate-900">
+                            <span th:text="${policy.title()}">이용약관</span>
+                            <span class="policy-consent inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset"
+                                  th:classappend="${policy.required()} ? 'bg-rose-50 text-rose-700 ring-rose-200' : (${policy.optional()} ? 'bg-sky-50 text-sky-700 ring-sky-200' : 'bg-slate-50 text-slate-600 ring-slate-200')"
+                                  th:text="${policy.consentLabel()}">필수 동의</span>
+                        </h2>
                         <p th:id="|policy-${policy.id()}-updated|" class="policy-updated mt-0.5 text-sm text-slate-500"
                            th:text="${policy.updatedAt() != null} ? |최종 수정 ${policy.updatedAt()}| : '아직 등록되지 않음'">아직 등록되지 않음</p>
                     </div>
@@ -30,6 +37,17 @@
                        class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
                         공개 화면 보기
                     </a>
+                </div>
+                <!--/* An optional agreement is switched on here (policies.js, PUT /api/admin/policies/{id}/enabled). */-->
+                <div th:if="${policy.optional()}" class="border-b border-slate-200 px-5 py-3">
+                    <label class="flex items-start gap-2 text-sm">
+                        <input type="checkbox" class="policy-enabled mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                               th:checked="${policy.enabled()}" th:attr="data-policy-id=${policy.id()}">
+                        <span><span class="font-medium text-slate-700">사용</span>
+                            <span class="block text-xs text-slate-500">켜면 회원 가입 때 선택해서 동의할 수 있고, 회원이 회원정보 수정에서 바꿀 수 있습니다.
+                                끄면 새로 받지 않고(회원 화면에서도 숨김) 이미 받은 동의 기록은 그대로 둡니다.</span></span>
+                    </label>
+                    <div th:replace="~{admin/dialogs :: errors(|policy-${policy.id()}-enabled-errors|)}"></div>
                 </div>
                 <form class="policy-form space-y-3 px-5 py-4" th:attr="data-policy-id=${policy.id()}">
                     <label th:for="|policy-${policy.id()}-content|" class="block text-sm font-medium text-slate-700">본문</label>
