@@ -1,28 +1,22 @@
 package com.javaboard.service.presence;
 
 import com.javaboard.repository.settings.SiteSettingRepository;
-import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.settings.CachedSetting;
 import com.javaboard.service.settings.SiteSettingChangedEvent;
 import com.javaboard.service.settings.SiteSettingDefinition;
 import com.javaboard.service.settings.SiteSettingDefinitions;
-import com.javaboard.service.visitor.VisitorAgent;
+import com.javaboard.service.visitor.VisitorIdentity;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpHeaders;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionalEventListener;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -84,11 +78,11 @@ public class CurrentVisitors implements SiteSettingDefinitions {
      * visitor counts). A store that cannot be reached never breaks the page: the visit is then not counted.
      */
     public long visit(HttpServletRequest request, Authentication authentication) {
-        var userAgent = request.getHeader(HttpHeaders.USER_AGENT);
-        if (VisitorAgent.isRobot(userAgent)) {
+        var visitor = VisitorIdentity.of(request, authentication);
+        if (visitor.isEmpty()) {
             return current();
         }
-        record(visitorKey(request, authentication, userAgent), Instant.now());
+        record(visitor.get().key(), Instant.now());
         return Math.max(current(), 1);
     }
 
@@ -146,22 +140,6 @@ public class CurrentVisitors implements SiteSettingDefinitions {
         if (WINDOW_KEY.equals(event.key())) {
             window.evict();
             count = new Count(Instant.EPOCH, 0);
-        }
-    }
-
-    /**
-     * A member is their user id, a guest their IP address and browser; hashed, so the store holds neither. Members and
-     * guests use different prefixes, so they never collide.
-     */
-    static String visitorKey(HttpServletRequest request, Authentication authentication, String userAgent) {
-        var principal = authentication != null ? authentication.getPrincipal() : null;
-        var identity = principal instanceof DatabaseUserPrincipal member ? "member:" + member.getUserId()
-                : "guest:" + request.getRemoteAddr() + "|" + userAgent;
-        try {
-            var digest = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is always available", e);
         }
     }
 }

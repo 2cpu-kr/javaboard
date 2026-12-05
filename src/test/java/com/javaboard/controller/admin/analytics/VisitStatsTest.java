@@ -1,0 +1,225 @@
+package com.javaboard.controller.admin.analytics;
+
+import com.javaboard.config.StorageTimeZone;
+import com.javaboard.domain.analytics.DailyVisitStat;
+import com.javaboard.domain.analytics.VisitLog;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.analytics.DailyVisitStatRepository;
+import com.javaboard.repository.analytics.VisitLogRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.analytics.DailyVisitors;
+import com.javaboard.support.WebIntegrationTest;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.time.LocalDate;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Daily visitors: each guest browser or member counts once a day on site pages (robots and admin pages never), only
+ * hashed keys are stored, administrators read the statistics on /admin/visit-stats and may show today's and this
+ * month's numbers in the site sidebar, and the per-visitor rows go after {@code LOG_RETENTION_DAYS}.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class VisitStatsTest extends WebIntegrationTest {
+
+    private static final String PASSWORD = "Visits!pass1";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private DailyVisitStatRepository statRepository;
+
+    @Autowired
+    private VisitLogRepository logRepository;
+
+    @Autowired
+    private DailyVisitors dailyVisitors;
+
+    @Autowired
+    private StorageTimeZone storageTimeZone;
+
+    @BeforeAll
+    void seed() {
+        transactionTemplate.executeWithoutResult(status -> entityManager.persist(new UserProfile(
+                userRepository.save(new User("visits-member", passwordEncoder.encode(PASSWORD))), "방문회원")));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("visits-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("visits-plain-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
+    }
+
+    @AfterEach
+    void hideSidebar() throws Exception {
+        showInSidebar(false);
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(storageTimeZone.zone());
+    }
+
+    /** Today's {@code [visitors, members]}. */
+    private long[] todayCounts() {
+        var stat = statRepository.findById(today());
+        return stat.map(s -> new long[]{s.getUniqueVisitors(), s.getLoggedInVisitors()}).orElse(new long[]{0, 0});
+    }
+
+    private HttpResponse<String> homeAs(HttpClient client, String userAgent) throws Exception {
+        var page = client.send(htmlRequest("/").setHeader(HttpHeaders.USER_AGENT, userAgent).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(page.statusCode()).isEqualTo(200);
+        return page;
+    }
+
+    private static String newBrowser() {
+        return "Mozilla/5.0 Visits-" + UUID.randomUUID();
+    }
+
+    private HttpResponse<String> showInSidebar(boolean show) throws Exception {
+        return sendJson("PUT", "/api/admin/visit-stats/sidebar", "visits-admin", PASSWORD, "{\"show\":" + show + "}");
+    }
+
+    @Test
+    void eachGuestBrowserCountsOnceADayAndRobotsDoNot() throws Exception {
+        var before = todayCounts();
+        var browser = newBrowser();
+        homeAs(browser(), browser);
+        homeAs(browser(), browser);
+        homeAs(browser(), newBrowser());
+        homeAs(browser(), "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)");
+        var after = todayCounts();
+        assertThat(after[0] - before[0]).isEqualTo(2);
+        assertThat(after[1] - before[1]).isZero();
+        // Only the hashed key: no IP address, page, referrer or browser.
+        assertThat(jdbcTemplate.queryForList("SELECT ip_address, path, referer, user_agent FROM visit_logs"))
+                .allSatisfy(row -> assertThat(row.values()).containsOnlyNulls());
+        assertThat(jdbcTemplate.queryForList("SELECT visitor_key FROM visit_logs", String.class))
+                .allSatisfy(key -> assertThat(key).matches("[0-9a-f]{64}"));
+    }
+
+    @Test
+    void aMemberCountsOnceADayAsAMemberAndAdminPagesDoNotCount() throws Exception {
+        var phone = browser();
+        var laptop = browser();
+        loginMember(phone, "visits-member", PASSWORD);
+        loginMember(laptop, "visits-member", PASSWORD);
+        var before = todayCounts();
+        homeAs(phone, newBrowser());
+        homeAs(laptop, newBrowser());
+        var after = todayCounts();
+        assertThat(after[0] - before[0]).isEqualTo(1);
+        assertThat(after[1] - before[1]).isEqualTo(1);
+        var memberId = userRepository.findByUsername("visits-member").orElseThrow().getId();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM visit_logs WHERE user_id = ? AND visit_date = ?",
+                Long.class, memberId, today())).isEqualTo(1);
+
+        var admin = browser();
+        login(admin, "visits-admin", PASSWORD);
+        var beforeAdmin = todayCounts();
+        assertThat(get(admin, "/admin/dashboard").statusCode()).isEqualTo(200);
+        assertThat(get(admin, "/admin/visit-stats").statusCode()).isEqualTo(200);
+        assertThat(todayCounts()).isEqualTo(beforeAdmin);
+    }
+
+    @Test
+    void theStatisticsPageShowsDaysAndMonthsOfTheChosenMonth() throws Exception {
+        statRepository.save(new DailyVisitStat(LocalDate.of(2020, 3, 5), 7L, 2L));
+        statRepository.save(new DailyVisitStat(LocalDate.of(2020, 3, 20), 3L, 0L));
+        statRepository.save(new DailyVisitStat(LocalDate.of(2020, 7, 1), 1_000_000L, 1L));
+        var admin = browser();
+        login(admin, "visits-admin", PASSWORD);
+
+        var page = get(admin, "/admin/visit-stats?month=2020-03");
+        assertThat(page.statusCode()).isEqualTo(200);
+        var body = page.body();
+        assertThat(body).contains("2020-03 일별", "2020년 월별", "최대 2020-07-01 (1,000,000명)",
+                "month=2020-02", "month=2020-04", "id=\"show-in-sidebar\"");
+        assertThat(body.split("class=\"day-row\"", -1)).hasSize(32);
+        assertThat(body.split("class=\"month-row\"", -1)).hasSize(13);
+        assertThat(body).contains("<td class=\"visit-total px-4 py-2 text-right font-semibold tabular-nums text-slate-900\">10</td>",
+                "<td class=\"visit-total px-4 py-2 text-right font-semibold tabular-nums text-slate-900\">1,000,010</td>");
+
+        // This month has no "next month" link, and a month in the future shows this month.
+        var current = get(admin, "/admin/visit-stats?month=2999-01").body();
+        assertThat(current).contains(today().toString().substring(0, 7) + " 일별").doesNotContain("month-next");
+        assertThat(current.split("class=\"day-row\"", -1)).hasSize(today().getDayOfMonth() + 1);
+        // An unreadable month shows this month too.
+        assertThat(get(admin, "/admin/visit-stats?month=nonsense").body()).contains(today().toString().substring(0, 7) + " 일별");
+    }
+
+    @Test
+    void administratorsShowTodaysAndThisMonthsVisitorsInTheSidebar() throws Exception {
+        var guest = newBrowser();
+        assertThat(homeAs(browser(), guest).body()).contains("현재 접속자").doesNotContain("today-visitors");
+        assertThat(dailyVisitors.sidebarCounts()).isEmpty();
+
+        var shown = showInSidebar(true);
+        assertThat(shown.statusCode()).as(shown.body()).isEqualTo(200);
+        assertThat(shown.body()).contains("\"show\":true");
+        assertThat(lastAudit("SITE_SETTING_UPDATE")).containsEntry("target_id", DailyVisitors.SIDEBAR_KEY);
+        var body = homeAs(browser(), guest).body();
+        var counts = dailyVisitors.sidebarCounts().orElseThrow();
+        assertThat(counts.today()).isPositive();
+        assertThat(counts.month()).isGreaterThanOrEqualTo(counts.today());
+        assertThat(body).contains("오늘 방문자", "이번 달 방문자",
+                "class=\"today-visitors-count font-semibold tabular-nums text-slate-900\">%,d</strong>".formatted(counts.today()));
+
+        assertThat(sendJson("PUT", "/api/admin/visit-stats/sidebar", "visits-admin", PASSWORD, "{}").statusCode()).isEqualTo(400);
+        showInSidebar(false);
+        assertThat(homeAs(browser(), guest).body()).doesNotContain("today-visitors");
+    }
+
+    @Test
+    void anAdministratorWithoutTheMenuIsRefused() throws Exception {
+        var admin = browser();
+        login(admin, "visits-plain-admin", PASSWORD);
+        assertThat(get(admin, "/admin/visit-stats").statusCode()).isEqualTo(403);
+        assertThat(get(admin, "/admin/dashboard").body()).doesNotContain("/admin/visit-stats");
+        assertThat(sendJson("PUT", "/api/admin/visit-stats/sidebar", "visits-plain-admin", PASSWORD, "{\"show\":true}")
+                .statusCode()).isEqualTo(403);
+        assertThat(dailyVisitors.shownInSidebar()).isFalse();
+    }
+
+    @Test
+    void perVisitorRowsGoAfterTheRetentionPeriodButTheTotalsStay() {
+        var old = today().minusDays(40);
+        var recent = today().minusDays(10);
+        transactionTemplate.executeWithoutResult(status -> {
+            entityManager.persist(new VisitLog(old, "d".repeat(64), null, null, null, null, null));
+            entityManager.persist(new VisitLog(recent, "e".repeat(64), null, null, null, null, null));
+        });
+        statRepository.save(new DailyVisitStat(old, 1L, 0L));
+        dailyVisitors.removeOldLogs();
+        assertThat(jdbcTemplate.queryForList("SELECT visitor_key FROM visit_logs WHERE visit_date < ?", String.class, today()))
+                .contains("e".repeat(64)).doesNotContain("d".repeat(64));
+        assertThat(statRepository.findById(old)).isPresent();
+    }
+}

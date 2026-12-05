@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
 <!--/* The right-hand sidebar of layouts/default.html: a login card for visitors, a profile card once signed in
-       (siteMember from SiteLayoutAdvice), the current visitors count (currentVisitors, CurrentVisitorsAdvice), and on wide screens the boards the visitor may read (siteBoards; phones reach
+       (siteMember from SiteLayoutAdvice), the current visitors count (currentVisitors, CurrentVisitorsAdvice) with today's and this month's visitors when administrators show them (siteVisits), and on wide screens the boards the visitor may read (siteBoards; phones reach
        them from the home page and each board's tabs). On small screens it comes first, above the page content. The SNS buttons are
        on the login and sign-up pages, not in the card. */-->
 <aside th:fragment="sidebar" id="site-sidebar" aria-label="로그인, 내 정보와 게시판" class="space-y-4">
@@ -57,11 +57,18 @@
         </div>
     </nav>
 
-    <p th:if="${currentVisitors != null}" id="current-visitors"
-       class="rounded-2xl bg-white px-5 py-3 text-sm text-slate-600 shadow-sm ring-1 ring-slate-200">
-        현재 접속자 <strong class="current-visitors-count font-semibold tabular-nums text-slate-900"
-                        th:text="${#numbers.formatInteger(currentVisitors, 1, 'COMMA')}">1</strong>명
-    </p>
+    <section th:if="${currentVisitors != null}" id="site-stats" aria-label="접속 통계"
+             class="space-y-1 rounded-2xl bg-white px-5 py-3 text-sm text-slate-600 shadow-sm ring-1 ring-slate-200">
+        <p id="current-visitors">현재 접속자 <strong class="current-visitors-count font-semibold tabular-nums text-slate-900"
+                        th:text="${#numbers.formatInteger(currentVisitors, 1, 'COMMA')}">1</strong>명</p>
+        <!--/* Shown when administrators switch it on (visit.show_in_sidebar, VisitStatsAdvice). */-->
+        <th:block th:if="${siteVisits != null}">
+            <p id="today-visitors">오늘 방문자 <strong class="today-visitors-count font-semibold tabular-nums text-slate-900"
+                        th:text="${#numbers.formatInteger(siteVisits.today(), 1, 'COMMA')}">0</strong>명</p>
+            <p id="month-visitors">이번 달 방문자 <strong class="month-visitors-count font-semibold tabular-nums text-slate-900"
+                        th:text="${#numbers.formatInteger(siteVisits.month(), 1, 'COMMA')}">0</strong>명</p>
+        </th:block>
+    </section>
 
     <th:block th:replace="~{fragments/banner :: slot('SIDEBAR_BOTTOM')}"></th:block>
 </aside>

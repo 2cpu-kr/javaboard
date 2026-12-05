@@ -165,6 +165,8 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 
 공개 화면 사이드바에 "현재 접속자 N명"이 나옵니다(회원·비회원 합계, 검색 로봇 제외). 마지막으로 페이지를 연 뒤 몇 분 안이면 접속 중으로 볼지는 [사이트 설정](http://localhost:8080/admin/settings)의 `presence.window_minutes`(기본 5분, 1~60)로 정합니다. 기본은 DB에 두며, 서버가 여러 대이거나 접속이 많으면 `JAVABOARD_PRESENCE_STORE=redis`와 `SPRING_DATA_REDIS_*`로 Redis로 바꿀 수 있습니다.
 
+[방문자 통계](http://localhost:8080/admin/visit-stats)에서 오늘·어제·이번 달·전체 방문자와 최대 방문일, 달마다 일별·연도의 월별 방문자 수(그중 회원 수)를 봅니다. 하루에 처음 사이트 화면을 연 사람을 1명으로 세며(회원은 계정, 비회원은 IP·브라우저 기준, 검색 로봇·관리자 화면 제외), 같은 화면에서 공개 사이드바에 "오늘 방문자"·"이번 달 방문자" 수를 보일지 정합니다(기본 숨김). 자세한 분석은 구글 애널리틱스 같은 도구를 쓰세요.
+
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
 운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.

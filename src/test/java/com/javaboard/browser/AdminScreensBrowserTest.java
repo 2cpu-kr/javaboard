@@ -367,6 +367,30 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         }
     }
 
+    @Test
+    void visitorStatisticsAreShownAndTheSidebarSwitchIsSaved() {
+        // Headless Chromium counts as a robot (VisitorAgent), so the numbers stay as they are.
+        page.navigate("/admin/dashboard");
+        page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/visit-stats']").click();
+        page.waitForURL("**/admin/visit-stats");
+        assertThat(page.locator("#visits-today")).hasText(java.util.regex.Pattern.compile("^[\\d,]+$"));
+        assertThat(page.locator("tr.day-row").last()).isVisible();
+        page.locator("#show-in-sidebar").check();
+        page.locator("#sidebar-form button[type=submit]").click();
+        expectNotice("사이드바에 방문자 수를 보입니다.");
+        screenshot("admin-visit-stats");
+        expectNoSidewaysScroll("admin-visit-stats");
+
+        page.navigate("/");
+        assertThat(page.locator("#today-visitors")).containsText("오늘 방문자");
+        assertThat(page.locator("#month-visitors")).containsText("이번 달 방문자");
+        page.navigate("/admin/visit-stats");
+        assertThat(page.locator("#show-in-sidebar")).isChecked();
+        page.locator("#show-in-sidebar").uncheck();
+        page.locator("#sidebar-form button[type=submit]").click();
+        expectNotice("사이드바에서 방문자 수를 숨깁니다.");
+    }
+
     private java.util.stream.Stream<String> groupCodes() {
         return groupRepository.findAllByOrderByIdAsc().stream().map(UserGroup::getCode);
     }

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'visit-stats')}">
+<head>
+    <title>방문자 통계 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/visit-stats-ui/visit-stats.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl space-y-6">
+        <header>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">방문자 통계</h1>
+            <p class="mt-1 text-sm text-slate-500">하루에 처음 사이트 화면을 연 사람을 1명으로 셉니다(회원은 계정, 비회원은 IP·브라우저 기준, 검색 로봇 제외).
+                날짜는 저장 시간대 기준이며, 월 합계는 날마다의 방문자 수를 더한 값입니다.</p>
+        </header>
+
+        <dl class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt class="text-sm text-slate-500">오늘</dt>
+                <dd id="visits-today" class="mt-1 text-2xl font-bold tabular-nums text-slate-900" th:text="${#numbers.formatInteger(stats.today(), 1, 'COMMA')}">0</dd>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt class="text-sm text-slate-500">어제</dt>
+                <dd id="visits-yesterday" class="mt-1 text-2xl font-bold tabular-nums text-slate-900" th:text="${#numbers.formatInteger(stats.yesterday(), 1, 'COMMA')}">0</dd>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt class="text-sm text-slate-500">이번 달</dt>
+                <dd id="visits-month" class="mt-1 text-2xl font-bold tabular-nums text-slate-900" th:text="${#numbers.formatInteger(stats.thisMonth(), 1, 'COMMA')}">0</dd>
+            </div>
+            <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                <dt class="text-sm text-slate-500">전체</dt>
+                <dd id="visits-total" class="mt-1 text-2xl font-bold tabular-nums text-slate-900" th:text="${#numbers.formatInteger(stats.total(), 1, 'COMMA')}">0</dd>
+                <p class="mt-1 text-xs text-slate-500" th:text="${stats.busiestDay() != null} ? |최대 ${stats.busiestDay()} (${#numbers.formatInteger(stats.busiestDayVisitors(), 1, 'COMMA')}명)| : '아직 방문자가 없습니다'">최대</p>
+            </div>
+        </dl>
+
+        <!--/* visit-stats.js saves the switch through PUT /api/admin/visit-stats/sidebar. */-->
+        <form id="sidebar-form" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm">
+            <label class="flex items-center gap-2 text-sm text-slate-700">
+                <input id="show-in-sidebar" type="checkbox" name="show" th:checked="${stats.shownInSidebar()}"
+                       class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                공개 화면 사이드바에 오늘·이번 달 방문자 수 보이기
+            </label>
+            <button type="submit"
+                    class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:opacity-50">저장</button>
+            <div class="w-full" th:replace="~{admin/dialogs :: errors('sidebar-errors')}"></div>
+        </form>
+
+        <div class="grid gap-6 lg:grid-cols-2">
+            <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="days-title">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
+                    <h2 id="days-title" class="text-base font-semibold text-slate-900" th:text="|${stats.month()} 일별|">일별</h2>
+                    <nav class="flex items-center gap-1 text-sm" aria-label="달 이동">
+                        <a th:href="@{/admin/visit-stats(month=${stats.previous()})}" class="month-previous rounded-md border border-slate-300 px-2.5 py-1 text-slate-700 hover:bg-slate-50">이전 달</a>
+                        <a th:if="${stats.next() != null}" th:href="@{/admin/visit-stats(month=${stats.next()})}" class="month-next rounded-md border border-slate-300 px-2.5 py-1 text-slate-700 hover:bg-slate-50">다음 달</a>
+                    </nav>
+                </div>
+                <div th:replace="~{admin/visit-stats :: table(${stats.days()}, ${stats.monthTotal()}, ${stats.monthMax()}, '날짜', 'day-row', '일별 방문자 표')}"></div>
+            </section>
+            <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="months-title">
+                <div class="border-b border-slate-200 px-5 py-4">
+                    <h2 id="months-title" class="text-base font-semibold text-slate-900" th:text="|${stats.month().getYear()}년 월별|">월별</h2>
+                </div>
+                <div th:replace="~{admin/visit-stats :: table(${stats.months()}, ${stats.yearTotal()}, ${stats.yearMax()}, '월', 'month-row', '월별 방문자 표')}"></div>
+            </section>
+        </div>
+    </div>
+</main>
+
+<!--/* One table of rows (days or months): label, visitors with a bar, members among them, and the total. */-->
+<div th:fragment="table(rows, total, max, labelTitle, rowClass, tableLabel)" class="overflow-x-auto" tabindex="0" role="region" th:aria-label="${tableLabel}">
+    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+        <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <tr>
+            <th scope="col" class="px-4 py-2" th:text="${labelTitle}">날짜</th>
+            <th scope="col" class="px-4 py-2 text-right">방문자</th>
+            <th scope="col" class="w-1/3 px-4 py-2"><span class="sr-only">막대</span></th>
+            <th scope="col" class="px-4 py-2 text-right">회원</th>
+        </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+        <tr th:each="row : ${rows}" th:class="${rowClass}">
+            <td class="whitespace-nowrap px-4 py-2 tabular-nums text-slate-700" th:text="${row.label()}">2026-12-01</td>
+            <td class="visit-count px-4 py-2 text-right font-medium tabular-nums text-slate-900" th:text="${#numbers.formatInteger(row.visitors(), 1, 'COMMA')}">0</td>
+            <td class="px-4 py-2">
+                <meter class="block h-3 w-full" min="0" th:max="${max > 0 ? max : 1}" th:value="${row.visitors()}"
+                       th:text="${row.visitors()}" aria-hidden="true">0</meter>
+            </td>
+            <td class="px-4 py-2 text-right tabular-nums text-slate-500" th:text="${#numbers.formatInteger(row.members(), 1, 'COMMA')}">0</td>
+        </tr>
+        </tbody>
+        <tfoot class="bg-slate-50">
+        <tr>
+            <th scope="row" class="px-4 py-2 text-left text-sm font-semibold text-slate-700">합계</th>
+            <td class="visit-total px-4 py-2 text-right font-semibold tabular-nums text-slate-900" th:text="${#numbers.formatInteger(total, 1, 'COMMA')}">0</td>
+            <td></td>
+            <td></td>
+        </tr>
+        </tfoot>
+    </table>
+</div>
+</body>
+</html>

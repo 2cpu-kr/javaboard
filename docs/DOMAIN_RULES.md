@@ -69,7 +69,7 @@
 
 ## 포인트, 감사 로그, 방문 통계, 설정
 - 포인트 변동은 `point_histories`에 적립/사용/만료/조정/취소 이력과 잔액(`balance_after`)을 남김
-- 감사 로그는 목적이 달라 테이블을 나눔: 관리자 작업 `admin_audit_logs`, 회원 본인 계정 작업(가입·정보 수정·탈퇴·아이디 변경·SNS 연결) `member_audit_logs`, 게시판 글·댓글 작업 `board_audit_logs`, 로그인 성공과 인증·인가 실패 `security_audit_logs`. 작업 상수마다 어느 테이블인지 정해져 있고(`AuditAction.kind()`) 관리자 화면·메뉴 권한도 테이블별로 따로. 일별 순방문자(UV)는 `visit_logs` 및 `daily_visit_stats`로 집계
+- 감사 로그는 목적이 달라 테이블을 나눔: 관리자 작업 `admin_audit_logs`, 회원 본인 계정 작업(가입·정보 수정·탈퇴·아이디 변경·SNS 연결) `member_audit_logs`, 게시판 글·댓글 작업 `board_audit_logs`, 로그인 성공과 인증·인가 실패 `security_audit_logs`. 작업 상수마다 어느 테이블인지 정해져 있고(`AuditAction.kind()`) 관리자 화면·메뉴 권한도 테이블별로 따로. 일별 순방문자(UV)는 `visit_logs` 및 `daily_visit_stats`로 집계(아래 "일별 방문자")
 - 폼 로그인 성공은 회원 `LOGIN_SUCCESS`(`/login`)·관리자 `ADMIN_LOGIN_SUCCESS`(`/admin/login`), SNS 로그인 성공은 `SOCIAL_LOGIN_SUCCESS`(상세 `provider=<SNS>`)로 감사 기록(누가·언제·어느 IP·User-Agent). 관리자·회원 모두 `security_audit_logs`에 기록. 업무 변경이 없으므로 별도 트랜잭션(`REQUIRES_NEW`)이고, 기록 실패가 로그인을 막지 않음. 비밀번호·요청 내용은 남기지 않음. 요청마다 인증하는 HTTP Basic(API)은 기록하지 않음. 대시보드의 "최근 24시간 로그인"·"최근 24시간 실패"는 보안 로그 건수(보안 로그 메뉴 권한이 있을 때 표시)
 - 보안 실패(`LOGIN_FAILURE`, `ACCESS_DENIED`) 감사 기록은 IP별로 1분에 30건까지만 저장하고, 넘는 것은 애플리케이션 로그에 한 번 경고만 남김(익명 요청으로 감사 테이블을 채우는 공격 방지, `javaboard.security.audit.max-failures-per-ip-per-minute`)
 - 감사 로그 테이블별 전체 건수(페이지 번호, 대시보드 "관리자 감사 로그")는 30초 동안 재사용하므로 최대 30초 늦게 반영될 수 있음. 목록의 행 자체는 항상 최신(`javaboard.admin.audit-total-cache-ttl`)
@@ -112,3 +112,11 @@
 - 기준(허용시간): 마지막으로 페이지를 연 뒤 사이트 설정 `presence.window_minutes`분(기본 5, 1~60) 안이면 접속 중. 관리자가 사이트 설정 화면에서 변경(감사 `SITE_SETTING_UPDATE`)
 - 저장: 기본은 DB(`current_visitors`), 설정 `JAVABOARD_PRESENCE_STORE=redis`로 Redis 사용. 해시한 방문자 키와 마지막 시각만 저장(IP·회원 id 없음)
 - 부하: 같은 방문자는 허용시간의 1/3(최대 1분)마다 한 번만 기록하고, 수는 서버마다 5초 동안 재사용(화면 수가 몇 초 늦을 수 있음). 저장소 오류가 나도 화면은 그대로 열림(그 방문만 빠짐)
+
+## 일별 방문자
+- 목적: 구글 애널리틱스 없이 하루·한 달에 대략 몇 명이 오는지 보는 것(그누보드 방문자 통계 수준). 자세한 분석은 외부 도구
+- 셈: 하루(저장 시간대 날짜)에 처음 공개·회원 화면을 연 사람을 1명. 회원은 계정 기준(기기 여러 개여도 1명), 비회원은 IP와 브라우저가 같으면 1명(현재 접속자와 같은 기준). 검색 로봇·헤드리스 브라우저·User-Agent 없는 요청, 관리자 화면·API는 세지 않음. 같은 날 로그인 전에는 비회원, 로그인 후에는 회원으로 따로 셀 수 있음(대략적인 수)
+- 월 방문자는 날마다의 방문자 수를 더한 값(한 사람이 여러 날 오면 여러 번)
+- 저장: `visit_logs`에는 해시한 방문자 키와 회원 연결만(IP·주소·리퍼러·브라우저 없음), 31일 지나면 삭제. `daily_visit_stats`의 날짜별 합계(그중 회원 수)는 계속 보관
+- 보기: 관리자 "방문자 통계"(메뉴 권한 `visit-stats`). 공개 사이드바에는 관리자가 켤 때만(사이트 설정 `visit.show_in_sidebar`, 기본 끔) 오늘·이번 달 방문자 수만 보임. 변경은 `SITE_SETTING_UPDATE` 감사
+- 오류: 기록이 실패해도 화면은 그대로 열림(그 방문만 빠짐)
