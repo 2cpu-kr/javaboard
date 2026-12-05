@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Parts shared by the board pages and the home page. */-->
+
+<!--/* The boards of the current board's group as tabs (BoardMenu.Item list); hidden when the group has one board. */-->
+<nav th:fragment="tabs(tabs, current)" th:if="${#lists.size(tabs) > 1}" aria-label="같은 그룹의 게시판"
+     class="board-tabs -mx-1 flex gap-1 overflow-x-auto px-1 pb-1">
+    <a th:each="tab : ${tabs}" th:href="@{/boards/{code}(code=${tab.code})}" th:text="${tab.name}"
+       th:aria-current="${tab.code == current} ? 'page'"
+       class="shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium"
+       th:classappend="${tab.code == current} ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'">게시판</a>
+</nav>
+
+<!--/* A post's title in a list (ArticleRow): indented by reply level with a "답글" mark, then "N" for a fresh post. */-->
+<span th:fragment="title(row)" class="inline-flex min-w-0 items-baseline gap-1">
+    <span th:each="level : ${#numbers.sequence(1, row.depth > 0 ? row.depth : 1)}" th:if="${row.depth > 0}"
+          class="inline-block w-3 shrink-0" aria-hidden="true"></span>
+    <span th:if="${row.depth > 0}" class="reply-mark shrink-0 rounded bg-slate-100 px-1 text-[0.65rem] font-semibold text-slate-500">답글</span>
+    <span class="truncate" th:text="${row.title}">제목</span>
+    <span th:if="${row.fresh}" class="fresh-mark shrink-0 rounded bg-rose-500 px-1 text-[0.6rem] font-bold leading-4 text-white" title="새 글">N</span>
+</span>
+
+<!--/* One line of a board list (ArticleRow) linking to href: a table row on wide screens, two lines on phones (title,
+       then author · date · views). Notices are highlighted and marked "공지" instead of a number. */-->
+<li th:fragment="row(row, href)" class="article-row" th:classappend="${row.number == null} ? 'notice-row bg-amber-50/60'">
+    <a th:href="${href}"
+       class="grid grid-cols-1 gap-1 px-4 py-3 hover:bg-slate-50 sm:px-5 md:grid-cols-[4.5rem_1fr_7.5rem_5rem_4rem] md:items-center md:gap-2">
+        <span class="hidden text-center text-sm tabular-nums text-slate-400 md:block">
+            <span th:if="${row.number == null}" class="rounded bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white">공지</span>
+            <th:block th:unless="${row.number == null}" th:text="${row.number}">1</th:block>
+        </span>
+        <span class="flex min-w-0 items-center gap-1.5 text-slate-900" th:classappend="${row.number == null} ? 'font-semibold'">
+            <span th:if="${row.notice}" class="shrink-0 rounded bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white"
+                  th:classappend="${row.number == null} ? 'md:hidden'">공지</span>
+            <span th:replace="~{fragments/board :: title(${row})}"></span>
+        </span>
+        <span class="truncate text-sm text-slate-500 md:text-center"><span class="article-author" th:text="${row.author}">글쓴이</span>
+            <span class="md:hidden"> · <span th:text="${row.date}">날짜</span> · 조회 <span th:text="${row.views}">0</span></span></span>
+        <span class="hidden text-center text-sm text-slate-500 md:block" th:text="${row.date}">날짜</span>
+        <span class="hidden text-center text-sm tabular-nums text-slate-500 md:block" th:text="${row.views}">0</span>
+    </a>
+</li>
+
+<!--/* Page links of a board list that keep the search (ArticleSearch.link). base: the board's address. */-->
+<nav th:fragment="pagination(nav, base, search)" th:if="${nav.total > 1}"
+     class="board-pagination flex flex-wrap items-center justify-center gap-1 text-sm"
+     th:aria-label="|페이지 이동 (${nav.current} / ${nav.total})|">
+    <a th:if="${nav.hasPrevious()}" th:href="${base + search.link(nav.current - 1)}" rel="prev"
+       class="inline-flex h-10 items-center rounded-lg px-3 text-slate-600 hover:bg-slate-100">이전</a>
+    <a th:if="${nav.showFirst}" th:href="${base + search.link(1)}"
+       class="inline-flex h-10 min-w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100">1</a>
+    <span th:if="${nav.leadingGap}" class="px-1 text-slate-300" aria-hidden="true">…</span>
+    <th:block th:each="number : ${nav.pages}">
+        <span th:if="${number == nav.current}" aria-current="page" th:text="${number}"
+              class="inline-flex h-10 min-w-10 items-center justify-center rounded-lg bg-indigo-600 font-semibold text-white">1</span>
+        <a th:unless="${number == nav.current}" th:href="${base + search.link(number)}" th:text="${number}"
+           class="inline-flex h-10 min-w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100">2</a>
+    </th:block>
+    <span th:if="${nav.trailingGap}" class="px-1 text-slate-300" aria-hidden="true">…</span>
+    <a th:if="${nav.showLast}" th:href="${base + search.link(nav.total)}" th:text="${nav.total}"
+       class="inline-flex h-10 min-w-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100">9</a>
+    <a th:if="${nav.hasNext()}" th:href="${base + search.link(nav.current + 1)}" rel="next"
+       class="inline-flex h-10 items-center rounded-lg px-3 text-slate-600 hover:bg-slate-100">다음</a>
+</nav>
+</body>
+</html>

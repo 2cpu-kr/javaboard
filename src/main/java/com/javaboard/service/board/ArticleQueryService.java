@@ -1,0 +1,148 @@
+package com.javaboard.service.board;
+
+import com.javaboard.domain.board.Article;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ReplyPath;
+import com.javaboard.dto.board.ArticleListView;
+import com.javaboard.dto.board.ArticleRow;
+import com.javaboard.dto.board.ArticleSearch;
+import com.javaboard.dto.board.ArticleView;
+import com.javaboard.dto.board.BoardPermissions;
+import com.javaboard.dto.common.PageNavigation;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleRepository;
+import com.javaboard.service.member.MemberDisplayNames;
+import com.javaboard.service.settings.DisplayTime;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Stream;
+
+/**
+ * Reading boards: a page of the list (threads newest first, each reply under its parent), one post with its
+ * neighbours, and the newest posts of several boards. Authors are named through {@link MemberDisplayNames} in one
+ * query per page.
+ */
+@Service
+public class ArticleQueryService {
+
+    private static final Sort LIST_ORDER = Sort.by("threadNo", "replyPath");
+    private static final Duration FRESH = Duration.ofHours(24);
+
+    private final ArticleRepository articles;
+    private final MemberDisplayNames names;
+    private final DisplayTime displayTime;
+
+    public ArticleQueryService(ArticleRepository articles, MemberDisplayNames names, DisplayTime displayTime) {
+        this.articles = articles;
+        this.names = names;
+        this.displayTime = displayTime;
+    }
+
+    /**
+     * One page of the board. Without a search, notices are listed above the posts (on every page) and left out
+     * of them; a search looks through every post, notices included.
+     */
+    @Transactional(readOnly = true)
+    public ArticleListView list(Board board, int page, ArticleSearch search) {
+        var notices = search.active() ? List.<Article>of() : articles.findByBoardAndNoticeTrueOrderByThreadNoAscReplyPathAsc(board);
+        Specification<Article> where = (root, query, cb) -> cb.equal(root.get("board"), board);
+        where = where.and(search.active() ? matching(search) : (root, query, cb) -> cb.isFalse(root.get("notice")));
+        var requested = Math.max(page, 1);
+        Page<Article> result = articles.findAll(where, PageRequest.of(requested - 1, board.getPageRows(), LIST_ORDER));
+        if (result.getContent().isEmpty() && requested > 1 && result.getTotalPages() > 0) {
+            result = articles.findAll(where, PageRequest.of(result.getTotalPages() - 1, board.getPageRows(), LIST_ORDER));
+        }
+        var authors = names.of(Stream.concat(notices.stream(), result.getContent().stream()).map(ArticleQueryService::authorId).toList());
+        long first = result.getTotalElements() - result.getPageable().getOffset();
+        var rows = new ArrayList<ArticleRow>();
+        for (int i = 0; i < result.getContent().size(); i++) {
+            rows.add(row(result.getContent().get(i), first - i, authors));
+        }
+        return new ArticleListView(notices.stream().map(article -> row(article, null, authors)).toList(), List.copyOf(rows),
+                result.getTotalElements(), PageNavigation.of(result.getNumber() + 1, result.getTotalPages()), search);
+    }
+
+    /** The post with this id on this board; 404 when it is on another board or gone. */
+    @Transactional(readOnly = true)
+    public Article find(Board board, Long id) {
+        return articles.findById(id).filter(article -> article.getBoard().getId().equals(board.getId()))
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "글을 찾을 수 없습니다."));
+    }
+
+    @Transactional(readOnly = true)
+    public ArticleView view(Board board, Long id, Long viewerId, BoardPermissions permissions) {
+        var article = find(board, id);
+        var limit = PageRequest.of(0, 1);
+        var previous = articles.findBefore(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
+        var next = articles.findAfter(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
+        var edited = Duration.between(article.getCreatedAt(), article.getUpdatedAt()).toSeconds() > 0;
+        return new ArticleView(article.getId(), article.getTitle(), article.getContent(),
+                MemberDisplayNames.nameOf(names.of(Collections.singleton(authorId(article))), authorId(article)),
+                displayTime.format(article.getCreatedAt()), edited ? displayTime.format(article.getUpdatedAt()) : null,
+                article.getViewCount(), article.getDepth(), article.isNotice(), article.isFirstPost(),
+                viewerId != null && article.isWrittenBy(viewerId), canReply(article, permissions),
+                previous.map(ArticleQueryService::neighbour).orElse(null), next.map(ArticleQueryService::neighbour).orElse(null));
+    }
+
+    /** The newest posts of the given boards, at most {@code limit}. */
+    @Transactional(readOnly = true)
+    public List<RecentArticle> recent(List<Long> boardIds, int limit) {
+        if (boardIds.isEmpty()) {
+            return List.of();
+        }
+        var found = articles.findRecent(boardIds, PageRequest.of(0, limit));
+        var authors = names.of(found.stream().map(ArticleQueryService::authorId).toList());
+        return found.stream().map(article -> new RecentArticle(article.getBoard().getId(), article.getBoard().getCode(),
+                article.getBoard().getName(), row(article, null, authors))).toList();
+    }
+
+    /** A post of {@link #recent} with its board. */
+    public record RecentArticle(Long boardId, String boardCode, String boardName, ArticleRow article) {
+    }
+
+    static boolean canReply(Article article, BoardPermissions permissions) {
+        return permissions.reply() && !article.isNotice() && article.getDepth() < ReplyPath.MAX_DEPTH;
+    }
+
+    private Specification<Article> matching(ArticleSearch search) {
+        var words = "%" + search.query().toLowerCase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+        Function<String, Specification<Article>> like = field ->
+                (root, query, cb) -> cb.like(cb.lower(root.get(field)), words, '\\');
+        return switch (search.field()) {
+            case TITLE -> like.apply("title");
+            case CONTENT -> like.apply("content");
+            case TITLE_CONTENT -> like.apply("title").or(like.apply("content"));
+            case AUTHOR -> names.idOf(search.query())
+                    .<Specification<Article>>map(id -> (root, query, cb) -> cb.equal(root.get("author").get("id"), id))
+                    .orElse((root, query, cb) -> cb.disjunction());
+        };
+    }
+
+    private ArticleRow row(Article article, Long number, Map<Long, String> authors) {
+        return new ArticleRow(article.getId(), number, article.getTitle(),
+                MemberDisplayNames.nameOf(authors, authorId(article)), displayTime.formatShort(article.getCreatedAt()),
+                article.getViewCount(), article.getDepth(), article.isNotice(),
+                article.getCreatedAt().isAfter(Instant.now().minus(FRESH)));
+    }
+
+    private static ArticleView.Neighbour neighbour(Article article) {
+        return new ArticleView.Neighbour(article.getId(), article.getTitle());
+    }
+
+    private static Long authorId(Article article) {
+        return article.getAuthor() == null ? null : article.getAuthor().getId();
+    }
+}

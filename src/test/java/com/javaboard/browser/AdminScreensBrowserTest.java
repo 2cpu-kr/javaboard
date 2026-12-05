@@ -81,7 +81,7 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.setViewportSize(360, 740);
         assertThat(page.locator("main h1")).hasText("관리자 로그인");
         assertThat(page.locator("a[href*='/register'], a[href*='/oauth2/']")).hasCount(0);
-        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        expectNoSidewaysScroll(page.url());
         screenshot("admin-login-mobile");
     }
 

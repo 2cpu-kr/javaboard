@@ -1,0 +1,50 @@
+package com.javaboard.repository.board;
+
+import com.javaboard.domain.board.Article;
+import com.javaboard.domain.board.Board;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpecificationExecutor<Article> {
+
+    boolean existsByBoard_Id(Long boardId);
+
+    List<Article> findByBoardAndNoticeTrueOrderByThreadNoAscReplyPathAsc(Board board);
+
+    /** The posts of one thread at or below {@code path} other than {@code id} (its replies, at any depth). */
+    boolean existsByThreadNoAndReplyPathStartingWithAndIdNot(Long threadNo, String path, Long id);
+
+    @Query("select a.replyPath from Article a where a.threadNo = :threadNo")
+    List<String> findReplyPaths(Long threadNo);
+
+    /** The thread's first post, locked so replies to the same thread pick their paths one at a time. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from Article a where a.threadNo = :threadNo and a.replyPath = ''")
+    Optional<Article> lockThread(Long threadNo);
+
+    /** The post right after this one in the board's list order (older thread, or the next reply). */
+    @Query("select a from Article a where a.board = :board and (a.threadNo > :threadNo "
+            + "or (a.threadNo = :threadNo and a.replyPath > :replyPath)) order by a.threadNo, a.replyPath")
+    List<Article> findAfter(Board board, Long threadNo, String replyPath, Pageable limit);
+
+    /** The post right before this one in the board's list order. */
+    @Query("select a from Article a where a.board = :board and (a.threadNo < :threadNo "
+            + "or (a.threadNo = :threadNo and a.replyPath < :replyPath)) order by a.threadNo desc, a.replyPath desc")
+    List<Article> findBefore(Board board, Long threadNo, String replyPath, Pageable limit);
+
+    /** The newest posts of some boards, with their board. */
+    @Query("select a from Article a join fetch a.board where a.board.id in :boardIds order by a.createdAt desc, a.id desc")
+    List<Article> findRecent(List<Long> boardIds, Pageable limit);
+
+    @Modifying
+    @Query("update Article a set a.viewCount = a.viewCount + 1 where a.id = :id")
+    void incrementViews(Long id);
+}

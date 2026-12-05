@@ -46,7 +46,7 @@ class SocialScreensBrowserTest extends BrowserTestSupport {
         assertThat(buttons.nth(0)).hasCSS("background-color", "rgb(3, 199, 90)");
         assertThat(buttons.nth(1)).hasCSS("background-color", "rgb(254, 229, 0)");
         assertThat(buttons.nth(3)).hasCSS("background-color", "rgb(0, 0, 0)");
-        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        expectNoSidewaysScroll(page.url());
     }
 
     @Test
@@ -72,7 +72,7 @@ class SocialScreensBrowserTest extends BrowserTestSupport {
         // The sign-up page shows what Naver shared and asks for the required agreements.
         page.waitForURL("**/register/social");
         assertThat(page.locator("#email")).hasValue("naver.browser@example.com");
-        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        expectNoSidewaysScroll(page.url());
         screenshot("register-social-mobile");
         page.locator("#agreeAll").check();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("가입하기")).click();
@@ -85,7 +85,7 @@ class SocialScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("#social-naver")).containsText("naver.browser@example.com");
         assertThat(page.locator("#social-naver button.social-unlink")).isVisible();
         assertThat(page.locator("#social-kakao button.social-link")).isVisible();
-        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        expectNoSidewaysScroll(page.url());
         screenshot("my-social-mobile");
     }
 }

@@ -91,11 +91,10 @@ class HomePageWebTest extends WebIntegrationTest {
         // Header, then the content and the sidebar in the two-column grid, then the footer, in one document.
         assertThat(html).containsSubsequence("<html lang=\"ko\">", "<meta name=\"viewport\"", "/site-ui/site-",
                 "/site-ui/header-", "id=\"site-header\"",
-                "grid-cols-1", "lg:grid-cols-4", "lg:col-span-3", "id=\"recent-posts\"", "id=\"board-widgets\"",
+                "grid-cols-1", "lg:grid-cols-4", "lg:col-span-3", "id=\"recent-posts\"",
                 "lg:col-span-1", "id=\"site-sidebar\"", "id=\"site-footer\"");
         assertThat(html).containsOnlyOnce("<html").containsOnlyOnce("<body").containsOnlyOnce("id=\"site-header\"");
-        assertThat(html.split("class=\"board-widget ", -1)).hasSize(5);
-        assertThat(html).contains("md:grid-cols-2");
+        // Board widgets and recent posts are covered by BoardArticleTest.
     }
 
     @Test

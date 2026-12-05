@@ -171,6 +171,12 @@ public class SecurityConfig {
         RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
+        // Writing on boards (form pages and every board POST) is for signed-in members; reading is open and decided
+        // per board by the member ACL (BoardAccess).
+        RequestMatcher boardWriting = new OrRequestMatcher(paths.matcher(HttpMethod.GET, "/boards/*/write"),
+                paths.matcher(HttpMethod.GET, "/boards/*/*/reply"), paths.matcher(HttpMethod.GET, "/boards/*/*/edit"),
+                paths.matcher(HttpMethod.POST, "/boards/**"));
+        RequestMatcher signInFirst = new OrRequestMatcher(memberPages, boardWriting);
         var auditedBasic = auditor.entryPoint(basicEntryPoint());
         return http
                 // Sessions end once the account's password changes (see SessionAccountGuard).
@@ -188,13 +194,15 @@ public class SecurityConfig {
                         .requestMatchers(swaggerUi).permitAll()
                         // Members only: administrators manage their account in the admin area.
                         .requestMatchers(memberPages).access(memberAuthorization)
+                        .requestMatchers(boardWriting).access(memberAuthorization)
+                        .requestMatchers(HttpMethod.GET, "/boards/**").permitAll()
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
                 // Swagger UI (off in production) keeps the browser defaults.
                 .headers(pageHeaders(swaggerUi, siteAssets))
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(signInForms.loginPage(AccountKind.MEMBER),
-                                new AndRequestMatcher(memberPages, htmlRequests()))
+                                new AndRequestMatcher(signInFirst, htmlRequests()))
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
                 .formLogin(signInForms.form(AccountKind.MEMBER))
                 .logout(signInForms.logout(AccountKind.MEMBER))

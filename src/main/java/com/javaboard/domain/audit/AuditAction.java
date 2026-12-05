@@ -56,7 +56,16 @@ public enum AuditAction {
     BOARD_GROUP_DELETE("DELETE", "/api/admin/board-groups/{id}", "BOARD_GROUP"),
     BOARD_CREATE("POST", "/api/admin/boards", "BOARD"),
     BOARD_UPDATE("PUT", "/api/admin/boards/{id}", "BOARD"),
-    BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD");
+    BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD"),
+
+    /** Posts by members (actor: the member; target: the post; detail: {@code board=<code>}). */
+    ARTICLE_CREATE("POST", "/boards/{code}/write", "ARTICLE"),
+    ARTICLE_REPLY("POST", "/boards/{code}/{id}/reply", "ARTICLE"),
+    ARTICLE_UPDATE("POST", "/boards/{code}/{id}/edit", "ARTICLE"),
+    /** Also by a board manager deleting someone else's post (detail {@code moderated=true}). */
+    ARTICLE_DELETE("POST", "/boards/{code}/{id}/delete", "ARTICLE"),
+    /** A board manager marking or unmarking a notice (detail {@code notice=true|false}). */
+    ARTICLE_NOTICE("POST", "/boards/{code}/{id}/notice", "ARTICLE");
 
     private final String httpMethod;
     private final String path;

@@ -1,0 +1,64 @@
+커밋·푸시 후 2단계
+
+(이어지는 작업: docs/prompts/2026-12-05-board-groups-and-boards-admin.txt의 게시판 프롬프트(Gemini 작성)를 3단계로 나눈 것 중 2단계.
+ 사용자 선택: 3단계로 나눔, 답글·댓글 권한 추가(REPLY·COMMENT), HIDE에서도 다른 회원의 대댓글은 보임, 회원 글·댓글 작업도 모두 감사 기록)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 2단계 결과: 공개 게시판(목록·글·답글·공지) + 홈 화면
+
+### 바뀐 점
+- V9 `articles`: 게시판 FK, 작성자(users FK, NULL 허용 — 회원 완전 삭제 때 연결 끊음), 공지, 제목 200자, 내용 TEXT, 조회수, 시각.
+  답글 순서는 그누보드 방식 `thread_no`(스레드 첫 글 id의 음수) + `reply_path`(단계마다 36진수 2글자, 최대 10단계·한 글에 답글 1296개),
+  목록은 `(thread_no, reply_path)` 오름차순. 같은 경로 중복은 unique 대신 답글 저장 때 스레드 첫 글 행 잠금(PESSIMISTIC_WRITE)으로 막음(MariaDB/MySQL 이관 호환).
+  인덱스 목록·공지·작성자·최근 글 4개.
+- 공개 화면(그누보드 기본 스킨 흐름, 모바일 우선):
+  - `/boards/{코드}` 목록: 공지 맨 위 → 최신 스레드, 답글은 들여쓰기·"답글" 표시, 24시간 안의 글 "N", 번호·제목·글쓴이·날짜·조회 표(휴대폰은 2줄),
+    같은 그룹 게시판 탭, 검색(제목·내용·제목+내용·글쓴이), 번호형 페이지(범위를 넘으면 마지막 페이지), 삭제 후 안내.
+  - `/boards/{코드}/{id}` 글 보기: 일반 텍스트(줄바꿈 유지), 글쓴이·작성일·조회·수정일, 목록(보던 페이지·검색 유지)·답글·수정·삭제(확인 창)·공지 버튼,
+    이전 글·다음 글. 조회수는 세션마다 글 1번.
+  - 글쓰기·답글("Re: 원글 제목" 기본값, 원글 제목 표시)·수정 폼 한 템플릿(`board/write.html`), 관리자(MANAGE)는 첫 글을 공지로.
+  - 권한 없음 403·없는 게시판/글/비활성 게시판 404 안내 화면(`board/message.html`, 비로그인이면 로그인 링크).
+- 권한: 읽기 READ, 새 글 WRITE, 답글 REPLY, 수정은 작성자만, 삭제는 작성자 또는 MANAGE(답글이 달린 글은 409로 삭제 불가), 공지 MANAGE.
+  쓰기 주소(`GET /boards/*/write`, `/boards/*/*/reply`, `/boards/*/*/edit`, 모든 `POST /boards/**`)는 로그인 회원만(비로그인은 `/login`으로), 읽기 `GET /boards/**`는 누구나.
+- 홈(`/`): 읽을 수 있는 게시판의 최근 글 10개 + 그룹별 게시판 위젯(최대 12개, 각 5개). 사이드바(넓은 화면)에 읽을 수 있는 게시판 메뉴.
+- 감사: `ARTICLE_CREATE`·`ARTICLE_REPLY`·`ARTICLE_UPDATE`·`ARTICLE_DELETE`·`ARTICLE_NOTICE`(대상 글 id, 회원이 행위자, 같은 트랜잭션, 남의 글 삭제는 `moderated=true`, 제목·내용은 기록 안 함) + 감사 뱃지 색.
+- 글이 있는 게시판은 삭제 불가(409, 비활성으로 숨기라고 안내). 회원 완전 삭제 시 글은 남기고 작성자 연결만 끊음(`ArticleMemberCleaner`), 글쓴이는 "탈퇴한 회원".
+- 템플릿 오류 수정: 제목의 리터럴 치환 `|... | Javaboard|` 안 `|` 문자 때문에 500이 나던 것을 문자열 연결로 변경, 글쓰기 textarea id가 레이아웃 `#content`와 겹치던 것을 `article-body`로 변경.
+
+### 재사용한 공통 코드
+- `MemberAclService`(+ 새 `permissionsOn`), `allowedKeys`(게시판 메뉴·홈 위젯 한 번에 판정), `security/RequestMemo`(게시판 메뉴 요청당 1번),
+  `@SitePage`·`SiteLayoutAdvice`·`layouts/default`, `fragments/form :: field·requiredNote·requiredMark·globalErrors`, `PageNavigation`,
+  `BusinessException`·`FormErrors`, `AuditRecorder`, `MemberDataCleaner`, `DisplayTime`, `WebIntegrationTest`, `BrowserTestSupport`
+
+### 새로 분리한 공통 코드
+- `service/board/BoardAccess`(게시판 열기·요청자 권한 `BoardPermissions`·읽을 수 있는 게시판 메뉴·403 `require`)
+- `service/member/MemberDisplayNames`(작성자 이름 한 번에 조회, 탈퇴는 "탈퇴한 회원" — 댓글에서도 사용 예정)
+- `AuditRecorder.recordContentAction`(회원의 글·댓글 작업, 대상 id)
+- `DisplayTime.formatShort`(오늘은 HH:mm, 올해는 MM-dd, 그 전은 yyyy-MM-dd)
+- `fragments/board.html`(탭 `tabs`, 목록 행 `row`, 제목 `title`, 페이지 `pagination`), `site-ui/board.js`(`form[data-confirm]` 확인 창)
+- `domain/board/ReplyPath`(답글 경로 계산)
+- 테스트: `BrowserTestSupport.expectNoSidewaysScroll`(기존 브라우저 테스트 4개 클래스에 반복되던 가로 스크롤 검사 통합)
+
+### 주요 파일
+- 추가: `db/migration/V9__Articles.sql`, `domain/board/{Article,ReplyPath}.java`, `repository/board/ArticleRepository.java`,
+  `service/board/{BoardAccess,ArticleQueryService,ArticleService,BoardHomeService,ArticleMemberCleaner}.java`, `service/member/MemberDisplayNames.java`,
+  `dto/board/{ArticleForm,ArticleListView,ArticleRow,ArticleSearch,ArticleView,BoardMenu,BoardPermissions,BoardSummary}.java`,
+  `controller/board/{BoardReadController,ArticleWriteController,BoardPages,BoardErrorAdvice}.java`,
+  `templates/board/{list,view,write,message}.html`, `templates/fragments/board.html`, `static/site-ui/board.js`,
+  테스트 `controller/board/BoardArticleTest`, `domain/board/ReplyPathTest`, `browser/BoardScreensBrowserTest`
+- 변경: `SecurityConfig`, `SiteLayoutAdvice`, `HomePageController`, `templates/index.html`, `fragments/sidebar.html`, `DisplayTime`, `AuditAction`,
+  `AuditActionBadges`, `AuditRecorder`, `BoardAdminService`, `BoardRepository`, `UserProfileRepository`, `MemberAclService`, `site.css`·`admin.css`(재빌드),
+  테스트 `FlywayMigrationTest`·`PostgresFlywayMigrationTest`(V9)·`HomePageWebTest`·브라우저 테스트(공통 검사 사용),
+  문서 `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`
+
+### 테스트 결과
+- `./gradlew test`: 309개 중 292개 PASS, 17개 SKIP(opt-in: PostgreSQL 3개, 브라우저 14개), 실패 0
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 16개 PASS(게시판 글쓰기·답글·삭제 모바일·데스크톱 추가)
+- 실제 PostgreSQL 마이그레이션(`PostgresFlywayMigrationTest`): 3개 PASS(V9 인덱스 확인 추가)
+
+### 남은 일·미확인
+- 3단계: 댓글·대댓글, 삭제된 댓글 표시(SHOW_TEXT·HIDE), 댓글 감사
+- 개발 서버(실제 PostgreSQL)에서 게시판 화면을 사람이 직접 확인하지 않음(헤드리스 브라우저 스크린샷은 이 PC에 한글 글꼴이 없어 한글이 네모로 보임)
+- 목록 화면 쿼리 수를 `AclQueryCountTest`처럼 고정하는 테스트는 아직 없음
+- 글 내용은 일반 텍스트만(에디터·첨부는 별도 작업)

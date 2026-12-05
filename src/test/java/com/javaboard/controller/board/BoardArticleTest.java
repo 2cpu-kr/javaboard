@@ -1,0 +1,333 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardGroup;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclPolicy;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.board.BoardGroupRepository;
+import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.support.WebIntegrationTest;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The public boards: reading as the board's permissions allow, writing, replies threaded under their parent, notices,
+ * views counted once per session, search and paging, the home page's recent posts, and what is left of a post when its
+ * author is purged.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class BoardArticleTest extends WebIntegrationTest {
+
+    private static final String PASSWORD = "Article!pass1";
+    private static final Pattern POST_ID = Pattern.compile("/boards/[a-z_]+/(\\d+)$");
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private BoardGroupRepository groupRepository;
+
+    @Autowired
+    private BoardRepository boardRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    private Board free;
+    private Board paging;
+
+    @BeforeAll
+    void seed() {
+        var hash = passwordEncoder.encode(PASSWORD);
+        transactionTemplate.executeWithoutResult(status -> {
+            for (var name : Map.of("art-writer", "글쓴이", "art-other", "다른회원", "art-manager", "게시판지기",
+                    "art-leaver", "떠날회원").entrySet()) {
+                entityManager.persist(new UserProfile(userRepository.save(new User(name.getKey(), hash)), name.getValue()));
+            }
+        });
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(new User("art-admin", hash)), AdminRole.ADMIN)));
+
+        var group = groupRepository.save(new BoardGroup("art_group", "글 그룹", 0, true));
+        allow("BOARD_GROUP", group.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
+        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
+            allow("BOARD_GROUP", group.getId(), permission, AclSubjectType.MEMBERS, "*");
+        }
+        free = board(group, "art_free", "글 자유", true);
+        paging = board(group, "art_paging", "글 페이지", true);
+        var secret = board(group, "art_secret", "글 비밀", true);
+        allow("BOARD", secret.getId(), AclPermission.READ, AclSubjectType.USER,
+                String.valueOf(userRepository.findByUsername("art-manager").orElseThrow().getId()));
+        board(group, "art_closed", "글 닫힘", false);
+        // The free board has rules of its own: the same as the group's, and only art-manager manages it.
+        allow("BOARD", free.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
+        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
+            allow("BOARD", free.getId(), permission, AclSubjectType.MEMBERS, "*");
+        }
+        allow("BOARD", free.getId(), AclPermission.MANAGE, AclSubjectType.USER,
+                String.valueOf(userRepository.findByUsername("art-manager").orElseThrow().getId()));
+    }
+
+    private Board board(BoardGroup group, String code, String name, boolean active) {
+        return boardRepository.save(new Board(group, code,
+                new BoardSettings(name, null, 5, DeletedCommentDisplay.SHOW_TEXT, 0, active)));
+    }
+
+    private void allow(String type, Long id, AclPermission permission, AclSubjectType subject, String key) {
+        aclPolicyRepository.save(AclPolicy.allow(type, String.valueOf(id), permission, subject, key));
+    }
+
+    private HttpClient member(String username) throws Exception {
+        var client = browser();
+        loginMember(client, username, PASSWORD);
+        return client;
+    }
+
+    private long write(HttpClient client, Board board, String title, String content) throws Exception {
+        return write(client, board, title, content, false);
+    }
+
+    private long write(HttpClient client, Board board, String title, String content, boolean notice) throws Exception {
+        var path = "/boards/" + board.getCode() + "/write";
+        var response = submitForm(client, path, path, fields(title, content, notice));
+        return postId(response);
+    }
+
+    private long reply(HttpClient client, Board board, long parent, String title) throws Exception {
+        var path = "/boards/" + board.getCode() + "/" + parent + "/reply";
+        return postId(submitForm(client, path, path, fields(title, "답글 내용", false)));
+    }
+
+    private static Map<String, String> fields(String title, String content, boolean notice) {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("title", title);
+        fields.put("content", content);
+        if (notice) {
+            fields.put("notice", "true");
+        }
+        return fields;
+    }
+
+    private static long postId(HttpResponse<String> response) {
+        var matcher = POST_ID.matcher(location(response));
+        assertThat(matcher.find()).as(location(response)).isTrue();
+        return Long.parseLong(matcher.group(1));
+    }
+
+    private String page(HttpClient client, String path) throws Exception {
+        var response = get(client, path);
+        assertThat(response.statusCode()).as(path + "\n" + response.body()).isEqualTo(200);
+        return response.body();
+    }
+
+    @Test
+    void membersWriteEditAndDeleteTheirOwnPosts() throws Exception {
+        var visitor = browser();
+        assertThat(page(visitor, "/boards/art_free")).contains("글 자유", "글 그룹").doesNotContain("class=\"write-link");
+        assertThat(location(get(visitor, "/boards/art_free/write"))).isEqualTo("/login");
+
+        var writer = member("art-writer");
+        assertThat(page(writer, "/boards/art_free")).contains("class=\"write-link");
+        var empty = submitForm(writer, "/boards/art_free/write", "/boards/art_free/write", fields(" ", "", false));
+        assertThat(empty.statusCode()).isEqualTo(200);
+        assertThat(empty.body()).contains("제목을 입력하세요.", "내용을 입력하세요.");
+
+        long id = write(writer, free, "  첫 글  ", "<script>alert(1)</script>\n둘째 줄");
+        var view = page(visitor, "/boards/art_free/" + id);
+        assertThat(view).contains("첫 글", "글쓴이", "&lt;script&gt;alert(1)&lt;/script&gt;\n둘째 줄")
+                .doesNotContain("<script>alert(1)").doesNotContain("class=\"edit-link");
+        var audit = lastAudit("ARTICLE_CREATE");
+        assertThat(audit).containsEntry("target_id", String.valueOf(id)).containsEntry("target_type", "ARTICLE")
+                .containsEntry("admin_user_id", null);
+        assertThat(audit.get("detail").toString()).contains("username=art-writer", "board=art_free");
+
+        var other = member("art-other");
+        assertThat(page(other, "/boards/art_free/" + id)).doesNotContain("class=\"edit-link", "class=\"delete-button");
+        var refused = get(other, "/boards/art_free/" + id + "/edit");
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(refused.body()).contains("직접 쓴 글만 수정할 수 있습니다.");
+
+        assertThat(page(writer, "/boards/art_free/" + id)).contains("class=\"edit-link", "class=\"delete-button");
+        var edit = "/boards/art_free/" + id + "/edit";
+        assertThat(page(writer, edit)).contains("value=\"첫 글\"", "글 수정");
+        assertThat(location(submitForm(writer, edit, edit, fields("고친 글", "고친 내용", false)))).endsWith("/" + id);
+        assertThat(page(visitor, "/boards/art_free/" + id)).contains("고친 글", "고친 내용");
+        assertThat(lastAudit("ARTICLE_UPDATE")).containsEntry("target_id", String.valueOf(id));
+
+        var deleted = submitForm(writer, "/boards/art_free/" + id, "/boards/art_free/" + id + "/delete", Map.of());
+        assertThat(location(deleted)).isEqualTo("/boards/art_free?deleted");
+        assertThat(get(visitor, "/boards/art_free/" + id).statusCode()).isEqualTo(404);
+        assertThat(lastAudit("ARTICLE_DELETE").get("detail").toString()).doesNotContain("moderated");
+    }
+
+    @Test
+    void repliesSitUnderTheirParentAndKeepItFromBeingDeleted() throws Exception {
+        var writer = member("art-writer");
+        var other = member("art-other");
+        long first = write(writer, free, "스레드 원글", "원글");
+        long second = write(writer, free, "나중 글", "나중");
+        assertThat(page(other, "/boards/art_free/" + first + "/reply")).contains("value=\"Re: 스레드 원글\"", "원글: ");
+        long reply = reply(other, free, first, "첫 답글");
+        long nested = reply(writer, free, reply, "답글의 답글");
+        long secondReply = reply(other, free, first, "둘째 답글");
+        assertThat(lastAudit("ARTICLE_REPLY").get("detail").toString()).contains("parent=" + first);
+
+        assertThat(page(other, "/boards/art_free")).containsSubsequence("나중 글", "스레드 원글", "첫 답글", "답글의 답글", "둘째 답글");
+        assertThat(jdbcTemplate.queryForList("SELECT reply_path FROM articles WHERE thread_no = ? ORDER BY reply_path",
+                String.class, -first)).containsExactly("", "00", "0000", "01");
+        assertThat(page(other, "/boards/art_free/" + nested)).contains("답글의 답글", "class=\"previous-link", "class=\"next-link");
+
+        var refused = submitForm(writer, "/boards/art_free/" + first, "/boards/art_free/" + first + "/delete", Map.of());
+        assertThat(refused.statusCode()).isEqualTo(409);
+        assertThat(refused.body()).contains("답글이 달린 글은 삭제할 수 없습니다.");
+        assertThat(location(submitForm(other, "/boards/art_free/" + secondReply,
+                "/boards/art_free/" + secondReply + "/delete", Map.of()))).isEqualTo("/boards/art_free?deleted");
+        assertThat(second).isPositive();
+    }
+
+    @Test
+    void boardManagersPostNoticesAndRemoveOthersPosts() throws Exception {
+        var manager = member("art-manager");
+        var writer = member("art-writer");
+        assertThat(page(manager, "/boards/art_free/write")).contains("name=\"notice\"");
+        assertThat(page(writer, "/boards/art_free/write")).doesNotContain("name=\"notice\"");
+
+        long notice = write(manager, free, "필독 공지", "공지 내용", true);
+        long ignored = write(writer, free, "공지인 척", "회원 글", true);
+        assertThat(jdbcTemplate.queryForObject("SELECT is_notice FROM articles WHERE id = ?", Boolean.class, ignored)).isFalse();
+        var list = page(writer, "/boards/art_free");
+        assertThat(list).containsSubsequence("notice-row", "필독 공지", "공지인 척");
+        assertThat(list.split("필독 공지", -1)).as("listed once, above the posts").hasSize(2);
+
+        var view = "/boards/art_free/" + ignored;
+        assertThat(page(manager, view)).contains("class=\"delete-button", "공지로");
+        assertThat(location(submitForm(manager, view, view + "/notice", Map.of("notice", "true")))).isEqualTo(view);
+        assertThat(lastAudit("ARTICLE_NOTICE").get("detail").toString()).contains("notice=true");
+        assertThat(location(submitForm(manager, view, view + "/notice", Map.of("notice", "false")))).isEqualTo(view);
+
+        assertThat(location(submitForm(manager, view, view + "/delete", Map.of()))).isEqualTo("/boards/art_free?deleted");
+        var audit = lastAudit("ARTICLE_DELETE");
+        assertThat(audit).containsEntry("target_id", String.valueOf(ignored));
+        assertThat(audit.get("detail").toString()).contains("username=art-manager", "moderated=true");
+
+        assertThat(get(writer, "/boards/art_free/" + notice + "/notice").statusCode()).isNotEqualTo(200);
+        var refused = submitForm(writer, "/boards/art_free/" + notice, "/boards/art_free/" + notice + "/notice", Map.of("notice", "false"));
+        assertThat(refused.statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void viewsCountOncePerSession() throws Exception {
+        long id = write(member("art-writer"), free, "조회 글", "조회");
+        var reader = browser();
+        page(reader, "/boards/art_free/" + id);
+        page(reader, "/boards/art_free/" + id);
+        assertThat(jdbcTemplate.queryForObject("SELECT view_count FROM articles WHERE id = ?", Integer.class, id)).isEqualTo(1);
+        assertThat(page(browser(), "/boards/art_free/" + id)).containsPattern("class=\"article-views[^\"]*\">2<");
+    }
+
+    @Test
+    void listsArePagedAndSearchable() throws Exception {
+        var writer = member("art-writer");
+        for (int i = 1; i <= 6; i++) {
+            write(writer, paging, (i % 2 == 0 ? "고양이 " : "강아지 ") + i, i == 3 ? "본문에 고양이" : "본문");
+        }
+        write(member("art-other"), paging, "다른 사람 글", "본문");
+
+        var first = page(writer, "/boards/art_paging");
+        assertThat(first).contains("전체 <strong class=\"text-slate-800\">7</strong>건", "다른 사람 글", "aria-current=\"page\"");
+        assertThat(first.split("class=\"article-row", -1)).hasSize(6);
+        var second = page(writer, "/boards/art_paging?page=2");
+        assertThat(second.split("class=\"article-row", -1)).hasSize(3);
+        assertThat(second).contains("강아지 1");
+        assertThat(page(writer, "/boards/art_paging?page=99")).as("past the end shows the last page").contains("강아지 1");
+
+        var title = page(writer, "/boards/art_paging?field=TITLE&q=%EA%B3%A0%EC%96%91%EC%9D%B4");
+        assertThat(title).contains("검색 결과 <span>3</span>건", "고양이 2", "고양이 4", "고양이 6").doesNotContain("강아지 3");
+        var both = page(writer, "/boards/art_paging?field=TITLE_CONTENT&q=%EA%B3%A0%EC%96%91%EC%9D%B4");
+        assertThat(both).contains("검색 결과 <span>4</span>건", "강아지 3");
+        assertThat(both).contains("field=TITLE_CONTENT&amp;q=%EA%B3%A0%EC%96%91%EC%9D%B4");
+        var author = page(writer, "/boards/art_paging?field=AUTHOR&q=%EB%8B%A4%EB%A5%B8%ED%9A%8C%EC%9B%90");
+        assertThat(author).contains("검색 결과 <span>1</span>건", "다른 사람 글");
+        assertThat(page(writer, "/boards/art_paging?field=TITLE&q=100%25")).contains("검색된 글이 없습니다.");
+    }
+
+    @Test
+    void boardsOpenOnlyToThoseAllowedToReadThem() throws Exception {
+        var visitor = browser();
+        var secret = get(visitor, "/boards/art_secret");
+        assertThat(secret.statusCode()).isEqualTo(403);
+        assertThat(secret.body()).contains("이 게시판의 글을 볼 권한이 없습니다.", "href=\"/login\"");
+        assertThat(get(member("art-writer"), "/boards/art_secret").statusCode()).isEqualTo(403);
+        assertThat(page(member("art-manager"), "/boards/art_secret")).contains("글 비밀");
+        assertThat(get(visitor, "/boards/art_closed").statusCode()).isEqualTo(404);
+        assertThat(get(visitor, "/boards/nothing_here").statusCode()).isEqualTo(404);
+        assertThat(get(visitor, "/boards/art_free/abc").statusCode()).isEqualTo(404);
+
+        var home = page(visitor, "/");
+        assertThat(home).contains("id=\"board-menu\"", "href=\"/boards/art_free\"").doesNotContain("href=\"/boards/art_secret\"",
+                "href=\"/boards/art_closed\"");
+        assertThat(page(visitor, "/boards/art_free")).contains("class=\"board-tabs", "글 페이지");
+
+        var admin = browser();
+        login(admin, "art-admin", PASSWORD);
+        assertThat(get(admin, "/boards/art_free/write").statusCode()).as("administrators do not post as members").isEqualTo(403);
+    }
+
+    @Test
+    void theHomePageListsTheNewestPostsOfReadableBoards() throws Exception {
+        long id = write(member("art-writer"), free, "홈에 보일 글", "홈");
+        var home = page(browser(), "/");
+        assertThat(home).contains("class=\"recent-list", "홈에 보일 글", "href=\"/boards/art_free/" + id + "\"",
+                "class=\"board-widget", "글 그룹");
+    }
+
+    @Test
+    void postsOfAPurgedMemberStayWithoutTheirName() throws Exception {
+        long id = write(member("art-leaver"), free, "떠난 사람의 글", "남는 글");
+        assertThat(page(browser(), "/boards/art_free/" + id)).contains("떠날회원");
+        var leaver = userRepository.findByUsername("art-leaver").orElseThrow();
+        leaver.setStatus(MemberStatus.WITHDRAWN);
+        userRepository.save(leaver);
+        assertThat(page(browser(), "/boards/art_free/" + id)).contains("탈퇴한 회원").doesNotContain("떠날회원");
+
+        assertThat(sendJson("DELETE", "/api/admin/withdrawn-members/" + leaver.getId(), "art-admin", PASSWORD, "")
+                .statusCode()).isEqualTo(204);
+        assertThat(jdbcTemplate.queryForObject("SELECT author_id FROM articles WHERE id = ?", Long.class, id)).isNull();
+        assertThat(page(browser(), "/boards/art_free/" + id)).contains("떠난 사람의 글", "탈퇴한 회원");
+
+        var refused = sendJson("DELETE", "/api/admin/boards/" + free.getId(), "art-admin", PASSWORD, "");
+        assertProblem(refused, 409, "/api/admin/boards/" + free.getId(),
+                "글이 있는 게시판은 삭제할 수 없습니다. 게시판을 비활성으로 바꾸면 화면에서 숨길 수 있습니다.");
+    }
+}

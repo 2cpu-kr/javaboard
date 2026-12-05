@@ -1,0 +1,116 @@
+package com.javaboard.service.board;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.board.Article;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ReplyPath;
+import com.javaboard.domain.member.User;
+import com.javaboard.dto.board.ArticleForm;
+import com.javaboard.dto.board.BoardPermissions;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.service.audit.AuditRecorder;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Writing on boards: new posts, replies, edits, deletions and notices. The caller has checked the board permission
+ * for the action ({@link BoardAccess}); this checks what depends on the post (only its author edits it, its author or
+ * a board manager deletes it, a post with replies stays). Every change is audited in the same transaction with the
+ * member as actor.
+ */
+@Service
+public class ArticleService {
+
+    private final ArticleRepository articles;
+    private final ArticleQueryService query;
+    private final UserRepository users;
+    private final AuditRecorder auditRecorder;
+
+    public ArticleService(ArticleRepository articles, ArticleQueryService query, UserRepository users,
+                          AuditRecorder auditRecorder) {
+        this.articles = articles;
+        this.query = query;
+        this.users = users;
+        this.auditRecorder = auditRecorder;
+    }
+
+    /** A new thread; {@code notice} is kept only for a board manager. Returns the post's id. */
+    @Transactional
+    public Long write(Board board, Long authorId, ArticleForm form, BoardPermissions permissions) {
+        var author = member(authorId);
+        var article = articles.saveAndFlush(Article.post(board, author, form.getTitle(), form.getContent(),
+                form.isNotice() && permissions.manage()));
+        article.startThread();
+        auditRecorder.recordContentAction(AuditAction.ARTICLE_CREATE, author, article.getId(), detail(board, article));
+        return article.getId();
+    }
+
+    /** A reply right under its parent's other replies; the thread is locked while its place is picked. */
+    @Transactional
+    public Long reply(Board board, Long parentId, Long authorId, ArticleForm form, BoardPermissions permissions) {
+        var parent = query.find(board, parentId);
+        BoardAccess.require(ArticleQueryService.canReply(parent, permissions), "이 글에는 답글을 쓸 수 없습니다.");
+        articles.lockThread(parent.getThreadNo());
+        var path = ReplyPath.nextChild(parent.getReplyPath(), articles.findReplyPaths(parent.getThreadNo()))
+                .orElseThrow(() -> new BusinessException(HttpStatus.CONFLICT, "더 이상 답글을 달 수 없는 글입니다."));
+        var author = member(authorId);
+        var reply = articles.save(Article.reply(parent, author, form.getTitle(), form.getContent(), path));
+        auditRecorder.recordContentAction(AuditAction.ARTICLE_REPLY, author, reply.getId(),
+                "board=" + board.getCode() + ", parent=" + parentId);
+        return reply.getId();
+    }
+
+    /** Only the author edits a post; a board manager may also change whether a first post is a notice. */
+    @Transactional
+    public void edit(Board board, Long id, Long editorId, ArticleForm form, BoardPermissions permissions) {
+        var article = query.find(board, id);
+        BoardAccess.require(article.isWrittenBy(editorId), "직접 쓴 글만 수정할 수 있습니다.");
+        article.edit(form.getTitle(), form.getContent());
+        if (permissions.manage()) {
+            article.markNotice(form.isNotice());
+        }
+        auditRecorder.recordContentAction(AuditAction.ARTICLE_UPDATE, member(editorId), id, detail(board, article));
+    }
+
+    /** The author or a board manager deletes a post that has no replies. */
+    @Transactional
+    public void delete(Board board, Long id, Long memberId, BoardPermissions permissions) {
+        var article = query.find(board, id);
+        boolean own = article.isWrittenBy(memberId);
+        BoardAccess.require(own || permissions.manage(), "직접 쓴 글만 삭제할 수 있습니다.");
+        if (articles.existsByThreadNoAndReplyPathStartingWithAndIdNot(article.getThreadNo(), article.getReplyPath(), id)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "답글이 달린 글은 삭제할 수 없습니다.");
+        }
+        articles.delete(article);
+        auditRecorder.recordContentAction(AuditAction.ARTICLE_DELETE, member(memberId), id,
+                "board=" + board.getCode() + (own ? "" : ", moderated=true"));
+    }
+
+    /** A board manager marks a first post as a notice, or no longer. */
+    @Transactional
+    public void markNotice(Board board, Long id, Long managerId, boolean notice, BoardPermissions permissions) {
+        BoardAccess.require(permissions.manage(), "공지를 정할 권한이 없습니다.");
+        var article = query.find(board, id);
+        BoardAccess.require(article.isFirstPost(), "답글은 공지로 정할 수 없습니다.");
+        article.markNotice(notice);
+        auditRecorder.recordContentAction(AuditAction.ARTICLE_NOTICE, member(managerId), id,
+                "board=" + board.getCode() + ", notice=" + notice);
+    }
+
+    /** Counts a reading (the caller counts each post once per session); does not touch the post's change time. */
+    @Transactional
+    public void countView(Long id) {
+        articles.incrementViews(id);
+    }
+
+    private User member(Long id) {
+        return users.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.FORBIDDEN, "회원만 글을 쓸 수 있습니다."));
+    }
+
+    private static String detail(Board board, Article article) {
+        return "board=" + board.getCode() + (article.isNotice() ? ", notice=true" : "");
+    }
+}

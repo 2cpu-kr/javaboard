@@ -45,7 +45,7 @@ class HomeScreensBrowserTest extends BrowserTestSupport {
         var content = page.locator("#content").boundingBox();
         var sidebar = page.locator("#site-sidebar").boundingBox();
         assertThat(sidebar.y + sidebar.height).as("login card above the content").isLessThanOrEqualTo(content.y);
-        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")).isTrue();
+        expectNoSidewaysScroll("home-mobile");
 
         // Visitors have nothing to fold: no hamburger, only the logo.
         assertThat(page.locator("#menu-toggle, #mobile-menu")).hasCount(0);

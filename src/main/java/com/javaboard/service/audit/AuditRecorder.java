@@ -63,6 +63,15 @@ public class AuditRecorder {
         save(member, null, action, String.valueOf(member.getId()), detail);
     }
 
+    /**
+     * Records what a member did to something they wrote or manage (a board post, a comment) in the caller's
+     * transaction: the member is the actor, {@code targetId} the content; there is no administrator.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordContentAction(AuditAction action, User member, Long targetId, String detail) {
+        save(member, null, action, String.valueOf(targetId), detail);
+    }
+
     private void save(User actor, AdminUser admin, AuditAction action, String targetId, String extraDetail) {
         var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
                 ? attributes.getRequest() : null;

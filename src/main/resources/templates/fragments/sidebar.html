@@ -2,9 +2,10 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
 <!--/* The right-hand sidebar of layouts/default.html: a login card for visitors, a profile card once signed in
-       (siteMember from SiteLayoutAdvice). On small screens it comes first, above the page content. The SNS buttons are
+       (siteMember from SiteLayoutAdvice), and on wide screens the boards the visitor may read (siteBoards; phones reach
+       them from the home page and each board's tabs). On small screens it comes first, above the page content. The SNS buttons are
        on the login and sign-up pages, not in the card. */-->
-<aside th:fragment="sidebar" id="site-sidebar" aria-label="로그인 및 내 정보" class="space-y-4">
+<aside th:fragment="sidebar" id="site-sidebar" aria-label="로그인, 내 정보와 게시판" class="space-y-4">
     <section th:if="${siteMember == null}" id="login-card" class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
         <a th:href="@{/login}"
            class="block w-full rounded-lg bg-indigo-600 px-4 py-3 text-center text-base font-bold text-white hover:bg-indigo-500">로그인</a>
@@ -41,6 +42,19 @@
             </form>
         </div>
     </section>
+
+    <nav th:if="${!#lists.isEmpty(siteBoards)}" id="board-menu" aria-label="게시판"
+         class="hidden rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 lg:block">
+        <div th:each="group, state : ${siteBoards}" th:classappend="${!state.first} ? 'mt-4'">
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-400" th:text="${group.groupName}">그룹</p>
+            <ul class="mt-1.5 space-y-0.5">
+                <li th:each="item : ${group.boards}">
+                    <a th:href="@{/boards/{code}(code=${item.code})}" th:text="${item.name}"
+                       class="block rounded-md px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50 hover:text-indigo-700">게시판</a>
+                </li>
+            </ul>
+        </div>
+    </nav>
 </aside>
 </body>
 </html>

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,6 +56,32 @@ public class MemberAclService {
     public boolean hasPermission(Authentication authentication, String resourceType, String resourceKey,
                                  AclPermission permission) {
         return allowedKeys(authentication, resourceType, List.of(resourceKey), permission).contains(resourceKey);
+    }
+
+    /**
+     * Everything the request may do on one resource (e.g. which buttons a board page shows): one rules query per
+     * inheritance level for all of its kind's permissions, instead of one check per permission.
+     */
+    @Transactional(readOnly = true)
+    public Set<AclPermission> permissionsOn(Authentication authentication, String resourceType, String resourceKey) {
+        var type = resourceTypes.find(resourceType)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown ACL resource type: " + resourceType));
+        var subjects = subjectsOf(authentication);
+        var resource = new AclResourceRef(resourceType, resourceKey);
+        for (int depth = 0; resource != null && depth < MAX_DEPTH; depth++) {
+            var own = rules.findByResourceTypeAndResourceKey(resource.type(), resource.key());
+            if (!own.isEmpty()) {
+                var granted = EnumSet.noneOf(AclPermission.class);
+                for (var permission : type.permissions()) {
+                    if (AclDecision.allows(own.stream().filter(rule -> rule.getAction() == permission).toList(), subjects)) {
+                        granted.add(permission);
+                    }
+                }
+                return granted;
+            }
+            resource = resourceTypes.parentsOf(List.of(resource)).get(resource);
+        }
+        return Set.of();
     }
 
     /**

@@ -49,6 +49,11 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.BOARD_CREATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_UPDATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_DELETE, "bg-pink-50 text-pink-700 ring-pink-200");
+        CLASSES.put(AuditAction.ARTICLE_CREATE, "bg-green-50 text-green-700 ring-green-200");
+        CLASSES.put(AuditAction.ARTICLE_REPLY, "bg-green-50 text-green-700 ring-green-200");
+        CLASSES.put(AuditAction.ARTICLE_UPDATE, "bg-blue-50 text-blue-700 ring-blue-200");
+        CLASSES.put(AuditAction.ARTICLE_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");
+        CLASSES.put(AuditAction.ARTICLE_NOTICE, "bg-amber-50 text-amber-700 ring-amber-200");
     }
 
     /** Classes for a stored action name; names that are no longer (or not yet) known get a neutral color. */

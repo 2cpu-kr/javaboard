@@ -1,0 +1,122 @@
+package com.javaboard.domain.board;
+
+import com.javaboard.domain.member.User;
+import jakarta.persistence.*;
+import java.time.Instant;
+
+/**
+ * A post on a {@link Board} ({@code articles}), or a reply to one. Posts of one thread share {@code thread_no} (the
+ * negated id of its first post) and are ordered by {@code reply_path} ({@link ReplyPath}); a board's list is ordered
+ * by both, ascending. The author is {@code null} once the member is purged.
+ */
+@Entity
+@Table(name = "articles")
+public class Article {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "board_id", nullable = false)
+    private Board board;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id")
+    private User author;
+
+    @Column(name = "thread_no", nullable = false)
+    private Long threadNo;
+
+    @Column(name = "reply_path", nullable = false, length = 20)
+    private String replyPath = ReplyPath.ROOT;
+
+    @Column(name = "is_notice", nullable = false)
+    private Boolean notice = false;
+
+    @Column(nullable = false, length = 200)
+    private String title;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String content;
+
+    @Column(name = "view_count", nullable = false)
+    private Integer viewCount = 0;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected Article() {
+    }
+
+    /** A first post. Its thread number is the negated id, known only once saved: see {@link #startThread()}. */
+    public static Article post(Board board, User author, String title, String content, boolean notice) {
+        var article = new Article(board, author, title, content);
+        article.threadNo = 0L;
+        article.notice = notice;
+        return article;
+    }
+
+    /** A reply placed at {@code replyPath} in the thread of {@code parent}. */
+    public static Article reply(Article parent, User author, String title, String content, String replyPath) {
+        var article = new Article(parent.board, author, title, content);
+        article.threadNo = parent.threadNo;
+        article.replyPath = replyPath;
+        return article;
+    }
+
+    private Article(Board board, User author, String title, String content) {
+        this.board = board;
+        this.author = author;
+        this.title = title;
+        this.content = content;
+    }
+
+    /** Gives a saved first post its thread number. */
+    public void startThread() {
+        threadNo = -id;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = updatedAt = Instant.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public void edit(String title, String content) {
+        this.title = title;
+        this.content = content;
+    }
+
+    public void markNotice(boolean notice) {
+        this.notice = notice && isFirstPost();
+    }
+
+    public boolean isFirstPost() {
+        return ReplyPath.ROOT.equals(replyPath);
+    }
+
+    public boolean isWrittenBy(Long userId) {
+        return author != null && author.getId().equals(userId);
+    }
+
+    public Long getId() { return id; }
+    public Board getBoard() { return board; }
+    public User getAuthor() { return author; }
+    public Long getThreadNo() { return threadNo; }
+    public String getReplyPath() { return replyPath; }
+    public int getDepth() { return ReplyPath.depth(replyPath); }
+    public boolean isNotice() { return Boolean.TRUE.equals(notice); }
+    public String getTitle() { return title; }
+    public String getContent() { return content; }
+    public int getViewCount() { return viewCount; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+}

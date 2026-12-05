@@ -66,6 +66,12 @@ public abstract class BrowserTestSupport extends WebIntegrationTest {
         page.screenshot(new Page.ScreenshotOptions().setPath(SCREENSHOTS.resolve(name + ".png")).setFullPage(true));
     }
 
+    /** The page fits the screen's width: nothing scrolls sideways. */
+    protected void expectNoSidewaysScroll(String name) {
+        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
+                .as(name + ": no horizontal scroll").isTrue();
+    }
+
     @AfterEach
     void closePageAndCheckTheConsole() {
         if (context != null) {

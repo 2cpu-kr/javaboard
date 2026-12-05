@@ -1,0 +1,90 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.controller.site.SitePage;
+import com.javaboard.dto.board.ArticleSearch;
+import com.javaboard.dto.board.BoardSummary;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.board.ArticleQueryService;
+import com.javaboard.service.board.ArticleService;
+import com.javaboard.service.board.BoardAccess;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.LinkedHashSet;
+
+/**
+ * A board's list ({@code /boards/<code>}, with paging and search) and its posts ({@code /boards/<code>/<id>}), open
+ * to whoever may READ the board. A post's views are counted once per session.
+ */
+@SitePage
+public class BoardReadController {
+
+    static final String VIEWED = BoardReadController.class.getName() + ".viewed";
+    private static final int VIEWED_KEPT = 300;
+
+    private final BoardAccess access;
+    private final ArticleQueryService articles;
+    private final ArticleService articleService;
+
+    public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService) {
+        this.access = access;
+        this.articles = articles;
+        this.articleService = articleService;
+    }
+
+    @GetMapping("/boards/{code}")
+    public String list(@PathVariable String code, @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(required = false) ArticleSearch.Field field, @RequestParam(required = false) String q,
+                       Authentication authentication, Model model) {
+        var board = access.open(code);
+        var permissions = access.permissions(authentication, board);
+        BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        var search = new ArticleSearch(field, q);
+        model.addAttribute("board", BoardSummary.of(board));
+        model.addAttribute("permissions", permissions);
+        model.addAttribute("list", articles.list(board, page, search));
+        model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
+        return "board/list";
+    }
+
+    @GetMapping("/boards/{code}/{id}")
+    public String view(@PathVariable String code, @PathVariable Long id, @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(required = false) ArticleSearch.Field field, @RequestParam(required = false) String q,
+                       @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication,
+                       HttpSession session, Model model) {
+        var board = access.open(code);
+        var permissions = access.permissions(authentication, board);
+        BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        articles.find(board, id);
+        if (firstViewInSession(session, id)) {
+            articleService.countView(id);
+        }
+        model.addAttribute("board", BoardSummary.of(board));
+        model.addAttribute("permissions", permissions);
+        model.addAttribute("article", articles.view(board, id, BoardPages.memberId(principal), permissions));
+        model.addAttribute("search", new ArticleSearch(field, q));
+        model.addAttribute("page", Math.max(page, 1));
+        model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
+        return "board/view";
+    }
+
+    /** Remembers the post in the session (the last few hundred), so reloading it does not count again. */
+    @SuppressWarnings("unchecked")
+    private static boolean firstViewInSession(HttpSession session, Long id) {
+        var viewed = session.getAttribute(VIEWED) instanceof LinkedHashSet<?> set ? (LinkedHashSet<Long>) set : new LinkedHashSet<Long>();
+        if (!viewed.add(id)) {
+            return false;
+        }
+        if (viewed.size() > VIEWED_KEPT) {
+            viewed.remove(viewed.iterator().next());
+        }
+        // Set again so the session store saves the change.
+        session.setAttribute(VIEWED, viewed);
+        return true;
+    }
+}

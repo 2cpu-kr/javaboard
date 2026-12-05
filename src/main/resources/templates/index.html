@@ -5,33 +5,52 @@
     <title>Javaboard</title>
 </head>
 <body>
-<!--/* The home page's content only; the frame comes from layouts/default.html. Boards are not built yet, so the
-       recent posts list and the board widgets are placeholders with empty states. */-->
+<!--/* The home page's content only; the frame comes from layouts/default.html. The newest posts of every board the
+       visitor may read, then each board group with a widget per board (BoardHomeService). */-->
 <main id="content" class="space-y-6">
     <section id="recent-posts" aria-labelledby="recent-posts-title" class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 sm:p-6">
-        <div class="flex items-center justify-between">
-            <h2 id="recent-posts-title" class="text-lg font-bold text-slate-900">최근 게시글</h2>
-            <span class="text-sm text-slate-400">전체 보기 (준비 중)</span>
-        </div>
-        <div class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center">
+        <h2 id="recent-posts-title" class="text-lg font-bold text-slate-900">최근 게시글</h2>
+        <ul th:unless="${#lists.isEmpty(home.recent)}" class="recent-list mt-3 divide-y divide-slate-100">
+            <li th:each="recent : ${home.recent}">
+                <a th:href="@{/boards/{code}/{id}(code=${recent.boardCode},id=${recent.article.id})}"
+                   class="flex items-center gap-2 py-2.5 hover:text-indigo-700">
+                    <span class="shrink-0 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700" th:text="${recent.boardName}">게시판</span>
+                    <span class="min-w-0 flex-1 truncate text-slate-800" th:text="${recent.article.title}">제목</span>
+                    <span th:if="${recent.article.fresh}" class="shrink-0 rounded bg-rose-500 px-1 text-[0.6rem] font-bold leading-4 text-white" title="새 글">N</span>
+                    <span class="hidden shrink-0 text-sm text-slate-500 sm:inline" th:text="${recent.article.author}">글쓴이</span>
+                    <span class="shrink-0 text-xs tabular-nums text-slate-400" th:text="${recent.article.date}">날짜</span>
+                </a>
+            </li>
+        </ul>
+        <div th:if="${#lists.isEmpty(home.recent)}" class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center">
             <p class="font-medium text-slate-700">아직 게시글이 없습니다.</p>
-            <p class="mt-1 text-sm text-slate-500">게시판이 열리면 최근 글이 여기에 표시됩니다.</p>
+            <p class="mt-1 text-sm text-slate-500">새 글이 올라오면 여기에 표시됩니다.</p>
         </div>
     </section>
 
-    <section id="board-widgets" aria-label="게시판별 최근 글" class="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <article th:each="board : ${ {'공지사항', '자유게시판', '질문과 답변', '자료실'} }"
-                 class="board-widget rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <h3 class="font-semibold text-slate-900" th:text="${board}">게시판</h3>
-                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">준비 중</span>
-            </div>
-            <ul class="mt-3 space-y-2" aria-hidden="true">
-                <li class="h-3 w-11/12 rounded bg-slate-100"></li>
-                <li class="h-3 w-4/5 rounded bg-slate-100"></li>
-                <li class="h-3 w-2/3 rounded bg-slate-100"></li>
-            </ul>
-        </article>
+    <section th:each="group : ${home.groups}" class="board-group space-y-3" th:aria-label="${group.groupName}">
+        <h2 class="px-1 text-base font-bold text-slate-700" th:text="${group.groupName}">그룹</h2>
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <article th:each="widget : ${group.widgets}" class="board-widget rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <h3 class="font-semibold text-slate-900">
+                        <a th:href="@{/boards/{code}(code=${widget.board.code})}" class="hover:text-indigo-700" th:text="${widget.board.name}">게시판</a>
+                    </h3>
+                    <a th:href="@{/boards/{code}(code=${widget.board.code})}" class="text-xs text-slate-500 hover:text-indigo-700"
+                       th:attr="aria-label=|${widget.board.name} 더보기|">더보기</a>
+                </div>
+                <ul th:unless="${#lists.isEmpty(widget.articles)}" class="mt-2 space-y-0.5">
+                    <li th:each="row : ${widget.articles}">
+                        <a th:href="@{/boards/{code}/{id}(code=${widget.board.code},id=${row.id})}"
+                           class="flex items-center gap-2 py-1.5 text-sm hover:text-indigo-700">
+                            <span class="min-w-0 flex-1 truncate text-slate-700" th:text="${row.title}">제목</span>
+                            <span class="shrink-0 text-xs tabular-nums text-slate-400" th:text="${row.date}">날짜</span>
+                        </a>
+                    </li>
+                </ul>
+                <p th:if="${#lists.isEmpty(widget.articles)}" class="mt-3 text-sm text-slate-400">아직 글이 없습니다.</p>
+            </article>
+        </div>
     </section>
 </main>
 </body>

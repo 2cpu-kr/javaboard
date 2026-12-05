@@ -6,6 +6,7 @@ import com.javaboard.domain.board.BoardGroup;
 import com.javaboard.dto.board.BoardAdminView;
 import com.javaboard.dto.board.BoardRequest;
 import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.board.BoardGroupRepository;
 import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.service.acl.AclRuleService;
@@ -20,8 +21,8 @@ import java.util.Set;
 
 /**
  * Boards ({@code boards}), on the admin menu {@value #MENU}. The code (the board's address) is fixed once created; a
- * board can move to another group. A new board has no permissions of its own and follows its group's. Deleting a
- * board drops its permissions. Every change is audited in the same transaction.
+ * board can move to another group. A new board has no permissions of its own and follows its group's. A board with
+ * posts cannot be deleted (it can be switched off); deleting one drops its permissions. Every change is audited in the same transaction.
  */
 @Service
 public class BoardAdminService {
@@ -30,14 +31,16 @@ public class BoardAdminService {
 
     private final BoardRepository boards;
     private final BoardGroupRepository groups;
+    private final ArticleRepository articles;
     private final AclRuleService aclRules;
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
 
-    public BoardAdminService(BoardRepository boards, BoardGroupRepository groups, AclRuleService aclRules,
-                             AuditRecorder auditRecorder, DisplayTime displayTime) {
+    public BoardAdminService(BoardRepository boards, BoardGroupRepository groups, ArticleRepository articles,
+                             AclRuleService aclRules, AuditRecorder auditRecorder, DisplayTime displayTime) {
         this.boards = boards;
         this.groups = groups;
+        this.articles = articles;
         this.aclRules = aclRules;
         this.auditRecorder = auditRecorder;
         this.displayTime = displayTime;
@@ -76,6 +79,10 @@ public class BoardAdminService {
     @Transactional
     public void delete(Long id) {
         var board = find(id);
+        if (articles.existsByBoard_Id(id)) {
+            throw new BusinessException(HttpStatus.CONFLICT,
+                    "글이 있는 게시판은 삭제할 수 없습니다. 게시판을 비활성으로 바꾸면 화면에서 숨길 수 있습니다.");
+        }
         aclRules.forget(BoardAcl.board(id));
         boards.delete(board);
         auditRecorder.recordAdminAction(AuditAction.BOARD_DELETE, String.valueOf(id));

@@ -1,0 +1,18 @@
+package com.javaboard.dto.board;
+
+/**
+ * One post as read.
+ *
+ * @param editedAt when it was last changed, or {@code null} if never
+ * @param mine     written by the viewer (who may then edit or delete it)
+ * @param canReply the viewer may answer it (permission, not a notice, not too deep)
+ * @param previous the post before it in the board's list, or {@code null}
+ * @param next     the post after it in the board's list, or {@code null}
+ */
+public record ArticleView(Long id, String title, String content, String author, String writtenAt, String editedAt,
+                          int views, int depth, boolean notice, boolean firstPost, boolean mine, boolean canReply,
+                          Neighbour previous, Neighbour next) {
+
+    public record Neighbour(Long id, String title) {
+    }
+}

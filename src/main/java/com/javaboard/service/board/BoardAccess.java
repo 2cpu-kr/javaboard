@@ -1,0 +1,83 @@
+package com.javaboard.service.board;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.dto.board.BoardMenu;
+import com.javaboard.dto.board.BoardPermissions;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.security.RequestMemo;
+import com.javaboard.service.acl.MemberAclService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+/**
+ * Which boards a visitor sees and what they may do there. Only active boards of active groups are open; what each
+ * visitor may do comes from the member ACL ({@code BOARD}, following {@code BOARD_GROUP}).
+ */
+@Service
+public class BoardAccess {
+
+    private final BoardRepository boards;
+    private final MemberAclService acl;
+
+    public BoardAccess(BoardRepository boards, MemberAclService acl) {
+        this.boards = boards;
+        this.acl = acl;
+    }
+
+    /** The open board with this code; 404 for an unknown, inactive or hidden one. */
+    @Transactional(readOnly = true)
+    public Board open(String code) {
+        return boards.findByCode(code).filter(board -> board.isActive() && board.getGroup().isActive())
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다."));
+    }
+
+    /** Every permission on the board in one ACL lookup. */
+    @Transactional(readOnly = true)
+    public BoardPermissions permissions(Authentication authentication, Board board) {
+        return BoardPermissions.of(acl.permissionsOn(authentication, BoardAcl.BOARD, String.valueOf(board.getId())));
+    }
+
+    /** Refuses (403) what the visitor may not do, with the reason shown on the page. */
+    public static void require(boolean allowed, String message) {
+        if (!allowed) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, message);
+        }
+    }
+
+    /**
+     * The open boards the visitor may read, by group in display order; one ACL lookup for all of them, worked out once
+     * per request (the sidebar and the page both use it).
+     */
+    @Transactional(readOnly = true)
+    public List<BoardMenu> menu(Authentication authentication) {
+        var who = authentication == null ? "-" : authentication.getName();
+        return RequestMemo.get(BoardAccess.class.getName() + ".menu." + who, () -> readableMenu(authentication));
+    }
+
+    private List<BoardMenu> readableMenu(Authentication authentication) {
+        var open = boards.findAllInOrder().stream()
+                .filter(board -> board.isActive() && board.getGroup().isActive()).toList();
+        if (open.isEmpty()) {
+            return List.of();
+        }
+        var readable = acl.allowedKeys(authentication, BoardAcl.BOARD,
+                open.stream().map(board -> String.valueOf(board.getId())).toList(), AclPermission.READ);
+        var groups = new LinkedHashMap<Long, BoardMenu>();
+        for (var board : open) {
+            if (readable.contains(String.valueOf(board.getId()))) {
+                var group = board.getGroup();
+                groups.computeIfAbsent(group.getId(), id -> new BoardMenu(id, group.getName(), new ArrayList<>()))
+                        .boards().add(new BoardMenu.Item(board.getId(), board.getCode(), board.getName()));
+            }
+        }
+        return List.copyOf(groups.values());
+    }
+}

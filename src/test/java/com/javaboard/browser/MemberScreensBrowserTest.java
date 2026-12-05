@@ -153,8 +153,7 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
      */
     private void expectFitsTheScreen(String name) {
         screenshot(name);
-        assertThat((Boolean) page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"))
-                .as(name + ": no horizontal scroll").isTrue();
+        expectNoSidewaysScroll(name);
         var controls = page.locator("main input:visible:not([type=hidden]):not([type=checkbox]), "
                 + "main label:has(input[type=checkbox]):visible, main button:visible, #menu-toggle:visible");
         for (int i = 0; i < controls.count(); i++) {

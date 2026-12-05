@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/default :: layout(~{::title}, ~{}, ~{::main})}">
+<head>
+    <title th:text="${mode.title()} + ' - ' + ${board.name} + ' | Javaboard'">글쓰기 | Javaboard</title>
+</head>
+<body>
+<!--/* The post form, for a new post, a reply (showing what it answers) or an edit. The text is plain: line breaks are
+       kept, HTML is shown as typed. Board managers may make a first post a notice. */-->
+<main id="content" th:with="base=@{/boards/{code}(code=${board.code})},
+        action=${mode.name() == 'WRITE'} ? @{/boards/{code}/write(code=${board.code})}
+            : (${mode.name() == 'REPLY'} ? @{/boards/{code}/{id}/reply(code=${board.code},id=${articleId})}
+            : @{/boards/{code}/{id}/edit(code=${board.code},id=${articleId})}),
+        cancel=${articleId == null} ? ${base} : @{/boards/{code}/{id}(code=${board.code},id=${articleId})}">
+    <section class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="form-title">
+        <header class="border-b border-slate-200 px-4 py-4 sm:px-6">
+            <a th:href="${base}" class="text-xs font-medium text-indigo-600 hover:underline" th:text="${board.name}">게시판</a>
+            <h1 id="form-title" class="mt-1 text-xl font-bold text-slate-900" th:text="${mode.title()}">글쓰기</h1>
+            <p th:if="${parentTitle}" class="mt-1 truncate text-sm text-slate-500">원글: <span th:text="${parentTitle}">원글 제목</span></p>
+        </header>
+        <form th:action="${action}" th:object="${form}" method="post" novalidate class="space-y-5 px-4 py-5 sm:px-6">
+            <p th:replace="~{fragments/form :: requiredNote}"></p>
+            <div th:replace="~{fragments/form :: globalErrors}"></div>
+            <div th:replace="~{fragments/form :: field('title', '제목', 'text', 'off', true, null)}"></div>
+            <div class="space-y-1.5" th:with="hasError=${#fields.hasErrors('content')}">
+                <label for="article-body" class="block text-sm font-medium text-slate-700">내용<span th:replace="~{fragments/form :: requiredMark}"></span></label>
+                <textarea id="article-body" th:field="*{content}" rows="14"
+                          th:attr="aria-required='true', aria-invalid=${hasError}, aria-describedby=${hasError} ? 'content-error' : 'content-hint'"
+                          class="block w-full rounded-lg border px-3 py-3 text-base leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                          th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'"></textarea>
+                <p id="content-hint" class="text-xs text-slate-500">일반 텍스트로 저장되며 줄바꿈은 그대로 보입니다. 최대 20,000자.</p>
+                <ul th:if="${hasError}" id="content-error" class="space-y-0.5 text-sm text-rose-700">
+                    <li th:each="message : ${#fields.errors('content')}" th:text="${message}">오류</li>
+                </ul>
+            </div>
+            <label th:if="${canNotice}" class="flex min-h-11 items-center gap-3 text-sm text-slate-700">
+                <input type="checkbox" th:field="*{notice}" class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                공지로 올리기 <span class="text-xs text-slate-500">(목록 맨 위에 보입니다)</span>
+            </label>
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <a th:href="${cancel}" class="rounded-lg border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</a>
+                <button type="submit" class="rounded-lg bg-indigo-600 px-6 py-3 text-sm font-bold text-white hover:bg-indigo-500"
+                        th:text="${mode.name() == 'EDIT'} ? '수정하기' : '등록하기'">등록하기</button>
+            </div>
+        </form>
+    </section>
+</main>
+</body>
+</html>

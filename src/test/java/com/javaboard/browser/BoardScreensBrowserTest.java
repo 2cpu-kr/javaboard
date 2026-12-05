@@ -1,0 +1,130 @@
+package com.javaboard.browser;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardGroup;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclPolicy;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.repository.board.BoardGroupRepository;
+import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.support.BrowserTest;
+import com.javaboard.support.BrowserTestSupport;
+import com.microsoft.playwright.Browser;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+/**
+ * A member's board journey in headless Chromium on a small phone and on a desktop: open the board from the home page,
+ * write a post, reply to it, see the reply threaded under it in the list, and delete the reply after the confirm
+ * prompt (board.js). Nothing scrolls sideways. Screenshots go to build/browser-screenshots.
+ */
+@BrowserTest
+class BoardScreensBrowserTest extends BrowserTestSupport {
+
+    private static final String PASSWORD = "Br0wser!board";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private BoardGroupRepository groupRepository;
+
+    @Autowired
+    private BoardRepository boardRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @BeforeAll
+    void seed() {
+        transactionTemplate.executeWithoutResult(status -> {
+            for (var screen : new String[]{"mobile", "desktop"}) {
+                var user = userRepository.save(new User("browser-board-" + screen, passwordEncoder.encode(PASSWORD)));
+                entityManager.persist(new UserProfile(user, "게시판" + screen));
+            }
+        });
+        var group = groupRepository.save(new BoardGroup("brw_group", "브라우저 그룹", 0, true));
+        for (var code : new String[]{"brw_mobile", "brw_desktop"}) {
+            boardRepository.save(new Board(group, code,
+                    new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true)));
+        }
+        aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.READ,
+                AclSubjectType.EVERYONE, "*"));
+        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY}) {
+            aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
+                    AclSubjectType.MEMBERS, "*"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mobile", "desktop"})
+    void aMemberWritesRepliesAndDeletes(String screen) {
+        openPage(screen.equals("mobile")
+                ? new Browser.NewContextOptions().setViewportSize(360, 740).setIsMobile(true).setHasTouch(true)
+                : new Browser.NewContextOptions().setViewportSize(1280, 800));
+        page.navigate("/login");
+        page.locator("#username").fill("browser-board-" + screen);
+        page.locator("#password").fill(PASSWORD);
+        page.locator("button[type=submit]").click();
+        page.waitForURL(url -> url.endsWith(":" + port + "/"));
+
+        // The home page has a widget per readable board, linking to it.
+        page.locator("#content a[href='/boards/brw_" + screen + "']").first().click();
+        page.waitForURL("**/boards/brw_" + screen);
+        assertThat(page.locator("#board-title")).hasText("브라우저 " + screen);
+        assertThat(page.locator(".board-list")).containsText("게시물이 없습니다.");
+        expectNoSidewaysScroll(screen + "-board-empty");
+
+        page.locator(".write-link").click();
+        page.locator("#title").fill("브라우저에서 쓴 글");
+        page.locator("#article-body").fill("첫 줄\n둘째 줄");
+        screenshot(screen + "-board-write");
+        expectNoSidewaysScroll(screen + "-board-write");
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/brw_" + screen + "/*");
+        assertThat(page.locator("#article-title")).containsText("브라우저에서 쓴 글");
+        assertThat(page.locator(".article-content")).hasText("첫 줄\n둘째 줄");
+
+        page.locator(".reply-link").click();
+        page.locator("#article-body").fill("답글 내용");
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/brw_" + screen + "/*");
+        assertThat(page.locator("#article-title")).containsText("답글");
+        screenshot(screen + "-board-view");
+        expectNoSidewaysScroll(screen + "-board-view");
+
+        // The reply sits right under its post, marked as a reply.
+        page.navigate("/boards/brw_" + screen);
+        var rows = page.locator(".article-row");
+        assertThat(rows).hasCount(2);
+        assertThat(rows.nth(0)).containsText("브라우저에서 쓴 글");
+        assertThat(rows.nth(1).locator(".reply-mark")).isVisible();
+        screenshot(screen + "-board-list");
+        expectNoSidewaysScroll(screen + "-board-list");
+
+        // Deleting asks first (accepted by the test's dialog handler) and lands back on the list.
+        rows.nth(1).locator("a").click();
+        page.locator(".delete-button").click();
+        page.waitForURL("**/boards/brw_" + screen + "?deleted");
+        assertThat(page.locator(".board-notice")).hasText("글을 삭제했습니다.");
+        assertThat(page.locator(".article-row")).hasCount(1);
+    }
+}
