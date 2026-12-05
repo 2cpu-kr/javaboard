@@ -10,6 +10,13 @@
 
 ## Commands
 - Build & Test: `./gradlew test`
+- Test scope: test only what the change touches, with `./gradlew test --tests ...`. That means:
+  - the changed classes' own tests;
+  - the web tests that render the changed templates;
+  - the source-rule tests the change can hit (e.g. `TemplateContentSecurityPolicyTest`, `MemberDataCleanerCoverageTest`, `SiteSettingAdminControllerTest` for a new setting, `V11SplitAuditLogsTest` for a new audit action);
+  - the browser tests of the changed screens only.
+
+  Run the full suite only for broad changes (security config, migrations, shared infrastructure), not out of habit.
 - Run Server: `./gradlew bootRun` (requires PostgreSQL and `.env`; tests do not). `./gradlew bootRunFakeSns` runs the same server with an interactive fake Naver/Kakao/Google/Apple on 127.0.0.1:8089 (`dev/FakeSnsDevServer`, `support/FakeSocialServer` in `src/testFixtures`, never packaged; refuses the prod profile) to try SNS sign-in without real keys
 - Web editor bundle: `scripts/build-editor.sh` (needs Node/npm; `npm ci` in `src/main/editor`, esbuild into `static/site-ui/editor.js`). Run it after changing `src/main/editor/editor.js` or its pinned packages and commit the bundle.
 - Tests run on in-memory H2. Most use a Hibernate-generated schema (one random database per Spring context, set in `src/test/resources/config/application.yml`); HTTP tests extend `support/WebIntegrationTest` for the shared request, login and CSRF helpers, and classes with the same configuration share one context, so use distinct usernames per class; `FlywayMigrationTest` applies the real Flyway migrations to H2 in PostgreSQL mode and validates the entities against them. H2's compatibility mode is not PostgreSQL. `support/TestDatabaseGuard` (registered in `src/test/resources/META-INF/spring.factories`) stops any test context whose `spring.datasource.url` is not H2 (except the PostgreSQL test's throwaway schema), because a `SPRING_DATASOURCE_*` left in the environment beats the test config and `create-drop` would wipe that database: never source `.env` in the shell that runs other tests.
@@ -63,7 +70,7 @@
 ## Prompt Log (`docs/prompts/`)
 Work prompts are written in Gemini and pasted here. For every work prompt, save a record so others can follow the history:
 - File: `docs/prompts/YYYY-MM-DD-<task-in-kebab-case>.txt` (date the work was done, short English task name).
-- Content: the prompt verbatim, then a line `--- 답변, <model name>`, then the result summary in Korean: what changed, changed files, test result (e.g. `./gradlew test` N tests PASS), and anything left undone or unverified.
+- Content: the prompt verbatim, then a line `--- 답변, <model name>`, then the result summary in Korean: what changed, changed files, test result (the tests actually run and their counts, e.g. `PolicyConsentWebTest` 3 PASS; never a full-suite count that was not run), and anything left undone or unverified.
 - Write it when the work is finished, and commit it together with the code change.
-- Also update the progress snapshot in `docs/prompts/README.md` (sections "1. 완료된 핵심 작업", "2. 현재 상태", "3. 다음 진행 작업"): add a checked item for the finished work, refresh the current state (including the test count), and list follow-up/unverified items as next work. Commit it with the same change.
+- Also update the progress snapshot in `docs/prompts/README.md` (sections "1. 완료된 핵심 작업", "2. 현재 상태", "3. 다음 진행 작업"): add a checked item for the finished work, refresh the current state (the Total Quality Gate count only after a full run), and list follow-up/unverified items as next work. Commit it with the same change.
 - Do not edit existing prompt log `.txt` files under `docs/prompts/`; they are a record of past work. `docs/prompts/README.md` is the only file there that is updated.
