@@ -226,7 +226,8 @@ User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문�
 
 ## 문서 안내
 - README.md: 프로젝트 소개, 기술 스택, 환경변수·실행 방법, SNS 로그인 설정, API·관리자 화면 안내(이 문서)
-- AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드
+- AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드(매 요청에 읽히므로 늘 지킬 규칙만)
+- docs/FEATURES.md: 기능별 규칙(테이블·주소·클래스), docs/COMMON_CODE.md: 먼저 찾아볼 공통 코드 목록 — 해당 기능을 작업할 때만 읽음
 - docs/prompts/README.md: 작업 프롬프트 기록 규칙과 진행 현황(완료된 작업, 현재 상태, 다음 진행 작업). 작업별 프롬프트와 결과 요약은 같은 폴더의 `YYYY-MM-DD-<작업>.txt`
 - docs/WORK_GUIDE.md: 작업 단위 및 완료 기준
 - docs/ARCHITECTURE.md: 아키텍처 및 패키지 구조

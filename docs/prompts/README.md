@@ -148,6 +148,7 @@ EOF
 - [x] 관리자 왼쪽 메뉴 UX 수정: 화면 높이에 고정된 사이드바가 스크롤되지 않아 아래쪽 메뉴가 밝은 본문 배경 위로 넘쳐 흐리게 보이던 문제 — 사이드바 안에서 세로 스크롤(어두운 얇은 스크롤바, 끝에서 페이지까지 스크롤되지 않음), 현재 화면 메뉴가 안 보이면 열 때 가운데로 보이게(공통 `common-ui/nav.js`, 휴대폰 가로 메뉴도 같음) (427개 중 402개 PASS, 25개 SKIP; 관리자 브라우저 14 PASS)
 - [x] 웹편집기(Tiptap, V23 `editor_images`·`boards.content_editor`·`articles.content_format`/`content_doc`): 게시판마다 텍스트만/웹편집기, 관리자 "웹편집기"에서 기능별 허용·금지와 언제나 금지되는 규칙 표시, 편집기 JSON을 서버가 검사해 허용한 것만 저장하고 화면 HTML은 서버가 만듦(볼 때도 다시 검사), 이미지는 내용 확인한 PNG·JPEG·GIF·WebP만(doc 등 거절)·그 글에 연결된 것만 표시, 유튜브는 영상 번호만 youtube-nocookie sandbox 플레이어, CSP `frame-src`에 그 주소만 추가 (442개 중 416개 PASS, 26개 SKIP — 브라우저 27개·PostgreSQL 3개 별도 PASS)
 - [x] 약관·동의 정리(마이그레이션 없음, V1 `user_consents` 사용): 관리자 "약관·방침"에 개인정보 수집·이용 동의(필수)와 선택 항목 마케팅 정보 수신 동의·개인정보 제3자 제공 동의("사용" 체크, `policy.<id>.enabled`) 추가, 가입 화면은 이용약관·개인정보 수집·이용 동의 체크(개인정보처리방침은 "보기" 안내만)와 사용 중인 선택 항목, 회원 정보 "선택 동의"에서 비밀번호 없이 변경(`MEMBER_CONSENT_UPDATE`), 기존 회원은 그대로; 공통 `MemberLookup.requireActive`·`fragments/form :: policyView|optionalConsent` (445개 중 419개 PASS, 26개 SKIP; 회원·관리자 브라우저 16 PASS)
+- [x] 토큰 사용 줄이기: 매 요청에 읽히는 `CLAUDE.md`(46KB→11KB)·`AGENTS.md`(24KB→5KB)에는 늘 지킬 규칙만 남기고, 기능별 상세는 `docs/FEATURES.md`, 공통 코드 목록은 `docs/COMMON_CODE.md`로 옮김(내용 삭제 없음, 코드 변경 없음). 테스트 범위 규칙(관련 테스트만)도 `CLAUDE.md`에 추가
 - [x] 테스트 DB 안전장치 `TestDatabaseGuard`: `.env`를 읽은 셸에서 테스트가 실제 개발 DB에 붙어 `create-drop`으로 테이블을 지운 사고 후, H2(와 PostgreSQL 마이그레이션 테스트 임시 스키마)가 아니면 테스트 컨텍스트를 멈춤. 개발 DB는 빈 DB로 다시 만듦(V1~V12, 기존 데이터·관리자 계정 없음)
 
 ## 2. 현재 상태 (Current Architecture State)
@@ -174,10 +175,11 @@ EOF
 - Total Quality Gate: 445개 테스트 중 419개 통과, 26개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 23개 — 켜면 PostgreSQL 3개·브라우저 27개(매개변수 테스트를 화면별로 셈) 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
-- 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
+- 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용. 기능별 규칙은 `docs/FEATURES.md`, 공통 코드 목록은 `docs/COMMON_CODE.md`(작업하는 기능만 읽고 갱신)
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
+- [ ] 토큰 사용량을 보고 추가 절감 여부 결정: 작업마다 새 세션, 작업마다 고치는 문서 수 줄이기(`docs/prompts/README.md` 67KB 요약), Gemini 프롬프트에 선택 사항 미리 적기, 작은 작업은 가벼운 모델·낮은 노력 수준
 - [ ] 약관·동의: 개발 서버에서 실제 브라우저 확인(관리자 "사용" 체크, 가입 화면 선택 항목, 회원 정보 "선택 동의"), 기존 회원 재동의 화면(개인정보 수집·이용 동의가 없는 회원), 관리자 회원 상세에 동의 내역 표시, 마케팅 수신 동의 회원에게 2년마다 동의 사실 알림(법적 의무), 제3자 제공 문서에 받는 자·목적·항목·보유 기간 작성(관리자 본문), 약관 버전별 동의 기록 필요 여부
 - [ ] 웹편집기: 개발 서버(실제 PostgreSQL, V23)에서 실제 브라우저 확인(한글 입력 중 도구 사용, 휴대폰, 이미지 붙여넣기·끌어다 놓기, 유튜브 주소 넣기), 기존 일반 관리자에게 "웹편집기" 메뉴 권한 부여, 표·글자 크기·이미지 크기 조절 등 기능 추가 여부, 이미지 하루 업로드 한도(100개) 설정화 여부, Tiptap·esbuild 보안 업데이트 때 버전 올려 다시 빌드
 - [ ] 게시글 투표: 개발 서버에서 실제 브라우저 확인(만들기 폼의 날짜 입력칸·휴대폰 화면·결과 막대), 투표 화면 브라우저 테스트 추가, 글 목록에 투표 표시(아이콘), 마감 시 참여자·글쓴이 알림, 글쓰기 화면에서 바로 투표 만들기 필요 여부
