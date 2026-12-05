@@ -118,23 +118,43 @@ EOF
 - [x] 회원가입 약관 동의: 일반 가입(`/register`)과 SNS 가입(`/register/social`)에 이용약관·개인정보처리방침 필수 동의 체크("전체 동의", 각 문서 "보기" 새 창), 동의 시각을 `users.terms_agreed_at`·`privacy_agreed_at`(V4)에 저장, 새 SNS 회원은 항상 가입 화면에서 동의 후 가입 (총 261개: 247개 PASS, 14개 SKIP; 브라우저 12개 PASS; PostgreSQL 마이그레이션 3개 PASS)
 - [x] 가입 화면 약관 "보기"를 새 창 대신 같은 화면의 팝업으로 표시(닫기·Esc·바깥 누르기로 닫음, 뒤 화면 스크롤 고정), 약관 본문 마크업을 공개 화면과 공용 조각 `fragments/policy :: document`로 분리 (총 261개: 247개 PASS, 14개 SKIP; 브라우저 12개 PASS)
 - [x] 관리자·회원 로그인 화면 분리: 관리자 `/admin/login`(아이디·비밀번호만, SNS·회원가입 없음, 로그아웃 `/admin/logout`), 회원 `/login`, 보안 체인 분리(`/admin/**` 전용), 각 화면은 다른 종류 계정을 잘못된 비밀번호처럼 거부하고 실패로 셈, 관리자 로그인 감사 `ADMIN_LOGIN_SUCCESS` (총 267개: 252개 PASS, 15개 SKIP; 브라우저 13개 PASS)
+- [x] 범용 ACL 2종(기존 `acl_policies` 사용, 새 테이블 없음): 회원 ACL(`MemberAclService`·`@PreAuthorize("hasPermission(#id, 'BOARD', 'READ')")`, EVERYONE·MEMBERS·USER·GROUP, 우선순위·DENY 우선, 규칙 없으면 거부, BOARD→BOARD_GROUP 같은 상위 상속, 대상 종류는 `AclResourceType` 빈, 관리자 화면 공통 권한 표 `AclRuleService`·`/api/admin/acl/{종류}/{키}`, `ACL_UPDATE` 감사)과 관리자 메뉴 권한(관리자 계정별 없음·보기·관리, `@AdminMenu`+인터셉터로 모든 관리자 화면·API에 적용, 권한 없는 메뉴 숨김, 슈퍼 관리자 전체·대시보드는 모두, 새 관리자는 권한 없음, 기존 관리자는 V5 시드로 유지, `PUT /api/admin/users/{id}/menu-permissions`·`ADMIN_PERMISSION_UPDATE` 감사) (총 277개: 262개 PASS, 15개 SKIP; 브라우저 13개 PASS; PostgreSQL 마이그레이션 3개 PASS)
+- [x] ACL 보안 리뷰 반영: 대상에 규칙이 하나라도 있으면 상위 상속 안 함(체크 안 한 작업이 상위 권한으로 열리지 않게), 저장 시 화면에 없는 DENY·다른 우선순위 규칙 유지(`hiddenRules` 표시, 겹치는 체크는 저장 안 함), 메뉴 권한 확인 뒤에만 대상 존재 응답, 관리자 세션은 회원 ACL에서 "모든 방문자"로만, 관리자 삭제 시 메뉴 권한 규칙 삭제, 관리자 메뉴 판정은 요청 작업 권한만 확인 (282개 중 267개 PASS, 15개 SKIP)
+- [x] ACL 성능 리뷰 반영: 관리자 메뉴 권한을 요청당 1번 조회(`RequestMemo`, 전에는 일반 관리자 화면마다 8~9번 더), 권한 표 저장·조회 N+1 제거, 회원 ACL 목록 일괄 판정 `allowedKeys`(상속 단계마다 쿼리 1번)와 회원 주체 요청당 1번 계산, `@AdminMenu` 조회 캐시, V6 `idx_acl_subject` 추가·중복 `idx_acl_lookup` 삭제, 쿼리 수 테스트 `AclQueryCountTest` (286개 중 271개 PASS, 15개 SKIP; 브라우저 13 PASS; PostgreSQL 마이그레이션 3 PASS)
+- [x] ACL 유지보수 정리: 주체 기준 규칙 삭제(`deleteBySubject`, 회원그룹 서비스는 `AclRuleService.forget`)와 화면 규칙 교체(`replaceDefaultAllow`)를 저장소 한 곳으로, `@AdminMenu`는 레지스트리만 읽고 사이드바 항목은 `item(키, 아이콘)`(주소·이름 자동, 모르는 키는 오류), 안 쓰는 `ROLE`·`EXECUTE` 삭제, `allowedKeys` 나눔 (287개 중 272개 PASS, 15개 SKIP; 브라우저 13 PASS)
+- [x] ACL 확장성·아키텍처 리뷰 반영: 판정 규칙·주체 값을 `security.acl`로 옮기고 그룹 삭제는 이벤트(`MemberGroupDeletedEvent`)로 알려 패키지 순환 제거, 주체 종류 확장 빈 `AclSubjectSource`(기존 4종 이전), `@PreAuthorize`의 모르는 대상 종류·권한과 잘못된 관리자 메뉴·예약 이름은 오류, `ACL_UPDATE` 감사에 추가·삭제 내역 (288개 중 273개 PASS, 15개 SKIP)
+- [x] ACL 버그 리뷰 6건 수정: 화면 규칙 교체를 id 한 목록으로 삭제(규칙 수천 개에서 쿼리가 너무 길어지던 문제), 보기 없이 관리만 있는 규칙을 "관리"로 보이던 표시 수정, 표에 행이 없는 주체(없어진 그룹 코드 등)의 규칙은 저장 때 지우지 않고 `hiddenRules`로 셈, `hasPermission`의 대상 종류 null·오타를 id가 null이어도 오류로, V7 CHECK 제약(enum에 없는 값 차단)·삭제된 관리자 규칙 정리 (292개 중 277개 PASS, 15개 SKIP; PostgreSQL 마이그레이션 3 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
-- DB: PostgreSQL (`app_db`), Flyway V4까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
+- DB: PostgreSQL (`app_db`), Flyway V7까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`, V5: 기존 일반 관리자의 관리자 메뉴 권한 시드(Java 마이그레이션, 스키마 변경 없음), V6: `acl_policies` 주체 기준 인덱스, V7: `acl_policies` 값 CHECK 제약·삭제된 관리자 규칙 정리). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
 - Security: 로그인 화면 분리 — 회원 `/login`(성공 시 홈 `/`), 관리자 `/admin/login`(성공 시 `/admin/dashboard`), 각 화면은 다른 종류 계정 거부, 실패 시 각 화면 `?error=true`. 관리자 화면(`/admin/**`)은 별도 보안 체인. `/`·`/register`는 누구나, `/my/**`는 회원만(관리자 제외). SNS 로그인(네이버·카카오·구글·애플)은 `JAVABOARD_OAUTH_*` 키가 설정되고 관리자 사이트 설정 `social.<id>.enabled`(기본 true)가 켜진 SNS만 동작(관리자는 SNS 로그인 불가). 회원 `POST /logout` 후 `/login?logout`, 관리자 `POST /admin/logout` 후 `/admin/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
+- 권한(ACL): `acl_policies` 하나로 회원 대상 권한(게시판 등, 게시판 구현 때 대상 종류 연결)과 관리자 메뉴 권한을 관리. 관리자 메뉴는 슈퍼 관리자 전체, 일반 관리자는 부여받은 메뉴만(보기=조회, 관리=변경, 대시보드는 모두). 대상에 규칙이 하나도 없을 때만 상위를 따르고, 관리자 화면은 기본 우선순위 허용 규칙만 바꿈(DENY 등은 유지). 관리자 세션은 회원 ACL에서 "모든 방문자"로만 판정. 권한 설정은 아직 API만(화면은 다음 작업)
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
 - Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹 변경 성공은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
 - 공개 화면: 홈(`/`)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드. 게시판은 아직 없음(자리만)
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 267개 테스트 중 252개 통과, 15개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 12개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 13개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 292개 테스트 중 277개 통과, 15개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 12개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 13개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
+- [ ] 관리자 권한 설정 화면: 관리자 관리 화면에서 관리자마다 메뉴별 없음·보기·관리 선택(API `GET/PUT /api/admin/users/{id}/menu-permissions`는 완료)
+- [ ] 보기 권한만 있는 관리자에게 각 화면의 추가·수정·삭제 버튼 숨김(지금은 보이고 누르면 403)
+- [ ] 게시판·게시판 그룹 `AclResourceType` 구현과 권한 표(체크박스) 화면(`/api/admin/acl/{종류}/{키}`, `AclRuleService` 사용)
+- [ ] 관리자 권한 설정 화면·게시판 권한 표 화면에 `hiddenRules`(화면에 없는 거부·우선순위 규칙 수) 안내 표시
+- [ ] 관리자 화면에서 DENY 규칙·우선순위를 지정할지, 회원 ACL 규칙 캐시가 필요한지(게시판 트래픽을 본 뒤, 회수 지연·저장 경로마다 비우기 고려) 결정
+- [ ] ACL 권한 종류: `AclPermission` enum 유지·상수 추가 허용(권장) 또는 대상 종류별 권한 이름 선언 중 결정(게시판 권한 목록 정할 때)
+- [ ] "회원 활동"(쪽지·댓글 등 게시판에 묶이지 않는 권한) 표준 방식: 키 고정 대상 종류 기본 구현(`FixedKeysResourceType`)과 문서
+- [ ] 전체 차단은 `access_blocks`, ACL은 대상별 권한으로 역할 구분해 문서화(하위 대상 규칙이 있으면 상위 DENY는 적용되지 않음)
+- [ ] ACL에 새 주체 종류·권한·효과 상수를 추가할 때 V7 CHECK 제약을 넓히는 마이그레이션 함께 추가
+- [ ] 개발 서버 DB에 V7 적용 후 관리자 메뉴 권한이 그대로인지 브라우저 확인
+- [ ] 게시판별 관리자(회원 ACL에서 게시판 MANAGE)·관리자 역할 묶음 필요 여부 결정
+- [ ] 게시판 구현 때 목록 권한은 `MemberAclService.allowedKeys`로 한 번에 판정, 게시판 → 게시판 그룹 찾기는 `AclResourceType.parentsOf` 재정의
+- [ ] 관리자 메뉴 권한 브라우저 확인: 개발 서버 DB에 V5가 적용돼 기존 일반 관리자 메뉴가 그대로인지, 새 관리자는 대시보드만 보이는지
 - [ ] 관리자 관리 화면 모달(추가·수정·삭제) 브라우저 동작 확인
 - [ ] 관리자 활성/비활성 전환, 역할 변경 여부 결정
 - [ ] 회원 관리·회원그룹 관리 화면 모달·차단 확인창 브라우저 동작 확인

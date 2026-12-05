@@ -41,12 +41,19 @@ class FlywayMigrationTest {
         // Every migration on the classpath applied and none failed; later versions need no change here.
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied() && !migration.getState().isFailed());
-        assertThat(versions).containsSubsequence("1", "2");
+        assertThat(versions).containsSubsequence("1", "2", "5", "6", "7");
     }
 
     @Test
     void theSessionStoreWorksOnTheMigratedSessionTables() {
         SessionStoreCheck.saveFindExpireAndDelete(sessions);
+    }
+
+    @Test
+    void v6IndexesAclRulesByWhoTheyAreAboutAndDropsTheDuplicateLookupIndex() {
+        var indexes = jdbcTemplate.queryForList(
+                "select lower(index_name) from information_schema.indexes where lower(table_name) = 'acl_policies'", String.class);
+        assertThat(indexes).contains("idx_acl_subject").doesNotContain("idx_acl_lookup");
     }
 
     @Test

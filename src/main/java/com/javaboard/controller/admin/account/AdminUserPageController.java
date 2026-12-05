@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin.account;
 
+import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.controller.admin.AdminPage;
 import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.security.AdminRoles;
@@ -11,6 +12,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
+@AdminMenu(value = "users", label = "관리자 관리")
 @AdminPage
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 public class AdminUserPageController {

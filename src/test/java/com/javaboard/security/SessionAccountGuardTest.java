@@ -148,7 +148,7 @@ class SessionAccountGuardTest extends WebIntegrationTest {
     }
 
     private AdminUser saveAdmin(String username, String role) {
-        return adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), AdminRole.valueOf(role)));
+        return grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), AdminRole.valueOf(role))));
     }
 
     private HttpResponse<String> putPassword(HttpClient client, Long adminUserId) throws Exception {

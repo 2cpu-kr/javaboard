@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin.member;
 
+import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.member.MemberCreateRequest;
 import com.javaboard.dto.member.MemberGroupsUpdateRequest;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+@AdminMenu("members")
 @RestController
 @RequestMapping("/api/admin/members")
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)

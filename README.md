@@ -145,6 +145,13 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 [감사 로그](http://localhost:8080/admin/audit-logs)에서는 관리자 작업과 인증·인가 실패 이력을 최신순으로 볼 수 있습니다.
 화면은 로그인 세션을 사용하고 저장 요청에 CSRF 토큰을 자동으로 붙입니다.
 
+관리자 메뉴는 관리자 계정별 권한(없음·보기·관리)으로 열립니다. 슈퍼 관리자는 항상 모든 메뉴를 쓰고, 일반 관리자는
+슈퍼 관리자가 준 메뉴만 사이드바에 보이며(대시보드는 모두에게 열림) 보기 권한은 조회만, 관리 권한은 변경까지 할 수 있습니다.
+새로 만든 관리자는 권한 없이 시작합니다(이 기능 도입 전부터 있던 관리자는 모든 메뉴 관리 권한 유지).
+권한 설정 화면은 다음 작업이며, 지금은 슈퍼 관리자가 API로 정합니다:
+`GET`/`PUT /api/admin/users/{id}/menu-permissions` (본문 예: `{"menus":{"members":"MANAGE","audit-logs":"READ"}}`, 빠진 메뉴는 없음).
+게시판 등 회원 대상 권한 표는 `GET`/`PUT /api/admin/acl/{대상 종류}/{대상 키}`로 조회·저장합니다(게시판 구현 때 연결).
+
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
 운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.

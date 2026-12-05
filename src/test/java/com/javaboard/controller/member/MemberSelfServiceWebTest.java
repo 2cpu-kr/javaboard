@@ -340,7 +340,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
 
         if (userRepository.findByUsername("self-list-admin").isEmpty()) {
             var user = new User("self-list-admin", passwordEncoder.encode(PASSWORD));
-            adminUserRepository.save(new AdminUser(userRepository.save(user), AdminRole.ADMIN));
+            grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(user), AdminRole.ADMIN)));
         }
         var admin = browser();
         login(admin, "self-list-admin", PASSWORD);

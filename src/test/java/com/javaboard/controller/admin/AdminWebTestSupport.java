@@ -121,7 +121,7 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
         user.setStatus(MemberStatus.valueOf(status));
         var account = new AdminUser(userRepository.save(user), AdminRole.valueOf(role));
         account.setIsActive(active);
-        return adminUserRepository.save(account);
+        return grantAllAdminMenus(adminUserRepository.save(account));
     }
 
     protected static long statValue(String html, String cardId) {

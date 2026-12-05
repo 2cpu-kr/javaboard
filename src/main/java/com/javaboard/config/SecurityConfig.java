@@ -1,5 +1,6 @@
 package com.javaboard.config;
 
+import com.javaboard.service.acl.AclPermissionEvaluator;
 import com.javaboard.security.AccountKind;
 import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.SignInForms;
@@ -35,6 +36,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.access.expression.method.DefaultMethodSecurityExpressionHandler;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -67,6 +70,14 @@ public class SecurityConfig {
     public static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; "
             + "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; "
             + "form-action 'self'; frame-ancestors 'none'";
+
+    /** {@code hasPermission(id, 'TYPE', 'PERMISSION')} in method security asks the member ACL. */
+    @Bean
+    static MethodSecurityExpressionHandler methodSecurityExpressionHandler(AclPermissionEvaluator permissionEvaluator) {
+        var handler = new DefaultMethodSecurityExpressionHandler();
+        handler.setPermissionEvaluator(permissionEvaluator);
+        return handler;
+    }
 
     @Bean
     PasswordEncoder passwordEncoder() {

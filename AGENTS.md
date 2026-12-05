@@ -32,11 +32,13 @@
   - 입력 규칙 애너테이션(공개·회원 폼): `@UsernameField`, `@NicknameField`, `@EmailField`(`dto/common`, 한국어 메시지 포함)
   - 가입 약관 동의: 가입 폼 DTO는 `dto/member/PolicyConsentForm`을 상속(이용약관·개인정보처리방침 `@AssertTrue`), 화면은 `fragments/form :: policyConsent`(각 문서 "보기" 팝업 포함) + 페이지 assets에 `site-ui/consent.js`("전체 동의", 팝업 열기·닫기), 저장은 `User.agreeToPolicies(Instant)`
   - 회원: 조회는 `MemberQueryService`, 관리자 변경은 `MemberAdminService`, 회원 본인(가입·정보 수정·탈퇴)은 `MemberSelfService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
-  - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`, 관리자 메뉴 항목은 `admin/layout.html`에 `admin/nav :: item(경로, 키, 이름, 아이콘)` 한 줄
+  - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`, 관리자 메뉴 항목은 `admin/layout.html`에 `admin/nav :: item(키, 아이콘, ${active})` 한 줄(주소는 `/admin/<키>`, 이름은 `@AdminMenu` label, 모르는 키는 오류)
   - 약관·방침: 문서 목록은 `service/policy/PolicyDocuments`(항목 추가 시 설정·공개 화면·푸터 링크·관리자 폼이 자동 연결), 읽기·저장은 `PolicyDocumentService`
   - 공개·회원 화면 컨트롤러: `@SitePage`(`SiteLayoutAdvice`가 로그인 카드 `siteMember`·서비스 시간대·저작권 연도 제공), 로그인 계정 카드는 `MemberCardService`
   - 감사: 기록은 `service/audit/AuditRecorder`(`recordAdminAction`, 회원 본인 작업은 `recordMemberAction` 등), 화면 조회는 `AuditLogQueryService`
+  - 권한(ACL): 회원 대상 권한(게시판·게시판 그룹 등)은 새 대상 종류마다 `service/acl/AclResourceType` 구현 빈만 추가(상위 대상 `parentOf`로 상속), 권한을 받는 새 주체 종류(회원 등급 등)는 `AclSubjectType` 상수 + `service/acl/subject/AclSubjectSource` 구현 빈(요청자 해당 여부·키 검증·권한 표 행), 판정 규칙·주체 값은 `security/acl`(`AclDecision`, `AclSubject`), 다른 모듈의 삭제에 따른 규칙 정리는 이벤트(`MemberGroupDeletedEvent`) + `AclSubjectCleaner`, 판정은 `MemberAclService.hasPermission`(목록 화면은 `allowedKeys`로 한 번에, 상위 찾기에 쿼리가 들면 `parentsOf` 재정의) 또는 `@PreAuthorize("hasPermission(#id, '종류', '권한')")`, 관리자 화면 권한 표는 `AclRuleService`(`/api/admin/acl/{종류}/{키}`)를 그대로 사용. 관리자 메뉴 권한: 새 관리자 컨트롤러에는 `@AdminMenu(키, label = 이름)`(같은 메뉴의 다른 컨트롤러는 키만, 서비스가 직접 검사하면 `AdminMenu.CHECKED_BY_SERVICE`)를 붙이고, 메뉴 항목 키를 같게 맞추면 권한 없는 관리자에게 숨겨짐. 서비스 안에서 검사는 `AdminMenuAccess.require(메뉴, 권한)`
   - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
+  - 요청 안에서 한 번만 계산할 값(권한 규칙 등): `security/RequestMemo`
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
   - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음)

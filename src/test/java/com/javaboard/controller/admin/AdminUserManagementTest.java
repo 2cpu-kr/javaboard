@@ -80,7 +80,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
     }
 
     private AdminUser saveAdmin(String username, String hash, String role) {
-        return adminUserRepository.save(new AdminUser(userRepository.save(new User(username, hash)), AdminRole.valueOf(role)));
+        return grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(new User(username, hash)), AdminRole.valueOf(role))));
     }
 
     @Test
@@ -117,8 +117,10 @@ class AdminUserManagementTest extends WebIntegrationTest {
         assertThat(audit.getAdminUser().getId()).isEqualTo(superAdmin.getId());
         assertThat(audit.getDetail()).isEqualTo("username=users-super").doesNotContain("S3cure!pass");
 
-        // The new account can sign in with the password it was created with.
-        assertThat(send(request("/api/admin/settings", "new-admin01", "S3cure!pass")).statusCode()).isEqualTo(200);
+        // The new account signs in with the password it was created with (403, not 401), but starts with no
+        // admin menu permissions until a super administrator grants them.
+        assertThat(send(request("/api/admin/settings", "new-admin01", "S3cure!pass")).statusCode()).isEqualTo(403);
+        assertThat(send(request("/api/admin/settings", "new-admin01", "wrong-pass")).statusCode()).isEqualTo(401);
     }
 
     @Test
@@ -432,7 +434,9 @@ class AdminUserManagementTest extends WebIntegrationTest {
                 {"username":"%s","password":"S3cure!pass","email":"%s@example.com"}
                 """.formatted(username, username), true);
         assertThat(response.statusCode()).isEqualTo(201);
-        return JsonPath.parse(response.body()).read("$.id", Long.class);
+        Long id = JsonPath.parse(response.body()).read("$.id", Long.class);
+        grantAllAdminMenus(adminUserRepository.findById(id).orElseThrow());
+        return id;
     }
 
     private AdminAccessLog auditFor(String action, Long adminId) {

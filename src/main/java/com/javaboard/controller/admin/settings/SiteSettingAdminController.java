@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin.settings;
 
+import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.settings.SiteSettingResponse;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+@AdminMenu("settings")
 @RestController
 @RequestMapping("/api/admin/settings")
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)

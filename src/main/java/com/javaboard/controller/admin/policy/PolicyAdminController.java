@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin.policy;
 
+import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.policy.PolicyDocumentView;
 import com.javaboard.dto.policy.PolicyUpdateRequest;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+@AdminMenu("policies")
 @RestController
 @RequestMapping("/api/admin/policies")
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)

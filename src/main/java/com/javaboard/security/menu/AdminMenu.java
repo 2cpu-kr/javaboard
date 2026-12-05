@@ -1,0 +1,34 @@
+package com.javaboard.security.menu;
+
+import java.lang.annotation.Documented;
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
+
+/**
+ * The admin menu a controller belongs to (its page and its API share one key, e.g. {@code members}). Every request
+ * to {@code /admin/**} and {@code /api/admin/**} is checked against it by {@link AdminMenuInterceptor}: reading
+ * (GET, HEAD) needs READ on the menu and anything else needs MANAGE, granted per administrator ({@link
+ * AdminMenuAccess}); super administrators may do everything. A controller without it is refused.
+ * <p>
+ * One controller of each menu gives its {@link #label()}, which names the menu in permission settings; a new menu
+ * needs nothing more ({@link AdminMenuRegistry} collects them).
+ */
+@Target(ElementType.TYPE)
+@Retention(RetentionPolicy.RUNTIME)
+@Documented
+public @interface AdminMenu {
+
+    /** For a controller whose permission depends on what it is asked about; its service checks it instead. */
+    String CHECKED_BY_SERVICE = "*";
+
+    /** The menu key, also the {@code acl_policies.resource_key} of its rules (resource type {@code ADMIN_MENU}). */
+    String value();
+
+    /** The menu's name in permission settings; given once per menu. */
+    String label() default "";
+
+    /** Whether every administrator may use it without a permission (the dashboard, where sign-in lands). */
+    boolean everyAdmin() default false;
+}

@@ -1,0 +1,38 @@
+acl 작업한 것을 유지보수 관점에서 심플하고 간결하게 되어 있는지 검토해줘
+
+(검토 결과 7건 보고 후)
+1~7번 모두
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 검토 결과
+전체 구조는 단순했음(ACL 관련 22개 파일·약 1,170줄, 가장 큰 클래스 158줄, 판정 규칙은 `AclDecision` 한 곳). 같은 것을 두 번 적어 한쪽만 고치기 쉬운 곳 5건과 사소한 정리 2건을 찾아 모두 정리했습니다. 동작은 바뀌지 않았습니다(아래 4번의 "모르는 메뉴 키는 오류"만 새로 생김).
+
+## 정리 내용
+1. 주체 기준 규칙 삭제 하나로: `AclMemberCleaner`·`MemberGroupAdminService`(EntityManager로 ACL 테이블 직접 삭제, 패키지 전체 이름 사용)·저장소 `deleteSubjectRules`가 각자 쓰던 JPQL을 `AclPolicyRepository.deleteBySubject` 하나로. 회원그룹 서비스는 ACL 모듈 공개 메서드 `AclRuleService.forget(AclSubject)`를 사용(모듈 경계 정리, EntityManager 의존 제거). 관리자 삭제의 `revokeAll`도 같은 메서드 사용
+2. 화면 규칙 교체 하나로: Java(`isDefaultAllow`)와 JPQL 문자열(`DEFAULT_ALLOW`) 두 벌이던 정의와, 회원 권한 표·관리자 메뉴 권한 저장이 각자 반복하던 "지우기 → flush → 남은 것 조회 → 겹치지 않는 것만 저장"을 `AclPolicyRepository.replaceDefaultAllow(현재 규칙, 새 규칙)` 하나로. JPQL 삭제 쿼리 2개·`DEFAULT_ALLOW`·`saveAllExcept` 삭제
+3. `@AdminMenu` 읽기 한 곳: `AdminMenuRegistry`가 컨트롤러별 메뉴(`menuOf`)도 갖고 `AdminMenuInterceptor`는 레지스트리에 물음(인터셉터 자체 캐시 삭제)
+4. 메뉴 키·이름·주소 한 곳: 사이드바 항목을 `admin/nav :: item(키, 아이콘, active)`로 줄임 — 주소는 `/admin/<키>`, 이름은 `@AdminMenu` label(`AdminMenuRegistry.label`). 모르는 메뉴 키는 `AdminMenuRegistry.require`가 오류를 내고 `AdminMenuAccess.can`도 먼저 확인하므로, 오타가 "권한 없음"으로 조용히 숨겨지지 않음
+5. 안 쓰는 enum 값 삭제: `AclSubjectType.ROLE`(예약), `AclPermission.EXECUTE`. DB에 이 값의 행이 없어 마이그레이션 불필요. `MemberManagementTest`가 직접 넣던 ROLE 행은 USER 행으로 바꾸고 테스트 끝에 지움
+6. 테스트의 패키지 전체 이름(`java.util.function.Predicate`, `SecurityContextHolder`, `java.util.List` 등)을 import로 정리
+7. `MemberAclService.allowedKeys` 반복문을 `decide`(이번 단계 판정)와 `parentsOf`(상위로 올리기)로 나눔
+
+## 변경 파일
+- repository/security/AclPolicyRepository.java, service/acl/AclRuleService.java(`forget`, `memberRules`), AclMemberCleaner.java, MemberAclService.java
+- service/admin/AdminPermissionService.java, service/member/MemberGroupAdminService.java
+- security/menu/AdminMenuRegistry.java(`menuOf`, `label`, `require`), AdminMenuInterceptor.java, AdminMenuWebConfig.java, AdminMenuAccess.java
+- domain/security/AclSubjectType.java, AclPermission.java
+- templates/admin/nav.html, templates/admin/layout.html
+- 테스트: security/menu/AdminMenuPermissionTest.java(모르는 메뉴 키 오류 1개 추가), service/acl/MemberAclTest.java, AclQueryCountTest.java, controller/admin/MemberManagementTest.java
+- 문서: CLAUDE.md, AGENTS.md, docs/DB_DESIGN.md, docs/prompts/README.md
+
+재사용한 공통 코드: `AclPolicy.isDefaultAllow`/`sameRuleAs`, `AclSubject`, `AdminMenuRegistry`.
+새로 분리한 공통 코드: `AclPolicyRepository.deleteBySubject`·`replaceDefaultAllow`, `AclRuleService.forget`, `AdminMenuRegistry.menuOf`·`label`·`require`.
+
+## 테스트 결과
+- `./gradlew test`: 287개 중 272개 PASS, 15개 SKIP(opt-in), 실패 0
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true`): 13개 PASS(사이드바 조각 변경 확인)
+- PostgreSQL 마이그레이션 테스트는 다시 돌리지 않음(마이그레이션 변경 없음)
+
+## 남은 것
+- 없음(기존 다음 작업 그대로)

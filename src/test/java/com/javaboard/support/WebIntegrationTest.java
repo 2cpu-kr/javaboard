@@ -1,5 +1,13 @@
 package com.javaboard.support;
 
+import com.javaboard.domain.security.AclPolicy;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AclPolicyRepository;
+import com.javaboard.security.menu.AdminMenuAccess;
+import com.javaboard.security.menu.AdminMenuLevel;
+import com.javaboard.security.menu.AdminMenuRegistry;
+import java.util.stream.Collectors;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
@@ -51,6 +59,32 @@ public abstract class WebIntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    protected AclPolicyRepository aclPolicyRepository;
+
+    @Autowired
+    private AdminMenuRegistry adminMenuRegistry;
+
+    /**
+     * Gives an administrator view and change on every admin menu (what the V5 seed gave the administrators of the
+     * time), so tests about other things are not refused by the admin menu permissions. Adds only missing rules.
+     */
+    protected AdminUser grantAllAdminMenus(AdminUser admin) {
+        var subjectKey = String.valueOf(admin.getId());
+        var existing = aclPolicyRepository.findByResourceTypeAndSubjectTypeAndSubjectKey(
+                AdminMenuAccess.RESOURCE_TYPE, AclSubjectType.ADMIN, subjectKey).stream()
+                .map(rule -> rule.getResourceKey() + ":" + rule.getAction()).collect(Collectors.toSet());
+        for (var menu : adminMenuRegistry.grantable()) {
+            for (var permission : AdminMenuLevel.MANAGE.permissions()) {
+                if (!existing.contains(menu.key() + ":" + permission)) {
+                    aclPolicyRepository.save(AclPolicy.allow(AdminMenuAccess.RESOURCE_TYPE, menu.key(), permission,
+                            AclSubjectType.ADMIN, subjectKey));
+                }
+            }
+        }
+        return admin;
+    }
+
     /** Each form sign-in records LOGIN_SUCCESS; drop those so audit rows do not build up across tests. */
     @AfterEach
     void deleteLoginAudits() {
@@ -78,6 +112,14 @@ public abstract class WebIntegrationTest {
     /** A request for a page. */
     protected HttpRequest.Builder htmlRequest(String path) {
         return request(path).setHeader(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE);
+    }
+
+    /** A JSON request with a body, signed in with HTTP Basic and sent with a CSRF token. */
+    protected HttpResponse<String> sendJson(String method, String path, String username, String password, String body)
+            throws IOException, InterruptedException {
+        var request = request(path, username, password).header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .method(method, HttpRequest.BodyPublishers.ofString(body));
+        return send(withCsrf(request, username, password));
     }
 
     /** Sends the request without cookies. */

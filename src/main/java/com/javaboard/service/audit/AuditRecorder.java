@@ -38,8 +38,14 @@ public class AuditRecorder {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAdminAction(AuditAction action, String targetId) {
+        recordAdminAction(action, targetId, null);
+    }
+
+    /** {@link #recordAdminAction(AuditAction, String)} with more detail (never secrets or personal data). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordAdminAction(AuditAction action, String targetId, String detail) {
         var admin = currentAdmin.require();
-        save(admin.getUser(), admin, action, targetId, null);
+        save(admin.getUser(), admin, action, targetId, detail);
     }
 
     /**

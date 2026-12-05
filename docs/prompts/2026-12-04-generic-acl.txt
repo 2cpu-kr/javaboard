@@ -1,0 +1,92 @@
+다음은 게시판을 만들기전에, acl = 권한 관리를 만들려고 해. 개인의 권한 관리(게시판, 게시판그룹, 회원 활동 등)의 관리자 권한관리(관리자 메뉴 등에 대한거)를 범용으로 만들어 주려고 해. 다음은 제미나이가 만든 프롬프트인데, 이것을 참조해서 범용 acl을 회원, 관리자, 2개로 만들어줘
+
+`javaboard` 프로젝트 전역에서 재사용할 수 있는 범용 ACL(Access Control List) 도메인 및 권한 평가 서비스(UniversalAclService / PermissionEvaluator)를 선제적으로 구현해줘.
+
+[요구사항]
+1. 범용 DB 스키마 및 엔티티 (`AccessControlList`):
+   - 테이블명: `access_control_lists`
+   - 필드:
+     * id: BIGSERIAL (PK)
+     * domain_type: VARCHAR(50) (예: 'BOARD_GROUP', 'BOARD', 'ATTACHMENT', 'ADMIN_MENU' 등 확장 가능한 Enum/String)
+     * target_id: BIGINT (대상 리소스의 PK)
+     * principal_type: VARCHAR(20) ('MEMBER_GROUP', 'MEMBER')
+     * principal_id: BIGINT (member_group_id 또는 member_id)
+     * permission: VARCHAR(30) ('READ', 'WRITE', 'DELETE', 'EXECUTE', 'DOWNLOAD' 등)
+     * is_granted: BOOLEAN (DEFAULT TRUE)
+     * created_at: TIMESTAMP WITH TIME ZONE
+   - (domain_type, target_id, principal_type, principal_id, permission) 복합 유니크 제약조건 및 조회 인덱스 추가
+
+2. 백엔드 서비스 (`UniversalAclService` & Spring Security `PermissionEvaluator`):
+   - `boolean hasPermission(Authentication auth, String domainType, Long targetId, String permission)` 구현
+     * 현재 로그인한 사용자의 MemberGroup 목록(및 사용자 ID)을 추출
+     * 요청된 domain_type + target_id + principal 에 대해 해당 permission이 허용(is_granted=true)되어 있는지 검증
+     * **상속 계층 처리 지원:** domain_type이 'BOARD'일 때 개별 ACL 설정이 없다면, 상위 'BOARD_GROUP'의 ACL 권한을 조회하는 부모-자식 상속 Fallback 로직 구현
+
+3. 어드민 ACL 설정 공통 DTO / Component:
+   - 어드민 UI에서 어떤 도메인 리소스(게시판, 그룹 등)든 회원그룹별 권한(READ, WRITE 등)을 체크박스로 쉽게 바인딩/저장할 수 있는 공통 Service/Repository 메서드 제공
+
+4. 감사 로그 연동 & 검증:
+   - ACL 권한 변경 시 `admin_access_logs`에 `ACL_UPDATE` Action 기록 (`REQUIRES_NEW`)
+   - 통합 테스트를 통해 MEMBER_GROUP 기반 READ/WRITE 권한 검증 및 BOARD -> BOARD_GROUP 권한 상속 동작 확인
+   - 전체 테스트 (`./gradlew test`) 전원 통과 유지 및 `docs/prompts/README.md` 스냅샷 자동 갱신
+
+[결정 사항(질문과 답)]
+- 저장 테이블: "acl_policies 재사용 (Recommended)" — 새 테이블 access_control_lists를 만들지 않고 V1의 acl_policies를 그대로 사용. 프로젝트 규칙이 프롬프트보다 우선(TIMESTAMPTZ·BIGSERIAL 대신 기존 TIMESTAMP·IDENTITY, 성공한 관리자 작업 감사는 REQUIRES_NEW 대신 같은 트랜잭션 MANDATORY)
+- 관리자 권한 단위: "관리자 계정별 (Recommended)" — 관리자 계정마다 메뉴별 없음/보기/관리. 슈퍼 관리자는 항상 전체
+- 기본값: "기본 거부 + 기존 유지 (Recommended)" — 규칙이 없으면 일반 관리자는 거부, 배포 시점의 기존 일반 관리자는 모든 메뉴 관리 권한 유지, 새 관리자는 권한 부여 필요
+- 범위: "핵심 + 관리자 메뉴 적용 (Recommended)" — 판정 서비스·공통 저장·ACL_UPDATE 감사·BOARD→BOARD_GROUP 상속 + 기존 관리자 메뉴·API에 권한 적용(사이드바 숨김). 관리자 권한 설정 화면은 다음 작업
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+범용 ACL을 회원용(게시판·게시판 그룹 등 회원 대상 권한)과 관리자용(관리자 메뉴 권한) 두 가지로 만들었습니다. 둘 다 기존 acl_policies 테이블 한 곳에 규칙을 저장하고 같은 판정 규칙(AclDecision)을 씁니다.
+
+[공통 규칙(acl_policies)]
+- 한 행 = 대상(resource_type+resource_key) × 주체(subject_type+subject_key) × 작업(action) + 허용/거부(effect) + 우선순위(priority, 작을수록 먼저, 기본 100)
+- 요청자에 해당하는 규칙 중 우선순위가 가장 작은 것으로 결정, 같은 우선순위면 DENY가 이김, 규칙이 없으면 거부
+- 작업·효과·주체 종류를 enum으로 저장: AclPermission(READ, WRITE, DELETE, DOWNLOAD, EXECUTE, MANAGE), AclEffect(ALLOW, DENY), AclSubjectType(USER, GROUP, MEMBERS, EVERYONE, ADMIN, ROLE(예약)). 컬럼은 그대로(스키마 변경 없음)
+
+[회원 ACL]
+- 요청자: 항상 EVERYONE, 정상(ACTIVE) 회원이면 MEMBERS·USER(본인 id)·GROUP(활성 그룹 코드). 차단·탈퇴 회원, 비활성 그룹은 해당 안 됨
+- MemberAclService.hasPermission(인증, 종류, 키, 권한): 대상에 그 작업 규칙이 없으면 상위 대상 규칙을 따름(AclResourceType.parentOf, 예: BOARD → BOARD_GROUP, 최대 8단계)
+- 메서드 보안: @PreAuthorize("hasPermission(#id, 'BOARD', 'READ')")를 AclPermissionEvaluator가 MemberAclService로 연결(SecurityConfig의 MethodSecurityExpressionHandler)
+- 대상 종류는 AclResourceType 구현 빈을 추가하기만 하면 연결(AclResourceTypes 레지스트리). 게시판이 아직 없어 실제 종류는 없고, 테스트에서 게시판 모양의 가짜 종류(TEST_GROUP, TEST_BOARD)로 검증
+- 관리자 화면용 공통 저장: AclRuleService.matrix(체크박스 표: 모든 방문자·모든 회원·각 그룹·규칙이 있는 회원 × 권한)·replace(체크한 허용 규칙 전체로 교체, 빈 목록이면 상위를 따름). 보기는 그 종류를 관리하는 관리자 메뉴의 보기, 저장은 관리 권한 필요. 대상·주체 검증(없는 그룹·회원, 잘못된 키, 줄 수 없는 권한은 400, 없는 대상은 404). ACL_UPDATE 감사(대상 "종류:키", 규칙 수) — 같은 트랜잭션
+- API: GET/PUT /api/admin/acl/{resourceType}/{resourceKey} (AclApiController)
+- 회원 완전 삭제 시 그 회원의 USER 규칙 삭제(AclMemberCleaner)
+
+[관리자 메뉴 권한]
+- 관리자 컨트롤러마다 @AdminMenu(키, label) 표시(대시보드는 everyAdmin=true). AdminMenuRegistry가 기동 때 메뉴 목록을 모음(라벨 없거나 둘이면 기동 실패)
+- AdminMenuInterceptor: /admin/**·/api/admin/** 요청마다 GET·HEAD는 보기, 나머지는 관리 권한 검사. @AdminMenu 없는 관리자 컨트롤러는 거부(테스트가 모두 붙어 있는지 검사)
+- AdminMenuAccess: 슈퍼 관리자 전체, 대시보드는 모두, 그 외는 ADMIN_MENU 규칙(주체 ADMIN+관리자 id). 관리는 보기 포함. 사이드바 메뉴 항목은 보기 권한이 없으면 숨김(admin/nav :: item)
+- 대시보드: 사이트 설정 카드는 설정 보기 권한, 감사 카드·최근 감사 로그는 감사 로그 보기 권한이 있을 때만 표시. 아무 메뉴도 없으면 "슈퍼 관리자에게 메뉴 권한을 요청하세요" 안내
+- 관리자별 권한 부여: AdminPermissionService + GET/PUT /api/admin/users/{id}/menu-permissions(슈퍼 관리자만, 본문 {"menus":{"members":"MANAGE"}}, 빠진 메뉴는 NONE). 슈퍼 관리자 대상·없는 메뉴·대시보드는 400. ADMIN_PERMISSION_UPDATE 감사(같은 트랜잭션, 상세 menus=키:단계,...)
+- V5 시드(Java 마이그레이션 V5__Seed_admin_menu_permissions, Spring 빈): 적용 시점의 일반 관리자마다 그때의 7개 메뉴에 READ·MANAGE 허용 → 기존 권한 유지. created_at은 저장 시간대 기준 시각을 Java에서 넣음(CURRENT_TIMESTAMP 안 씀)
+- 새 관리자는 권한 없이 시작(로그인은 되고 메뉴는 403)
+
+[주요 변경 파일]
+- 도메인·저장소: domain/security/AclPermission·AclEffect·AclSubjectType(신규), AclPolicy(enum 필드·생성자·allow), repository/security/AclPolicyRepository(신규), UserGroupMemberRepository(활성 그룹 코드 조회), MemberGroupAdminService(그룹 삭제 시 GROUP 규칙 삭제를 enum으로)
+- 회원 ACL: service/acl/AclResourceType·AclResourceRef·AclResourceTypes·AclSubject·AclDecision·MemberAclService·AclRuleService·AclMemberCleaner, security/AclPermissionEvaluator, dto/acl/AclGrantRequest·AclRulesRequest·AclMatrixView, controller/admin/acl/AclApiController, config/SecurityConfig
+- 관리자 메뉴: security/menu/AdminMenu·AdminMenuRegistry·AdminMenuAccess·AdminMenuInterceptor·AdminMenuWebConfig·AdminMenuLevel, service/admin/AdminPermissionService, dto/admin/AdminMenuPermissionsRequest·AdminMenuPermissionsView, 관리자 컨트롤러 15개에 @AdminMenu, AdminUserApiController(권한 API), AdminDashboardController·templates/admin/dashboard.html(권한별 카드), templates/admin/nav.html(숨김)
+- 감사: AuditAction(ACL_UPDATE, ADMIN_PERMISSION_UPDATE), AuditActionBadges, AuditRecorder(상세 문자열을 받는 recordAdminAction)
+- 마이그레이션: db/migration/V5__Seed_admin_menu_permissions.java
+- 테스트: service/acl/MemberAclTest(그룹·비활성 그룹·차단 회원, EVERYONE·MEMBERS, 우선순위·DENY, BOARD→GROUP 상속, @PreAuthorize hasPermission, 권한 표 API·검증·감사·메뉴 권한), security/menu/AdminMenuPermissionTest(규칙 없으면 대시보드만·메뉴 숨김, 보기/관리, 슈퍼 관리자만 설정, 모든 관리자 컨트롤러 @AdminMenu), db/migration/V5SeedAdminMenuPermissionsTest, FlywayMigrationTest(V5 적용 확인), 기존 관리자 테스트는 WebIntegrationTest.grantAllAdminMenus로 권한 부여(새 공통 도우미), sendJson(JSON+CSRF 요청 공통 도우미), AdminUserManagementTest(새 관리자는 로그인되지만 권한 없음)
+- 문서: CLAUDE.md, AGENTS.md, README.md, docs/ARCHITECTURE.md, docs/DB_DESIGN.md(V5, acl_policies 사용 방식), docs/DOMAIN_RULES.md
+
+[재사용한 공통 코드]
+- AuditRecorder.recordAdminAction(같은 트랜잭션 감사), CurrentAdmin.requireSuperAdmin, BusinessException(ProblemDetail·field), StorageTimeZone, admin/nav :: item(메뉴 숨김을 한 곳에 추가), MemberDataCleaner, WebIntegrationTest 도우미(request·withCsrf·lastAudit·login)
+
+[새로 분리한 공통 코드]
+- AclDecision(회원·관리자 공용 판정), AclResourceType/AclResourceTypes(대상 종류 레지스트리), AclRuleService(어떤 대상이든 권한 표 조회·저장), @AdminMenu + AdminMenuRegistry/Interceptor/Access(관리자 메뉴 권한), AdminMenuLevel, 테스트 도우미 grantAllAdminMenus·sendJson
+
+[테스트 결과]
+- ./gradlew test: 277개 중 262개 PASS, 15개 SKIP(opt-in PostgreSQL 3개·브라우저 12개)
+- 브라우저 테스트(JAVABOARD_BROWSER_TESTS=true): 13개 PASS
+- PostgreSQL 마이그레이션 테스트(V5 포함): 3개 PASS
+
+[하지 않은 것·확인하지 않은 것]
+- 관리자 권한 설정 화면(관리자 관리 화면에서 메뉴별 없음/보기/관리 선택)은 다음 작업. 지금은 API로만 설정
+- 보기 권한만 있는 관리자에게도 화면의 추가·수정·삭제 버튼은 그대로 보임(누르면 403). 버튼 숨김은 다음 작업
+- 게시판·게시판 그룹 실제 AclResourceType과 권한 표 화면은 게시판 구현 때 연결
+- 관리자 화면에서 DENY 규칙·우선순위 지정은 지원하지 않음(허용 체크만). 필요하면 협의
+- 관리자 메뉴 권한 변경은 그 관리자의 다음 요청부터 바로 적용(세션 유지). 실제 개발 서버 DB에 V5가 적용되는지는 서버 재시작 때 확인
+- 회원 ACL은 요청마다 DB 조회(캐시 없음). 게시판 목록처럼 많이 부르는 곳이 생기면 캐시 검토

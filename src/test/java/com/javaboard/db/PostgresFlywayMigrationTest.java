@@ -97,5 +97,12 @@ class PostgresFlywayMigrationTest {
         assertThat(column.get("data_type")).isEqualTo("character varying");
         assertThat(((Number) column.get("character_maximum_length")).intValue()).isEqualTo(45);
         assertThat(column.get("is_nullable")).isEqualTo("YES");
+
+        var aclIndexes = jdbcTemplate.queryForList(
+                "select indexname from pg_indexes where schemaname = ? and tablename = 'acl_policies'", String.class, SCHEMA);
+        assertThat(aclIndexes).as("V6").contains("idx_acl_subject").doesNotContain("idx_acl_lookup");
+        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+                + "where n.nspname = ? and conname like 'ck_acl_%'", String.class, SCHEMA))
+                .as("V7").containsExactlyInAnyOrder("ck_acl_subject_type", "ck_acl_action", "ck_acl_effect");
     }
 }

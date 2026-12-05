@@ -1,0 +1,168 @@
+package com.javaboard.service.acl;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclPolicy;
+import com.javaboard.dto.acl.AclGrantRequest;
+import com.javaboard.dto.acl.AclMatrixView;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.security.AclPolicyRepository;
+import com.javaboard.security.acl.AclSubject;
+import com.javaboard.security.menu.AdminMenuAccess;
+import com.javaboard.service.acl.subject.AclSubjectSource;
+import com.javaboard.service.acl.subject.AclSubjectSources;
+import com.javaboard.service.audit.AuditRecorder;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+
+/**
+ * Reads and replaces the permissions of member resources, for any admin screen (a board's or a board group's
+ * permission table): as a checkbox table ({@link #matrix}) and back ({@link #replace}). Viewing needs READ and
+ * saving MANAGE on the admin menu that owns the resource type (checked before saying whether the resource exists);
+ * saving is audited as {@code ACL_UPDATE} with the rules added and removed, in the same transaction. Who can be
+ * granted, and the table's rows, come from the {@link AclSubjectSources} beans. Only ALLOW rules at the default priority are shown
+ * and replaced here; other rules (DENY, other priorities, subjects without a row) are kept and counted as
+ * {@code hiddenRules}, and a checked
+ * box clashing with one of them is not saved (one rule per resource, action and subject).
+ */
+@Service
+public class AclRuleService {
+
+    /** Rules listed per side in the audit detail; more are counted. */
+    static final int AUDITED_RULES = 50;
+
+    private final AclPolicyRepository rules;
+    private final AclResourceTypes resourceTypes;
+    private final AclSubjectSources subjects;
+    private final AdminMenuAccess adminMenuAccess;
+    private final AuditRecorder auditRecorder;
+
+    public AclRuleService(AclPolicyRepository rules, AclResourceTypes resourceTypes, AclSubjectSources subjects,
+                          AdminMenuAccess adminMenuAccess, AuditRecorder auditRecorder) {
+        this.rules = rules;
+        this.resourceTypes = resourceTypes;
+        this.subjects = subjects;
+        this.adminMenuAccess = adminMenuAccess;
+        this.auditRecorder = auditRecorder;
+    }
+
+    @Transactional(readOnly = true)
+    public AclMatrixView matrix(AclResourceRef resource) {
+        var type = authorize(resource, AclPermission.READ);
+        return view(resource, type);
+    }
+
+    /** Replaces every member permission on the resource with {@code grants}; none means "follow the parent". */
+    @Transactional
+    public AclMatrixView replace(AclResourceRef resource, Collection<AclGrantRequest> grants) {
+        var type = authorize(resource, AclPermission.MANAGE);
+        var unique = new LinkedHashSet<>(grants);
+        validate(type, unique);
+        var all = rules.findByResourceTypeAndResourceKey(resource.type(), resource.key());
+        var shown = shown(all, rows(all));
+        var saved = rules.replaceDefaultAllow(all, shown, unique.stream().map(grant ->
+                AclPolicy.allow(resource.type(), resource.key(), grant.permission(), grant.subjectType(), grant.subjectKey()))
+                .toList());
+        auditRecorder.recordAdminAction(AuditAction.ACL_UPDATE, resource.toString(), changes(shown, saved));
+        return view(resource, type);
+    }
+
+    /** The table's rows per subject kind (key → label), in order: what each source shows given the keys with rules. */
+    private Map<AclSubjectSource, Map<String, String>> rows(List<AclPolicy> all) {
+        var rows = new LinkedHashMap<AclSubjectSource, Map<String, String>>();
+        for (var source : subjects.all()) {
+            rows.put(source, source.rows(all.stream().filter(rule -> rule.getSubjectType() == source.type()
+                    && rule.isDefaultAllow()).map(AclPolicy::getSubjectKey).distinct().toList()));
+        }
+        return rows;
+    }
+
+    /**
+     * The rules the table shows and replaces: ALLOW at the default priority about a subject that has a row. Others
+     * (DENY, other priorities, a subject with no row such as a group code that no longer exists) are kept on save.
+     */
+    private static List<AclPolicy> shown(List<AclPolicy> all, Map<AclSubjectSource, Map<String, String>> rows) {
+        return all.stream().filter(AclPolicy::isDefaultAllow).filter(rule -> rows.entrySet().stream().anyMatch(kind ->
+                kind.getKey().type() == rule.getSubjectType() && kind.getValue().containsKey(rule.getSubjectKey())))
+                .toList();
+    }
+
+    /** The resource's kind, once the administrator may use its menu; only then whether the resource exists (404). */
+    private AclResourceType authorize(AclResourceRef resource, AclPermission needed) {
+        var type = resourceTypes.require(resource.type());
+        adminMenuAccess.require(type.adminMenu(), needed);
+        if (!type.exists(resource.key())) {
+            throw AclResourceTypes.notFound();
+        }
+        return type;
+    }
+
+    /** Refuses (400) a permission the type does not have or a subject that does not exist; one query per kind. */
+    private void validate(AclResourceType type, Collection<AclGrantRequest> grants) {
+        for (var grant : grants) {
+            if (!type.permissions().contains(grant.permission())) {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "grants", "이 대상에는 줄 수 없는 권한입니다: " + grant.permission());
+            }
+        }
+        grants.stream().collect(Collectors.groupingBy(AclGrantRequest::subjectType,
+                Collectors.mapping(AclGrantRequest::subjectKey, Collectors.toSet()))).forEach((kind, keys) -> {
+            var existing = subjects.find(kind).map(source -> source.existingKeys(keys)).orElse(Set.of());
+            keys.stream().filter(key -> !existing.contains(key)).findFirst().ifPresent(key -> {
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "grants", "권한을 줄 수 없는 대상입니다: " + kind + " " + key);
+            });
+        });
+    }
+
+    private AclMatrixView view(AclResourceRef resource, AclResourceType type) {
+        var all = rules.findByResourceTypeAndResourceKey(resource.type(), resource.key());
+        var rowsByKind = rows(all);
+        var shown = shown(all, rowsByKind);
+        var rows = new ArrayList<AclMatrixView.Row>();
+        rowsByKind.forEach((source, labels) -> labels.forEach((key, label) ->
+                rows.add(row(shown, new AclSubject(source.type(), key), label))));
+        return new AclMatrixView(resource.type(), resource.key(), type.permissions(), List.copyOf(rows),
+                all.isEmpty(), all.size() - shown.size());
+    }
+
+    private static AclMatrixView.Row row(List<AclPolicy> current, AclSubject subject, String label) {
+        var granted = EnumSet.noneOf(AclPermission.class);
+        current.stream().filter(rule -> AclSubject.of(rule).equals(subject)).forEach(rule -> granted.add(rule.getAction()));
+        return new AclMatrixView.Row(subject.type(), subject.key(), label, Set.copyOf(granted));
+    }
+
+    /** The audit detail: rules added and removed, as {@code SUBJECT_TYPE:key:PERMISSION}, sorted, each side capped. */
+    static String changes(List<AclPolicy> before, List<AclPolicy> after) {
+        var was = names(before);
+        var now = names(after);
+        var added = new TreeSet<>(now);
+        added.removeAll(was);
+        var removed = new TreeSet<>(was);
+        removed.removeAll(now);
+        return "added=" + list(added) + ", removed=" + list(removed);
+    }
+
+    private static Set<String> names(List<AclPolicy> rules) {
+        return rules.stream().map(rule -> rule.getSubjectType() + ":" + rule.getSubjectKey() + ":" + rule.getAction())
+                .collect(Collectors.toSet());
+    }
+
+    private static String list(Set<String> names) {
+        if (names.isEmpty()) {
+            return "-";
+        }
+        var shown = names.stream().limit(AUDITED_RULES).collect(Collectors.joining(";"));
+        return names.size() > AUDITED_RULES ? shown + ";…(+" + (names.size() - AUDITED_RULES) + ")" : shown;
+    }
+}

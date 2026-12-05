@@ -1,0 +1,142 @@
+package com.javaboard.service.acl;
+
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclPolicy;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AclPolicyRepository;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.security.RequestMemo;
+import com.javaboard.security.acl.AclDecision;
+import com.javaboard.security.acl.AclSubject;
+import com.javaboard.service.acl.subject.AclSubjectSource;
+import com.javaboard.service.acl.subject.AclSubjectSources;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Whether the person making a request may do something to a member resource (a board group, a board, a file...),
+ * from the rules in {@code acl_policies}. Who they are comes from the {@link AclSubjectSource} beans: everyone, and
+ * when signed in as an active member also all members, themselves and their active groups; administrator sessions
+ * count as everyone only, as on {@code /my/**}. An unknown resource type is a programming error and fails. A resource with no rules at all inherits its parent's
+ * ({@link AclResourceType#parentOf}, e.g. BOARD from BOARD_GROUP); once it has any rule, its own rules alone decide
+ * every action, so an action left unchecked on its permission table is denied rather than taken from the parent.
+ * With no rules anywhere up the chain the answer is no.
+ */
+@Service
+public class MemberAclService {
+
+    /** Parent links followed at most (guards against a loop in the resource types). */
+    static final int MAX_DEPTH = 8;
+
+    private final AclPolicyRepository rules;
+    private final AclResourceTypes resourceTypes;
+    private final AclSubjectSources subjects;
+    private final UserRepository users;
+
+    public MemberAclService(AclPolicyRepository rules, AclResourceTypes resourceTypes, AclSubjectSources subjects,
+                            UserRepository users) {
+        this.rules = rules;
+        this.resourceTypes = resourceTypes;
+        this.subjects = subjects;
+        this.users = users;
+    }
+
+    @Transactional(readOnly = true)
+    public boolean hasPermission(Authentication authentication, String resourceType, String resourceKey,
+                                 AclPermission permission) {
+        return allowedKeys(authentication, resourceType, List.of(resourceKey), permission).contains(resourceKey);
+    }
+
+    /**
+     * Which of the given resources of one kind the request may act on (e.g. the boards of a list page): one rules
+     * query per kind and inheritance level, however many keys. Pass a page's keys, not a whole table's.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> allowedKeys(Authentication authentication, String resourceType, Collection<String> resourceKeys,
+                                   AclPermission permission) {
+        requireType(resourceType);
+        var subjects = subjectsOf(authentication);
+        var allowed = new HashSet<String>();
+        // Each asked key with the resource whose rules decide it: itself, then its parent while it has no rules.
+        Map<String, AclResourceRef> pending = new LinkedHashMap<>();
+        for (var key : resourceKeys) {
+            pending.put(key, new AclResourceRef(resourceType, key));
+        }
+        for (int depth = 0; !pending.isEmpty() && depth < MAX_DEPTH; depth++) {
+            pending = parentsOf(decide(pending, subjects, permission, allowed));
+        }
+        return allowed;
+    }
+
+    /** Decides the keys whose resource has rules (adding the allowed ones to {@code allowed}); returns the others. */
+    private Map<String, AclResourceRef> decide(Map<String, AclResourceRef> pending, Set<AclSubject> subjects,
+                                               AclPermission permission, Set<String> allowed) {
+        var found = rulesOn(pending.values());
+        var undecided = new LinkedHashMap<String, AclResourceRef>();
+        pending.forEach((key, resource) -> {
+            var own = found.get(resource);
+            if (own == null) {
+                undecided.put(key, resource);
+            } else if (AclDecision.allows(own.stream().filter(rule -> rule.getAction() == permission).toList(), subjects)) {
+                allowed.add(key);
+            }
+        });
+        return undecided;
+    }
+
+    /** The same keys, each with its resource's parent; keys whose resource has no parent are dropped (denied). */
+    private Map<String, AclResourceRef> parentsOf(Map<String, AclResourceRef> undecided) {
+        var parents = resourceTypes.parentsOf(undecided.values());
+        var next = new LinkedHashMap<String, AclResourceRef>();
+        undecided.forEach((key, resource) -> {
+            var parent = parents.get(resource);
+            if (parent != null) {
+                next.put(key, parent);
+            }
+        });
+        return next;
+    }
+
+    /** Fails for a type no {@link AclResourceType} bean declares (a typo in code), including null. */
+    public void requireType(String resourceType) {
+        if (resourceTypes.find(resourceType).isEmpty()) {
+            throw new IllegalArgumentException("Unknown ACL resource type: " + resourceType);
+        }
+    }
+
+    /**
+     * Who the request counts as, from every {@link AclSubjectSource}: everyone, plus the member's own subjects (all
+     * members, themselves, their groups...) when signed in as an active member (not as an administrator). Worked out
+     * once per request.
+     */
+    @Transactional(readOnly = true)
+    public Set<AclSubject> subjectsOf(Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof DatabaseUserPrincipal principal)
+                || principal.getAdminUserId() != null) {
+            return subjects.subjectsOf(null);
+        }
+        var userId = principal.getUserId();
+        return RequestMemo.get(MemberAclService.class.getName() + ".subjects." + userId, () -> subjects.subjectsOf(
+                users.findById(userId).filter(user -> user.getStatus() == MemberStatus.ACTIVE).isPresent() ? userId : null));
+    }
+
+    /** Every rule on the resources, by resource; one query per kind. */
+    private Map<AclResourceRef, List<AclPolicy>> rulesOn(Collection<AclResourceRef> resources) {
+        return resources.stream().collect(Collectors.groupingBy(AclResourceRef::type,
+                        Collectors.mapping(AclResourceRef::key, Collectors.toSet())))
+                .entrySet().stream()
+                .flatMap(kind -> rules.findByResourceTypeAndResourceKeyIn(kind.getKey(), kind.getValue()).stream())
+                .collect(Collectors.groupingBy(rule -> new AclResourceRef(rule.getResourceType(), rule.getResourceKey())));
+    }
+}

@@ -1,0 +1,40 @@
+acl 작업한 것을 성능 관점에서 리뷰를 해줘
+
+(리뷰 결과 5건 보고 후)
+1~5번 모두
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 성능 리뷰 결과(실측)
+임시 측정 테스트(Hibernate 통계)로 화면 하나에 나가는 JPA 쿼리 수를 세었습니다.
+- 수정 전: 일반 관리자 `/admin/settings` 11번(슈퍼 관리자 3번), `/admin/dashboard` 18번(9번). 사이드바 메뉴마다 `canRead`가 쿼리·트랜잭션 1번씩, 요청 검사 1번, 대시보드 카드 확인 2번
+- 수정 후: 일반 관리자 화면은 슈퍼 관리자보다 쿼리 1번만 더 나감(`AclQueryCountTest`가 검사)
+
+## 수정 내용
+1. 관리자 메뉴 권한 요청당 1번 조회: `AdminMenuAccess`가 그 관리자의 `ADMIN_MENU` 규칙을 관리자 기준으로 한 번에 읽어 요청 동안 기억(`security/RequestMemo`, 새 공통 코드). 요청 검사·사이드바·대시보드가 같이 씀. 메뉴 기준 조회(다른 관리자 규칙까지 읽던 것)를 관리자 기준으로 바꿈. 권한 변경은 다음 요청부터 바로 적용(그대로)
+2. 권한 표 N+1 제거: `AclRuleService` 저장 검증은 그룹 코드(`findAllByCodeIn`)·회원(`findAllById`)을 종류마다 1번에 확인(전에는 체크 항목마다 1번, 최대 2,000번). 조회 화면의 회원 아이디도 한 번에 읽음
+3. 회원 ACL 일괄 판정: `MemberAclService.allowedKeys(인증, 종류, 키 목록, 권한)` 추가 — 상속 단계마다 규칙 쿼리 1번(게시판 40개 + 상위 그룹 판정이 쿼리 4번). `hasPermission`도 같은 경로 사용. 회원 상태·소속 그룹("누구로 판정하는지")은 요청당 1번 계산. 상위 찾기에 쿼리가 드는 대상 종류는 `AclResourceType.parentsOf`(여러 개 한 번에)를 재정의하면 됨
+   - 규칙 캐시는 넣지 않음: 일괄 판정으로 쿼리가 몇 번으로 줄었고, 캐시는 권한 회수가 늦게 적용되고 모든 저장 경로에서 비워야 해서 게시판 트래픽을 본 뒤 결정
+4. `AdminMenuInterceptor`의 `@AdminMenu` 조회를 컨트롤러 클래스별로 한 번만(ConcurrentHashMap)
+5. V6 마이그레이션(`V6__Acl_subject_index.sql`, 협의: 사용자 승인 "1~5번 모두"): `idx_acl_subject (subject_type, subject_key, resource_type)` 추가(관리자 기준 메뉴 권한 조회, 회원 완전 삭제·그룹 삭제의 주체 기준 삭제), `uq_acl_rule` 앞 열과 겹치던 `idx_acl_lookup` 삭제
+   - 저장소에서 쓰지 않게 된 `findByResourceTypeAndResourceKeyAndAction`은 `findByResourceTypeAndResourceKeyIn`으로 바꿈
+
+## 변경 파일
+- 새 파일: security/RequestMemo.java, db/migration/V6__Acl_subject_index.sql, test service/acl/AclQueryCountTest.java(쿼리 수 3개)
+- security/menu/AdminMenuAccess.java, AdminMenuInterceptor.java
+- service/acl/MemberAclService.java, AclRuleService.java, AclResourceType.java(`parentsOf`), AclResourceTypes.java(`parentsOf`)
+- repository/security/AclPolicyRepository.java, repository/member/UserGroupRepository.java(`findAllByCodeIn`)
+- 테스트: db/FlywayMigrationTest.java(V6 인덱스 확인), db/PostgresFlywayMigrationTest.java(V6 인덱스 확인)
+- 문서: CLAUDE.md, AGENTS.md, docs/ARCHITECTURE.md, docs/DB_DESIGN.md(V6, MySQL 인덱스 삭제 문법), docs/prompts/README.md
+
+재사용한 공통 코드: `AclDecision`, `AclPolicyRepository`, `WebIntegrationTest`, `MemberAclTest.Resources`(테스트 대상 종류).
+새로 분리한 공통 코드: `security/RequestMemo`(요청 안 1회 계산, 관리자 메뉴 권한·회원 ACL 주체가 함께 사용), `AclResourceTypes.parentsOf`.
+
+## 테스트 결과
+- `./gradlew test`: 286개 중 271개 PASS, 15개 SKIP(opt-in), 실패 0
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true`): 13개 PASS
+- PostgreSQL 마이그레이션 테스트: 3개 PASS(V6 적용·인덱스 확인 포함)
+
+## 남은 것
+- 게시판 구현 때 목록은 `allowedKeys`로 판정하고, 게시판 → 게시판 그룹 찾기는 `parentsOf`를 재정의해 한 번에
+- 회원 ACL 규칙 캐시는 게시판 트래픽을 본 뒤 결정

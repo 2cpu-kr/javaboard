@@ -269,7 +269,7 @@ class LoginThrottleTest extends WebIntegrationTest {
     }
 
     private void saveAdmin(String username) {
-        adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(new User(username, passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
     }
 
 }

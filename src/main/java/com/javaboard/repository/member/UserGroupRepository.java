@@ -19,4 +19,6 @@ public interface UserGroupRepository extends JpaRepository<UserGroup, Long> {
     List<UserGroup> findAllByIsActiveTrueOrderByIdAsc();
 
     List<UserGroup> findAllByCodeInAndIsActiveTrue(Collection<String> codes);
+
+    List<UserGroup> findAllByCodeIn(Collection<String> codes);
 }

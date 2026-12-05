@@ -1,0 +1,45 @@
+acl 작업한 것을 보안 관점에서 리뷰해줘
+
+(리뷰 결과 5건 보고 후)
+1~5번 모두 수정
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 보안 리뷰 결과와 수정 내용
+범용 ACL(2026-12-04-generic-acl) 작업을 보안 관점에서 리뷰해 5건을 찾았고 모두 고쳤습니다. 수정 중 테스트로 1건(아래 6)을 더 찾아 함께 고쳤습니다.
+
+1. 상속 단위 불일치(중요): 판정은 작업(권한)별로 상위를 따르는데 권한 표의 "상위 따름"은 대상 단위였음. 게시판에 읽기만 체크하면 체크하지 않은 쓰기가 게시판 그룹 권한(예: 모든 방문자 쓰기)으로 열려 있었음.
+   → 대상에 규칙이 하나도 없을 때만 상위를 따르고, 하나라도 있으면 그 대상 규칙만으로 모든 작업을 판정(규칙 없는 작업은 거부). `MemberAclService.allows`
+2. 저장 시 숨은 거부 규칙 삭제(중요): 권한 표·관리자 메뉴 권한 저장이 화면에 안 보이는 DENY 규칙까지 지웠음. DENY만 있는 대상도 "상위 따름"으로 표시됐음.
+   → 화면은 기본 우선순위(100)의 ALLOW 규칙(`AclPolicy.isDefaultAllow`)만 보여 주고 바꿈. 나머지는 저장해도 남고 응답에 `hiddenRules`(개수)로 표시. `inherited`는 규칙이 하나도 없을 때만 true. 저장소 `deleteDefaultAllowRules`·`deleteDefaultAllowSubjectRules`
+3. 대상 존재 노출(낮음): 메뉴 권한 확인 전에 대상 존재(404)를 먼저 확인해 권한 없는 관리자가 404/403 차이로 게시판 키를 알아낼 수 있었음.
+   → 대상 종류 확인 → 메뉴 권한 확인 → 대상 존재 확인 순서(`AclRuleService.authorize`). 권한이 없으면 대상이 없어도 403
+4. 관리자 세션이 회원 권한을 받음(낮음): 관리자 로그인도 활성 회원으로 보아 "모든 회원"·본인·그룹 규칙이 적용됐음.
+   → 관리자 세션(`adminUserId` 있음)은 "모든 방문자"로만 판정(`/my/**`와 같은 기준)
+5. 삭제한 관리자의 메뉴 권한 잔존(낮음): 관리자 삭제(소프트 삭제) 후에도 `ADMIN_MENU` 규칙이 남았음.
+   → 삭제할 때 `AdminPermissionService.revokeAll`로 그 관리자의 메뉴 권한 규칙을 모두 삭제(같은 트랜잭션, `MANDATORY`)
+6. (수정 중 발견) `uq_acl_rule`은 effect를 포함하지 않아, 같은 대상·작업·주체에 DENY가 남아 있으면 ALLOW 저장이 409로 실패했음. 또 "관리는 보기 포함" 판정 때문에 보기 DENY가 관리 ALLOW로 우회됐음.
+   → 남아 있는 규칙과 겹치는 체크는 저장하지 않음(`AclPolicyRepository.saveAllExcept`, `AclPolicy.sameRuleAs`; 남은 규칙이 우선). 관리자 메뉴 판정은 요청한 작업의 권한만 확인(관리 단계는 보기·관리 규칙 둘 다로 저장되므로 기존 동작은 같음)
+
+확인했고 문제없던 항목: 규칙 없으면 거부, 모르는 대상 종류·권한 이름 거부, `@AdminMenu` 없는 관리자 컨트롤러 거부, 요청마다 DB에서 권한 확인(회수 즉시 적용), 관리자 역할 불변, 메뉴 권한 API의 슈퍼 관리자 이중 확인, 회원 ACL API로 관리자 메뉴·ADMIN 주체 규칙 작성 불가, "관리자 관리" 관리 권한으로 계정 생성·수정·삭제 불가(슈퍼 관리자만), 차단·탈퇴 회원·비활성 그룹 제외, CSRF, 감사 기록에 개인정보 없음.
+
+## 변경 파일
+- domain/security/AclPolicy.java (`isDefaultAllow`, `sameRuleAs`)
+- repository/security/AclPolicyRepository.java (`deleteDefaultAllowRules`, `deleteDefaultAllowSubjectRules`, `saveAllExcept`)
+- service/acl/MemberAclService.java, AclRuleService.java, AclResourceTypes.java(`require`, `notFound`), AclResourceType.java(문서)
+- security/menu/AdminMenuAccess.java
+- service/admin/AdminPermissionService.java(`revokeAll`, 숨은 규칙 유지), AdminUserService.java(삭제 시 권한 삭제)
+- dto/acl/AclMatrixView.java, dto/admin/AdminMenuPermissionsView.java (`hiddenRules` 추가)
+- 테스트: service/acl/MemberAclTest.java(상속 단위, 관리자 세션, 숨은 규칙 유지, 존재 노출 4개 추가), security/menu/AdminMenuPermissionTest.java(DENY 유지·관리자 삭제 시 규칙 삭제 1개 추가), support/WebIntegrationTest.java(`aclPolicyRepository` protected)
+- 문서: CLAUDE.md, docs/DB_DESIGN.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+재사용한 공통 코드: `AclDecision`, `AdminMenuAccess`, `AuditRecorder`, `WebIntegrationTest`(`sendJson`, `lastAudit`, `grantAllAdminMenus`).
+새로 분리한 공통 코드: `AclPolicy.isDefaultAllow`/`sameRuleAs`, `AclPolicyRepository.saveAllExcept`(회원 권한 표와 관리자 메뉴 권한 저장이 함께 사용), `AclResourceTypes.notFound`.
+
+## 테스트 결과
+- `./gradlew test`: 282개 중 267개 PASS, 15개 SKIP(opt-in), 실패 0
+- 브라우저 테스트·PostgreSQL 마이그레이션 테스트는 이번에 다시 돌리지 않음(관리자 템플릿·스크립트·마이그레이션 변경 없음)
+
+## 남은 것
+- 관리자 권한 설정 화면·게시판 권한 표 화면을 만들 때 `hiddenRules`가 있으면 "화면에 없는 거부 규칙 N개" 안내 표시
+- 관리자 화면에서 DENY·우선순위 지정 여부는 계속 협의 대상

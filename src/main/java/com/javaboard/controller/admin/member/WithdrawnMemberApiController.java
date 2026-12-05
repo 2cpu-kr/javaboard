@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin.member;
 
+import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.service.member.MemberPurgeService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+@AdminMenu("withdrawn-members")
 @RestController
 @RequestMapping("/api/admin/withdrawn-members")
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)

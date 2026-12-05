@@ -73,7 +73,7 @@ class MemberManagementTest extends WebIntegrationTest {
     @BeforeAll
     void seedAccounts() {
         String hash = passwordEncoder.encode(PASSWORD);
-        admin = adminUserRepository.save(new AdminUser(userRepository.save(new User("members-admin", hash)), AdminRole.ADMIN));
+        admin = grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(new User("members-admin", hash)), AdminRole.ADMIN)));
         userRepository.save(new User("members-plain", hash));
         groupRepository.save(new UserGroup("COMPANY", "기업회원", null));
         groupRepository.save(new UserGroup("SELLER", "판매회원", null));
@@ -351,7 +351,7 @@ class MemberManagementTest extends WebIntegrationTest {
         jdbcTemplate.update(insert, "BOARD", "free", "WRITE", "GROUP", "ACL_GROUP");
         jdbcTemplate.update(insert, "BOARD", "free", "READ", "GROUP", "ACL_GROUP");
         jdbcTemplate.update(insert, "BOARD", "free", "WRITE", "GROUP", "OTHER_GROUP");
-        jdbcTemplate.update(insert, "BOARD", "free", "DELETE", "ROLE", "ACL_GROUP");
+        jdbcTemplate.update(insert, "BOARD", "free", "DELETE", "USER", "ACL_GROUP");
 
         assertThat(deleteGroup(id, true).statusCode()).isEqualTo(204);
 
@@ -359,7 +359,9 @@ class MemberManagementTest extends WebIntegrationTest {
                 "select count(*) from acl_policies where subject_type = 'GROUP' and subject_key = 'ACL_GROUP'", Integer.class)).isZero();
         // Rules for other groups, and non-group subjects that happen to share the code, stay.
         assertThat(jdbcTemplate.queryForObject(
-                "select count(*) from acl_policies where subject_key = 'OTHER_GROUP' or subject_type = 'ROLE'", Integer.class)).isEqualTo(2);
+                "select count(*) from acl_policies where subject_key = 'OTHER_GROUP' or subject_type = 'USER' and subject_key = 'ACL_GROUP'",
+                Integer.class)).isEqualTo(2);
+        jdbcTemplate.update("delete from acl_policies where resource_type = 'BOARD' and resource_key = 'free'");
     }
 
     @Test

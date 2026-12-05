@@ -1,9 +1,13 @@
 package com.javaboard.controller.admin.account;
 
+import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.dto.admin.AdminMenuPermissionsRequest;
+import com.javaboard.dto.admin.AdminMenuPermissionsView;
 import com.javaboard.dto.admin.AdminUserCreateRequest;
 import com.javaboard.dto.admin.AdminUserUpdateRequest;
 import com.javaboard.dto.admin.AdminUserView;
+import com.javaboard.service.admin.AdminPermissionService;
 import com.javaboard.service.admin.AdminUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -17,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -25,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+@AdminMenu("users")
 @RestController
 @RequestMapping("/api/admin/users")
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
@@ -32,9 +38,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminUserApiController {
 
     private final AdminUserService service;
+    private final AdminPermissionService permissions;
 
-    public AdminUserApiController(AdminUserService service) {
+    public AdminUserApiController(AdminUserService service, AdminPermissionService permissions) {
         this.service = service;
+        this.permissions = permissions;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -86,5 +94,27 @@ public class AdminUserApiController {
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     public void delete(@PathVariable Long id) {
         service.delete(id);
+    }
+
+    @GetMapping(value = "/{id}/menu-permissions", produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(AdminRoles.HAS_SUPER_ADMIN_ROLE)
+    @Operation(summary = "관리자 메뉴 권한 조회",
+            description = "슈퍼 관리자만 호출할 수 있습니다. 관리자(ADMIN)의 메뉴별 권한(NONE·READ·MANAGE)을 돌려줍니다. "
+                    + "슈퍼 관리자 계정은 항상 모든 권한이라 400입니다.",
+            security = @SecurityRequirement(name = "basicAuth"))
+    public AdminMenuPermissionsView menuPermissions(@PathVariable Long id) {
+        return permissions.view(id);
+    }
+
+    @PutMapping(value = "/{id}/menu-permissions", consumes = MediaType.APPLICATION_JSON_VALUE,
+            produces = MediaType.APPLICATION_JSON_VALUE)
+    @PreAuthorize(AdminRoles.HAS_SUPER_ADMIN_ROLE)
+    @Operation(summary = "관리자 메뉴 권한 저장",
+            description = "슈퍼 관리자만 호출할 수 있습니다. 메뉴 키별 NONE·READ·MANAGE 전체로 바꾸며 빠진 메뉴는 NONE입니다. "
+                    + "ADMIN_PERMISSION_UPDATE로 감사 기록됩니다. CSRF 토큰이 필요합니다.",
+            security = @SecurityRequirement(name = "basicAuth"))
+    public AdminMenuPermissionsView updateMenuPermissions(@PathVariable Long id,
+                                                          @Valid @RequestBody AdminMenuPermissionsRequest request) {
+        return permissions.update(id, request.menus());
     }
 }

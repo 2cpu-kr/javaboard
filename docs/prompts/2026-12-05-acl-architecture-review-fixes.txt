@@ -1,0 +1,46 @@
+ACL 작업한 것을 확장성과 아키텍쳐 관점에서 리뷰를 해줘
+
+(리뷰 결과 8건 보고 후)
+1·2·5·6번 진행
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 리뷰 결과 요약
+게시판에 쓸 큰 틀(대상 종류 빈, 상위 상속, 목록 일괄 판정, 관리자 메뉴 애너테이션)은 갖춰져 있음. 찾은 것 8건 중 사용자가 고른 1·2·5·6번을 반영했습니다. 1번은 패키지 이동이라 협의가 필요했고, 사용자의 "진행"으로 협의된 것으로 보았습니다.
+
+## 반영 내용
+1. 패키지 순환 제거
+   - 판정 규칙·주체 값 `AclDecision`, `AclSubject`를 `service.acl` → `security.acl`로 옮김(DB와 무관한 순수 코드, 회원 ACL·관리자 메뉴 공용). `security.menu`가 더는 `service.acl`을 참조하지 않음
+   - 메서드 보안 연결 `AclPermissionEvaluator`를 `security` → `service.acl`로 옮김(ACL 모듈이 자기 연결을 제공)
+   - 회원그룹 삭제 시 ACL 정리를 직접 호출(`AclRuleService.forget`) 대신 이벤트 `MemberGroupDeletedEvent`(같은 트랜잭션, `service.member`)로 알리고 ACL 모듈 `AclSubjectCleaner`(옛 `AclMemberCleaner`, 회원 완전 삭제도 함께)가 받음 → `service.member`가 `service.acl`을 참조하지 않음
+   - ACL 관련 순환은 없어짐. 기존의 `security` → `service.audit` 등 참조(로그인·감사 코드, 이번 범위 밖)는 그대로
+2. 주체 종류 확장 지점 `AclSubjectSource`(`service.acl.subject`)
+   - 주체 종류마다 빈 하나: 요청자 해당 여부(`subjectsOf`), 키 검증(`existingKeys`, 한 번에), 권한 표 행(`rows`). `@Order`가 표 행 순서
+   - 기존 4종을 빈으로 옮김: `EveryoneSubjectSource`, `MembersSubjectSource`(공통 부모 `AllSubjectSource`), `GroupSubjectSource`, `UserSubjectSource`. 목록 `AclSubjectSources`(같은 종류 두 빈이면 시작 실패)
+   - `MemberAclService`(정상 회원 여부만 판단 후 각 빈에 물음)·`AclRuleService`(검증 switch·행 만들기 제거, 그룹·회원 저장소 의존 제거)가 빈 목록을 사용
+   - 새 주체 종류는 `AclSubjectType` 상수(저장 값) + 빈 하나
+5. 오타·설정 실수는 바로 오류
+   - `@PreAuthorize("hasPermission(...)")`의 모르는 대상 종류·권한 이름은 조용히 거부하지 않고 오류(`IllegalArgumentException`)
+   - 서버 시작 때 `AclResourceType.adminMenu()`가 실제 관리자 메뉴인지 확인, 대상 종류 이름 `ADMIN_MENU`(관리자 메뉴 규칙용) 금지
+6. 권한 변경 감사에 추가·삭제 내역
+   - `ACL_UPDATE` detail: `rules=3` → `added=GROUP:VIP:WRITE;MEMBERS:*:READ, removed=-`(정렬, 한쪽 최대 50개 + 나머지 개수). 회원 id·그룹 코드뿐이라 개인정보 없음
+
+## 남긴 것(이번에 하지 않음)
+- 3. 권한 종류 enum: (가) enum 유지·상수 추가 허용을 권장, 결정 필요
+- 4. 회원 활동 같은 전역 권한의 표준 방식(키 고정 대상 종류 기본 구현 `FixedKeysResourceType`)
+- 7. 전체 차단은 `access_blocks`, ACL은 대상별 권한으로 역할 구분(문서화)
+- 8. 게시판별 관리자(회원 ACL MANAGE), 관리자 역할 묶음은 필요할 때
+
+## 변경 파일
+- 이동: security/acl/AclDecision.java, security/acl/AclSubject.java, service/acl/AclPermissionEvaluator.java, service/acl/AclSubjectCleaner.java(이름 변경)
+- 새 파일: service/acl/subject/AclSubjectSource.java, AclSubjectSources.java, AllSubjectSource.java, EveryoneSubjectSource.java, MembersSubjectSource.java, GroupSubjectSource.java, UserSubjectSource.java, service/member/MemberGroupDeletedEvent.java
+- 수정: service/acl/AclRuleService.java, MemberAclService.java, AclResourceTypes.java, service/member/MemberGroupAdminService.java, config/SecurityConfig.java·security/menu/AdminMenuAccess.java 등(import 경로)
+- 테스트: service/acl/MemberAclTest.java(오타 오류·시작 검사·감사 내역), 이동에 따른 import
+- 문서: CLAUDE.md, AGENTS.md, docs/ARCHITECTURE.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+재사용한 공통 코드: `AclPolicyRepository`(`deleteBySubject`, `replaceDefaultAllow`), `MemberDataCleaner`, `AdminMenuRegistry.require`, `RequestMemo`.
+새로 분리한 공통 코드: `AclSubjectSource`/`AclSubjectSources`/`AllSubjectSource`, `MemberGroupDeletedEvent`, `AclRuleService.changes`(감사 내역).
+
+## 테스트 결과
+- `./gradlew test`: 288개 중 273개 PASS, 15개 SKIP(opt-in), 실패 0
+- 브라우저·PostgreSQL 마이그레이션 테스트는 다시 돌리지 않음(템플릿·마이그레이션 변경 없음)

@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin.member;
 
+import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.controller.admin.AdminListPage;
 import com.javaboard.controller.admin.AdminPage;
 import com.javaboard.domain.security.AdminRoles;
@@ -10,6 +11,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
+@AdminMenu(value = "withdrawn-members", label = "탈퇴 회원")
 @AdminPage
 @PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
 public class WithdrawnMemberPageController {

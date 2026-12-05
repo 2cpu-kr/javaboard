@@ -24,10 +24,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Admin account management. Listing is open to every administrator; creating and deleting require an
+ * Admin account management. Listing needs the admin users menu; creating and deleting require an
  * active SUPER_ADMIN. SUPER_ADMIN accounts are protected: they cannot be deleted, and only their owner can
  * edit them (email and password; the username and role never change). Deleting is a soft delete:
- * the user is marked WITHDRAWN and the admin record deactivated, so audit log links stay intact.
+ * the user is marked WITHDRAWN and the admin record deactivated, so audit log links stay intact, and their admin
+ * menu permissions are dropped.
  */
 @Service
 public class AdminUserService {
@@ -40,16 +41,18 @@ public class AdminUserService {
     private final CurrentAdmin currentAdmin;
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
+    private final AdminPermissionService permissions;
 
     public AdminUserService(AdminUserRepository adminUserRepository, UserProfileRepository profileRepository,
                             AccountService accountService, CurrentAdmin currentAdmin, AuditRecorder auditRecorder,
-                            DisplayTime displayTime) {
+                            DisplayTime displayTime, AdminPermissionService permissions) {
         this.adminUserRepository = adminUserRepository;
         this.profileRepository = profileRepository;
         this.accountService = accountService;
         this.currentAdmin = currentAdmin;
         this.auditRecorder = auditRecorder;
         this.displayTime = displayTime;
+        this.permissions = permissions;
     }
 
     /** Admin accounts that are not deleted, oldest first. */
@@ -117,6 +120,7 @@ public class AdminUserService {
         user.setStatus(MemberStatus.WITHDRAWN);
         user.setWithdrawnAt(Instant.now());
         target.setIsActive(false);
+        permissions.revokeAll(target.getId());
 
         auditRecorder.recordAdminAction(AuditAction.ADMIN_USER_DELETE, String.valueOf(target.getId()));
     }

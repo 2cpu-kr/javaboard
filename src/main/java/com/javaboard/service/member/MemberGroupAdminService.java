@@ -11,7 +11,7 @@ import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.security.CurrentAdmin;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.DisplayTime;
-import jakarta.persistence.EntityManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,17 +34,17 @@ public class MemberGroupAdminService {
     private final UserGroupMemberRepository membershipRepository;
     private final CurrentAdmin currentAdmin;
     private final AuditRecorder auditRecorder;
-    private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
     private final DisplayTime displayTime;
 
     public MemberGroupAdminService(UserGroupRepository groupRepository, UserGroupMemberRepository membershipRepository,
                                    CurrentAdmin currentAdmin, AuditRecorder auditRecorder,
-                                   EntityManager entityManager, DisplayTime displayTime) {
+                                   ApplicationEventPublisher events, DisplayTime displayTime) {
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
         this.currentAdmin = currentAdmin;
         this.auditRecorder = auditRecorder;
-        this.entityManager = entityManager;
+        this.events = events;
         this.displayTime = displayTime;
     }
 
@@ -95,11 +95,8 @@ public class MemberGroupAdminService {
             throw new BusinessException(HttpStatus.CONFLICT,
                     "소속 회원이 있는 그룹은 삭제할 수 없습니다. 회원에게서 그룹을 먼저 빼거나 비활성으로 바꾸세요.");
         }
-        // ACL rules name groups by code, which can be registered again later; drop them with the group.
-        entityManager.createQuery("delete from AclPolicy a where a.subjectType = :type and a.subjectKey = :code")
-                .setParameter("type", "GROUP")
-                .setParameter("code", group.getCode())
-                .executeUpdate();
+        // What names the group by code (e.g. permission rules) goes with it; codes can be registered again later.
+        events.publishEvent(new MemberGroupDeletedEvent(group.getCode()));
         groupRepository.delete(group);
         auditRecorder.recordAdminAction(AuditAction.GROUP_DELETE, String.valueOf(groupId));
     }
