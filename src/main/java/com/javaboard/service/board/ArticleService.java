@@ -13,6 +13,7 @@ import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.board.ArticleVoteRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.audit.AuditRecorder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,15 +33,18 @@ public class ArticleService {
     private final ArticleQueryService query;
     private final UserRepository users;
     private final AuditRecorder auditRecorder;
+    private final ApplicationEventPublisher events;
 
     public ArticleService(ArticleRepository articles, ArticleCommentRepository comments, ArticleQueryService query,
-                          UserRepository users, AuditRecorder auditRecorder, ArticleVoteRepository votes) {
+                          UserRepository users, AuditRecorder auditRecorder, ArticleVoteRepository votes,
+                          ApplicationEventPublisher events) {
         this.votes = votes;
         this.articles = articles;
         this.comments = comments;
         this.query = query;
         this.users = users;
         this.auditRecorder = auditRecorder;
+        this.events = events;
     }
 
     /** A new thread; {@code notice} is kept only for a board manager. Returns the post's id. */
@@ -66,6 +70,8 @@ public class ArticleService {
         var reply = articles.save(Article.reply(parent, author, form.getTitle(), form.getContent(), path));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_REPLY, author, board.getId(), reply.getId(),
                 "board=" + board.getCode() + ", parent=" + parentId);
+        events.publishEvent(new ArticleRepliedEvent(reply.getId(), board.getCode(),
+                parent.getAuthor() == null ? null : parent.getAuthor().getId(), authorId, form.getTitle()));
         return reply.getId();
     }
 

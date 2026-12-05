@@ -1,0 +1,57 @@
+package com.javaboard.service.notification;
+
+import com.javaboard.domain.notification.NotificationType;
+import com.javaboard.service.board.ArticleRepliedEvent;
+import com.javaboard.service.board.CommentWrittenEvent;
+import com.javaboard.service.message.MessageOpenedEvent;
+import com.javaboard.service.message.MessageSentEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+import java.util.Objects;
+
+/**
+ * Turns what happens on the boards and in messages into notifications, in the same transaction (a notification goes
+ * with the comment, reply or message that caused it): a received message; a comment on one's post; a reply to one's
+ * comment (the post's author, when someone else, gets a comment notification too, never two); a reply post under
+ * one's post. Opening a received message marks its notification read.
+ */
+@Component
+public class NotificationEventListener {
+
+    private final NotificationService notifications;
+
+    public NotificationEventListener(NotificationService notifications) {
+        this.notifications = notifications;
+    }
+
+    @EventListener
+    public void onMessageSent(MessageSentEvent event) {
+        notifications.notify(event.receiverId(), NotificationType.MESSAGE, event.senderId(), event.messageId(),
+                "/messages/" + event.messageId(), event.title());
+    }
+
+    @EventListener
+    public void onMessageOpened(MessageOpenedEvent event) {
+        notifications.markRead(event.receiverId(), NotificationType.MESSAGE, event.messageId());
+    }
+
+    @EventListener
+    public void onCommentWritten(CommentWrittenEvent event) {
+        var link = "/boards/" + event.boardCode() + "/" + event.articleId() + "#comment-" + event.commentId();
+        if (event.reply()) {
+            notifications.notify(event.parentAuthorId(), NotificationType.COMMENT_REPLY, event.authorId(),
+                    event.commentId(), link, event.content());
+        }
+        if (!event.reply() || !Objects.equals(event.articleAuthorId(), event.parentAuthorId())) {
+            notifications.notify(event.articleAuthorId(), NotificationType.COMMENT, event.authorId(), event.commentId(),
+                    link, event.content());
+        }
+    }
+
+    @EventListener
+    public void onArticleReplied(ArticleRepliedEvent event) {
+        notifications.notify(event.parentAuthorId(), NotificationType.ARTICLE_REPLY, event.authorId(), event.replyId(),
+                "/boards/" + event.boardCode() + "/" + event.replyId(), event.title());
+    }
+}

@@ -1,0 +1,36 @@
+package com.javaboard.domain.notification;
+
+/**
+ * What a notification is about ({@code notifications.notification_type}, CHECK constraint in V18; a new type needs a
+ * migration widening it). {@code target_id} is a message for {@link #MESSAGE}, a comment for {@link #COMMENT} and
+ * {@link #COMMENT_REPLY}, and the reply post for {@link #ARTICLE_REPLY}.
+ */
+public enum NotificationType {
+    MESSAGE("쪽지", "님이 쪽지를 보냈습니다."),
+    COMMENT("댓글", "님이 내 글에 댓글을 남겼습니다."),
+    COMMENT_REPLY("답글", "님이 내 댓글에 답글을 남겼습니다."),
+    ARTICLE_REPLY("답글", "님이 내 글에 답글을 썼습니다.");
+
+    private final String label;
+    private final String sentence;
+
+    NotificationType(String label, String sentence) {
+        this.label = label;
+        this.sentence = sentence;
+    }
+
+    /** A short tag, e.g. "쪽지". */
+    public String label() {
+        return label;
+    }
+
+    /** What happened, after the actor's name, e.g. "님이 쪽지를 보냈습니다.". */
+    public String sentence() {
+        return sentence;
+    }
+
+    /** Opens in the message window rather than the page. */
+    public boolean opensInMessageWindow() {
+        return this == MESSAGE;
+    }
+}

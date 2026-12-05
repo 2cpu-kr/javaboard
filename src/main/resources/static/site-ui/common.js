@@ -11,6 +11,9 @@ for (const form of document.querySelectorAll("form[data-confirm]")) {
     });
 }
 
+// The new-notifications notice after signing in (fragments/notification :: loginAlert).
+document.querySelector("dialog[data-auto-open]")?.showModal();
+
 // Links marked data-popup (the ✉ links, "쪽지" next to a name) open in the one message window. On narrow screens,
 // or when the browser blocks popups, the link's own target="_blank" opens it as a tab instead (rel="opener", same
 // site, so the tab can still update the badge below).

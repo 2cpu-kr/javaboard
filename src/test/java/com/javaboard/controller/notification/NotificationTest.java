@@ -1,0 +1,221 @@
+package com.javaboard.controller.notification;
+
+import com.javaboard.controller.board.BoardWebTest;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.net.http.HttpClient;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Notifications: made for a received message, a comment on one's post, a reply to one's comment and a reply post,
+ * never for one's own doings; read when opened (or when the message is read); deleted one by one or all; counted in
+ * the sidebar card and on the member page; announced once after signing in unless switched off. Usernames start with
+ * "ntf-" (one pair per test so counts do not mix).
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class NotificationTest extends BoardWebTest {
+
+    private static final Pattern COMMENT_ID = Pattern.compile("#comment-(\\d+)$");
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    private Board board;
+
+    @BeforeAll
+    void seed() {
+        var members = new LinkedHashMap<String, String>();
+        for (var name : List.of("msg", "cmt", "rep", "art", "page", "alert", "off", "gone")) {
+            members.put("ntf-" + name + "-a", "알림" + name + "가");
+            members.put("ntf-" + name + "-b", "알림" + name + "나");
+        }
+        members.put("ntf-third", "알림셋째");
+        members(members);
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("ntf-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        board = board(openGroup("ntf_group", "알림 그룹"), "ntf_board", "알림 게시판", true);
+    }
+
+    private long userIdOf(String username) {
+        return Long.parseLong(userId(username));
+    }
+
+    private List<Map<String, Object>> notifications(String username) {
+        return jdbcTemplate.queryForList("SELECT * FROM notifications WHERE user_id = ? ORDER BY id", userIdOf(username));
+    }
+
+    private int unread(String username) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND read_at IS NULL",
+                Integer.class, userIdOf(username));
+    }
+
+    private void sendMessage(HttpClient client, String toNickname, String title) throws Exception {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("recipients", List.of(toNickname));
+        fields.put("title", title);
+        fields.put("content", "쪽지 내용");
+        submitForm(client, "/messages/write", "/messages/write", fields);
+    }
+
+    private long comment(HttpClient client, long article, String content, Long parent) throws Exception {
+        var post = "/boards/" + board.getCode() + "/" + article;
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("content", content);
+        if (parent != null) {
+            fields.put("parentId", String.valueOf(parent));
+        }
+        var matcher = COMMENT_ID.matcher(location(submitForm(client, post, post + "/comments", fields)));
+        assertThat(matcher.find()).isTrue();
+        return Long.parseLong(matcher.group(1));
+    }
+
+    @Test
+    void aMessageIsNotifiedAndReadWhenOpened() throws Exception {
+        sendMessage(member("ntf-msg-a"), "알림msg나", "알림 쪽지 제목");
+        var rows = notifications("ntf-msg-b");
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0)).containsEntry("NOTIFICATION_TYPE", "MESSAGE").containsEntry("SUMMARY", "알림 쪽지 제목")
+                .containsEntry("ACTOR_ID", userIdOf("ntf-msg-a"));
+        assertThat(notifications("ntf-msg-a")).as("the sender is not notified").isEmpty();
+
+        var receiver = member("ntf-msg-b");
+        var list = page(receiver, "/notifications");
+        assertThat(list).contains("알림msg가", "님이 쪽지를 보냈습니다.", "알림 쪽지 제목", "data-popup");
+        var id = (Long) rows.get(0).get("ID");
+        var messageId = (Long) rows.get(0).get("TARGET_ID");
+        assertThat(location(get(receiver, "/notifications/" + id + "/open"))).endsWith("/messages/" + messageId);
+        assertThat(unread("ntf-msg-b")).isZero();
+
+        sendMessage(member("ntf-msg-a"), "알림msg나", "두 번째 쪽지");
+        assertThat(unread("ntf-msg-b")).isEqualTo(1);
+        var second = (Long) notifications("ntf-msg-b").get(1).get("TARGET_ID");
+        page(receiver, "/messages/" + second);
+        assertThat(unread("ntf-msg-b")).as("reading the message reads its notification").isZero();
+    }
+
+    @Test
+    void commentsOnPostsAndRepliesToCommentsAreNotifiedOnce() throws Exception {
+        var writer = member("ntf-cmt-a");
+        long article = write(writer, board, "알림 받을 글", "본문");
+        comment(writer, article, "내 글에 내 댓글", null);
+        assertThat(notifications("ntf-cmt-a")).as("own comment").isEmpty();
+
+        var other = member("ntf-cmt-b");
+        long otherComment = comment(other, article, "다른 회원 댓글", null);
+        assertThat(notifications("ntf-cmt-a")).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("NOTIFICATION_TYPE", "COMMENT").containsEntry("SUMMARY", "다른 회원 댓글")
+                .containsEntry("LINK", "/boards/ntf_board/" + article + "#comment-" + otherComment));
+
+        // The post's author answers the other member's comment: only the comment's author is told.
+        comment(writer, article, "답글입니다", otherComment);
+        assertThat(notifications("ntf-cmt-b")).singleElement().satisfies(row ->
+                assertThat(row).containsEntry("NOTIFICATION_TYPE", "COMMENT_REPLY"));
+        assertThat(notifications("ntf-cmt-a")).hasSize(1);
+
+        // A third member answers it: the comment's author gets a reply, the post's author a comment notification.
+        comment(member("ntf-third"), article, "셋째의 답글", otherComment);
+        assertThat(notifications("ntf-cmt-b")).extracting(row -> row.get("NOTIFICATION_TYPE"))
+                .containsExactly("COMMENT_REPLY", "COMMENT_REPLY");
+        assertThat(notifications("ntf-cmt-a")).extracting(row -> row.get("NOTIFICATION_TYPE"))
+                .containsExactly("COMMENT", "COMMENT");
+
+        // A reply to a comment by the post's author tells them once.
+        long writersComment = comment(writer, article, "글쓴이 댓글", null);
+        comment(other, article, "글쓴이 댓글에 답글", writersComment);
+        assertThat(notifications("ntf-cmt-a")).extracting(row -> row.get("NOTIFICATION_TYPE"))
+                .containsExactly("COMMENT", "COMMENT", "COMMENT_REPLY");
+    }
+
+    @Test
+    void aReplyPostIsNotified() throws Exception {
+        long article = write(member("ntf-art-a"), board, "답글 받을 글", "본문");
+        long reply = reply(member("ntf-art-b"), board, article, "답글 제목");
+        assertThat(notifications("ntf-art-a")).singleElement().satisfies(row -> assertThat(row)
+                .containsEntry("NOTIFICATION_TYPE", "ARTICLE_REPLY").containsEntry("TARGET_ID", reply)
+                .containsEntry("LINK", "/boards/ntf_board/" + reply));
+        assertThat(page(member("ntf-art-a"), "/notifications")).contains("님이 내 글에 답글을 썼습니다.");
+    }
+
+    @Test
+    void theListIsCountedReadAndDeleted() throws Exception {
+        var author = member("ntf-page-a");
+        long article = write(author, board, "목록 글", "본문");
+        var other = member("ntf-page-b");
+        for (int i = 1; i <= 3; i++) {
+            comment(other, article, "댓글 " + i, null);
+        }
+        assertThat(page(author, "/")).contains("notification-badge", "안 읽은 알림 3개");
+        assertThat(page(author, "/my/profile")).contains("안 읽은 알림 3개");
+        assertThat(page(author, "/notifications")).contains("notification-unread", "안 읽음 <strong class=\"notification-unread text-rose-600\">3</strong>");
+
+        var rows = notifications("ntf-page-a");
+        var first = (Long) rows.get(0).get("ID");
+        assertThat(location(get(other, "/notifications/" + first + "/open"))).as("someone else's").endsWith("/notifications?missing");
+        assertThat(location(submitForm(other, "/notifications", "/notifications/" + first + "/delete", Map.of())))
+                .endsWith("/notifications?missing");
+        assertThat(notifications("ntf-page-a")).hasSize(3);
+
+        assertThat(location(submitForm(author, "/notifications", "/notifications/" + first + "/delete", Map.of())))
+                .endsWith("/notifications?deleted");
+        assertThat(notifications("ntf-page-a")).hasSize(2);
+        assertThat(location(submitForm(author, "/notifications", "/notifications/read-all", Map.of()))).endsWith("?allRead");
+        assertThat(unread("ntf-page-a")).isZero();
+        assertThat(page(author, "/")).doesNotContain("안 읽은 알림");
+        assertThat(location(submitForm(author, "/notifications", "/notifications/delete-all", Map.of()))).endsWith("?cleared");
+        assertThat(notifications("ntf-page-a")).isEmpty();
+        assertThat(page(author, "/notifications")).contains("알림이 없습니다.");
+    }
+
+    @Test
+    void theLoginAlertShowsOnceAndCanBeSwitchedOff() throws Exception {
+        long article = write(member("ntf-alert-a"), board, "알림창 글", "본문");
+        comment(member("ntf-alert-b"), article, "알림창 댓글", null);
+        var signedIn = member("ntf-alert-a");
+        assertThat(page(signedIn, "/")).contains("id=\"login-alert\"", "읽지 않은 알림이");
+        assertThat(page(signedIn, "/")).as("once per session").doesNotContain("id=\"login-alert\"");
+
+        long other = write(member("ntf-off-a"), board, "끈 사람 글", "본문");
+        comment(member("ntf-off-b"), other, "끈 사람 댓글", null);
+        var off = member("ntf-off-a");
+        assertThat(page(off, "/notifications")).containsPattern("value=\"LOGIN_ALERT\"[^>]*checked");
+        assertThat(location(submitForm(off, "/notifications", "/notifications/settings", Map.of()))).endsWith("?saved");
+        assertThat(jdbcTemplate.queryForObject("SELECT enabled FROM notification_channel_settings WHERE user_id = ?",
+                Boolean.class, userIdOf("ntf-off-a"))).isFalse();
+        assertThat(page(member("ntf-off-a"), "/")).doesNotContain("id=\"login-alert\"").contains("notification-badge");
+        submitForm(off, "/notifications", "/notifications/settings", Map.of("channels", "LOGIN_ALERT"));
+        assertThat(page(member("ntf-off-a"), "/")).contains("id=\"login-alert\"");
+    }
+
+    @Test
+    void visitorsArePurgedMembersAreCleanedUp() throws Exception {
+        assertThat(location(get(browser(), "/notifications"))).endsWith("/login");
+        long article = write(member("ntf-gone-a"), board, "떠날 사람 글", "본문");
+        comment(member("ntf-gone-b"), article, "떠날 사람 댓글", null);
+        long other = write(member("ntf-gone-b"), board, "남는 사람 글", "본문");
+        comment(member("ntf-gone-a"), other, "떠나는 사람 댓글", null);
+
+        var leaver = userRepository.findByUsername("ntf-gone-a").orElseThrow();
+        leaver.setStatus(MemberStatus.WITHDRAWN);
+        userRepository.save(leaver);
+        assertThat(sendJson("DELETE", "/api/admin/withdrawn-members/" + leaver.getId(), "ntf-admin", PASSWORD, "")
+                .statusCode()).isEqualTo(204);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM notifications WHERE user_id = ?", Integer.class,
+                leaver.getId())).isZero();
+        assertThat(notifications("ntf-gone-b")).singleElement().satisfies(row -> assertThat(row).containsEntry("ACTOR_ID", null));
+        assertThat(page(member("ntf-gone-b"), "/notifications")).contains("탈퇴한 회원");
+    }
+}

@@ -1,0 +1,77 @@
+package com.javaboard.service.notification;
+
+import com.javaboard.domain.notification.Notification;
+import com.javaboard.domain.notification.NotificationType;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.notification.NotificationRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+
+/**
+ * Making notifications and a member's actions on their own: open one (marks it read), mark all read, delete one or
+ * all. Nobody is notified about what they did themselves. Another member's notification is answered like a missing
+ * one (404), so ids reveal nothing.
+ */
+@Service
+public class NotificationService {
+
+    static final String NOT_FOUND = "알림을 찾을 수 없습니다.";
+
+    private final NotificationRepository notifications;
+    private final ApplicationEventPublisher events;
+
+    public NotificationService(NotificationRepository notifications, ApplicationEventPublisher events) {
+        this.notifications = notifications;
+        this.events = events;
+    }
+
+    /** Notifies {@code userId} unless there is nobody to tell (purged) or they caused it themselves. */
+    @Transactional
+    public void notify(Long userId, NotificationType type, Long actorId, Long targetId, String link, String summary) {
+        if (userId == null || userId.equals(actorId)) {
+            return;
+        }
+        var saved = notifications.save(new Notification(userId, type, actorId, targetId, link, summary));
+        events.publishEvent(new NotificationCreatedEvent(saved.getId(), userId, type));
+    }
+
+    /** Marks the member's notification read and returns where it leads. */
+    @Transactional
+    public String open(Long memberId, Long id) {
+        var notification = mine(memberId, id);
+        notification.markRead(Instant.now());
+        return notification.getLink();
+    }
+
+    /** Marks read the member's notifications of a type about one target (e.g. a message they opened directly). */
+    @Transactional
+    public void markRead(Long memberId, NotificationType type, Long targetId) {
+        notifications.markRead(memberId, type, targetId, Instant.now());
+    }
+
+    /** Returns how many were unread. */
+    @Transactional
+    public int markAllRead(Long memberId) {
+        return notifications.markAllRead(memberId, Instant.now());
+    }
+
+    @Transactional
+    public void delete(Long memberId, Long id) {
+        notifications.delete(mine(memberId, id));
+    }
+
+    /** Returns how many were deleted. */
+    @Transactional
+    public int deleteAll(Long memberId) {
+        return notifications.deleteAllOf(memberId);
+    }
+
+    private Notification mine(Long memberId, Long id) {
+        return notifications.findById(id).filter(notification -> notification.belongsTo(memberId))
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, NOT_FOUND));
+    }
+}

@@ -5,6 +5,7 @@ import com.javaboard.domain.board.ArticleComment;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.board.BoardReport;
 import com.javaboard.domain.board.ReportTarget;
+import com.javaboard.domain.common.Summary;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.dto.report.ReportForm;
 import com.javaboard.dto.report.ReportTargetView;
@@ -42,7 +43,7 @@ public class BoardReportService {
     @Transactional(readOnly = true)
     public ReportTargetView target(Board board, Long articleId, Long commentId, Long memberId, BoardPermissions permissions) {
         var target = open(board, articleId, commentId, memberId, permissions);
-        return new ReportTargetView(target.type(), articleId, commentId, BoardReport.summarize(target.text()),
+        return new ReportTargetView(target.type(), articleId, commentId, Summary.of(target.text(), BoardReport.SUMMARY_LENGTH),
                 reasons.list(), reports.existsByTargetTypeAndTargetIdAndReporterId(target.type(), target.id(), memberId));
     }
 

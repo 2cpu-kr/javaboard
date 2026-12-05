@@ -166,7 +166,8 @@ public class SecurityConfig {
             throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         // The member's own page and messages (opened in a popup window): signed-in members only.
-        RequestMatcher memberPages = new OrRequestMatcher(paths.matcher("/my/**"), paths.matcher("/messages/**"));
+        RequestMatcher memberPages = new OrRequestMatcher(paths.matcher("/my/**"), paths.matcher("/messages/**"),
+                paths.matcher("/notifications/**"));
         // Styles and scripts of the public pages (login, sign-up, member pages); they hold no data.
         RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
         // Banner images (named once, cached for a year) and banner clicks are for every visitor.

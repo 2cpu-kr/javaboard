@@ -1,5 +1,6 @@
 package com.javaboard.domain.board;
 
+import com.javaboard.domain.common.Summary;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -82,16 +83,10 @@ public class BoardReport {
         this.targetType = targetType;
         this.targetId = targetId;
         this.targetAuthorId = targetAuthorId;
-        this.targetSummary = summarize(summary);
+        this.targetSummary = Summary.of(summary, SUMMARY_LENGTH);
         this.reporterId = reporterId;
         this.reason = reason;
         this.detail = detail;
-    }
-
-    /** One line, at most {@link #SUMMARY_LENGTH} characters. */
-    public static String summarize(String text) {
-        var line = text == null ? "" : text.strip().replaceAll("\\s+", " ");
-        return line.length() <= SUMMARY_LENGTH ? line : line.substring(0, SUMMARY_LENGTH - 1) + "…";
     }
 
     @PrePersist

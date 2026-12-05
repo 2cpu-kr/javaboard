@@ -1,0 +1,21 @@
+package com.javaboard.domain.notification;
+
+/**
+ * Ways a member is told about new notifications beyond the notifications page, each of which the member may switch
+ * off ({@code notification_channel_settings}, CHECK constraint in V18). Web push and app push are planned as further
+ * channels.
+ */
+public enum NotificationChannel {
+    LOGIN_ALERT("로그인하면 새 알림을 창으로 알려 주기", "로그인한 뒤 처음 여는 화면에 안 읽은 알림 수를 띄웁니다.");
+
+    private final String label;
+    private final String description;
+
+    NotificationChannel(String label, String description) {
+        this.label = label;
+        this.description = description;
+    }
+
+    public String label() { return label; }
+    public String description() { return description; }
+}

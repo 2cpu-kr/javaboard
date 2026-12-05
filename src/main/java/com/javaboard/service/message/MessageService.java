@@ -9,6 +9,7 @@ import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.message.MessageRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.MemberLookup;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,15 +38,18 @@ public class MessageService {
     private final MessageBlockService blocks;
     private final MessageSettings settings;
     private final AuditRecorder auditRecorder;
+    private final ApplicationEventPublisher events;
 
     public MessageService(MessageRepository messages, UserRepository users, MemberLookup memberLookup,
-                          MessageBlockService blocks, MessageSettings settings, AuditRecorder auditRecorder) {
+                          MessageBlockService blocks, MessageSettings settings, AuditRecorder auditRecorder,
+                          ApplicationEventPublisher events) {
         this.messages = messages;
         this.users = users;
         this.memberLookup = memberLookup;
         this.blocks = blocks;
         this.settings = settings;
         this.auditRecorder = auditRecorder;
+        this.events = events;
     }
 
     /** Sends the form to each receiver; returns how many messages were sent. Nothing is sent if any receiver is refused. */
@@ -60,7 +64,8 @@ public class MessageService {
         }
         var sender = users.getReferenceById(senderId);
         for (var receiver : receivers) {
-            messages.save(new Message(sender, receiver, form.getTitle(), form.getContent()));
+            var message = messages.save(new Message(sender, receiver, form.getTitle(), form.getContent()));
+            events.publishEvent(new MessageSentEvent(message.getId(), senderId, receiver.getId(), form.getTitle()));
         }
         auditRecorder.recordMemberAction(AuditAction.MESSAGE_SEND, sender, "count=" + receivers.size());
         return receivers.size();

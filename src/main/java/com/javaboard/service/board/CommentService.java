@@ -10,6 +10,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.ArticleCommentRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.audit.AuditRecorder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +28,16 @@ public class CommentService {
     private final ArticleQueryService articles;
     private final UserRepository users;
     private final AuditRecorder auditRecorder;
+    private final ApplicationEventPublisher events;
 
     public CommentService(ArticleCommentRepository comments, CommentQueryService query, ArticleQueryService articles,
-                          UserRepository users, AuditRecorder auditRecorder) {
+                          UserRepository users, AuditRecorder auditRecorder, ApplicationEventPublisher events) {
         this.comments = comments;
         this.query = query;
         this.articles = articles;
         this.users = users;
         this.auditRecorder = auditRecorder;
+        this.events = events;
     }
 
     /** A comment on the post, or a reply when the form names a comment. Returns the new comment's id. */
@@ -44,10 +47,11 @@ public class CommentService {
         var article = articles.find(board, articleId);
         var author = member(authorId);
         ArticleComment comment;
+        ArticleComment to = null;
         if (form.getParentId() == null) {
             comment = ArticleComment.on(article, author, form.getContent());
         } else {
-            var to = query.find(articleId, form.getParentId());
+            to = query.find(articleId, form.getParentId());
             if (to.isDeleted()) {
                 throw new BusinessException(HttpStatus.CONFLICT, "삭제된 댓글에는 답글을 달 수 없습니다.");
             }
@@ -56,6 +60,9 @@ public class CommentService {
         comment = comments.save(comment);
         auditRecorder.recordBoardAction(AuditAction.COMMENT_CREATE, author, board.getId(), comment.getId(), detail(board, articleId)
                 + (comment.getParentId() == null ? "" : ", parent=" + comment.getParentId()));
+        events.publishEvent(new CommentWrittenEvent(comment.getId(), board.getCode(), articleId,
+                article.getAuthor() == null ? null : article.getAuthor().getId(), to != null,
+                to == null ? null : to.getAuthorId(), authorId, form.getContent()));
         return comment.getId();
     }
 

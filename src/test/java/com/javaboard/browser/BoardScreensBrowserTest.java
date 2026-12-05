@@ -192,5 +192,30 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         page.navigate("/boards/brw_" + screen);
         assertThat(page.locator(".article-row .vote-down-count").first()).hasText("1");
         expectNoSidewaysScroll(screen + "-board-list-votes");
+
+        // The voter comments; the author is told on signing in, opens the notification and lands on the comment.
+        page.locator(".article-row a").click();
+        page.locator("#comment-form-content").fill("알림 가는 댓글");
+        page.locator("#comment-form button[type=submit]").click();
+        page.waitForURL(url -> url.contains("#comment-"));
+        signIn(screen, "browser-board-" + screen);
+        var alert = page.locator("#login-alert");
+        assertThat(alert).isVisible();
+        assertThat(alert.locator(".login-alert-count")).hasText("1");
+        screenshot(screen + "-login-alert");
+        alert.locator(".login-alert-open").click();
+        page.waitForURL("**/notifications");
+        var item = page.locator(".notification").first();
+        assertThat(item).containsText("님이 내 글에 댓글을 남겼습니다.");
+        assertThat(item).hasClass(java.util.regex.Pattern.compile("notification-unread"));
+        screenshot(screen + "-notifications");
+        expectNoSidewaysScroll(screen + "-notifications");
+        item.locator(".notification-open").click();
+        page.waitForURL(url -> url.contains("#comment-"));
+        assertThat(page.locator(".notification-badge").first()).isHidden();
+        page.navigate("/notifications");
+        page.locator(".delete-all-button").click();
+        page.waitForURL("**/notifications?cleared");
+        assertThat(page.locator(".notification-list")).containsText("알림이 없습니다.");
     }
 }

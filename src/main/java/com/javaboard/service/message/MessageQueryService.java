@@ -17,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,13 +39,15 @@ public class MessageQueryService {
     private final MemberDisplayNames displayNames;
     private final MessageBlockService blocks;
     private final DisplayTime displayTime;
+    private final ApplicationEventPublisher events;
 
     public MessageQueryService(MessageRepository messages, MemberDisplayNames displayNames, MessageBlockService blocks,
-                               DisplayTime displayTime) {
+                               DisplayTime displayTime, ApplicationEventPublisher events) {
         this.messages = messages;
         this.displayNames = displayNames;
         this.blocks = blocks;
         this.displayTime = displayTime;
+        this.events = events;
     }
 
     /**
@@ -95,6 +98,7 @@ public class MessageQueryService {
         var box = received ? MessageBox.INBOX : MessageBox.SENT;
         if (received) {
             message.markRead(Instant.now());
+            events.publishEvent(new MessageOpenedEvent(message.getId(), userId));
         }
         var other = counterpart(message, box);
         Long otherId = idOf(other);

@@ -1,0 +1,52 @@
+마지막 디테일은 알림 기능이야. 쪽지 수신, 게시글에 댓글이 달리거나, 댓글에 대댓글이 달리거나 하는 경우 알림을 주는 기능. 알림은 별도 테이블로 관리하고, 개인이 알림의 개별 삭제, 전체 삭제가 가능하게 해줘. my페이지와 로그인 박스에 알림 갯수를 보여주고, 누르면 알림 페이지로 이동하게 해주고. 이런 로직을 잘 수정해서 만들어줘
+
+(선택)
+- 알림 수: 안 읽은 알림 수 (권장) — 누르면 읽음 처리, '모두 읽음' 버튼
+- 보관 기간: 계속 보관
+- 알림 종류: 쪽지 받음, 내 글에 댓글, 내 댓글에 대댓글, 내 글에 답글(게시글)
+- 수신 설정(직접 입력): "알림을 안받는 것은 안되지만, 알림이 push 같은 것으로 통보 되는 것은 차단이 가능 합니다. 알림을 로그인시 alert로 통보하는 것은 구현을 해주고, 웹 푸쉬나 앱 푸쉬로 하는 것은 나중에 기능을 구현하도록 예정으로 남겨둬"
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- V18 마이그레이션(`V18__Notifications.sql`)
+  - `notifications`: 받는 회원(FK), 종류(MESSAGE·COMMENT·COMMENT_REPLY·ARTICLE_REPLY, CHECK), 일으킨 회원(FK, NULL 허용), 대상 id(쪽지·댓글·답글 글), 이동 주소, 제목·본문 앞부분(200자), 읽은 시각(NULL = 안 읽음), 만든 시각. 대상에는 FK를 두지 않아 대상이 지워져도 알림은 남고, 회원이 지우기 전까지 보관
+  - `notification_channel_settings`: 회원별 "알려 주는 방법" 선택(PK 회원+방법, 지금은 LOGIN_ALERT만 CHECK 허용, 행이 없으면 켜짐). 웹·앱 푸시는 같은 표에 방법을 추가할 예정
+- 알림 만들기(모듈 분리): 게시판·쪽지 서비스는 알림을 모르고 이벤트만 발행(`MessageSentEvent`, `MessageOpenedEvent`, `CommentWrittenEvent`, `ArticleRepliedEvent`), `NotificationEventListener`가 같은 트랜잭션에서 알림을 만듦(댓글·쪽지가 저장되면 알림도 함께 저장)
+  - 쪽지 받음 → 받는 회원 / 내 글에 댓글 → 글쓴이 / 내 댓글에 답글 → 그 댓글쓴이(글쓴이가 다른 사람이면 글쓴이에게는 "댓글" 알림, 같은 사람이면 1개만) / 내 글에 답글(게시글) → 원글 글쓴이
+  - 자기 행동은 알리지 않음, 탈퇴·완전 삭제로 받을 사람이 없으면 만들지 않음
+  - 새 알림마다 `NotificationCreatedEvent` 발행 — 이후 웹·앱 푸시 발송이 붙을 자리
+- 알림 페이지 `/notifications`(회원 전용, `/my/**`와 같은 규칙, 비로그인은 로그인 화면으로)
+  - 최신순 20개씩, 안 읽은 알림은 강조, "보낸사람님이 내 글에 댓글을 남겼습니다." + 내용 앞부분 + 시각
+  - 누르면(`/notifications/{id}/open`) 읽음 처리 후 해당 글·댓글 위치로 이동, 쪽지는 쪽지 창으로 열림. 쪽지함에서 쪽지를 직접 열어도 그 쪽지 알림은 읽음
+  - "모두 읽음", 개별 "삭제", "전체 삭제"(확인 창). 다른 회원의 알림 번호는 "이미 삭제된 알림입니다."로만 답함
+  - 아래 "새 알림 알려 주기": "로그인하면 새 알림을 창으로 알려 주기" 켜기/끄기, "웹 푸시·앱 푸시 알림은 준비 중입니다." 안내
+- 안 읽은 알림 수: 로그인 박스(사이드바 프로필 카드, 쪽지 버튼 옆 🔔 알림 + 빨간 숫자)와 마이페이지 제목 옆, 누르면 알림 페이지
+- 로그인 알림 창: 로그인한 뒤 처음 여는 화면(일반 화면 GET, 쪽지 창·알림 페이지 제외)에 안 읽은 알림이 있으면 "읽지 않은 알림이 N개 있습니다." 창(닫기 / 알림 보기). 세션마다 한 번, 알림 페이지에서 끄면 표시하지 않음. CSP 때문에 인라인 스크립트 없이 `<dialog>` + `site-ui/common.js`
+- 회원 완전 삭제: `NotificationMemberCleaner`가 그 회원의 알림·설정을 지우고, 그 회원이 일으킨 알림은 "탈퇴한 회원"으로 남김
+- 감사 로그는 남기지 않음
+
+## 재사용한 공통 코드
+- `MemberDisplayNames`(보낸 사람 이름, "탈퇴한 회원"), `DisplayTime.formatShort`, `PageNavigation`, `fragments/board :: pagination`(검색 없는 `ArticleSearch.NONE`), `form[data-confirm]`·`a[data-popup]`(site-ui/common.js), `@SitePage` 어드바이스 방식(`MessageBadgeAdvice`와 같은 형태), `MemberDataCleaner`, `SecurityConfig` 회원 전용 경로
+- 테스트: `BoardWebTest`(회원·게시판·글쓰기 도우미), `WebIntegrationTest`, `BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `domain/common/Summary.of(글, 최대 길이)`: 기록에 남기는 제목·본문 앞부분 한 줄 — 신고(`BoardReport`)에 있던 같은 코드를 옮겨 알림과 함께 씀
+- `fragments/notification :: link(클래스)`: 알림 링크와 안 읽은 수 뱃지(사이드바 카드·마이페이지 공용), `loginAlert`(기본·좁은 레이아웃 공용)
+- 게시판·쪽지 이벤트 4개: 알림 외의 다른 모듈도 받을 수 있음
+
+## 변경 파일
+- 새 파일: `db/migration/V18__Notifications.sql`, `domain/common/Summary.java`, `domain/notification/{Notification,NotificationType,NotificationChannel,NotificationChannelSetting}.java`, `repository/notification/{NotificationRepository,NotificationChannelSettingRepository}.java`, `dto/notification/{NotificationView,NotificationListView}.java`, `service/notification/{NotificationService,NotificationQueryService,NotificationChannelService,NotificationEventListener,NotificationCreatedEvent,NotificationMemberCleaner}.java`, `service/message/{MessageSentEvent,MessageOpenedEvent}.java`, `service/board/{CommentWrittenEvent,ArticleRepliedEvent}.java`, `controller/notification/{NotificationController,NotificationAdvice}.java`, 템플릿 `notifications/list.html`·`fragments/notification.html`, 테스트 `controller/notification/NotificationTest.java`
+- 수정: `service/message/{MessageService,MessageQueryService}.java`, `service/board/{CommentService,ArticleService}.java`(이벤트 발행), `domain/board/BoardReport.java`·`service/report/BoardReportService.java`(`Summary` 사용), `config/SecurityConfig.java`(`/notifications/**` 회원 전용), 템플릿 `layouts/default.html`·`layouts/narrow.html`·`fragments/sidebar.html`·`my/profile.html`, `static/site-ui/common.js`, CSS 빌드(`site.css`), 테스트 `FlywayMigrationTest`(V18)·`BoardScreensBrowserTest`(알림 흐름)·`MessageScreensBrowserTest`(받는 회원이 로그인 알림 창을 닫고 진행)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 401개 중 377개 PASS, 24개 SKIP(opt-in), 실패 0
+  - 새 테스트(`NotificationTest` 6개): 쪽지 알림과 열기·쪽지 직접 읽기 시 읽음, 댓글·대댓글 알림(자기 댓글 제외, 글쓴이와 댓글쓴이가 같을 때 1개), 답글 게시글 알림, 사이드바·마이페이지 안 읽은 수와 개별 삭제·모두 읽음·전체 삭제·다른 회원 알림 거부, 로그인 알림 창 1회 표시와 끄기·다시 켜기, 비로그인 거부·완전 삭제 정리
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 24개 PASS — 휴대폰·PC에서 댓글 알림 → 로그인 알림 창 → 알림 페이지 → 댓글로 이동(뱃지 사라짐) → 전체 삭제, 쪽지 받은 회원의 알림 창 닫기, 가로 스크롤 없음, 콘솔 오류 없음
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`): 3개 PASS(V18 포함)
+
+## 남은 일·확인하지 못한 것
+- 웹 푸시(브라우저 Push API·서비스 워커·VAPID 키)·앱 푸시: `NotificationChannel` 상수 + 마이그레이션 CHECK 확장 + `NotificationCreatedEvent`를 받는 발송 빈으로 추가 예정
+- 개발 서버(실제 PostgreSQL, V18 적용)에서 실제 브라우저 확인(알림 창, 쪽지 알림을 쪽지 창으로 열기, 한글 글꼴)
+- 화면을 열어 둔 채 새 알림 실시간 갱신, 오래된 알림 자동 삭제, 모바일 헤더 알림 아이콘 필요 여부 결정

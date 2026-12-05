@@ -109,6 +109,12 @@ class MessageScreensBrowserTest extends BrowserTestSupport {
         context = null;
 
         signIn(screen, "browser-msg-to-" + screen);
+        // The new message is also a notification, announced once after signing in.
+        var alert = page.locator("#login-alert");
+        assertThat(alert).isVisible();
+        alert.locator("button[type=submit]").click();
+        assertThat(alert).isHidden();
+        assertThat(page.locator("#profile-card .notification-badge")).hasText("1");
         var badge = page.locator("#profile-card [data-unread-badge]");
         assertThat(badge).isVisible();
         assertThat(badge).hasText("1");
