@@ -221,6 +221,48 @@ class MessageWebTest extends WebIntegrationTest {
         assertThat(get(carol, WRITE + "?reply=" + messageId).statusCode()).isEqualTo(403);
     }
 
+    private static int rows(String page) {
+        return page.split("class=\"message-row ", -1).length - 1;
+    }
+
+    private static String q(String words) {
+        return URLEncoder.encode(words, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void eachBoxIsSearchedByTitleContentOrBothAndOnlyItsOwnMessages() throws Exception {
+        var alice = member("msg-alice");
+        var bob = member("msg-bob");
+        submitForm(alice, WRITE, WRITE, message(List.of("밥"), "점심 약속", "내일 고양이 카페 어때요"));
+        submitForm(alice, WRITE, WRITE, message(List.of("밥"), "고양이 사진", "사진은 다음에"));
+        submitForm(alice, WRITE, WRITE, message(List.of("밥"), "회의 일정", "다음 주 월요일"));
+        submitForm(alice, WRITE, WRITE, message(List.of("캐럴"), "고양이 분양", "캐럴에게만"));
+        submitForm(bob, WRITE, WRITE, message(List.of("앨리스"), "답장: 고양이", "좋아요 100%"));
+
+        var title = page(bob, "/messages/inbox?field=TITLE&q=" + q("고양이"));
+        assertThat(rows(title)).isEqualTo(1);
+        assertThat(title).contains("고양이 사진", "검색 결과 <span>1</span>건", "전체 목록").doesNotContain("점심 약속", "고양이 분양");
+        var content = page(bob, "/messages/inbox?field=CONTENT&q=" + q("고양이"));
+        assertThat(rows(content)).isEqualTo(1);
+        assertThat(content).contains("점심 약속");
+        var both = page(bob, "/messages/inbox?field=TITLE_CONTENT&q=" + q(" 고양이 "));
+        assertThat(rows(both)).isEqualTo(2);
+        assertThat(both).contains("<option value=\"TITLE_CONTENT\" selected=\"selected\">제목+내용</option>",
+                "value=\"고양이\"");
+        // Without a field the search looks in both; case is ignored and wildcards are plain letters.
+        assertThat(rows(page(bob, "/messages/inbox?q=" + q("다음")))).isEqualTo(2);
+        assertThat(page(bob, "/messages/inbox?q=" + q("100%"))).contains("검색된 쪽지가 없습니다.");
+        assertThat(rows(page(bob, "/messages/sent?q=" + q("100%")))).isEqualTo(1);
+        assertThat(rows(page(alice, "/messages/sent?field=TITLE&q=" + q("고양이")))).isEqualTo(2);
+        assertThat(rows(page(alice, "/messages/inbox?field=TITLE&q=" + q("고양이")))).isEqualTo(1);
+        // A message removed from the box is not found.
+        submitForm(bob, "/messages/inbox", "/messages/delete",
+                Map.of("ids", String.valueOf(messageTo("msg-bob", "고양이 사진")), "box", "inbox"));
+        assertThat(page(bob, "/messages/inbox?field=TITLE&q=" + q("고양이"))).contains("검색된 쪽지가 없습니다.");
+        // A field messages do not have is a page that does not exist, like on boards (MessageErrorAdvice).
+        assertThat(get(bob, "/messages/inbox?field=AUTHOR&q=x").statusCode()).isEqualTo(404);
+    }
+
     @Test
     void aMessageLeavesTheDatabaseOnceBothSidesRemovedIt() throws Exception {
         var alice = member("msg-alice");

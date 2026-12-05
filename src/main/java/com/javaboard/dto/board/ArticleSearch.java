@@ -1,43 +1,37 @@
 package com.javaboard.dto.board;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
+import com.javaboard.dto.common.SearchField;
+import com.javaboard.dto.common.TextSearch;
 
-/**
- * A board search: what to look in and the words (trimmed, at most 50 characters). An empty query means no search.
- */
-public record ArticleSearch(Field field, String query) {
+import java.util.List;
 
-    public enum Field { TITLE, CONTENT, TITLE_CONTENT, AUTHOR }
+/** A board search: what to look in and the words (trimmed, at most 50 characters). An empty query means no search. */
+public record ArticleSearch(Field field, String query) implements TextSearch {
+
+    public enum Field implements SearchField {
+        TITLE_CONTENT("제목+내용"), TITLE("제목"), CONTENT("내용"), AUTHOR("글쓴이");
+
+        private final String label;
+
+        Field(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public String label() {
+            return label;
+        }
+    }
 
     public static final ArticleSearch NONE = new ArticleSearch(Field.TITLE_CONTENT, "");
 
     public ArticleSearch {
         field = field == null ? Field.TITLE_CONTENT : field;
-        query = query == null ? "" : query.strip();
-        if (query.length() > 50) {
-            query = query.substring(0, 50);
-        }
+        query = TextSearch.normalize(query);
     }
 
-    public boolean active() {
-        return !query.isEmpty();
-    }
-
-    /**
-     * The query string that keeps this search on another page of the list, e.g. {@code ?page=2&field=TITLE&q=...};
-     * empty for the first page without a search.
-     */
-    public String link(int page) {
-        var parts = new ArrayList<String>();
-        if (page > 1) {
-            parts.add("page=" + page);
-        }
-        if (active()) {
-            parts.add("field=" + field.name());
-            parts.add("q=" + URLEncoder.encode(query, StandardCharsets.UTF_8));
-        }
-        return parts.isEmpty() ? "" : "?" + String.join("&", parts);
+    @Override
+    public List<Field> fields() {
+        return List.of(Field.values());
     }
 }

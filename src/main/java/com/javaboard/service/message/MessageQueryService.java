@@ -6,13 +6,17 @@ import com.javaboard.dto.common.PageNavigation;
 import com.javaboard.dto.message.MessageBox;
 import com.javaboard.dto.message.MessagePage;
 import com.javaboard.dto.message.MessageRow;
+import com.javaboard.dto.message.MessageSearch;
 import com.javaboard.dto.message.MessageView;
 import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.common.TextMatch;
 import com.javaboard.repository.message.MessageRepository;
 import com.javaboard.service.member.MemberDisplayNames;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,13 +47,20 @@ public class MessageQueryService {
         this.displayTime = displayTime;
     }
 
-    /** Page {@code page} (1-based; past the end shows the last page) of a box. */
+    /**
+     * Page {@code page} (1-based; past the end shows the last page) of a box, only the messages matching
+     * {@code search} when it is active.
+     */
     @Transactional(readOnly = true)
-    public MessagePage page(Long userId, MessageBox box, int page) {
+    public MessagePage page(Long userId, MessageBox box, int page, MessageSearch search) {
         int requested = Math.max(page, 1) - 1;
-        var result = load(userId, box, requested);
+        var where = inBox(userId, box);
+        if (search.active()) {
+            where = where.and(matching(search));
+        }
+        var result = load(where, requested);
         if (requested > 0 && requested >= result.getTotalPages() && result.getTotalPages() > 0) {
-            result = load(userId, box, result.getTotalPages() - 1);
+            result = load(where, result.getTotalPages() - 1);
         }
         var counterparts = result.getContent().stream().map(message -> counterpart(message, box)).map(this::idOf).toList();
         var names = displayNames.of(counterparts);
@@ -57,7 +68,7 @@ public class MessageQueryService {
                 MemberDisplayNames.nameOf(names, idOf(counterpart(message, box))), message.getTitle(),
                 displayTime.formatShort(message.getCreatedAt()), displayTime.format(message.getReadAt()))).toList();
         return new MessagePage(box, rows, result.getTotalElements(),
-                PageNavigation.of(result.getNumber() + 1, Math.max(result.getTotalPages(), 1)));
+                PageNavigation.of(result.getNumber() + 1, Math.max(result.getTotalPages(), 1)), search);
     }
 
     @Transactional(readOnly = true)
@@ -95,9 +106,23 @@ public class MessageQueryService {
                 otherId != null && blocks.hasBlocked(userId, otherId));
     }
 
-    private Page<Message> load(Long userId, MessageBox box, int page) {
-        var request = PageRequest.of(page, PAGE_SIZE);
-        return box == MessageBox.INBOX ? messages.inbox(userId, request) : messages.sent(userId, request);
+    private Page<Message> load(Specification<Message> where, int page) {
+        return messages.findAll(where, PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id")));
+    }
+
+    /** The box's messages the member has not removed: received for the inbox, sent for the sent box. */
+    private static Specification<Message> inBox(Long userId, MessageBox box) {
+        var side = box == MessageBox.INBOX ? "receiver" : "sender";
+        var removed = box == MessageBox.INBOX ? "receiverDeleted" : "senderDeleted";
+        return (root, query, cb) -> cb.and(cb.equal(root.get(side).get("id"), userId), cb.isFalse(root.get(removed)));
+    }
+
+    private static Specification<Message> matching(MessageSearch search) {
+        return switch (search.field()) {
+            case TITLE -> TextMatch.contains("title", search);
+            case CONTENT -> TextMatch.contains("content", search);
+            case TITLE_CONTENT -> TextMatch.eitherContains("title", "content", search);
+        };
     }
 
     private static User counterpart(Message message, MessageBox box) {

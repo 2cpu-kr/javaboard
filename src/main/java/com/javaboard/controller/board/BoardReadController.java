@@ -8,6 +8,8 @@ import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentQueryService;
+import com.javaboard.service.search.BoardSearchLogs;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,19 +34,21 @@ public class BoardReadController {
     private final ArticleQueryService articles;
     private final ArticleService articleService;
     private final CommentQueryService comments;
+    private final BoardSearchLogs searchLogs;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
-                               CommentQueryService comments) {
+                               CommentQueryService comments, BoardSearchLogs searchLogs) {
         this.access = access;
         this.articles = articles;
         this.articleService = articleService;
         this.comments = comments;
+        this.searchLogs = searchLogs;
     }
 
     @GetMapping("/boards/{code}")
     public String list(@PathVariable String code, @RequestParam(defaultValue = "1") int page,
                        @RequestParam(required = false) ArticleSearch.Field field, @RequestParam(required = false) String q,
-                       Authentication authentication, Model model) {
+                       Authentication authentication, HttpServletRequest request, Model model) {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
@@ -52,6 +56,7 @@ public class BoardReadController {
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);
         model.addAttribute("list", articles.list(board, page, search));
+        searchLogs.record(board.getId(), search, page, request, authentication);
         model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
         return "board/list";
     }

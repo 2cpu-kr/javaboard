@@ -96,6 +96,15 @@ class MessageScreensBrowserTest extends BrowserTestSupport {
         window.waitForURL("**/messages/sent?sent=1");
         assertThat(window.locator(".message-row")).hasCount(1);
         assertThat(window.locator(".message-read")).hasText("읽지 않음");
+        // Searching the box by title.
+        window.locator("#search-field").selectOption("TITLE");
+        window.locator("#search-query").fill("브라우저");
+        window.locator(".message-search button[type=submit]").click();
+        window.waitForURL("**/messages/sent?field=TITLE&q=*");
+        assertThat(window.locator(".message-row")).hasCount(1);
+        assertThat(window.locator(".search-result")).containsText("검색 결과");
+        screenshot(screen + "-message-search");
+        expectNoSidewaysScroll(screen + "-message-search");
         context.close();
         context = null;
 

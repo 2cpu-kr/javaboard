@@ -22,6 +22,7 @@
             <button type="submit" th:disabled="${#lists.isEmpty(box.rows())}"
                     class="rounded-md border border-rose-300 px-3 py-1.5 text-sm font-medium text-rose-700 hover:bg-rose-50 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400">선택 삭제</button>
         </div>
+        <p th:replace="~{fragments/search :: result(${box.search()}, ${box.total()}, @{/messages/{path}(path=${box.box().path()})})}"></p>
         <ul class="divide-y divide-slate-100">
             <li th:if="${!#lists.isEmpty(box.rows())}" class="flex items-center gap-3 bg-slate-50 px-4 py-2 text-xs text-slate-500">
                 <input type="checkbox" id="select-all" aria-label="모두 선택" class="h-4 w-4 rounded border-slate-300 text-indigo-600">
@@ -48,11 +49,13 @@
                 </a>
             </li>
             <li th:if="${#lists.isEmpty(box.rows())}" class="px-4 py-12 text-center text-sm text-slate-500"
-                th:text="${inbox} ? '받은 쪽지가 없습니다.' : '보낸 쪽지가 없습니다.'">쪽지가 없습니다.</li>
+                th:text="${box.search().active()} ? '검색된 쪽지가 없습니다.' : (${inbox} ? '받은 쪽지가 없습니다.' : '보낸 쪽지가 없습니다.')">쪽지가 없습니다.</li>
         </ul>
     </form>
-    <div class="mt-4">
-        <nav th:replace="~{fragments/board :: pagination(${box.nav()}, '', ${box})}"></nav>
+    <div class="mt-4 space-y-4">
+        <nav th:replace="~{fragments/board :: pagination(${box.nav()}, '', ${box.search()})}"></nav>
+        <!--/* The search is not part of the delete form above. */-->
+        <form th:replace="~{fragments/search :: form(@{/messages/{path}(path=${box.box().path()})}, ${box.search()}, 'message-search')}"></form>
     </div>
 </main>
 </body>

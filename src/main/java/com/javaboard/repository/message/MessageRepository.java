@@ -1,24 +1,15 @@
 package com.javaboard.repository.message;
 
 import com.javaboard.domain.message.Message;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 
-public interface MessageRepository extends JpaRepository<Message, Long> {
-
-    /** A member's inbox, newest first. */
-    @Query("select m from Message m where m.receiver.id = :userId and m.receiverDeleted = false order by m.id desc")
-    Page<Message> inbox(Long userId, Pageable pageable);
-
-    /** A member's sent box, newest first. */
-    @Query("select m from Message m where m.sender.id = :userId and m.senderDeleted = false order by m.id desc")
-    Page<Message> sent(Long userId, Pageable pageable);
+public interface MessageRepository extends JpaRepository<Message, Long>, JpaSpecificationExecutor<Message> {
 
     @Query("select count(m) from Message m where m.receiver.id = :userId and m.receiverDeleted = false and m.readAt is null")
     long countUnread(Long userId);

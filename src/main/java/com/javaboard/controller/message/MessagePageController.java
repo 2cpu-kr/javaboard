@@ -2,6 +2,7 @@ package com.javaboard.controller.message;
 
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.message.MessageBox;
+import com.javaboard.dto.message.MessageSearch;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.message.MessageQueryService;
 import com.javaboard.service.message.MessageService;
@@ -38,14 +39,18 @@ public class MessagePageController {
 
     @GetMapping("/inbox")
     public String inbox(@AuthenticationPrincipal DatabaseUserPrincipal principal,
-                        @RequestParam(defaultValue = "1") int page, Model model) {
-        return list(principal, MessageBox.INBOX, page, model);
+                        @RequestParam(defaultValue = "1") int page,
+                        @RequestParam(required = false) MessageSearch.Field field, @RequestParam(required = false) String q,
+                        Model model) {
+        return list(principal, MessageBox.INBOX, page, new MessageSearch(field, q), model);
     }
 
     @GetMapping("/sent")
     public String sent(@AuthenticationPrincipal DatabaseUserPrincipal principal,
-                       @RequestParam(defaultValue = "1") int page, Model model) {
-        return list(principal, MessageBox.SENT, page, model);
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(required = false) MessageSearch.Field field, @RequestParam(required = false) String q,
+                       Model model) {
+        return list(principal, MessageBox.SENT, page, new MessageSearch(field, q), model);
     }
 
     @GetMapping("/{id}")
@@ -66,8 +71,8 @@ public class MessagePageController {
                 + "?deleted=" + removed;
     }
 
-    private String list(DatabaseUserPrincipal principal, MessageBox box, int page, Model model) {
-        model.addAttribute("box", queries.page(principal.getUserId(), box, page));
+    private String list(DatabaseUserPrincipal principal, MessageBox box, int page, MessageSearch search, Model model) {
+        model.addAttribute("box", queries.page(principal.getUserId(), box, page, search));
         return "messages/list";
     }
 }

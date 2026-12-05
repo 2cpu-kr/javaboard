@@ -6,6 +6,7 @@ import com.javaboard.domain.board.ReplyPath;
 import com.javaboard.dto.board.ArticleListView;
 import com.javaboard.dto.board.ArticleRow;
 import com.javaboard.dto.board.ArticleSearch;
+import com.javaboard.repository.common.TextMatch;
 import com.javaboard.dto.board.ArticleView;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.dto.common.PageNavigation;
@@ -27,7 +28,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -121,13 +121,10 @@ public class ArticleQueryService {
     }
 
     private Specification<Article> matching(ArticleSearch search) {
-        var words = "%" + search.query().toLowerCase().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
-        Function<String, Specification<Article>> like = field ->
-                (root, query, cb) -> cb.like(cb.lower(root.get(field)), words, '\\');
         return switch (search.field()) {
-            case TITLE -> like.apply("title");
-            case CONTENT -> like.apply("content");
-            case TITLE_CONTENT -> like.apply("title").or(like.apply("content"));
+            case TITLE -> TextMatch.contains("title", search);
+            case CONTENT -> TextMatch.contains("content", search);
+            case TITLE_CONTENT -> TextMatch.eitherContains("title", "content", search);
             case AUTHOR -> names.idOf(search.query())
                     .<Specification<Article>>map(id -> (root, query, cb) -> cb.equal(root.get("author").get("id"), id))
                     .orElse((root, query, cb) -> cb.disjunction());

@@ -4,11 +4,6 @@ import com.javaboard.dto.common.PageNavigation;
 
 import java.util.List;
 
-/** One page of a box. */
-public record MessagePage(MessageBox box, List<MessageRow> rows, long total, PageNavigation nav) {
-
-    /** The query string of page {@code number}, for {@code fragments/board :: pagination}. */
-    public String link(int number) {
-        return "?page=" + number;
-    }
+/** One page of a box, with the search that found its rows ({@link MessageSearch#NONE} when not searching). */
+public record MessagePage(MessageBox box, List<MessageRow> rows, long total, PageNavigation nav, MessageSearch search) {
 }

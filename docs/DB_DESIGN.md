@@ -9,6 +9,7 @@
 - 배너(V12): `banner_groups`, `banners`, `banner_daily_stats`
 - 쪽지(V13): `messages`, `message_blocks`
 - 현재 접속자(V14): `current_visitors`
+- 검색어 통계(V15): `search_logs`, `daily_search_stats`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -26,6 +27,7 @@
 - V12: 배너. `banner_groups`(코드 UNIQUE `uq_banner_groups_code`, 표시 위치 `slot` — CHECK 없음: 위치는 앱의 `BannerSlot` enum이라 새 위치는 마이그레이션 없이 추가, 정렬·활성), `banners`(그룹 FK `fk_banners_group`, `banner_type` IMAGE/ADSENSE·`device` ALL/PC/MOBILE CHECK, 이미지는 서버가 준 파일 이름 `image_file`만, 애드센스는 게시자 ID·광고 단위 ID만 저장 — 스크립트·HTML은 저장하지 않음, 게시 기간 `starts_at`·`ends_at`), `banner_daily_stats`(배너·날짜 PK, 노출·클릭 수; 누적 클릭 수 컬럼 대신 일별 합계로 계산, 배너 삭제 때 서비스가 먼저 지움 — ON DELETE CASCADE 없음). 날짜는 저장 시간대 기준
 - V13: 쪽지. `messages`(보낸 회원 `sender_id` FK NULL 허용 — 완전 삭제 때 NULL로 끊음, 받는 회원 `receiver_id` FK NOT NULL, 제목 200자, 내용 TEXT, 읽은 시각 `read_at` — NULL이면 안 읽음(별도 `is_read` 컬럼 없음), 양쪽 삭제 표시 `sender_deleted`·`receiver_deleted`, 시각 — DB 기본값 없음). 여러 명에게 보내면 받는 사람마다 1행(언제나 1대1). 한쪽이 지우면 표시만, 양쪽 모두 지우면(보낸 회원이 없으면 받는 쪽만으로) 행 삭제. 인덱스 `idx_messages_receiver (receiver_id, receiver_deleted, id)`·`idx_messages_sender (sender_id, sender_deleted, id)`(쪽지함 목록·안 읽은 수). `message_blocks`(차단한 회원·차단된 회원 PK `pk_message_blocks`, 각각 users FK, 자기 자신 차단 금지 CHECK `ck_message_blocks_not_self`, 역방향 조회 인덱스 `idx_message_blocks_blocked`, 시각). 차단은 양방향으로 막음(어느 쪽이 차단했든 서로 보낼 수 없음). FK에 ON DELETE CASCADE 없음 — 회원 완전 삭제 때 `MessageMemberCleaner`가 받은 쪽지·차단을 지우고 보낸 쪽지는 보낸 회원을 NULL로(받는 사람이 이미 지운 것은 삭제)
 - V14: 현재 접속자 `current_visitors`(방문자 키 PK `pk_current_visitors` — 회원 id 또는 비회원 IP+브라우저의 SHA-256 해시 64자라 IP·회원 id를 저장하지 않고 FK 없음, 마지막 요청 시각 `last_seen_at`, 인덱스 `idx_current_visitors_last_seen`). 허용시간 밖의 행은 앱이 주기적으로 삭제. `javaboard.presence.store=redis`이면 이 테이블 대신 Redis를 씀
+- V15: 게시판 검색 기록 `search_logs`(id, `board_id`, `search_field` — CHECK `ck_search_logs_field`로 TITLE_CONTENT·TITLE·CONTENT·AUTHOR만, `keyword` 50자(입력 그대로, 앞뒤 공백 제거), `is_member`, `created_at`, 인덱스 `idx_search_logs_created_at`; 회원 id·IP·브라우저 없음, FK 없음 — 게시판을 지워도 통계가 남음, 사이트 설정 `search.log_retention_days`일 지나면 앱이 삭제)와 날짜별 검색어 집계 `daily_search_stats`(PK `pk_daily_search_stats` = `stat_date`·`board_id`·`keyword`(소문자·공백 하나로 맞춘 값), `search_count` = 그날 그 게시판에서 그 검색어를 찾은 사람 수, 인덱스 `idx_daily_search_stats_board`; 수정 후 없으면 추가, 계속 보관). 글쓴이 검색은 `search_logs`에만 남음
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 
 ## ACL(`acl_policies`) 사용 방식

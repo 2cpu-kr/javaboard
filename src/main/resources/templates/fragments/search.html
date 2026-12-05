@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* A list search (GET field, q; a dto/common/TextSearch): where to look (search.fields(), the current one selected),
+       the words and a button. action: the list's address; classes: the form's layout classes. */-->
+<form th:fragment="form(action, search, classes)" th:action="${action}" method="get" role="search"
+      th:class="|list-search flex gap-2 ${classes}|">
+    <label for="search-field" class="sr-only">검색 대상</label>
+    <select id="search-field" name="field"
+            class="rounded-lg border border-slate-300 bg-white px-2 py-2.5 text-sm text-slate-700 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+        <option th:each="choice : ${search.fields()}" th:value="${choice.name()}" th:text="${choice.label()}"
+                th:selected="${choice == search.field()}">제목+내용</option>
+    </select>
+    <label for="search-query" class="sr-only">검색어</label>
+    <input id="search-query" name="q" type="search" maxlength="50" th:value="${search.query()}" placeholder="검색어"
+           class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+    <button type="submit" class="shrink-0 rounded-lg bg-slate-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-700">검색</button>
+</form>
+
+<!--/* "'words' 검색 결과 N건 · 전체 목록" above a searched list. all: the list's address without the search. */-->
+<p th:fragment="result(search, total, all)" th:if="${search.active()}" role="status"
+   class="search-result border-b border-slate-100 bg-slate-50 px-5 py-2.5 text-sm text-slate-600">
+    '<strong th:text="${search.query()}">검색어</strong>' 검색 결과 <span th:text="${total}">0</span>건
+    · <a th:href="${all}" class="text-indigo-600 hover:underline">전체 목록</a>
+</p>
+</body>
+</html>

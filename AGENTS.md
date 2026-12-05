@@ -24,7 +24,9 @@
   - 상수·enum: `AuditAction`(+ `AuditActionBadges`), `MemberStatus`·`AdminRole`(엔티티에 enum으로 저장), `AdminRoles`(애너테이션용 문자열)
   - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호·닉네임·이메일 규칙과 메시지, 입력값 정규화), 확인 필드 일치는 `@FieldsMatch`, 관리용 코드(게시판·배너 그룹 등 `^[a-z][a-z0-9_]{1,29}$`, 정규화)는 `dto/common/Codes`
   - 페이징: `dto/common/PageNavigation`
+  - 목록 검색(검색 대상 선택 + 검색어): 검색 값은 `dto/common/TextSearch`를 구현한 record(대상은 `SearchField` enum, 검색어 정리·페이지 링크 `link(page)`·`LIKE` 패턴 포함, 예: `ArticleSearch`·`MessageSearch`), 조건은 `repository/common/TextMatch`(`contains`·`eitherContains`), 화면은 `fragments/search :: form(주소, search, 클래스)`·`result(search, 건수, 전체 목록 주소)`
   - 시각 표시: `service/settings/DisplayTime`(서비스 시간대), 저장 시간대: `config/StorageTimeZone`
+  - 통계: 기간(시작일·종료일, 기본 기간·최대 일수)은 `dto/common/DateRange.of`, 관리자 화면 기간 입력은 `admin/stats :: period(from, to)`, 날짜별 집계 행 "수정 후 없으면 추가"(방언 upsert 없이, 별도 트랜잭션·경합 재시도)는 `repository/common/UpdateOrInsert`, 오늘 이미 센 사람·키 메모리 기억은 `service/visitor/SeenToday`
   - 설정: 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음. 범위가 있는 정수 설정은 `SiteSettingDefinition.number`(검증 `wholeNumber`, 읽을 때 범위 밖 값 대체 `clampedNumber`)
   - 계정: `service/member/AccountService`(users+user_profiles 생성(SNS 가입은 자동 아이디·비밀번호 없음), 아이디·이메일·닉네임 중복 확인, 이메일·닉네임·비밀번호 변경, 자동 아이디 1회 변경, 비밀번호 확인), 가입 그룹 소속은 `SignupGroups`
   - 로그인 화면 분리: 관리자 `/admin/login`·회원 `/login`은 `security/AccountKind`(화면 주소·로그아웃·감사 작업)와 `security/SignInForms`(폼 로그인·로그아웃·로그인 화면 이동 설정)로 두 보안 체인에 같은 방식으로 연결. 아이디·비밀번호 입력칸은 `fragments/form :: credentials`
@@ -41,9 +43,9 @@
   - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
   - 요청 안에서 한 번만 계산할 값(권한 규칙 등): `security/RequestMemo`
   - 배너: 화면 자리는 `fragments/banner :: slot('위치')` 한 줄(새 위치는 `domain/banner/BannerSlot` 상수 + 템플릿 한 줄), 표시·클릭은 `service/banner/SiteBanners`, 집계는 `BannerCounter`(메모리 → 주기 반영), 업로드 이미지는 `BannerImageStore`(내용으로 형식 확인), 배너가 바뀌면 `BannersChangedEvent`
-  - 쪽지: 보내기·삭제 `service/message/MessageService`, 쪽지함·읽기·안 읽은 수 `MessageQueryService`, 차단 `MessageBlockService`, 닉네임으로 활성 회원 찾기(관리자 제외)는 `MemberLookup.activeByNickname`
+  - 쪽지: 보내기·삭제 `service/message/MessageService`, 쪽지함(검색 포함)·읽기·안 읽은 수 `MessageQueryService`, 차단 `MessageBlockService`, 닉네임으로 활성 회원 찾기(관리자 제외)는 `MemberLookup.activeByNickname`
   - 금지어: 회원이 쓰는 글(제목·본문·댓글·쪽지 등) 필드에는 `@NoBannedWords`(`service/wordfilter`, 글·쪽지 금지어 + 허용어), 닉네임은 `WordFilter.requireAllowedNickname`(닉네임 금지어 + 글 금지어). 비교 규칙은 `WordFilterText.normalize`(글자·숫자만, 소문자), 새 목록은 `WordFilterList` 상수
-  - 방문자: 검색 로봇·모바일 판단은 `service/visitor/VisitorAgent`(배너·현재 접속자 공용), 방문자 한 명을 가리키는 해시 키(회원 id 또는 비회원 IP+브라우저, 로봇은 없음)는 `service/visitor/VisitorIdentity`(현재 접속자·일별 방문자 공용), 현재 접속자 수는 `service/presence/CurrentVisitors`(저장소는 `PresenceStore` 구현 — DB·Redis, `javaboard.presence.store`로 선택), 일별 방문자 집계·사이드바 표시는 `service/analytics/DailyVisitors`, 관리자 통계 조회는 `VisitStatsQueryService`
+  - 방문자: 검색 로봇·모바일 판단은 `service/visitor/VisitorAgent`(배너·현재 접속자 공용), 방문자 한 명을 가리키는 해시 키(회원 id 또는 비회원 IP+브라우저, 로봇은 없음)는 `service/visitor/VisitorIdentity`(현재 접속자·일별 방문자 공용), 현재 접속자 수는 `service/presence/CurrentVisitors`(저장소는 `PresenceStore` 구현 — DB·Redis, `javaboard.presence.store`로 선택), 일별 방문자 집계·사이드바 표시는 `service/analytics/DailyVisitors`, 관리자 통계 조회는 `VisitStatsQueryService`, 게시판 검색 기록·인기 검색어 집계는 `service/search/BoardSearchLogs`(관리자 조회 `SearchStatsQueryService`)
   - 페이지 CSP: `config/PageContentSecurityPolicy`(기본은 엄격한 정책, 요청에 `allowAds`를 표시한 공개 화면만 광고용 정책)
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿

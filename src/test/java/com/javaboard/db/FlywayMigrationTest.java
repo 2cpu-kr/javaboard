@@ -1,14 +1,17 @@
 package com.javaboard.db;
 
+import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.support.SessionStoreCheck;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Runs the real Flyway migrations (H2 in PostgreSQL mode, since the other tests use a Hibernate-generated
@@ -41,7 +44,23 @@ class FlywayMigrationTest {
         // Every migration on the classpath applied and none failed; later versions need no change here.
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied() && !migration.getState().isFailed());
-        assertThat(versions).containsSubsequence("1", "2", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
+        assertThat(versions).containsSubsequence("1", "2", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15");
+    }
+
+    /** Every board search field can be logged (a new ArticleSearch.Field needs a migration widening the check). */
+    @Test
+    void v15SearchLogsAcceptEveryBoardSearchFieldAndNothingElse() {
+        var insert = "insert into search_logs (board_id, search_field, keyword, is_member, created_at) "
+                + "values (1, ?, 'v15', false, '2026-01-01 00:00:00')";
+        try {
+            for (var field : ArticleSearch.Field.values()) {
+                jdbcTemplate.update(insert, field.name());
+            }
+            assertThatThrownBy(() -> jdbcTemplate.update(insert, "SENDER"))
+                    .isInstanceOf(DataIntegrityViolationException.class);
+        } finally {
+            jdbcTemplate.update("delete from search_logs where keyword = 'v15'");
+        }
     }
 
     @Test

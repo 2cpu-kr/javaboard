@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The start and end date inputs (from, to) of a statistics screen's period form. */-->
+<th:block th:fragment="period(from, to)">
+    <label class="block">
+        <span class="text-sm font-medium text-slate-700">시작일</span>
+        <input name="from" type="date" th:value="${from}"
+               class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+    </label>
+    <label class="block">
+        <span class="text-sm font-medium text-slate-700">종료일</span>
+        <input name="to" type="date" th:value="${to}"
+               class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+    </label>
+</th:block>
+</body>
+</html>

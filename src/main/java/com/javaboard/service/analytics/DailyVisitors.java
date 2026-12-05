@@ -7,6 +7,7 @@ import com.javaboard.service.settings.CachedSetting;
 import com.javaboard.service.settings.SiteSettingChangedEvent;
 import com.javaboard.service.settings.SiteSettingDefinition;
 import com.javaboard.service.settings.SiteSettingDefinitions;
+import com.javaboard.service.visitor.SeenToday;
 import com.javaboard.service.visitor.VisitorIdentity;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -23,8 +24,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Daily visitors (gnuboard's 방문자 통계, roughly): each person counts once a day, on their first site page of the day
@@ -47,13 +46,10 @@ public class DailyVisitors implements SiteSettingDefinitions {
     private final StorageTimeZone storageTimeZone;
     private final CachedSetting<Boolean> showInSidebar;
     private final Duration countCache;
-    private volatile Day remembered = new Day(LocalDate.MIN, ConcurrentHashMap.newKeySet());
+    private final SeenToday counted = new SeenToday(MAX_REMEMBERED);
     private volatile CachedCounts cachedCounts = new CachedCounts(Instant.EPOCH, null);
 
     private record CachedCounts(Instant readAt, SidebarCounts counts) {
-    }
-
-    private record Day(LocalDate date, Set<String> counted) {
     }
 
     /** Today's and this month's visitors, as the sidebar shows them. */
@@ -85,29 +81,17 @@ public class DailyVisitors implements SiteSettingDefinitions {
     /** Counts the visitor of this site page request once a day. A database error never breaks the page. */
     public void visit(HttpServletRequest request, Authentication authentication) {
         VisitorIdentity.of(request, authentication).ifPresent(visitor -> {
-            var day = currentDay();
-            if (day.counted().contains(visitor.key())) {
+            var today = today();
+            if (counted.contains(today, visitor.key())) {
                 return;
             }
             try {
-                recorder.record(day.date(), visitor);
-                if (day.counted().size() < MAX_REMEMBERED) {
-                    day.counted().add(visitor.key());
-                }
+                recorder.record(today, visitor);
+                counted.remember(today, visitor.key());
             } catch (RuntimeException e) {
                 log.warn("Could not count a daily visitor: {}", e.toString());
             }
         });
-    }
-
-    private Day currentDay() {
-        var today = today();
-        var day = remembered;
-        if (!day.date().equals(today)) {
-            day = new Day(today, ConcurrentHashMap.newKeySet());
-            remembered = day;
-        }
-        return day;
     }
 
     public boolean shownInSidebar() {

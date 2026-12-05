@@ -135,10 +135,12 @@ EOF
 - [x] 금지어: 글·댓글·쪽지 금지어(닉네임에도 적용), 닉네임 전용 금지어(기본 admin·관리자·운영자 등, 글·쪽지에서는 허용), 허용어(예외), 포함만 돼도 걸림·띄어쓰기·특수문자·대소문자 무시, 걸리면 저장하지 않고 어떤 단어인지 알림(쓰던 글 유지), 관리자 화면 "금지어"(`/admin/word-filter`)·API, 사이트 설정 3개(`word_filter.*`, 스키마 변경 없음), 공통 `@NoBannedWords`·`WordFilter` (354개 중 334개 PASS, 20개 SKIP; 브라우저 20 PASS)
 - [x] 현재 접속자(V14 `current_visitors`): 공개 사이드바에 "현재 접속자 N명"(합계만), 회원 id·비회원 IP+브라우저 기준 1명·로봇 제외, 허용시간 사이트 설정 `presence.window_minutes`(기본 5분, 1~60), 기본 DB·설정 `JAVABOARD_PRESENCE_STORE=redis`로 Redis 전환(`PresenceStore`), 해시 키만 저장, 쓰기 간격·수 캐시로 DB 부하 줄임, 공통 `service/visitor/VisitorAgent` (360개 중 340개 PASS, 20개 SKIP; 브라우저 20 PASS; PostgreSQL 마이그레이션 3 PASS)
 - [x] 일별·월별 방문자 통계(V1 `visit_logs`·`daily_visit_stats` 사용, 스키마 변경 없음): 하루 처음 화면을 연 사람 1명(회원 계정·비회원 IP+브라우저, 로봇·관리자 화면 제외), 해시 키만 저장·31일 뒤 삭제, 관리자 "방문자 통계"(오늘·어제·이번 달·전체·최대, 일별·월별 표), 사이드바 표시 설정 `visit.show_in_sidebar`(기본 끔, 오늘·이번 달 숫자만), 공통 `service/visitor/VisitorIdentity` (367개 중 346개 PASS, 21개 SKIP; 브라우저 21 PASS)
+- [x] 쪽지함 검색(제목+내용·제목·내용 선택, 자기 쪽지함에 남은 쪽지만)과 목록 검색 공통화(`dto/common/TextSearch`·`SearchField`, `repository/common/TextMatch`, `fragments/search.html`); 게시판 검색(글쓴이 포함)은 기존 기능을 공통 코드로 옮김 (368개 중 347개 PASS, 21개 SKIP; 브라우저 21 PASS)
+- [x] 검색어 통계(V15 `search_logs`·`daily_search_stats`): 게시판 목록 검색만 기록(쪽지함 제외, 첫 페이지, 로봇 제외), 검색마다 원본 1줄(회원 id·IP 없음, `search.log_retention_days` 기본 90일 뒤 삭제) + 날짜·게시판·검색어별 검색한 사람 수(하루 1명 1번, 계속 보관), 관리자 "검색어 통계"(기간·게시판별 인기 검색어 50개·최근 검색 50건); 공통 `UpdateOrInsert`·`DateRange`·`SeenToday`·`admin/stats :: period` (373개 중 352개 PASS, 21개 SKIP; 브라우저 22 PASS; PostgreSQL 마이그레이션 3 PASS)
 - [x] 테스트 DB 안전장치 `TestDatabaseGuard`: `.env`를 읽은 셸에서 테스트가 실제 개발 DB에 붙어 `create-drop`으로 테이블을 지운 사고 후, H2(와 PostgreSQL 마이그레이션 테스트 임시 스키마)가 아니면 테스트 컨텍스트를 멈춤. 개발 DB는 빈 DB로 다시 만듦(V1~V12, 기존 데이터·관리자 계정 없음)
 
 ## 2. 현재 상태 (Current Architecture State)
-- DB: PostgreSQL (`app_db`), Flyway V14까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`, V5: 기존 일반 관리자의 관리자 메뉴 권한 시드(Java 마이그레이션, 스키마 변경 없음), V6: `acl_policies` 주체 기준 인덱스, V7: `acl_policies` 값 CHECK 제약·삭제된 관리자 규칙 정리, V8: `board_groups`·`boards`, ACL 작업 `REPLY`·`COMMENT`, V9: `articles`, V10: `article_comments`, V11: 감사 로그 목적별 4개 테이블, V12: `banner_groups`·`banners`·`banner_daily_stats`, V13: `messages`·`message_blocks`, V14: `current_visitors`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
+- DB: PostgreSQL (`app_db`), Flyway V15까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`, V5: 기존 일반 관리자의 관리자 메뉴 권한 시드(Java 마이그레이션, 스키마 변경 없음), V6: `acl_policies` 주체 기준 인덱스, V7: `acl_policies` 값 CHECK 제약·삭제된 관리자 규칙 정리, V8: `board_groups`·`boards`, ACL 작업 `REPLY`·`COMMENT`, V9: `articles`, V10: `article_comments`, V11: 감사 로그 목적별 4개 테이블, V12: `banner_groups`·`banners`·`banner_daily_stats`, V13: `messages`·`message_blocks`, V14: `current_visitors`, V15: `search_logs`·`daily_search_stats`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
 - Security: 로그인 화면 분리 — 회원 `/login`(성공 시 홈 `/`), 관리자 `/admin/login`(성공 시 `/admin/dashboard`), 각 화면은 다른 종류 계정 거부, 실패 시 각 화면 `?error=true`. 관리자 화면(`/admin/**`)은 별도 보안 체인. `/`·`/register`·게시판 읽기 `/boards/**`는 누구나(게시판 쓰기는 로그인 회원), `/my/**`·쪽지 `/messages/**`는 회원만(관리자 제외). SNS 로그인(네이버·카카오·구글·애플)은 `JAVABOARD_OAUTH_*` 키가 설정되고 관리자 사이트 설정 `social.<id>.enabled`(기본 true)가 켜진 SNS만 동작(관리자는 SNS 로그인 불가). 회원 `POST /logout` 후 `/login?logout`, 관리자 `POST /admin/logout` 후 `/admin/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
 - 권한(ACL): `acl_policies` 하나로 회원 대상 권한(게시판 그룹·게시판)과 관리자 메뉴 권한을 관리. 관리자 메뉴는 슈퍼 관리자 전체, 일반 관리자는 부여받은 메뉴만(보기=조회, 관리=변경, 대시보드는 모두). 대상에 규칙이 하나도 없을 때만 상위를 따르고, 관리자 화면은 기본 우선순위 허용 규칙만 바꿈(DENY 등은 유지). 관리자 세션은 회원 ACL에서 "모든 방문자"로만 판정. 권한 설정은 아직 API만(화면은 다음 작업)
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
@@ -148,18 +150,21 @@ EOF
 - 게시판: 관리자 화면에서 게시판 그룹·게시판 관리와 권한 표(그룹 따름·게시판 권한) 완료. 공개 게시판 목록·글 보기·글쓰기·답글·수정·삭제·공지·댓글(2단계, 삭제 표시 설정) 완료(일반 텍스트). 첨부 파일은 다음 작업
 - 공개 화면: 홈(`/`, 최근 글·그룹별 게시판 위젯)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드·게시판 메뉴, 게시판 화면(`/boards/**`)
 - 배너: 관리자 "배너 그룹"·"배너 관리"·"배너 통계", 자리 홈 상단·사이드바 하단·게시판 상단, 이미지·애드센스, 일별 노출·클릭(메모리 묶음 → `banner.stats_flush_seconds`마다 반영), 이미지는 `JAVABOARD_BANNER_UPLOAD_DIR`(기본 `./data/banners`)
-- 쪽지: 회원 간 1대1(여러 명 발송은 받는 사람마다 1통), 닉네임 지정, 서로 차단, 쪽지 창(`layouts/popup.html`)에서 받은/보낸 쪽지함·보내기·차단 목록, 헤더·사이드바 ✉ 뱃지, 하루 발송 한도 `message.daily_send_limit`(기본 100)
+- 쪽지: 회원 간 1대1(여러 명 발송은 받는 사람마다 1통), 닉네임 지정, 서로 차단, 쪽지 창(`layouts/popup.html`)에서 받은/보낸 쪽지함(제목·내용 검색)·보내기·차단 목록, 헤더·사이드바 ✉ 뱃지, 하루 발송 한도 `message.daily_send_limit`(기본 100)
 - 금지어: 글·댓글·쪽지 제목·본문과 닉네임 검사(`service/wordfilter`), 관리자 "금지어" 화면에서 금지어·닉네임 금지어·허용어 관리
 - 현재 접속자: 공개 사이드바 합계, 허용시간 `presence.window_minutes`, 저장소 DB(기본)/Redis(`JAVABOARD_PRESENCE_STORE`)
 - 방문자 통계: 관리자 "방문자 통계"(일별·월별), 공개 사이드바 오늘·이번 달 방문자는 `visit.show_in_sidebar`로 켤 때만
+- 검색어 통계: 게시판 검색 기록(`search_logs`, 기본 90일 보관)·날짜별 검색어 집계(`daily_search_stats`), 관리자 "검색어 통계"에서 인기 검색어·최근 검색 확인(공개 화면 표시는 아직 없음)
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 367개 테스트 중 346개 통과, 21개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 18개 — 브라우저 테스트를 켜면 21개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 373개 테스트 중 352개 통과, 21개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 18개 — 브라우저 테스트를 켜면 22개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
+- [ ] 검색어 통계: 공개 화면 인기 검색어 표시(사이드바·검색창 아래, 관리자 켜기 설정), 욕설·광고 검색어 숨김(금지어 적용·관리자 숨김 목록), CSV 내보내기·일별 검색 수 추이 필요 여부, 개발 서버에서 실제 브라우저 확인
+- [ ] 쪽지 검색: 보낸 사람·받는 사람 닉네임 검색 필요 여부, 쪽지를 열었다 돌아올 때 검색 유지, 데이터가 많아질 때 검색 성능(LIKE) 점검
 - [ ] 방문자 통계: 개발 서버에서 실제 브라우저로 방문자 수·사이드바 표시 확인, 대시보드 카드·페이지뷰(PV)·유입 경로·기기별 통계 필요 여부 결정
 - [ ] 현재 접속자: 실제 Redis 서버로 `JAVABOARD_PRESENCE_STORE=redis` 동작 확인, 개발 서버 사이드바 확인, 필요하면 회원/비회원 구분·대시보드 표시·일별 최대 동시접속자 기록
 - [ ] 개발 서버에서 금지어 관리 화면·글쓰기/쪽지/닉네임 거부 실제 브라우저 확인

@@ -44,7 +44,7 @@
     </a>
 </li>
 
-<!--/* Page links of a board list that keep the search (ArticleSearch.link). base: the board's address. */-->
+<!--/* Page links of a board list that keep the search (dto/common/TextSearch.link). base: the board's address. */-->
 <nav th:fragment="pagination(nav, base, search)" th:if="${nav.total > 1}"
      class="board-pagination flex flex-wrap items-center justify-center gap-1 text-sm"
      th:aria-label="|페이지 이동 (${nav.current} / ${nav.total})|">

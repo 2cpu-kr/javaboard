@@ -3,6 +3,7 @@ package com.javaboard.service.banner;
 import com.javaboard.config.StorageTimeZone;
 import com.javaboard.domain.banner.Banner;
 import com.javaboard.domain.banner.BannerDailyStat;
+import com.javaboard.dto.common.DateRange;
 import com.javaboard.dto.banner.BannerStatsRow;
 import com.javaboard.dto.banner.BannerStatsView;
 import com.javaboard.repository.banner.BannerDailyStatRepository;
@@ -13,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -47,16 +47,9 @@ public class BannerStatsQueryService {
     /** {@code from}/{@code to} may be missing (last 30 days) or swapped; a longer period is cut to its last 366 days. */
     @Transactional(readOnly = true)
     public BannerStatsView stats(LocalDate from, LocalDate to, Long bannerId) {
-        var end = to != null ? to : LocalDate.now(storageTimeZone.zone());
-        var start = from != null ? from : end.minusDays(DEFAULT_DAYS - 1);
-        if (start.isAfter(end)) {
-            var swap = start;
-            start = end;
-            end = swap;
-        }
-        if (ChronoUnit.DAYS.between(start, end) >= MAX_DAYS) {
-            start = end.minusDays(MAX_DAYS - 1);
-        }
+        var range = DateRange.of(from, to, LocalDate.now(storageTimeZone.zone()), DEFAULT_DAYS, MAX_DAYS);
+        var start = range.from();
+        var end = range.to();
         Map<Long, long[]> totals = new HashMap<>();
         for (var row : stats.totals(start, end)) {
             totals.put((Long) row[0], new long[]{((Number) row[1]).longValue(), ((Number) row[2]).longValue()});

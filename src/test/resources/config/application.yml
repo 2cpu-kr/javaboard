@@ -25,6 +25,8 @@ javaboard:
   visit:
     settings-cache-ttl: 0s
     count-cache: 0s
+  search:
+    settings-cache-ttl: 0s
   # Banner tests write the statistics themselves (BannerCounter.flush) and keep images in a throwaway folder.
   banner:
     cache-ttl: 0s
