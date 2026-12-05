@@ -21,7 +21,7 @@
         <div class="mt-4 space-y-2 empty:hidden">
             <p th:if="${param.logout != null}" class="login-notice rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800" role="status">로그아웃되었습니다.</p>
             <th:block th:if="${param.error != null}" th:switch="${param.error[0]}">
-                <p th:case="'locked'" class="login-error rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800" role="alert">로그인 실패가 너무 많아 잠시 로그인할 수 없습니다. 잠시 후 다시 시도하세요.</p>
+                <th:block th:case="'locked'"><p th:replace="~{fragments/form :: loginLocked}"></p></th:block>
                 <p th:case="*" class="login-error rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800" role="alert">아이디 또는 비밀번호가 올바르지 않습니다.</p>
             </th:block>
         </div>

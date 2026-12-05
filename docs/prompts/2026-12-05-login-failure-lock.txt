@@ -1,0 +1,51 @@
+지정된 시간동안 몇번 로그인을 실패하면 (관리자에서 환경 설정) 로그인 오류가 과도하게 발생해서, 지정된시간 (관리자에서 지정) 로그인이 차단 된다고 해주고, 실제 로그인을 차단 해줘. 무제한 비번 대입 로그인 공격을 막는 방법인데, 더 좋은 방법이 있으면 그것으로 수정해주고
+
+쓰로틀링은 접속에 대한 것이고, 이것은 로그인 공격에 대한 것이야
+
+(선택)
+- 차단 방식: 3단 제한 (권장) — ① 같은 IP가 같은 계정에 N회 실패 → 그 IP만 그 계정 차단(본인은 다른 곳에서 로그인 가능) ② 한 IP가 여러 계정에 M회 실패 → 그 IP 차단 ③ 여러 IP에서 한 계정에 K회 실패(분산 공격) → 계정 차단. 모두 'X분 안에', 'Y분 차단'을 관리자가 설정
+- 스키마: V19 컬럼 추가 (권장) — 계정 차단은 DB에 저장해 재시작·여러 서버에서도 유지, IP 관련 횟수는 서버 메모리
+- 반복 공격: 두 배씩 늘림 (권장) — 같은 IP·계정이 하루 안에 다시 차단되면 Y분 → 2Y → 4Y…, 최대 24시간
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- 기존 상태: 설정 파일 값(`javaboard.security.login.*`)으로 "계정 5회 연속 실패 → 15분 잠금", "IP 15분 안에 20회 실패 → 남은 시간 거부"만 있었음. 계정 실패는 시간 제한 없이 연속 횟수로만 셌고, 공격자가 틀린 비밀번호를 5번 넣으면 남의 계정을 잠가 버릴 수 있었음
+- 더 나은 방식으로 바꿈(3단 제한, 모두 관리자가 정한 "실패를 세는 시간" 안의 실패만 셈)
+  - IP·아이디별(기본 5회): 넘으면 그 IP에서 그 아이디만 차단 → 공격자는 막히고 계정 주인은 다른 곳에서 그대로 로그인(서버 메모리, 아이디는 대소문자 무시)
+  - IP별(기본 20회): 한 IP가 여러 아이디로 실패(아이디 바꿔 가며 대입, 유출 비밀번호 대입)하면 그 IP의 로그인 차단(서버 메모리)
+  - 아이디별(기본 30회): 여러 IP에서 한 아이디로 실패(분산 공격)하면 그 계정 차단(DB `users.failed_login_count`·`login_failed_since`·`locked_until`)
+  - 차단 시간(기본 15분), 24시간 안에 같은 대상이 다시 차단되면 두 배씩 늘어남(15→30→60분…, 최대 24시간) → 느린 대입 공격도 사실상 막힘
+  - 차단 중에는 맞는 비밀번호도 거부, 비밀번호 확인 전에 거부하므로 차단 중 시도는 다시 세지 않음. 로그인에 성공하면 그 IP·아이디와 계정의 실패 횟수 초기화
+- V19 마이그레이션(`V19__Login_failure_window.sql`): `users.login_failed_since`(TIMESTAMP NULL, 현재 실패 창의 첫 실패 시각). 계정 실패 횟수 갱신은 방언 문법 없이 UPDATE 두 번(새 창 시작 → 아니면 +1)
+- 관리자 설정: 사이트 설정 화면(`/admin/settings`)에 5개 항목(`login.failure_window_minutes` 1~1440분, `login.lock_minutes` 1~1440분, `login.max_failures_per_account_ip` 2~1000, `login.max_failures_per_ip` 5~100000, `login.max_failures_per_account` 5~100000). 저장은 기존 설정 저장(검증·`SITE_SETTING_UPDATE` 감사), 저장하면 바로 적용(캐시 비움). 새 DB의 초기값은 `javaboard.security.login.default-*`(테스트는 127.0.0.1에서 모두 로그인하므로 크게 잡음), 기존 설정 파일 값 `max-failures-per-username`·`max-failures-per-ip`·`lock-duration`은 없앰
+- 안내 문구: 회원 `/login`·관리자 `/admin/login`에 "로그인 오류가 과도하게 발생하여 15분 동안 로그인이 차단되었습니다. 잠시 후 다시 시도하세요."(남은 시간, 1시간 넘으면 "1시간 30분"). 주소 `?error=locked&minutes=N`의 숫자만 쓰고(1~1440) 다른 값이면 시간 없는 문구 — 주소로 다른 글을 화면에 넣을 수 없음. SNS 계정 연동 비밀번호 확인도 같은 차단·같은 문구(429)
+- 보안 로그는 기존대로 `LOGIN_FAILURE`(`ACCOUNT_LOCKED`)
+
+## 재사용한 공통 코드
+- `SiteSettingDefinitions`·`SiteSettingDefinition.number`·`clampedNumber`·`CachedSetting`·`SiteSettingChangedEvent`(설정 선언·검증·캐시), 사이트 설정 화면·API(별도 화면 없이 자동 표시), `WindowedCounter`(실패 창·차단 횟수 기억), `AccountKind`·`SignInForms`(두 로그인 화면 공통 실패 처리), `SecurityFailureAuditor`(차단 기록), `fragments/form`
+- 테스트: `WebIntegrationTest`(`adminLoginRedirect`·`sendJson`), `MutableClock`
+
+## 새로 분리한 공통 코드
+- `security/LoginLimits`(기준 묶음 + 차단 시간 두 배 계산 `lockFor`), `security/LoginLimitSettings`(설정 5개)
+- `security/FailureLock`: 메모리 차단(실패 창·차단 끝 시각·차단 횟수, 개수 상한) — IP별·IP+아이디별이 같이 씀
+- `security/SignInLockedException`(남은 시간), `security/LockPeriod.message`(차단 문구 한 곳 — 두 로그인 화면·SNS 연동 공용), `fragments/form :: loginLocked`(두 로그인 화면에 같던 문구 줄을 조각으로)
+- `WindowedCounter`에 설정을 매번 읽는 창 길이(`Supplier<Duration>`) 생성자 추가, `AccountKind.lockedUrl(minutes)`
+
+## 변경 파일
+- 새 파일: `db/migration/V19__Login_failure_window.sql`, `security/{LoginLimits,LoginLimitSettings,FailureLock,SignInLockedException,LockPeriod}.java`
+- 수정: `security/{LoginAttemptLimiter,ThrottledAuthenticationProvider,SignInForms,AccountKind,WindowedCounter}.java`, `service/member/{AccountLockService,SocialLinkConfirmService}.java`, `domain/member/User.java`, `controller/site/LoginPageController.java`, `controller/admin/login/AdminLoginPageController.java`, 템플릿 `login.html`·`admin/login.html`·`fragments/form.html`, 테스트 설정 `src/test/resources/config/application.yml`, 테스트 `LoginAttemptLimiterTest`·`LoginThrottleTest`·`SiteSettingAdminControllerTest`(설정 키)·`FlywayMigrationTest`(V19)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 410개 중 386개 PASS, 24개 SKIP(opt-in), 실패 0
+  - `LoginAttemptLimiterTest`(10개): IP·아이디별 차단은 그 IP만(주인 IP·다른 아이디는 통과, 대소문자 무시), IP별 차단, 창 밖 실패는 세지 않음, 다시 차단되면 15→30→60분·최대 24시간·하루 뒤 초기화, 성공하면 초기화, 계정별 DB 기록에 창 시작·차단 끝(두 번째는 두 배), 설정 변경 즉시 적용, DB·설정 오류가 서버 오류가 되지 않음, 안내 문구(분·시간, 잘못된 값 무시)
+  - `LoginThrottleTest`(14개): 폼 로그인·HTTP Basic에서 IP·아이디별 차단과 "15분 동안" 문구(계정 DB는 안 잠김), 주소에 넣은 HTML은 화면에 안 나옴, 여러 실패로 계정 DB 차단, 창이 지난 실패는 다시 셈, 관리자 설정 저장으로 30분 차단·범위 밖 값 거부, 다른 종류 계정 로그인도 실패로 셈, IP별 차단, 차단이 끝나면 로그인·기록 초기화
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 24개 PASS
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`): 3개 PASS(V19 포함)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(실제 PostgreSQL, V19 적용)에서 실제 브라우저로 설정 화면·차단 문구 확인
+- 관리자 화면에서 지금 차단된 IP·계정 목록 보기·해제(지금은 시간이 지나야 풀림, 계정 차단은 DB `locked_until`)
+- IP 관련 횟수·차단은 서버 메모리라 서버를 여러 대로 늘리면 서버마다 따로 셈 — 그때 Redis 등 공용 저장소로 옮길지 결정(계정 차단은 이미 DB)
+- 차단 직전 CAPTCHA(외부 CDN 없이), 관리자 2단계 인증(`users.totp_*` 컬럼은 이미 있음) 검토

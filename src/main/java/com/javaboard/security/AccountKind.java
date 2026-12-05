@@ -37,6 +37,11 @@ public enum AccountKind {
         return loginPage + "?error=locked";
     }
 
+    /** Where a refused attempt goes when the lock's remaining time is known. */
+    public String lockedUrl(long minutes) {
+        return lockedUrl() + "&minutes=" + minutes;
+    }
+
     public String logoutUrl() {
         return logoutUrl;
     }

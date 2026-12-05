@@ -2,14 +2,13 @@ package com.javaboard.security;
 
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
 
 /**
  * Puts {@link LoginAttemptLimiter} in front of the password check, so form login and HTTP Basic share one limit.
- * A refused attempt fails with {@link LockedException} before the password is checked, and is not counted again.
+ * A refused attempt fails with {@link SignInLockedException} before the password is checked, and is not counted again.
  * A username and password that signed in recently are answered from {@link RecentAuthenticationCache} without
  * another BCrypt check.
  * <p>
@@ -35,8 +34,9 @@ public class ThrottledAuthenticationProvider implements AuthenticationProvider {
         String username = authentication.getName();
         String ipAddress = authentication.getDetails() instanceof WebAuthenticationDetails details
                 ? details.getRemoteAddress() : null;
-        if (limiter.isLocked(username, ipAddress)) {
-            throw new LockedException("Too many failed sign-in attempts");
+        var locked = limiter.lockRemaining(username, ipAddress);
+        if (locked.isPresent()) {
+            throw new SignInLockedException(locked.get());
         }
         var result = recent.find(authentication);
         boolean fresh = result == null;
@@ -56,7 +56,7 @@ public class ThrottledAuthenticationProvider implements AuthenticationProvider {
             throw new BadCredentialsException("Bad credentials");
         }
         if (fresh) {
-            limiter.recordSuccess(username);
+            limiter.recordSuccess(username, ipAddress);
             recent.remember(authentication, result);
         }
         return result;

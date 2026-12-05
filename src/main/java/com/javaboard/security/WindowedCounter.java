@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 /**
  * Counts events per key within a fixed window that starts at the key's first event. Kept in memory, so each server
@@ -16,7 +17,7 @@ final class WindowedCounter {
     private record Window(Instant start, int count) {
     }
 
-    private final Duration window;
+    private final Supplier<Duration> window;
     private final int maxKeys;
     private final Clock clock;
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
@@ -24,6 +25,11 @@ final class WindowedCounter {
     private volatile Instant lastSweep = Instant.MIN;
 
     WindowedCounter(Duration window, int maxKeys, Clock clock) {
+        this(() -> window, maxKeys, clock);
+    }
+
+    /** A window read on every use, so a changed setting applies at once (to windows already started too). */
+    WindowedCounter(Supplier<Duration> window, int maxKeys, Clock clock) {
         this.window = window;
         this.maxKeys = maxKeys;
         this.clock = clock;
@@ -68,6 +74,6 @@ final class WindowedCounter {
     }
 
     private boolean isExpired(Window existing, Instant now) {
-        return !now.isBefore(existing.start().plus(window));
+        return !now.isBefore(existing.start().plus(window.get()));
     }
 }

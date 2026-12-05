@@ -4,78 +4,104 @@ import com.javaboard.service.member.AccountLockService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
- * Stops password guessing for form login and HTTP Basic alike, with two limits:
+ * Stops password guessing for form login, HTTP Basic and the SNS link password alike, with three limits counted
+ * within the failure window that administrators set ({@link LoginLimitSettings}):
  * <ul>
- *   <li>per account: after {@code max-failures-per-username} consecutive failed sign-ins the account is locked for
- *       {@code lock-duration} ({@code users.locked_until}, see {@link AccountLockService}); a successful sign-in
- *       clears the count;</li>
- *   <li>per client address: after {@code max-failures-per-ip} failed sign-ins within {@code lock-duration} the
- *       address is refused for the rest of that period, whatever username it tries (kept in memory per server).</li>
+ *   <li>per address and username: too many failures lock that username for that address only, so an attacker
+ *       cannot lock the owner out from elsewhere (memory, per server);</li>
+ *   <li>per address: too many failures on any usernames lock the address (memory, per server);</li>
+ *   <li>per account: too many failures from all addresses together lock the account ({@code users.locked_until},
+ *       see {@link AccountLockService}), against guessing spread over many addresses.</li>
  * </ul>
- * While either limit applies, attempts are refused even with the right password.
+ * A lock lasts the set time, doubled for each further lock of the same key within a day ({@link LoginLimits}).
+ * While any lock applies, attempts are refused even with the right password and are not counted again.
  */
 @Component
 public class LoginAttemptLimiter {
 
     private static final Logger log = LoggerFactory.getLogger(LoginAttemptLimiter.class);
     private static final int MAX_TRACKED_ADDRESSES = 10_000;
+    private static final int MAX_TRACKED_PAIRS = 50_000;
+    /** Usernames are far shorter; a longer typed name is cut so that it cannot take much memory as a key. */
+    private static final int MAX_KEY_USERNAME = 64;
 
     private final AccountLockService accountLocks;
-    private final int maxFailuresPerUsername;
-    private final int maxFailuresPerIp;
-    private final Duration lockDuration;
+    private final Supplier<LoginLimits> settings;
     private final Clock clock;
-    private final WindowedCounter byIp;
+    private final FailureLock byIp;
+    private final FailureLock byAccountAndIp;
+    private final WindowedCounter accountStrikes;
+    /** The latest limits read, used by the in-memory counters between reads and when the settings cannot be read. */
+    private volatile LoginLimits last = new LoginLimits(Duration.ofMinutes(15), Duration.ofMinutes(15), 5, 20, 30);
 
     @Autowired
-    public LoginAttemptLimiter(AccountLockService accountLocks,
-                               @Value("${javaboard.security.login.max-failures-per-username:5}") int maxFailuresPerUsername,
-                               @Value("${javaboard.security.login.max-failures-per-ip:20}") int maxFailuresPerIp,
-                               @Value("${javaboard.security.login.lock-duration:15m}") Duration lockDuration) {
-        this(accountLocks, maxFailuresPerUsername, maxFailuresPerIp, lockDuration, Clock.systemUTC());
+    public LoginAttemptLimiter(AccountLockService accountLocks, LoginLimitSettings settings) {
+        this(accountLocks, settings::current, Clock.systemUTC());
     }
 
-    LoginAttemptLimiter(AccountLockService accountLocks, int maxFailuresPerUsername, int maxFailuresPerIp,
-                        Duration lockDuration, Clock clock) {
+    LoginAttemptLimiter(AccountLockService accountLocks, Supplier<LoginLimits> settings, Clock clock) {
         this.accountLocks = accountLocks;
-        this.maxFailuresPerUsername = maxFailuresPerUsername;
-        this.maxFailuresPerIp = maxFailuresPerIp;
-        this.lockDuration = lockDuration;
+        this.settings = settings;
         this.clock = clock;
-        this.byIp = new WindowedCounter(lockDuration, MAX_TRACKED_ADDRESSES, clock);
+        this.byIp = new FailureLock(() -> last.window(), MAX_TRACKED_ADDRESSES, clock);
+        this.byAccountAndIp = new FailureLock(() -> last.window(), MAX_TRACKED_PAIRS, clock);
+        this.accountStrikes = new WindowedCounter(LoginLimits.STRIKE_MEMORY, MAX_TRACKED_PAIRS, clock);
     }
 
     /** Whether sign-in attempts for this username or from this address are refused for now. */
     public boolean isLocked(String username, String ipAddress) {
-        if (byIp.count(ipAddress) >= maxFailuresPerIp) {
-            return true;
-        }
+        return lockRemaining(username, ipAddress).isPresent();
+    }
+
+    /** How long sign-in attempts for this username from this address stay refused (the longest lock that applies). */
+    public Optional<Duration> lockRemaining(String username, String ipAddress) {
+        var now = clock.instant();
+        return Stream.of(byIp.lockedUntil(ipAddress), byAccountAndIp.lockedUntil(pair(username, ipAddress)),
+                        accountLockedUntil(username, now))
+                .flatMap(Optional::stream)
+                .max(Instant::compareTo)
+                .map(until -> Duration.between(now, until));
+    }
+
+    private Optional<Instant> accountLockedUntil(String username, Instant now) {
         try {
-            return accountLocks.isLocked(username, clock.instant());
+            return accountLocks.lockedUntil(username, now);
         } catch (RuntimeException e) {
             // The password check that follows needs the database too and fails on its own.
             log.warn("Could not read the account lock", e);
-            return false;
+            return Optional.empty();
         }
     }
 
     public void recordFailure(String username, String ipAddress) {
-        byIp.increment(ipAddress);
+        var limits = limits();
+        byIp.recordFailure(ipAddress, limits.perIp(), limits);
+        byAccountAndIp.recordFailure(pair(username, ipAddress), limits.perAccountAndIp(), limits);
         try {
-            accountLocks.recordFailure(username, maxFailuresPerUsername, clock.instant().plus(lockDuration));
+            var now = clock.instant();
+            var key = normalized(username);
+            var until = now.plus(limits.lockFor(accountStrikes.count(key) + 1));
+            if (accountLocks.recordFailure(username, limits.perAccount(), now.minus(limits.window()), now, until)) {
+                accountStrikes.increment(key);
+            }
         } catch (RuntimeException e) {
             log.warn("Could not count the failed sign-in", e);
         }
     }
 
-    public void recordSuccess(String username) {
+    public void recordSuccess(String username, String ipAddress) {
+        byAccountAndIp.reset(pair(username, ipAddress));
         try {
             accountLocks.recordSuccess(username);
         } catch (RuntimeException e) {
@@ -83,8 +109,31 @@ public class LoginAttemptLimiter {
         }
     }
 
-    /** Forgets the per-address counts, e.g. between tests. Account locks stay in the database. */
+    /** Forgets the in-memory counts and locks, e.g. between tests. Account locks stay in the database. */
     public void clear() {
         byIp.clear();
+        byAccountAndIp.clear();
+        accountStrikes.clear();
+    }
+
+    private LoginLimits limits() {
+        try {
+            last = settings.get();
+        } catch (RuntimeException e) {
+            log.warn("Could not read the sign-in limits; using the last ones", e);
+        }
+        return last;
+    }
+
+    private static String pair(String username, String ipAddress) {
+        return ipAddress == null || username == null ? null : ipAddress + "|" + normalized(username);
+    }
+
+    private static String normalized(String username) {
+        if (username == null) {
+            return null;
+        }
+        var key = username.strip().toLowerCase(Locale.ROOT);
+        return key.length() > MAX_KEY_USERNAME ? key.substring(0, MAX_KEY_USERNAME) : key;
     }
 }

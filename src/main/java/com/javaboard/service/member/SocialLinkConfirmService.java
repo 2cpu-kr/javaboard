@@ -5,6 +5,7 @@ import com.javaboard.dto.member.SocialLinkCandidate;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.security.LockPeriod;
 import com.javaboard.security.LoginAttemptLimiter;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.social.SocialProfile;
@@ -26,7 +27,6 @@ public class SocialLinkConfirmService {
     public static final String PATH = "/login/social/link";
     public static final String ADMIN_REFUSED = "관리자 계정에는 SNS를 연동할 수 없습니다.";
     public static final String NO_PASSWORD = "이 계정은 비밀번호가 없습니다. 연동된 SNS로 로그인한 뒤 마이페이지에서 연동하세요.";
-    public static final String LOCKED = "로그인 실패가 너무 많아 잠시 확인할 수 없습니다. 잠시 후 다시 시도하세요.";
 
     private final UserRepository userRepository;
     private final AdminUserRepository adminUserRepository;
@@ -67,15 +67,16 @@ public class SocialLinkConfirmService {
         if (!user.hasPassword()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, NO_PASSWORD);
         }
-        if (limiter.isLocked(user.getUsername(), ipAddress)) {
-            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "password", LOCKED);
+        var locked = limiter.lockRemaining(user.getUsername(), ipAddress);
+        if (locked.isPresent()) {
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "password", LockPeriod.message(locked.get()));
         }
         if (!accountService.passwordMatches(user, password)) {
             limiter.recordFailure(user.getUsername(), ipAddress);
             failureAuditor.recordLoginFailure(PATH, "BAD_CREDENTIALS", ipAddress, userAgent);
             throw new BusinessException(HttpStatus.BAD_REQUEST, "password", MemberSelfService.WRONG_PASSWORD);
         }
-        limiter.recordSuccess(user.getUsername());
+        limiter.recordSuccess(user.getUsername(), ipAddress);
         memberSocialService.link(user.getId(), profile);
         return user.getId();
     }

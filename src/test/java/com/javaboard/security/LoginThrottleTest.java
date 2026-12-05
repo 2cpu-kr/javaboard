@@ -27,11 +27,16 @@ import java.util.regex.Pattern;
 import static com.javaboard.support.TestHtml.unversioned;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Sign-in attempt limits and the security headers, in a context with low limits of its own. */
+/**
+ * Sign-in attempt limits and the security headers, in a context of its own whose limits (site settings
+ * {@code login.*}) each test sets. Every request comes from 127.0.0.1, so the per-account limit is tested by setting
+ * it no higher than the per-address ones.
+ */
 @TestPropertySource(properties = {
-        "javaboard.security.login.max-failures-per-username=3",
+        "javaboard.security.login.default-max-failures-per-account-ip=3",
         // Above the most failures any other test here makes from 127.0.0.1 (the limiter is cleared after each test).
-        "javaboard.security.login.max-failures-per-ip=6"
+        "javaboard.security.login.default-max-failures-per-ip=6",
+        "javaboard.security.login.default-max-failures-per-account=20"
 })
 class LoginThrottleTest extends WebIntegrationTest {
 
@@ -57,39 +62,91 @@ class LoginThrottleTest extends WebIntegrationTest {
 
     @AfterEach
     void reset() {
+        limits(3, 6, 20);
+        setting("login.lock_minutes", 15);
         limiter.clear();
         jdbcTemplate.update("DELETE FROM security_audit_logs");  // every row, failures included
     }
 
     @Test
-    void repeatedFailuresLockTheAccountForFormLoginAndBasicAuth() throws Exception {
+    void repeatedFailuresFromOneAddressRefuseThatAccountFromThereForFormLoginAndBasicAuth() throws Exception {
         saveAdmin("throttle-admin");
         try (var browser = browser()) {
             for (int i = 0; i < 3; i++) {
                 assertThat(adminLoginRedirect(browser, "throttle-admin", "Wrong!pass1")).isEqualTo("/admin/login?error=true");
             }
-            // Even the right password is refused while locked, with its own message.
-            assertThat(adminLoginRedirect(browser, "throttle-admin", PASSWORD)).isEqualTo("/admin/login?error=locked");
-            assertThat(get(browser, "/admin/login?error=locked").body())
-                    .contains("로그인 실패가 너무 많아 잠시 로그인할 수 없습니다.")
+            // Even the right password is refused while locked, with its own message and the time left.
+            assertThat(adminLoginRedirect(browser, "throttle-admin", PASSWORD)).isEqualTo("/admin/login?error=locked&minutes=15");
+            assertThat(get(browser, "/admin/login?error=locked&minutes=15").body())
+                    .contains("로그인 오류가 과도하게 발생하여 15분 동안 로그인이 차단되었습니다.")
                     .doesNotContain("아이디 또는 비밀번호가 올바르지 않습니다.");
+            assertThat(get(browser, "/login?error=locked&minutes=%3Cb%3Ex%3C%2Fb%3E").body())
+                    .contains("로그인 오류가 과도하게 발생하여 로그인이 잠시 차단되었습니다.").doesNotContain("<b>x</b>");
 
-            // Locked in the database, so the lock holds across restarts; the count starts again.
-            var user = userRepository.findByUsername("throttle-admin").orElseThrow();
-            assertThat(user.getFailedLoginCount()).isZero();
-            assertThat(user.getLockedUntil()).isAfter(Instant.now());
-            assertThat(accountLockService.isLocked("throttle-admin", Instant.now())).isTrue();
+            // Only this address is refused: the account itself is not locked, so its owner signs in elsewhere.
+            assertThat(userRepository.findByUsername("throttle-admin").orElseThrow().getLockedUntil()).isNull();
 
             var audit = auditRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).getFirst();
             assertThat(audit.getAction()).isEqualTo("LOGIN_FAILURE");
             assertThat(audit.getDetail()).isEqualTo("ACCOUNT_LOCKED");
         }
+        assertThat(basic("throttle-admin", PASSWORD).statusCode()).isEqualTo(401);
+    }
 
-        var basic = HttpClient.newHttpClient().send(request("/api/admin/settings")
-                .header(HttpHeaders.AUTHORIZATION, "Basic " + Base64.getEncoder()
-                        .encodeToString(("throttle-admin:" + PASSWORD).getBytes(StandardCharsets.UTF_8)))
-                .GET().build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(basic.statusCode()).isEqualTo(401);
+    @Test
+    void failuresFromAllAddressesLockTheAccountInTheDatabase() throws Exception {
+        limits(10, 10, 5);
+        saveAdmin("throttle-account");
+        try (var browser = browser()) {
+            for (int i = 0; i < 5; i++) {
+                assertThat(adminLoginRedirect(browser, "throttle-account", "Wrong!pass1")).isEqualTo("/admin/login?error=true");
+            }
+            assertThat(adminLoginRedirect(browser, "throttle-account", PASSWORD)).isEqualTo("/admin/login?error=locked&minutes=15");
+        }
+        // Locked in the database, so the lock holds across restarts and servers; the count starts again.
+        var user = userRepository.findByUsername("throttle-account").orElseThrow();
+        assertThat(user.getFailedLoginCount()).isZero();
+        assertThat(user.getLoginFailedSince()).isNull();
+        assertThat(user.getLockedUntil()).isAfter(Instant.now());
+        assertThat(accountLockService.isLocked("throttle-account", Instant.now())).isTrue();
+        assertThat(basic("throttle-account", PASSWORD).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void accountFailuresOlderThanTheWindowStartAgain() throws Exception {
+        limits(10, 10, 5);
+        saveAdmin("throttle-window");
+        try (var browser = browser()) {
+            for (int i = 0; i < 4; i++) {
+                adminLoginRedirect(browser, "throttle-window", "Wrong!pass1");
+            }
+            assertThat(userRepository.findByUsername("throttle-window").orElseThrow().getLoginFailedSince()).isNotNull();
+            // Sixteen minutes later (moved back in the database rather than waited for; the window is 15 minutes).
+            jdbcTemplate.update("update users set login_failed_since = ? where username = 'throttle-window'",
+                    java.sql.Timestamp.from(Instant.now().minusSeconds(16 * 60)));
+            assertThat(adminLoginRedirect(browser, "throttle-window", "Wrong!pass1")).isEqualTo("/admin/login?error=true");
+            assertThat(adminLoginRedirect(browser, "throttle-window", PASSWORD)).isEqualTo("/admin/dashboard");
+        }
+    }
+
+    @Test
+    void administratorsSetTheLimitsOnTheSettingsScreen() throws Exception {
+        saveAdmin("throttle-settings");
+        var response = sendJson("PUT", "/api/admin/settings", "throttle-settings", PASSWORD,
+                "{\"settingKey\":\"login.lock_minutes\",\"settingValue\":\"30\",\"valueType\":\"NUMBER\"}");
+        assertThat(response.statusCode()).isEqualTo(200);
+        var refused = sendJson("PUT", "/api/admin/settings", "throttle-settings", PASSWORD,
+                "{\"settingKey\":\"login.max_failures_per_account_ip\",\"settingValue\":\"1\",\"valueType\":\"NUMBER\"}");
+        assertThat(refused.statusCode()).isEqualTo(400);
+        assertThat(refused.body()).contains("IP·아이디별 실패 횟수 값은 2~1000 사이의 정수여야 합니다.");
+
+        saveAdmin("throttle-thirty");
+        try (var browser = browser()) {
+            for (int i = 0; i < 3; i++) {
+                adminLoginRedirect(browser, "throttle-thirty", "Wrong!pass1");
+            }
+            assertThat(adminLoginRedirect(browser, "throttle-thirty", PASSWORD)).isEqualTo("/admin/login?error=locked&minutes=30");
+        }
     }
 
     @Test
@@ -101,7 +158,7 @@ class LoginThrottleTest extends WebIntegrationTest {
             for (int i = 0; i < 3; i++) {
                 assertThat(loginRedirect(browser, "kind-admin", PASSWORD)).isEqualTo("/login?error=true");
             }
-            assertThat(adminLoginRedirect(browser, "kind-admin", PASSWORD)).isEqualTo("/admin/login?error=locked");
+            assertThat(adminLoginRedirect(browser, "kind-admin", PASSWORD)).isEqualTo("/admin/login?error=locked&minutes=15");
         }
     }
 
@@ -113,7 +170,7 @@ class LoginThrottleTest extends WebIntegrationTest {
             for (int i = 0; i < 6; i++) {
                 assertThat(adminLoginRedirect(browser, "ip-guess-" + i, "Wrong!pass1")).isEqualTo("/admin/login?error=true");
             }
-            assertThat(adminLoginRedirect(browser, "ip-target", PASSWORD)).isEqualTo("/admin/login?error=locked");
+            assertThat(adminLoginRedirect(browser, "ip-target", PASSWORD)).isEqualTo("/admin/login?error=locked&minutes=15");
         }
         assertThat(basic("ip-target", PASSWORD).statusCode()).isEqualTo(401);
         // The account itself is not locked: the refusal came from the address.
@@ -137,12 +194,13 @@ class LoginThrottleTest extends WebIntegrationTest {
 
     @Test
     void afterTheLockEndsTheRightPasswordSignsInAndClearsTheLock() throws Exception {
+        limits(10, 10, 5);
         saveAdmin("throttle-expired");
         try (var browser = browser()) {
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < 5; i++) {
                 adminLoginRedirect(browser, "throttle-expired", "Wrong!pass1");
             }
-            assertThat(adminLoginRedirect(browser, "throttle-expired", PASSWORD)).isEqualTo("/admin/login?error=locked");
+            assertThat(adminLoginRedirect(browser, "throttle-expired", PASSWORD)).startsWith("/admin/login?error=locked");
 
             // Fifteen minutes later (moved back in the database rather than waited for).
             jdbcTemplate.update("update users set locked_until = ? where username = 'throttle-expired'",
@@ -152,6 +210,7 @@ class LoginThrottleTest extends WebIntegrationTest {
         var user = userRepository.findByUsername("throttle-expired").orElseThrow();
         assertThat(user.getLockedUntil()).isNull();
         assertThat(user.getFailedLoginCount()).isZero();
+        assertThat(user.getLoginFailedSince()).isNull();
     }
 
     @Test
@@ -266,6 +325,17 @@ class LoginThrottleTest extends WebIntegrationTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue(HttpHeaders.CACHE_CONTROL)).hasValueSatisfying(value ->
                 assertThat(value).contains("max-age=31536000", "private").doesNotContain("no-store"));
+    }
+
+    /** Sets the failure limits (site settings; the window and lock stay 15 minutes). */
+    private void limits(int perAccountAndIp, int perIp, int perAccount) {
+        setting("login.max_failures_per_account_ip", perAccountAndIp);
+        setting("login.max_failures_per_ip", perIp);
+        setting("login.max_failures_per_account", perAccount);
+    }
+
+    private void setting(String key, int value) {
+        jdbcTemplate.update("update site_settings set setting_value = ? where setting_key = ?", String.valueOf(value), key);
     }
 
     private void saveAdmin(String username) {

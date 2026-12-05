@@ -49,6 +49,10 @@ public class User {
     @Column(name = "locked_until")
     private Instant lockedUntil;
 
+    /** When the current window of counted sign-in failures began (V19); null while none are counted. */
+    @Column(name = "login_failed_since")
+    private Instant loginFailedSince;
+
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
@@ -104,6 +108,7 @@ public class User {
     public String getTotpSecretEnc() { return totpSecretEnc; }
     public Integer getFailedLoginCount() { return failedLoginCount; }
     public Instant getLockedUntil() { return lockedUntil; }
+    public Instant getLoginFailedSince() { return loginFailedSince; }
     public Instant getLastLoginAt() { return lastLoginAt; }
     public String getLastLoginIp() { return lastLoginIp; }
     public Instant getTermsAgreedAt() { return termsAgreedAt; }

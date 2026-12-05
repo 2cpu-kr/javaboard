@@ -1,7 +1,7 @@
 # 도메인 핵심 규칙
 
 ## 회원 및 인증
-- 계정 상태(`status`), 탈퇴 일시(`withdrawn_at`), 로그인 실패 횟수(`failed_login_count`), 잠금 일시(`locked_until`), 2FA(`totp_enabled`, `totp_secret_enc`)를 `users`에서 관리
+- 계정 상태(`status`), 탈퇴 일시(`withdrawn_at`), 로그인 실패 횟수(`failed_login_count`)·첫 실패 시각(`login_failed_since`, V19), 잠금 일시(`locked_until`), 2FA(`totp_enabled`, `totp_secret_enc`)를 `users`에서 관리
 - 프로필/이메일 인증/동의/OAuth 연동은 역할별로 테이블 분리(`user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`)
 
 - 회원가입(`/register`): 아이디·비밀번호(확인 포함)·닉네임·이메일 필수. 아이디·이메일은 소문자로 저장, 비밀번호는 BCrypt. 아이디·이메일·닉네임이 이미 쓰이면(탈퇴 회원 포함) 가입 불가. 가입하면 `ACTIVE`이고 바로 로그인하지 않고 로그인 화면으로 이동
@@ -35,7 +35,13 @@
 - 비밀번호가 바뀌면 그 계정의 기존 로그인 세션은 다음 요청에서 끊김(관리자·회원 공통). 로그인 시 세션에 비밀번호 해시의 SHA-256 지문을 저장하고 요청마다 DB와 비교. 본인이 자기 비밀번호를 바꾼 경우 그 화면의 세션만 유지. 로그인 때 지문을 저장하지 못하면 로그인 실패(그 로그인 화면의 `?error=true`)로 처리하고, 지문 없이 로그인된 세션은 끊음
 - 계정이 `ACTIVE`가 아니게 되면(차단·탈퇴) 그 계정의 기존 로그인 세션도 다음 요청에서 끊김(관리자·회원 공통)
 - 로그인 화면 분리: 회원은 `/login`(SNS 버튼·회원가입 링크 있음, 로그아웃 후 `/login?logout`), 관리자는 `/admin/login`(아이디·비밀번호만, 검색 엔진 제외 `noindex`, 로그아웃 `/admin/logout` 후 `/admin/login?logout`). 각 화면은 다른 종류의 계정을 받지 않음: 관리자 계정으로 `/login`, 회원 계정으로 `/admin/login`에 로그인하면 비밀번호가 맞아도 "아이디 또는 비밀번호가 올바르지 않습니다."로 거부하고 로그인 실패로 셈(시도 제한·`LOGIN_FAILURE` `BAD_CREDENTIALS` 기록 — 계정 종류나 비밀번호가 맞았는지 알 수 없게). 로그인하지 않고 관리자 화면에 가면 `/admin/login`, 마이페이지에 가면 `/login`으로 이동. 회원 화면에는 관리자 로그인 주소를 링크하지 않음
-- 로그인 시도 제한(폼 로그인·HTTP Basic 공통): 한 계정이 연속 5회 실패하면 15분간 잠금(`users.failed_login_count`, `users.locked_until`, 로그인 성공 시 횟수 초기화). 한 IP에서 15분 안에 20회 실패하면 그 IP는 남은 시간 동안 모든 계정 로그인 불가(서버 메모리, 인스턴스별). 잠긴 동안은 맞는 비밀번호도 거부하고 `LOGIN_FAILURE`(`ACCOUNT_LOCKED`)로 기록, 로그인 화면은 잠금 안내 문구 표시. 값은 `javaboard.security.login.*` 설정
+- 로그인 실패 차단(비밀번호 대입 공격 방어, 폼 로그인·HTTP Basic·SNS 연동 비밀번호 확인 공통, `LoginAttemptLimiter`): 관리자가 사이트 설정에서 정한 "실패를 세는 시간"(`login.failure_window_minutes`, 기본 15분) 안의 실패를 세 가지로 셈
+  - IP·아이디별(`login.max_failures_per_account_ip`, 기본 5회): 넘으면 그 IP에서 그 아이디만 차단 — 공격자가 남의 계정을 잠가도 본인은 다른 곳에서 로그인 가능(서버 메모리)
+  - IP별(`login.max_failures_per_ip`, 기본 20회): 한 IP가 여러 아이디로 실패하면 그 IP의 모든 로그인 차단(서버 메모리)
+  - 아이디별(`login.max_failures_per_account`, 기본 30회): 여러 IP에서 한 아이디로 실패하면(분산 공격) 그 계정 차단(`users.failed_login_count`·`login_failed_since`·`locked_until`, DB라 재시작·여러 서버에서도 유지)
+  - 차단 시간 `login.lock_minutes`(기본 15분). 24시간 안에 같은 대상이 다시 차단되면 두 배씩(15→30→60분…, 최대 24시간)
+  - 차단 중에는 맞는 비밀번호도 거부하고 `LOGIN_FAILURE`(`ACCOUNT_LOCKED`)로 기록. 로그인 화면은 "로그인 오류가 과도하게 발생하여 N분 동안 로그인이 차단되었습니다. 잠시 후 다시 시도하세요."(남은 시간), 성공하면 그 IP·아이디와 계정의 실패 횟수 초기화
+  - 설정은 관리자 사이트 설정 화면에서 바꾸고(`SITE_SETTING_UPDATE` 감사), 바로 적용
 - 성공한 로그인(주로 HTTP Basic)은 5분 동안 기억해 같은 아이디·비밀번호로 다시 오면 BCrypt 확인을 생략. 비밀번호 자체는 저장하지 않고(HMAC 키), 쓸 때마다 계정이 `ACTIVE`이고 비밀번호가 그대로인지 확인하므로 비밀번호 변경·차단·탈퇴는 즉시 반영(`javaboard.security.login.success-cache-ttl`)
 - 비밀번호 규칙: 공백 없이 8~72자, 영문·숫자·특수문자를 각각 1자 이상 포함(관리자·회원 공통)
 - 로그인 IP는 서버가 받은 접속 주소(`getRemoteAddr`) 그대로 기록. 개발 기본값에서는 프록시 뒤라면 프록시 주소가 기록됨. 운영 프로필(`prod`)은 내부망 프록시가 보낸 `X-Forwarded-For`만 믿어 실제 접속 주소를 기록

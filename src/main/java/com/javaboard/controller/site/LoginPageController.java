@@ -1,5 +1,8 @@
 package com.javaboard.controller.site;
 
+import com.javaboard.security.LockPeriod;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 
@@ -12,7 +15,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class LoginPageController {
 
     @GetMapping(value = "/login", produces = MediaType.TEXT_HTML_VALUE)
-    public String loginPage() {
+    public String loginPage(@RequestParam(required = false) String minutes, Model model) {
+        model.addAttribute("lockMessage", LockPeriod.message(minutes));
         return "login";
     }
 }

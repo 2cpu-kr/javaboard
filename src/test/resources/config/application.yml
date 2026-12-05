@@ -1,11 +1,14 @@
 # Test-only additions to src/main/resources/application.yml (files under config/ are read on top of it).
 # Every test signs in from 127.0.0.1, and some tests fail sign-ins on purpose, so the production limits would lock
-# test accounts and drop audit rows across unrelated tests. LoginThrottleTest sets low limits for its own context.
+# test accounts and drop audit rows across unrelated tests, so a new test database starts with the highest limits
+# (site settings login.*). LoginThrottleTest sets low limits in its own context.
 javaboard:
   security:
     login:
-      max-failures-per-username: 1000
-      max-failures-per-ip: 100000
+      default-max-failures-per-account-ip: 1000
+      default-max-failures-per-ip: 100000
+      default-max-failures-per-account: 100000
+      settings-cache-ttl: 0s
     audit:
       max-failures-per-ip-per-minute: 100000
   # Tests change settings and audit rows directly and check the effect at once.

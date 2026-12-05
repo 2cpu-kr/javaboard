@@ -12,6 +12,12 @@ import org.springframework.security.web.authentication.ExceptionMappingAuthentic
 import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.stereotype.Component;
 
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.core.AuthenticationException;
+
+import java.io.IOException;
 import java.util.Map;
 
 /**
@@ -37,8 +43,8 @@ public class SignInForms {
     }
 
     public Customizer<FormLoginConfigurer<HttpSecurity>> form(AccountKind kind) {
-        // Refused attempts (too many failures) get their own message on the login page.
-        var failureRedirect = new ExceptionMappingAuthenticationFailureHandler();
+        // Refused attempts (too many failures) get their own message on the login page, with the time left.
+        var failureRedirect = new LockAwareFailureHandler(kind);
         failureRedirect.setDefaultFailureUrl(kind.failureUrl());
         failureRedirect.setExceptionMappings(Map.of(LockedException.class.getName(), kind.lockedUrl()));
         var failure = auditor.formLogin(kind.loginPage(), failureRedirect);
@@ -51,6 +57,27 @@ public class SignInForms {
                 .successHandler(success)
                 .failureHandler(failure)
                 .permitAll();
+    }
+
+    /** Adds the lock's remaining minutes to the locked page address; other failures map as configured. */
+    private static final class LockAwareFailureHandler extends ExceptionMappingAuthenticationFailureHandler {
+
+        private final AccountKind kind;
+
+        LockAwareFailureHandler(AccountKind kind) {
+            this.kind = kind;
+        }
+
+        @Override
+        public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
+                                            AuthenticationException exception) throws IOException, ServletException {
+            if (exception instanceof SignInLockedException locked) {
+                saveException(request, exception);
+                getRedirectStrategy().sendRedirect(request, response, kind.lockedUrl(locked.minutesLeft()));
+                return;
+            }
+            super.onAuthenticationFailure(request, response, exception);
+        }
     }
 
     public Customizer<LogoutConfigurer<HttpSecurity>> logout(AccountKind kind) {
