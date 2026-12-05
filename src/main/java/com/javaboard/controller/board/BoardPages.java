@@ -3,6 +3,7 @@ package com.javaboard.controller.board;
 import com.javaboard.domain.board.Board;
 import com.javaboard.dto.board.BoardMenu;
 import com.javaboard.security.DatabaseUserPrincipal;
+import org.springframework.security.core.Authentication;
 
 import java.util.List;
 
@@ -16,6 +17,12 @@ final class BoardPages {
     static List<BoardMenu.Item> tabs(List<BoardMenu> menu, Board board) {
         return menu.stream().filter(group -> group.groupId().equals(board.getGroup().getId()))
                 .findFirst().map(BoardMenu::boards).orElse(List.of());
+    }
+
+    /** Not signed in (who may be offered to sign in). */
+    static boolean isVisitor(Authentication authentication) {
+        return authentication == null || !authentication.isAuthenticated()
+                || "anonymousUser".equals(authentication.getPrincipal());
     }
 
     /** The signed-in member's id, or {@code null} for visitors and administrators. */

@@ -1,0 +1,56 @@
+커밋·푸시 후 3단계
+
+(이어지는 작업: docs/prompts/2026-12-05-board-groups-and-boards-admin.txt의 게시판 프롬프트(Gemini 작성)를 3단계로 나눈 것 중 3단계 — 댓글·대댓글·삭제 댓글 표시.
+ 사용자 선택: HIDE에서도 다른 회원의 대댓글은 보임, 회원 글·댓글 작업도 모두 감사 기록)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 3단계 결과: 댓글·대댓글, 삭제된 댓글 표시(SHOW_TEXT·HIDE)
+
+### 바뀐 점
+- V10 `article_comments`: 글 FK, 상위 댓글 `parent_id`(자기 FK), 작성자(NULL 허용 — 회원 완전 삭제 때 끊음), 내용 TEXT, `is_deleted`, 시각.
+  인덱스 `(article_id, id)`·`parent_id`·`author_id`. 표시 순서(댓글 → 그 답글들, 오래된 순)는 한 번 읽어 Java에서 정렬.
+- 2단계 구조(Gemini 프롬프트의 "1~2단계 대댓글"): 댓글과 그 답글. 답글에 답글을 달면 같은 댓글 아래로 들어감(`ArticleComment.replyTo`).
+- 권한: 읽기 READ, 댓글·답글 COMMENT(로그인 회원), 수정은 작성자만, 삭제는 작성자 또는 MANAGE. 일반 텍스트 최대 2,000자.
+- 삭제: 답글이 있는 댓글은 행을 남기고 `is_deleted` TRUE·내용 비움 → 게시판 설정이 SHOW_TEXT면 "삭제된 댓글입니다.", HIDE면 흔적 없이 숨기고 답글은 그대로 보임(사용자 선택).
+  답글이 없으면 행 삭제, 삭제된 댓글의 마지막 답글이 지워지면 그 댓글 행도 삭제. 삭제된 댓글에는 답글·수정·재삭제 불가.
+  (Gemini 프롬프트의 HIDE_ALL "하위 대댓글까지 완전히 제외"는 협의대로 다른 회원의 답글이 사라지지 않게 바꿈)
+- 글 삭제 규칙 보완(프롬프트에 없던 부분): 다른 회원의 댓글이 달린 글은 작성자가 지울 수 없음(남의 댓글을 함께 없애지 않도록), 관리 권한자는 삭제 가능.
+  지울 때 댓글은 답글 → 댓글 순서로 함께 삭제(MySQL/MariaDB 이관 시 FK 행 단위 검사 대비).
+- 화면(글 보기 아래): "댓글 N", 댓글마다 글쓴이·시각·수정됨·내용(줄바꿈 유지), 답글은 들여쓰기·↳, "답글"·"수정" 버튼은 그 자리에서 폼을 열고 닫음(`site-ui/board.js`, CSP 준수),
+  "삭제"는 확인 창. 맨 아래 댓글 폼, 비로그인은 "댓글을 쓰려면 로그인하세요.", 권한 없는 회원은 안내 문구. 입력 오류·거절은 글로 돌아가 오류 문구와 입력한 내용을 해당 폼에 다시 채움(flash).
+  목록 제목 옆에 댓글 수 "[N]"(페이지당 묶음 쿼리 1번).
+- 감사: `COMMENT_CREATE`·`COMMENT_UPDATE`·`COMMENT_DELETE`(대상 댓글 id, `article=`, 답글이면 `parent=`, 행이 남으면 `kept=replies`, 관리자 삭제 `moderated=true`, 내용은 기록 안 함) + 감사 뱃지 색. 같은 트랜잭션.
+  (Gemini 프롬프트의 REQUIRES_NEW 대신 기존 규칙대로 업무와 같은 트랜잭션 — 업무가 롤백되면 기록도 롤백)
+- 회원 완전 삭제: `ArticleMemberCleaner`가 댓글 작성자도 NULL로(댓글은 남고 "탈퇴한 회원").
+
+### 재사용한 공통 코드
+- `BoardAccess`(게시판 열기·권한·`require`), `ArticleQueryService.find`, `MemberDisplayNames`, `DisplayTime.formatShort`, `AuditRecorder.recordContentAction`,
+  `MemberDataCleaner`(기존 `ArticleMemberCleaner` 확장), `BoardErrorAdvice`(403/404 안내), `site-ui/board.js`의 `data-confirm`, `fragments/board`
+
+### 새로 분리한 공통 코드
+- `fragments/board :: commentForm`(새 댓글·답글·수정 폼 3곳 공용), `site-ui/board.js` `button[data-toggle]`(폼 여닫기)
+- `BoardPages.isVisitor`(비로그인 판정 — `BoardErrorAdvice`와 글 보기 화면 공용)
+- 목록 행 보조값 `ArticleQueryService.Shown`(작성자 이름·댓글 수를 페이지당 한 번씩)
+- 테스트: `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미 — `BoardArticleTest`에서 옮겨 `BoardCommentTest`와 공용),
+  `WebIntegrationTest.location`이 리다이렉트 주소의 `#조각`도 돌려줌
+
+### 주요 파일
+- 추가: `db/migration/V10__Article_comments.sql`, `domain/board/ArticleComment.java`, `repository/board/ArticleCommentRepository.java`,
+  `service/board/{CommentQueryService,CommentService}.java`, `dto/board/{CommentForm,CommentView,ArticleComments}.java`, `controller/board/CommentController.java`,
+  테스트 `controller/board/{BoardWebTest,BoardCommentTest}.java`
+- 변경: `ArticleService`(글 삭제 규칙·댓글 함께 삭제), `ArticleQueryService`·`ArticleRow`(댓글 수), `ArticleMemberCleaner`, `BoardReadController`, `BoardErrorAdvice`, `BoardPages`,
+  `AuditAction`, `AuditActionBadges`, `templates/board/view.html`, `templates/fragments/board.html`, `static/site-ui/board.js`, `site.css`(재빌드),
+  테스트 `BoardArticleTest`(공용 기반 사용), `BoardScreensBrowserTest`(댓글·답글·삭제 추가), `FlywayMigrationTest`·`PostgresFlywayMigrationTest`(V10), `WebIntegrationTest`,
+  문서 `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`
+
+### 테스트 결과
+- `./gradlew test`: 315개 중 298개 PASS, 17개 SKIP(opt-in: PostgreSQL 3개, 브라우저 14개), 실패 0 (새 `BoardCommentTest` 6개)
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 16개 PASS(모바일·데스크톱에서 댓글 쓰기·"답글"로 폼 열기·답글·삭제 확인)
+- 실제 PostgreSQL 마이그레이션(`PostgresFlywayMigrationTest`): 3개 PASS(V10 인덱스 확인 추가)
+
+### 남은 일·미확인
+- 개발 서버(실제 PostgreSQL)에서 사람이 직접 화면 확인하지 않음(헤드리스 스크린샷은 한글 글꼴이 없어 네모로 보임)
+- 댓글 페이지 나누기 없음(글 하나의 댓글을 모두 표시 — 댓글이 매우 많은 글이 생기면 검토)
+- 댓글 알림(내 글·댓글에 답이 달림), 댓글 신고·차단은 별도 작업
+- 첨부 파일은 다음 작업

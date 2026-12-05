@@ -65,7 +65,13 @@ public enum AuditAction {
     /** Also by a board manager deleting someone else's post (detail {@code moderated=true}). */
     ARTICLE_DELETE("POST", "/boards/{code}/{id}/delete", "ARTICLE"),
     /** A board manager marking or unmarking a notice (detail {@code notice=true|false}). */
-    ARTICLE_NOTICE("POST", "/boards/{code}/{id}/notice", "ARTICLE");
+    ARTICLE_NOTICE("POST", "/boards/{code}/{id}/notice", "ARTICLE"),
+
+    /** Comments by members (target: the comment; detail: {@code board=<code>, article=<id>}, {@code parent=<id>} for a reply). */
+    COMMENT_CREATE("POST", "/boards/{code}/{id}/comments", "COMMENT"),
+    COMMENT_UPDATE("POST", "/boards/{code}/{id}/comments/{commentId}/edit", "COMMENT"),
+    /** Also by a board manager ({@code moderated=true}); {@code kept=replies} when the row stays for its replies. */
+    COMMENT_DELETE("POST", "/boards/{code}/{id}/comments/{commentId}/delete", "COMMENT");
 
     private final String httpMethod;
     private final String path;

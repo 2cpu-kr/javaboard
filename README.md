@@ -152,7 +152,7 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 `GET`/`PUT /api/admin/users/{id}/menu-permissions` (본문 예: `{"menus":{"members":"MANAGE","audit-logs":"READ"}}`, 빠진 메뉴는 없음).
 게시판 등 회원 대상 권한 표는 `GET`/`PUT /api/admin/acl/{대상 종류}/{대상 키}`로 조회·저장합니다(게시판 그룹·게시판 관리 화면의 "권한" 대화상자가 사용).
 
-[게시판 그룹](http://localhost:8080/admin/board-groups)·[게시판 관리](http://localhost:8080/admin/boards)에서 게시판을 만들고 권한을 정하면, 홈 화면과 `/boards/<코드>`에서 회원이 글을 읽고 쓰고 답글을 달 수 있습니다(그누보드 기본 스킨처럼 목록·글 보기·이전/다음 글·검색·페이지). 댓글은 다음 작업입니다.
+[게시판 그룹](http://localhost:8080/admin/board-groups)·[게시판 관리](http://localhost:8080/admin/boards)에서 게시판을 만들고 권한을 정하면, 홈 화면과 `/boards/<코드>`에서 회원이 글을 읽고 쓰고 답글을 달 수 있습니다(그누보드 기본 스킨처럼 목록·글 보기·이전/다음 글·검색·페이지·댓글과 대댓글).
 
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
@@ -178,5 +178,5 @@ User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문�
 - AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드
 - docs/WORK_GUIDE.md: 작업 단위 및 완료 기준
 - docs/ARCHITECTURE.md: 아키텍처 및 패키지 구조
-- docs/DB_DESIGN.md: 20개 테이블 설계 및 DB 이관 기준
+- docs/DB_DESIGN.md: 21개 테이블 설계 및 DB 이관 기준
 - docs/DOMAIN_RULES.md: 도메인 핵심 규칙

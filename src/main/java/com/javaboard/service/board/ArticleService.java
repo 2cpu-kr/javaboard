@@ -8,6 +8,7 @@ import com.javaboard.domain.member.User;
 import com.javaboard.dto.board.ArticleForm;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleCommentRepository;
 import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.audit.AuditRecorder;
@@ -18,20 +19,22 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Writing on boards: new posts, replies, edits, deletions and notices. The caller has checked the board permission
  * for the action ({@link BoardAccess}); this checks what depends on the post (only its author edits it, its author or
- * a board manager deletes it, a post with replies stays). Every change is audited in the same transaction with the
+ * a board manager deletes it, a post with replies or other members' comments stays). Every change is audited in the same transaction with the
  * member as actor.
  */
 @Service
 public class ArticleService {
 
     private final ArticleRepository articles;
+    private final ArticleCommentRepository comments;
     private final ArticleQueryService query;
     private final UserRepository users;
     private final AuditRecorder auditRecorder;
 
-    public ArticleService(ArticleRepository articles, ArticleQueryService query, UserRepository users,
-                          AuditRecorder auditRecorder) {
+    public ArticleService(ArticleRepository articles, ArticleCommentRepository comments, ArticleQueryService query,
+                          UserRepository users, AuditRecorder auditRecorder) {
         this.articles = articles;
+        this.comments = comments;
         this.query = query;
         this.users = users;
         this.auditRecorder = auditRecorder;
@@ -75,7 +78,10 @@ public class ArticleService {
         auditRecorder.recordContentAction(AuditAction.ARTICLE_UPDATE, member(editorId), id, detail(board, article));
     }
 
-    /** The author or a board manager deletes a post that has no replies. */
+    /**
+     * The author or a board manager deletes a post that has no replies, with its comments. The author cannot take
+     * other members' comments with it; a board manager can.
+     */
     @Transactional
     public void delete(Board board, Long id, Long memberId, BoardPermissions permissions) {
         var article = query.find(board, id);
@@ -84,6 +90,11 @@ public class ArticleService {
         if (articles.existsByThreadNoAndReplyPathStartingWithAndIdNot(article.getThreadNo(), article.getReplyPath(), id)) {
             throw new BusinessException(HttpStatus.CONFLICT, "답글이 달린 글은 삭제할 수 없습니다.");
         }
+        if (!permissions.manage() && comments.countLiveByOthers(id, memberId) > 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "다른 회원의 댓글이 달린 글은 삭제할 수 없습니다.");
+        }
+        comments.deleteRepliesOf(id);
+        comments.deleteAllOf(id);
         articles.delete(article);
         auditRecorder.recordContentAction(AuditAction.ARTICLE_DELETE, member(memberId), id,
                 "board=" + board.getCode() + (own ? "" : ", moderated=true"));

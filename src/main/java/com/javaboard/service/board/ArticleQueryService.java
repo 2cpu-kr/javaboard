@@ -43,10 +43,13 @@ public class ArticleQueryService {
 
     private final ArticleRepository articles;
     private final MemberDisplayNames names;
+    private final CommentQueryService comments;
     private final DisplayTime displayTime;
 
-    public ArticleQueryService(ArticleRepository articles, MemberDisplayNames names, DisplayTime displayTime) {
+    public ArticleQueryService(ArticleRepository articles, MemberDisplayNames names, CommentQueryService comments,
+                               DisplayTime displayTime) {
         this.articles = articles;
+        this.comments = comments;
         this.names = names;
         this.displayTime = displayTime;
     }
@@ -65,13 +68,13 @@ public class ArticleQueryService {
         if (result.getContent().isEmpty() && requested > 1 && result.getTotalPages() > 0) {
             result = articles.findAll(where, PageRequest.of(result.getTotalPages() - 1, board.getPageRows(), LIST_ORDER));
         }
-        var authors = names.of(Stream.concat(notices.stream(), result.getContent().stream()).map(ArticleQueryService::authorId).toList());
+        var shown = new Shown(Stream.concat(notices.stream(), result.getContent().stream()).toList());
         long first = result.getTotalElements() - result.getPageable().getOffset();
         var rows = new ArrayList<ArticleRow>();
         for (int i = 0; i < result.getContent().size(); i++) {
-            rows.add(row(result.getContent().get(i), first - i, authors));
+            rows.add(row(result.getContent().get(i), first - i, shown));
         }
-        return new ArticleListView(notices.stream().map(article -> row(article, null, authors)).toList(), List.copyOf(rows),
+        return new ArticleListView(notices.stream().map(article -> row(article, null, shown)).toList(), List.copyOf(rows),
                 result.getTotalElements(), PageNavigation.of(result.getNumber() + 1, result.getTotalPages()), search);
     }
 
@@ -104,9 +107,9 @@ public class ArticleQueryService {
             return List.of();
         }
         var found = articles.findRecent(boardIds, PageRequest.of(0, limit));
-        var authors = names.of(found.stream().map(ArticleQueryService::authorId).toList());
+        var shown = new Shown(found);
         return found.stream().map(article -> new RecentArticle(article.getBoard().getId(), article.getBoard().getCode(),
-                article.getBoard().getName(), row(article, null, authors))).toList();
+                article.getBoard().getName(), row(article, null, shown))).toList();
     }
 
     /** A post of {@link #recent} with its board. */
@@ -131,11 +134,22 @@ public class ArticleQueryService {
         };
     }
 
-    private ArticleRow row(Article article, Long number, Map<Long, String> authors) {
+    /** What the rows of one page need besides the posts: authors' names and comment counts, one query each. */
+    private final class Shown {
+        private final Map<Long, String> authors;
+        private final Map<Long, Integer> commentCounts;
+
+        Shown(List<Article> posts) {
+            authors = names.of(posts.stream().map(ArticleQueryService::authorId).toList());
+            commentCounts = comments.counts(posts.stream().map(Article::getId).toList());
+        }
+    }
+
+    private ArticleRow row(Article article, Long number, Shown shown) {
         return new ArticleRow(article.getId(), number, article.getTitle(),
-                MemberDisplayNames.nameOf(authors, authorId(article)), displayTime.formatShort(article.getCreatedAt()),
+                MemberDisplayNames.nameOf(shown.authors, authorId(article)), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
-                article.getCreatedAt().isAfter(Instant.now().minus(FRESH)));
+                article.getCreatedAt().isAfter(Instant.now().minus(FRESH)), shown.commentCounts.getOrDefault(article.getId(), 0));
     }
 
     private static ArticleView.Neighbour neighbour(Article article) {

@@ -196,11 +196,12 @@ public abstract class WebIntegrationTest {
                 .build(), HttpResponse.BodyHandlers.ofString());
     }
 
-    /** Where a redirect answer (302) points to: path and query. */
+    /** Where a redirect answer (302) points to: path, query and fragment. */
     protected static String location(HttpResponse<String> response) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(302);
         var location = URI.create(response.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
-        return location.getPath() + (location.getQuery() != null ? "?" + location.getQuery() : "");
+        return location.getPath() + (location.getQuery() != null ? "?" + location.getQuery() : "")
+                + (location.getFragment() != null ? "#" + location.getFragment() : "");
     }
 
     /** The newest audit row of an action. */

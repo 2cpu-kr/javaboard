@@ -1,35 +1,19 @@
 package com.javaboard.controller.board;
 
 import com.javaboard.domain.board.Board;
-import com.javaboard.domain.board.BoardGroup;
-import com.javaboard.domain.board.BoardSettings;
-import com.javaboard.domain.board.DeletedCommentDisplay;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
-import com.javaboard.domain.member.UserProfile;
 import com.javaboard.domain.security.AclPermission;
-import com.javaboard.domain.security.AclPolicy;
 import com.javaboard.domain.security.AclSubjectType;
 import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.security.AdminUser;
-import com.javaboard.repository.board.BoardGroupRepository;
-import com.javaboard.repository.board.BoardRepository;
-import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
-import com.javaboard.support.WebIntegrationTest;
-import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.transaction.support.TransactionTemplate;
 
-import java.net.http.HttpClient;
-import java.net.http.HttpResponse;
-import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -39,116 +23,29 @@ import static org.assertj.core.api.Assertions.assertThat;
  * author is purged.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class BoardArticleTest extends WebIntegrationTest {
-
-    private static final String PASSWORD = "Article!pass1";
-    private static final Pattern POST_ID = Pattern.compile("/boards/[a-z_]+/(\\d+)$");
-
-    @Autowired
-    private UserRepository userRepository;
+class BoardArticleTest extends BoardWebTest {
 
     @Autowired
     private AdminUserRepository adminUserRepository;
-
-    @Autowired
-    private BoardGroupRepository groupRepository;
-
-    @Autowired
-    private BoardRepository boardRepository;
-
-    @Autowired
-    private PasswordEncoder passwordEncoder;
-
-    @Autowired
-    private TransactionTemplate transactionTemplate;
-
-    @Autowired
-    private EntityManager entityManager;
 
     private Board free;
     private Board paging;
 
     @BeforeAll
     void seed() {
-        var hash = passwordEncoder.encode(PASSWORD);
-        transactionTemplate.executeWithoutResult(status -> {
-            for (var name : Map.of("art-writer", "글쓴이", "art-other", "다른회원", "art-manager", "게시판지기",
-                    "art-leaver", "떠날회원").entrySet()) {
-                entityManager.persist(new UserProfile(userRepository.save(new User(name.getKey(), hash)), name.getValue()));
-            }
-        });
-        grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(new User("art-admin", hash)), AdminRole.ADMIN)));
+        members(Map.of("art-writer", "글쓴이", "art-other", "다른회원", "art-manager", "게시판지기", "art-leaver", "떠날회원"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("art-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
 
-        var group = groupRepository.save(new BoardGroup("art_group", "글 그룹", 0, true));
-        allow("BOARD_GROUP", group.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
-        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
-            allow("BOARD_GROUP", group.getId(), permission, AclSubjectType.MEMBERS, "*");
-        }
+        var group = openGroup("art_group", "글 그룹");
         free = board(group, "art_free", "글 자유", true);
         paging = board(group, "art_paging", "글 페이지", true);
         var secret = board(group, "art_secret", "글 비밀", true);
-        allow("BOARD", secret.getId(), AclPermission.READ, AclSubjectType.USER,
-                String.valueOf(userRepository.findByUsername("art-manager").orElseThrow().getId()));
+        allow("BOARD", secret.getId(), AclPermission.READ, AclSubjectType.USER, userId("art-manager"));
         board(group, "art_closed", "글 닫힘", false);
         // The free board has rules of its own: the same as the group's, and only art-manager manages it.
-        allow("BOARD", free.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
-        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
-            allow("BOARD", free.getId(), permission, AclSubjectType.MEMBERS, "*");
-        }
-        allow("BOARD", free.getId(), AclPermission.MANAGE, AclSubjectType.USER,
-                String.valueOf(userRepository.findByUsername("art-manager").orElseThrow().getId()));
-    }
-
-    private Board board(BoardGroup group, String code, String name, boolean active) {
-        return boardRepository.save(new Board(group, code,
-                new BoardSettings(name, null, 5, DeletedCommentDisplay.SHOW_TEXT, 0, active)));
-    }
-
-    private void allow(String type, Long id, AclPermission permission, AclSubjectType subject, String key) {
-        aclPolicyRepository.save(AclPolicy.allow(type, String.valueOf(id), permission, subject, key));
-    }
-
-    private HttpClient member(String username) throws Exception {
-        var client = browser();
-        loginMember(client, username, PASSWORD);
-        return client;
-    }
-
-    private long write(HttpClient client, Board board, String title, String content) throws Exception {
-        return write(client, board, title, content, false);
-    }
-
-    private long write(HttpClient client, Board board, String title, String content, boolean notice) throws Exception {
-        var path = "/boards/" + board.getCode() + "/write";
-        var response = submitForm(client, path, path, fields(title, content, notice));
-        return postId(response);
-    }
-
-    private long reply(HttpClient client, Board board, long parent, String title) throws Exception {
-        var path = "/boards/" + board.getCode() + "/" + parent + "/reply";
-        return postId(submitForm(client, path, path, fields(title, "답글 내용", false)));
-    }
-
-    private static Map<String, String> fields(String title, String content, boolean notice) {
-        var fields = new LinkedHashMap<String, String>();
-        fields.put("title", title);
-        fields.put("content", content);
-        if (notice) {
-            fields.put("notice", "true");
-        }
-        return fields;
-    }
-
-    private static long postId(HttpResponse<String> response) {
-        var matcher = POST_ID.matcher(location(response));
-        assertThat(matcher.find()).as(location(response)).isTrue();
-        return Long.parseLong(matcher.group(1));
-    }
-
-    private String page(HttpClient client, String path) throws Exception {
-        var response = get(client, path);
-        assertThat(response.statusCode()).as(path + "\n" + response.body()).isEqualTo(200);
-        return response.body();
+        grantDefaults("BOARD", free.getId());
+        allow("BOARD", free.getId(), AclPermission.MANAGE, AclSubjectType.USER, userId("art-manager"));
     }
 
     @Test

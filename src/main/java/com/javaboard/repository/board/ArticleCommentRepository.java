@@ -1,0 +1,37 @@
+package com.javaboard.repository.board;
+
+import com.javaboard.domain.board.ArticleComment;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.Collection;
+import java.util.List;
+
+public interface ArticleCommentRepository extends JpaRepository<ArticleComment, Long> {
+
+    /** Every comment of the post, oldest first (deleted ones included). */
+    @Query("select c from ArticleComment c where c.article.id = :articleId order by c.id")
+    List<ArticleComment> findByArticle(Long articleId);
+
+    boolean existsByParent_Id(Long parentId);
+
+    /** Comments that are not deleted, per post: rows of [article id, count]. */
+    @Query("select c.article.id, count(c) from ArticleComment c where c.article.id in :articleIds and c.deleted = false "
+            + "group by c.article.id")
+    List<Object[]> countLive(Collection<Long> articleIds);
+
+    /** Comments on the post that are not deleted and not written by this member (purged authors count as others). */
+    @Query("select count(c) from ArticleComment c where c.article.id = :articleId and c.deleted = false "
+            + "and (c.author is null or c.author.id <> :memberId)")
+    long countLiveByOthers(Long articleId, Long memberId);
+
+    /** Replies first, then comments, so no row is removed while a reply still points at it (on any database). */
+    @Modifying
+    @Query("delete from ArticleComment c where c.article.id = :articleId and c.parent is not null")
+    void deleteRepliesOf(Long articleId);
+
+    @Modifying
+    @Query("delete from ArticleComment c where c.article.id = :articleId")
+    void deleteAllOf(Long articleId);
+}

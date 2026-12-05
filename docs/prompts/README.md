@@ -126,30 +126,31 @@ EOF
 - [x] ACL 버그 리뷰 6건 수정: 화면 규칙 교체를 id 한 목록으로 삭제(규칙 수천 개에서 쿼리가 너무 길어지던 문제), 보기 없이 관리만 있는 규칙을 "관리"로 보이던 표시 수정, 표에 행이 없는 주체(없어진 그룹 코드 등)의 규칙은 저장 때 지우지 않고 `hiddenRules`로 셈, `hasPermission`의 대상 종류 null·오타를 id가 null이어도 오류로, V7 CHECK 제약(enum에 없는 값 차단)·삭제된 관리자 규칙 정리 (292개 중 277개 PASS, 15개 SKIP; PostgreSQL 마이그레이션 3 PASS)
 - [x] 게시판 1단계(게시판 그룹·게시판 관리 + ACL 연결): V8 `board_groups`·`boards`, 관리자 "게시판 그룹"·"게시판 관리" 화면(등록·수정·삭제, 게시판이 있는 그룹 삭제 금지, 감사 `BOARD_GROUP_*`·`BOARD_*`), ACL 대상 종류 `BOARD_GROUP`·`BOARD`(게시판은 그룹 권한 상속, 권한 읽기·글쓰기·답글·댓글·관리, `REPLY`·`COMMENT` 추가), 새 그룹 기본 권한, 공용 권한 표 대화상자(`admin/acl :: dialog`, `acl.js`)와 등록·수정 대화상자 도우미(`adminDialogs.editor`), 게시판별 삭제된 댓글 표시 설정(문구 표시·숨김) (298개 중 282개 PASS, 16개 SKIP; 브라우저 14 PASS; PostgreSQL 마이그레이션 3 PASS)
 - [x] 게시판 2단계(공개 게시판): V9 `articles`, `/boards/{코드}` 목록(공지·스레드 답글 정렬·N 표시·검색·페이지·같은 그룹 탭)·글 보기(이전/다음 글, 세션당 조회 1회)·글쓰기·답글·수정·삭제(답글 있으면 불가)·공지, READ/WRITE/REPLY/MANAGE 권한 판정, 홈 최근 글·그룹별 위젯과 사이드바 게시판 메뉴, 403/404 안내 화면, 글 있는 게시판 삭제 금지, 회원 완전 삭제 시 작성자 연결 끊기, 감사 `ARTICLE_*`, 공통 `BoardAccess`·`MemberDisplayNames`·`recordContentAction`·`DisplayTime.formatShort`·`fragments/board` (309개 중 292개 PASS, 17개 SKIP; 브라우저 16 PASS; PostgreSQL 마이그레이션 3 PASS)
+- [x] 게시판 3단계(댓글): V10 `article_comments`, 글 아래 댓글·답글 2단계(답글의 답글은 같은 댓글 아래), COMMENT 권한·작성자 수정·작성자/관리자 삭제, 답글 있는 댓글 삭제 시 게시판 설정대로 "삭제된 댓글입니다." 표시 또는 숨김(답글은 유지)·마지막 답글과 함께 정리, 다른 회원 댓글이 달린 글은 작성자 삭제 금지, 목록 댓글 수 [N], 답글·수정 폼 그 자리 열기(`board.js`), 감사 `COMMENT_*`, 공통 `fragments/board :: commentForm`·테스트 기반 `BoardWebTest` (315개 중 298개 PASS, 17개 SKIP; 브라우저 16 PASS; PostgreSQL 마이그레이션 3 PASS)
 
 ## 2. 현재 상태 (Current Architecture State)
-- DB: PostgreSQL (`app_db`), Flyway V9까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`, V5: 기존 일반 관리자의 관리자 메뉴 권한 시드(Java 마이그레이션, 스키마 변경 없음), V6: `acl_policies` 주체 기준 인덱스, V7: `acl_policies` 값 CHECK 제약·삭제된 관리자 규칙 정리, V8: `board_groups`·`boards`, ACL 작업 `REPLY`·`COMMENT`, V9: `articles`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
+- DB: PostgreSQL (`app_db`), Flyway V10까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`, V5: 기존 일반 관리자의 관리자 메뉴 권한 시드(Java 마이그레이션, 스키마 변경 없음), V6: `acl_policies` 주체 기준 인덱스, V7: `acl_policies` 값 CHECK 제약·삭제된 관리자 규칙 정리, V8: `board_groups`·`boards`, ACL 작업 `REPLY`·`COMMENT`, V9: `articles`, V10: `article_comments`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
 - Security: 로그인 화면 분리 — 회원 `/login`(성공 시 홈 `/`), 관리자 `/admin/login`(성공 시 `/admin/dashboard`), 각 화면은 다른 종류 계정 거부, 실패 시 각 화면 `?error=true`. 관리자 화면(`/admin/**`)은 별도 보안 체인. `/`·`/register`·게시판 읽기 `/boards/**`는 누구나(게시판 쓰기는 로그인 회원), `/my/**`는 회원만(관리자 제외). SNS 로그인(네이버·카카오·구글·애플)은 `JAVABOARD_OAUTH_*` 키가 설정되고 관리자 사이트 설정 `social.<id>.enabled`(기본 true)가 켜진 SNS만 동작(관리자는 SNS 로그인 불가). 회원 `POST /logout` 후 `/login?logout`, 관리자 `POST /admin/logout` 후 `/admin/login?logout`. 세션은 Spring Session JDBC로 PostgreSQL `SPRING_SESSION`에 저장(쿠키 `SESSION`, 30분 유휴 만료, 서버 재시작 후에도 유지)
 - 권한(ACL): `acl_policies` 하나로 회원 대상 권한(게시판 그룹·게시판)과 관리자 메뉴 권한을 관리. 관리자 메뉴는 슈퍼 관리자 전체, 일반 관리자는 부여받은 메뉴만(보기=조회, 관리=변경, 대시보드는 모두). 대상에 규칙이 하나도 없을 때만 상위를 따르고, 관리자 화면은 기본 우선순위 허용 규칙만 바꿈(DENY 등은 유지). 관리자 세션은 회원 ACL에서 "모든 방문자"로만 판정. 권한 설정은 아직 API만(화면은 다음 작업)
 - Network: 서버는 IPv4 전용으로 기동(`JavaboardApplication.main`에서 `java.net.preferIPv4Stack=true`), 감사 로그 IP는 IPv4
-- Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹·게시판 변경 성공과 회원의 글 작업(`ARTICLE_*`)은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
+- Audit: `admin_access_logs` — 폼 로그인 성공(`LOGIN_SUCCESS`)은 별도 트랜잭션(`REQUIRES_NEW`), 설정 변경·관리자 추가·수정·삭제·회원(삭제·완전 삭제 포함)·회원그룹·게시판 변경 성공과 회원의 글·댓글 작업(`ARTICLE_*`, `COMMENT_*`)은 업무와 같은 트랜잭션(`MANDATORY`), 인증·인가 실패는 별도 트랜잭션(`REQUIRES_NEW`)
 - Web UI: `/admin/*` Thymeleaf 공통 레이아웃(헤더 + 좌측 사이드바) + Tailwind CSS(직접 빌드, `scripts/build-admin-css.sh`, CSP로 외부·인라인 스크립트/스타일 차단). 성공 알림은 헤더 로고 오른쪽 공통 알림 영역(알림이 있을 때만 표시)(`adminNotice.show`/`reloadWith`)으로 표시, 입력 오류는 각 폼 안에 표시. 사이드바: 대시보드·사이트 설정·회원 관리·회원그룹 관리·탈퇴 회원·관리자 관리·관리자 감사 로그. 목록 건수는 `admin.page_size` 설정, 페이지 이동은 공통 조각 `admin/pagination.html` + `PageNavigation` 사용
 - Admin 계정: 추가·수정·삭제는 SUPER_ADMIN만 가능, SUPER_ADMIN 계정은 삭제 불가·본인만 수정(보호됨). 수정은 이메일·비밀번호만. 삭제는 소프트 삭제(WITHDRAWN, 아이디 재사용 불가)
-- 게시판: 관리자 화면에서 게시판 그룹·게시판 관리와 권한 표(그룹 따름·게시판 권한) 완료. 공개 게시판 목록·글 보기·글쓰기·답글·수정·삭제·공지 완료(일반 텍스트). 댓글은 3단계
+- 게시판: 관리자 화면에서 게시판 그룹·게시판 관리와 권한 표(그룹 따름·게시판 권한) 완료. 공개 게시판 목록·글 보기·글쓰기·답글·수정·삭제·공지·댓글(2단계, 삭제 표시 설정) 완료(일반 텍스트). 첨부 파일은 다음 작업
 - 공개 화면: 홈(`/`, 최근 글·그룹별 게시판 위젯)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드·게시판 메뉴, 게시판 화면(`/boards/**`)
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 309개 테스트 중 292개 통과, 17개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 14개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 16개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 315개 테스트 중 298개 통과, 17개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 14개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 16개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
-- [ ] 개발 서버(실제 PostgreSQL)에서 게시판 화면 직접 확인(글쓰기·답글·공지·검색, 한글 글꼴 포함)
+- [ ] 개발 서버(실제 PostgreSQL)에서 게시판 화면 직접 확인(글쓰기·답글·공지·검색·댓글·삭제 표시, 한글 글꼴 포함)
 - [ ] 게시판 목록·홈 화면 쿼리 수 고정 테스트(`AclQueryCountTest`처럼)
 - [ ] 글 내용 에디터(서식) 필요 여부 결정(지금은 일반 텍스트)
-- [ ] 게시판 3단계: 댓글·대댓글(2단계), 삭제된 댓글 표시(SHOW_TEXT·HIDE)·답글 없는 댓글 실제 삭제, 댓글 감사(`COMMENT_*`)
-- [ ] 첨부 파일(업로드·다운로드, `DOWNLOAD` 권한)은 게시판 3단계 뒤 별도 작업
+- [ ] 첨부 파일(업로드·다운로드, `DOWNLOAD` 권한)
+- [ ] 댓글이 매우 많은 글의 댓글 페이지 나누기 필요 여부, 댓글 알림·신고 검토
 - [ ] 회원그룹 관리 화면 스크립트(`member-groups.js`, 등록·수정 대화상자 2개)를 `adminDialogs.editor` 한 대화상자로 정리
 - [ ] 기존 일반 관리자에게 새 메뉴("게시판 그룹"·"게시판 관리") 권한 부여(슈퍼 관리자가 `PUT /api/admin/users/{id}/menu-permissions`, 관리자 권한 설정 화면은 다음 작업)
 - [ ] 개발 서버에서 게시판 그룹·게시판·권한 표 화면 실제 브라우저 확인(한글 글꼴 포함)

@@ -1,0 +1,95 @@
+package com.javaboard.service.board;
+
+import com.javaboard.domain.board.ArticleComment;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.dto.board.ArticleComments;
+import com.javaboard.dto.board.BoardPermissions;
+import com.javaboard.dto.board.CommentView;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleCommentRepository;
+import com.javaboard.service.member.MemberDisplayNames;
+import com.javaboard.service.settings.DisplayTime;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Reading comments: a post's comments in display order (each comment followed by its replies, oldest first) with
+ * what the viewer may do on each, and comment counts for lists. Deleted comments that still have replies are shown
+ * as "삭제된 댓글입니다." or left out as the board's {@link DeletedCommentDisplay} says; their replies stay either way.
+ */
+@Service
+public class CommentQueryService {
+
+    private final ArticleCommentRepository comments;
+    private final MemberDisplayNames names;
+    private final DisplayTime displayTime;
+
+    public CommentQueryService(ArticleCommentRepository comments, MemberDisplayNames names, DisplayTime displayTime) {
+        this.comments = comments;
+        this.names = names;
+        this.displayTime = displayTime;
+    }
+
+    @Transactional(readOnly = true)
+    public ArticleComments of(Board board, Long articleId, Long viewerId, BoardPermissions permissions) {
+        var all = comments.findByArticle(articleId);
+        var authors = names.of(all.stream().map(ArticleComment::getAuthorId).toList());
+        boolean hideDeleted = board.getDeletedCommentDisplay() == DeletedCommentDisplay.HIDE;
+        var items = new ArrayList<CommentView>();
+        for (var comment : inDisplayOrder(all)) {
+            if (!(comment.isDeleted() && hideDeleted)) {
+                items.add(view(comment, authors, viewerId, permissions));
+            }
+        }
+        return new ArticleComments(List.copyOf(items), (int) all.stream().filter(comment -> !comment.isDeleted()).count());
+    }
+
+    /** Comments that are not deleted, per post; posts without any are left out. */
+    @Transactional(readOnly = true)
+    public Map<Long, Integer> counts(Collection<Long> articleIds) {
+        var counts = new HashMap<Long, Integer>();
+        if (!articleIds.isEmpty()) {
+            for (var row : comments.countLive(articleIds)) {
+                counts.put((Long) row[0], ((Number) row[1]).intValue());
+            }
+        }
+        return counts;
+    }
+
+    /** The comment with this id under this post; 404 when it is under another post or gone. */
+    @Transactional(readOnly = true)
+    public ArticleComment find(Long articleId, Long commentId) {
+        return comments.findById(commentId).filter(comment -> comment.getArticle().getId().equals(articleId))
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."));
+    }
+
+    /** Each comment followed by its replies; both in the order they were written (ids ascending). */
+    private static List<ArticleComment> inDisplayOrder(List<ArticleComment> oldestFirst) {
+        var threads = new LinkedHashMap<Long, List<ArticleComment>>();
+        for (var comment : oldestFirst) {
+            var key = comment.getParentId() == null ? comment.getId() : comment.getParentId();
+            threads.computeIfAbsent(key, k -> new ArrayList<>()).add(comment);
+        }
+        return threads.values().stream().flatMap(List::stream).toList();
+    }
+
+    private CommentView view(ArticleComment comment, Map<Long, String> authors, Long viewerId, BoardPermissions permissions) {
+        boolean mine = viewerId != null && comment.isWrittenBy(viewerId);
+        if (comment.isDeleted()) {
+            return new CommentView(comment.getId(), false, true, null, null, false, null, false, false, false);
+        }
+        boolean edited = comment.getUpdatedAt().isAfter(comment.getCreatedAt().plusSeconds(1));
+        return new CommentView(comment.getId(), comment.getParentId() != null, false,
+                MemberDisplayNames.nameOf(authors, comment.getAuthorId()), displayTime.formatShort(comment.getCreatedAt()),
+                edited, comment.getContent(), mine, permissions.comment(), mine || permissions.manage());
+    }
+}

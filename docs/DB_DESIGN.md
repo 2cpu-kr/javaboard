@@ -1,10 +1,10 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (20개)
+## 테이블 구성 (21개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
 - 포인트/감사/통계/설정: `point_histories`, `admin_access_logs`, `visit_logs`, `daily_visit_stats`, `site_settings`
-- 게시판: `board_groups`, `boards`(V8), `articles`(V9)
+- 게시판: `board_groups`, `boards`(V8), `articles`(V9), `article_comments`(V10)
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -17,6 +17,7 @@
 - V7: `acl_policies`의 enum 컬럼에 CHECK 제약 추가(`ck_acl_subject_type`: USER·GROUP·MEMBERS·EVERYONE·ADMIN, `ck_acl_action`: READ·WRITE·DELETE·DOWNLOAD·MANAGE, `ck_acl_effect`: ALLOW·DENY — 코드 enum에 없는 값이 들어가 규칙 목록 전체를 못 읽게 되는 일 방지). 이미 삭제·비활성·탈퇴된 관리자의 `ADMIN` 규칙 삭제(V5가 그런 관리자에게도 시드했고, 관리자 삭제 시 규칙 삭제는 이번 작업부터)
 - V8: 게시판 그룹 `board_groups`(코드 unique, 정렬 순서, 활성)와 게시판 `boards`(그룹 FK, 코드 unique, 설명, 목록 글 수 `page_rows` 5~100 CHECK, 삭제된 댓글 표시 `deleted_comment_display` SHOW_TEXT·HIDE CHECK, 정렬 순서, 활성, 인덱스 `idx_boards_group`). 시각 컬럼에 DB 기본값 없음(Java에서 저장 시간대로 넣음). `ck_acl_action`을 지우고 다시 만들어 `REPLY`·`COMMENT` 추가. 게시판 권한은 `acl_policies`의 `BOARD_GROUP`·`BOARD`(키는 id)
 - V9: 게시글 `articles`(게시판 FK, 작성자 `author_id` users FK NULL 허용 — 회원 완전 삭제 때 NULL로 끊음, 공지 `is_notice`, 제목 200자, 내용 TEXT, 조회수, 시각). 답글 순서는 그누보드 방식: `thread_no`(스레드 첫 글 id의 음수, 작을수록 최신 스레드)와 `reply_path`(단계마다 36진수 2글자, 첫 글은 빈 문자열, 최대 10단계·한 글에 답글 1296개)로 `(thread_no, reply_path)` 오름차순이 목록 순서. 같은 경로 중복은 unique 제약 대신 답글 저장 때 스레드 첫 글 행 잠금(`PESSIMISTIC_WRITE`)으로 막음(DB 공통 문법). 인덱스 `idx_articles_list`(board_id, thread_no, reply_path), `idx_articles_notice`, `idx_articles_author`, `idx_articles_recent`(board_id, created_at)
+- V10: 댓글 `article_comments`(글 FK, 상위 댓글 `parent_id` 자기 FK — 2단계만, 답글의 답글은 같은 댓글 아래, 작성자 `author_id` NULL 허용(완전 삭제 시 NULL), 내용 TEXT, `is_deleted`, 시각). 답글이 있는 댓글을 지우면 행은 남기고 `is_deleted` TRUE·내용 비움, 아니면 행 삭제(답글이 모두 없어진 삭제 댓글도 함께). 글을 지울 때는 답글 → 댓글 순서로 지움(MySQL은 FK를 행마다 검사). 인덱스 `idx_article_comments_article`(article_id, id), `idx_article_comments_parent`, `idx_article_comments_author`
 
 ## ACL(`acl_policies`) 사용 방식
 - 한 행 = 한 규칙: 대상(`resource_type`+`resource_key`, 예: `BOARD`+`12`, `ADMIN_MENU`+`members`)에 대해 누가(`subject_type`+`subject_key`) 무엇을(`action`) 허용/거부(`effect`)하는지와 우선순위(`priority`, 작을수록 먼저, 기본 100). 새 테이블 없이 V1 테이블을 그대로 사용

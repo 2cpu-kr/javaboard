@@ -27,8 +27,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 /**
  * A member's board journey in headless Chromium on a small phone and on a desktop: open the board from the home page,
- * write a post, reply to it, see the reply threaded under it in the list, and delete the reply after the confirm
- * prompt (board.js). Nothing scrolls sideways. Screenshots go to build/browser-screenshots.
+ * write a post, reply to it, comment on the reply and answer the comment (the "답글" button opens its form), see the
+ * reply threaded under the post in the list, and delete after the confirm prompts (board.js). Nothing scrolls sideways. Screenshots go to build/browser-screenshots.
  */
 @BrowserTest
 class BoardScreensBrowserTest extends BrowserTestSupport {
@@ -68,7 +68,7 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         }
         aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.READ,
                 AclSubjectType.EVERYONE, "*"));
-        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY}) {
+        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
             aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
                     AclSubjectType.MEMBERS, "*"));
         }
@@ -110,6 +110,28 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("#article-title")).containsText("답글");
         screenshot(screen + "-board-view");
         expectNoSidewaysScroll(screen + "-board-view");
+
+        // Comments: write one, open its reply form with "답글", answer it, then delete the answer after the prompt.
+        page.locator("#comment-form-content").fill("브라우저 댓글");
+        page.locator("#comment-form button[type=submit]").click();
+        page.waitForURL(url -> url.contains("#comment-"));
+        var comment = page.locator(".comment").first();
+        assertThat(comment.locator(".comment-content")).hasText("브라우저 댓글");
+        var replyButton = comment.locator(".comment-reply-button");
+        var replyForm = comment.locator("form[id^='reply-form-']");
+        assertThat(replyForm).isHidden();
+        replyButton.click();
+        assertThat(replyForm).isVisible();
+        assertThat(replyButton).hasAttribute("aria-expanded", "true");
+        replyForm.locator("textarea").fill("브라우저 답글");
+        replyForm.locator("button[type=submit]").click();
+        assertThat(page.locator(".comment-reply .comment-content")).hasText("브라우저 답글");
+        assertThat(page.locator(".comment-count")).hasText("2");
+        screenshot(screen + "-board-comments");
+        expectNoSidewaysScroll(screen + "-board-comments");
+        page.locator(".comment-reply .comment-delete-button").click();
+        assertThat(page.locator(".comment-reply")).hasCount(0);
+        assertThat(page.locator(".comment-count")).hasText("1");
 
         // The reply sits right under its post, marked as a reply.
         page.navigate("/boards/brw_" + screen);

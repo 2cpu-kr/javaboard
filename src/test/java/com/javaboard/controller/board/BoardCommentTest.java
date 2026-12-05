@@ -1,0 +1,241 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Comments under posts: writing, replying (two levels), editing and deleting as the board's permissions allow; a
+ * deleted comment with replies shown as "삭제된 댓글입니다." or hidden as the board says, with its replies kept; posts
+ * with other members' comments; comments of a purged member. Usernames start with "cmt-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class BoardCommentTest extends BoardWebTest {
+
+    private static final Pattern COMMENT_ID = Pattern.compile("#comment-(\\d+)$");
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    private Board shown;
+    private Board hidden;
+    private Board quiet;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("cmt-writer", "댓글쓴이", "cmt-other", "다른댓글러", "cmt-manager", "댓글지기", "cmt-leaver", "떠날댓글러"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("cmt-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        var group = openGroup("cmt_group", "댓글 그룹");
+        shown = board(group, "cmt_shown", "댓글 표시", true, DeletedCommentDisplay.SHOW_TEXT);
+        grantDefaults("BOARD", shown.getId());
+        allow("BOARD", shown.getId(), AclPermission.MANAGE, AclSubjectType.USER, userId("cmt-manager"));
+        hidden = board(group, "cmt_hidden", "댓글 숨김", true, DeletedCommentDisplay.HIDE);
+        // Members may post here but not comment.
+        quiet = board(group, "cmt_quiet", "댓글 없음", true);
+        allow("BOARD", quiet.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
+        allow("BOARD", quiet.getId(), AclPermission.WRITE, AclSubjectType.MEMBERS, "*");
+    }
+
+    private static String post(Board board, long id) {
+        return "/boards/" + board.getCode() + "/" + id;
+    }
+
+    private HttpResponse<String> send(HttpClient client, Board board, long article, String action, Map<String, String> fields)
+            throws Exception {
+        return submitForm(client, post(board, article), post(board, article) + action, fields);
+    }
+
+    private long comment(HttpClient client, Board board, long article, String content) throws Exception {
+        return commentId(send(client, board, article, "/comments", Map.of("content", content)));
+    }
+
+    private long replyTo(HttpClient client, Board board, long article, long parent, String content) throws Exception {
+        return commentId(send(client, board, article, "/comments", Map.of("content", content, "parentId", String.valueOf(parent))));
+    }
+
+    private static long commentId(HttpResponse<String> response) {
+        var matcher = COMMENT_ID.matcher(location(response));
+        assertThat(matcher.find()).as(location(response)).isTrue();
+        return Long.parseLong(matcher.group(1));
+    }
+
+    private int rows(long commentId) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_comments WHERE id = ?", Integer.class, commentId);
+    }
+
+    @Test
+    void membersCommentReplyAndEditTheirOwnComments() throws Exception {
+        var writer = member("cmt-writer");
+        var other = member("cmt-other");
+        long article = write(writer, shown, "댓글 받을 글", "본문");
+        var visitorPage = page(browser(), post(shown, article));
+        assertThat(visitorPage).contains("id=\"comments\"", "아직 댓글이 없습니다.", "class=\"comment-sign-in")
+                .doesNotContain("id=\"comment-form\"");
+
+        long first = comment(writer, shown, article, "<b>첫</b> 댓글\n둘째 줄");
+        var audit = lastAudit("COMMENT_CREATE");
+        assertThat(audit).containsEntry("target_type", "COMMENT").containsEntry("target_id", String.valueOf(first))
+                .containsEntry("admin_user_id", null);
+        assertThat(audit.get("detail").toString()).contains("username=cmt-writer", "board=cmt_shown", "article=" + article)
+                .doesNotContain("첫");
+        long reply = replyTo(other, shown, article, first, "답글 하나");
+        long nested = replyTo(writer, shown, article, reply, "답글에 단 답글");
+        long second = comment(other, shown, article, "둘째 댓글");
+        assertThat(lastAudit("COMMENT_CREATE").get("detail").toString()).doesNotContain("parent=");
+        // Two levels only: a reply to a reply joins the same comment.
+        assertThat(jdbcTemplate.queryForObject("SELECT parent_id FROM article_comments WHERE id = ?", Long.class, nested))
+                .isEqualTo(first);
+
+        var view = page(writer, post(shown, article));
+        assertThat(view).containsSubsequence("&lt;b&gt;첫&lt;/b&gt; 댓글\n둘째 줄", "답글 하나", "답글에 단 답글", "둘째 댓글")
+                .contains("댓글 <span class=\"comment-count text-indigo-600\">4</span>", "id=\"comment-form\"")
+                .doesNotContain("<b>첫</b>");
+        assertThat(view.split("comment-reply ", -1)).as("two replies, indented").hasSize(3);
+        assertThat(view).contains("data-toggle=\"edit-form-" + first + "\"").doesNotContain("data-toggle=\"edit-form-" + second + "\"");
+        assertThat(page(writer, "/boards/cmt_shown")).contains("class=\"comment-mark", "[4]");
+
+        // Only the author edits a comment.
+        var refused = send(other, shown, article, "/comments/" + first + "/edit", Map.of("content", "남의 댓글 고침"));
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(refused.body()).contains("직접 쓴 댓글만 수정할 수 있습니다.");
+        assertThat(location(send(writer, shown, article, "/comments/" + first + "/edit", Map.of("content", "고친 댓글"))))
+                .endsWith("#comment-" + first);
+        assertThat(page(other, post(shown, article))).contains("고친 댓글");
+        assertThat(lastAudit("COMMENT_UPDATE")).containsEntry("target_id", String.valueOf(first));
+
+        // An empty comment goes back to the form with the reason; nothing is saved.
+        var empty = send(writer, shown, article, "/comments", Map.of("content", "   "));
+        assertThat(location(empty)).endsWith(post(shown, article) + "#comment-form");
+        assertThat(page(writer, post(shown, article))).contains("class=\"comment-error", "댓글 내용을 입력하세요.");
+        assertThat(page(writer, post(shown, article))).as("shown once").doesNotContain("댓글 내용을 입력하세요.");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_comments WHERE article_id = ?", Integer.class, article))
+                .isEqualTo(4);
+    }
+
+    @Test
+    void aDeletedCommentWithRepliesShowsAsDeletedAndGoesWithItsLastReply() throws Exception {
+        var writer = member("cmt-writer");
+        var other = member("cmt-other");
+        long article = write(writer, shown, "삭제 표시 글", "본문");
+        long parent = comment(writer, shown, article, "지워질 댓글");
+        long reply = replyTo(other, shown, article, parent, "남는 답글");
+        long alone = comment(writer, shown, article, "답글 없는 댓글");
+
+        assertThat(location(send(writer, shown, article, "/comments/" + alone + "/delete", Map.of()))).endsWith("#comments");
+        assertThat(rows(alone)).as("no replies: removed").isZero();
+
+        send(writer, shown, article, "/comments/" + parent + "/delete", Map.of());
+        assertThat(lastAudit("COMMENT_DELETE").get("detail").toString()).contains("kept=replies").doesNotContain("moderated");
+        assertThat(jdbcTemplate.queryForMap("SELECT is_deleted, content FROM article_comments WHERE id = ?", parent))
+                .containsEntry("is_deleted", true).containsEntry("content", "");
+        var view = page(browser(), post(shown, article));
+        assertThat(view).containsSubsequence("삭제된 댓글입니다.", "남는 답글").doesNotContain("지워질 댓글")
+                .contains("댓글 <span class=\"comment-count text-indigo-600\">1</span>");
+        // A deleted comment takes no replies and cannot be deleted again.
+        var refused = send(writer, shown, article, "/comments", Map.of("content", "늦은 답글", "parentId", String.valueOf(parent)));
+        assertThat(location(refused)).endsWith("#comment-" + parent);
+        assertThat(page(writer, post(shown, article))).contains("삭제된 댓글에는 답글을 달 수 없습니다.");
+        assertThat(send(writer, shown, article, "/comments/" + parent + "/delete", Map.of()).statusCode()).isEqualTo(404);
+
+        send(other, shown, article, "/comments/" + reply + "/delete", Map.of());
+        assertThat(rows(reply)).isZero();
+        assertThat(rows(parent)).as("the deleted comment goes with its last reply").isZero();
+        assertThat(page(browser(), post(shown, article))).contains("아직 댓글이 없습니다.").doesNotContain("삭제된 댓글입니다.");
+    }
+
+    @Test
+    void onAHidingBoardADeletedCommentLeavesNoTraceButItsRepliesStay() throws Exception {
+        var writer = member("cmt-writer");
+        long article = write(writer, hidden, "숨김 글", "본문");
+        long parent = comment(writer, hidden, article, "숨겨질 댓글");
+        replyTo(member("cmt-other"), hidden, article, parent, "다른 회원의 답글");
+        send(writer, hidden, article, "/comments/" + parent + "/delete", Map.of());
+
+        var view = page(browser(), post(hidden, article));
+        assertThat(view).contains("다른 회원의 답글").doesNotContain("삭제된 댓글입니다.", "숨겨질 댓글", "id=\"comment-" + parent + "\"");
+        assertThat(rows(parent)).isOne();
+    }
+
+    @Test
+    void commentingFollowsTheBoardPermissionsAndManagersRemoveOthersComments() throws Exception {
+        var writer = member("cmt-writer");
+        long silent = write(writer, quiet, "댓글 못 다는 글", "본문");
+        assertThat(page(writer, post(quiet, silent))).contains("이 게시판에 댓글을 쓸 권한이 없습니다.")
+                .doesNotContain("id=\"comment-form\"", "class=\"comment-sign-in");
+        var refused = send(writer, quiet, silent, "/comments", Map.of("content", "몰래 댓글"));
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(refused.body()).contains("이 게시판에 댓글을 쓸 권한이 없습니다.");
+        // Visitors see no form on the post (so the token comes from the sign-in page) and are sent to sign in.
+        var visitor = submitForm(browser(), "/login", post(quiet, silent) + "/comments", Map.of("content", "방문자"));
+        assertThat(location(visitor)).isEqualTo("/login");
+
+        long article = write(writer, shown, "관리 글", "본문");
+        long comment = comment(writer, shown, article, "관리될 댓글");
+        assertThat(page(member("cmt-other"), post(shown, article))).doesNotContain("comment-delete-button");
+        assertThat(send(member("cmt-other"), shown, article, "/comments/" + comment + "/delete", Map.of()).statusCode())
+                .isEqualTo(403);
+        // A comment id under another post is not found.
+        assertThat(submitForm(writer, post(quiet, silent), post(quiet, silent) + "/comments/" + comment + "/delete", Map.of())
+                .statusCode()).isEqualTo(404);
+
+        var manager = member("cmt-manager");
+        assertThat(page(manager, post(shown, article))).contains("comment-delete-button");
+        send(manager, shown, article, "/comments/" + comment + "/delete", Map.of());
+        assertThat(rows(comment)).isZero();
+        assertThat(lastAudit("COMMENT_DELETE").get("detail").toString()).contains("username=cmt-manager", "moderated=true");
+    }
+
+    @Test
+    void postsWithOtherMembersCommentsStayUnlessAManagerDeletesThem() throws Exception {
+        var writer = member("cmt-writer");
+        long withOthers = write(writer, shown, "남의 댓글 달린 글", "본문");
+        long othersComment = comment(member("cmt-other"), shown, withOthers, "남의 댓글");
+        var refused = submitForm(writer, post(shown, withOthers), post(shown, withOthers) + "/delete", Map.of());
+        assertThat(refused.statusCode()).isEqualTo(409);
+        assertThat(refused.body()).contains("다른 회원의 댓글이 달린 글은 삭제할 수 없습니다.");
+
+        long ownOnly = write(writer, shown, "내 댓글만 달린 글", "본문");
+        long ownComment = comment(writer, shown, ownOnly, "내 댓글");
+        replyTo(writer, shown, ownOnly, ownComment, "내 답글");
+        assertThat(location(submitForm(writer, post(shown, ownOnly), post(shown, ownOnly) + "/delete", Map.of())))
+                .isEqualTo("/boards/cmt_shown?deleted");
+        assertThat(rows(ownComment)).isZero();
+
+        var manager = member("cmt-manager");
+        assertThat(location(submitForm(manager, post(shown, withOthers), post(shown, withOthers) + "/delete", Map.of())))
+                .isEqualTo("/boards/cmt_shown?deleted");
+        assertThat(rows(othersComment)).isZero();
+    }
+
+    @Test
+    void commentsOfAPurgedMemberStayWithoutTheirName() throws Exception {
+        long article = write(member("cmt-writer"), shown, "떠난 댓글러 글", "본문");
+        long comment = comment(member("cmt-leaver"), shown, article, "떠나도 남는 댓글");
+        assertThat(page(browser(), post(shown, article))).contains("떠날댓글러");
+        var leaver = userRepository.findByUsername("cmt-leaver").orElseThrow();
+        leaver.setStatus(MemberStatus.WITHDRAWN);
+        userRepository.save(leaver);
+        assertThat(sendJson("DELETE", "/api/admin/withdrawn-members/" + leaver.getId(), "cmt-admin", PASSWORD, "")
+                .statusCode()).isEqualTo(204);
+        assertThat(jdbcTemplate.queryForObject("SELECT author_id FROM article_comments WHERE id = ?", Long.class, comment)).isNull();
+        assertThat(page(browser(), post(shown, article))).contains("떠나도 남는 댓글", "탈퇴한 회원").doesNotContain("떠날댓글러");
+    }
+}

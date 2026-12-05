@@ -56,6 +56,56 @@
         </footer>
     </article>
 
+    <!--/* Comments, each followed by its replies. A deleted comment that still has replies shows as "삭제된 댓글입니다."
+           or is left out (board setting); its replies stay. After a refused form the typed text comes back in it. */-->
+    <section id="comments" class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="comments-title">
+        <h2 id="comments-title" class="border-b border-slate-200 px-4 py-3 text-base font-bold text-slate-900 sm:px-6">
+            댓글 <span class="comment-count text-indigo-600" th:text="${comments.count}">0</span></h2>
+        <p th:if="${commentError}" role="alert" class="comment-error border-b border-rose-100 bg-rose-50 px-4 py-2.5 text-sm text-rose-700 sm:px-6"
+           th:text="${commentError}">오류</p>
+        <ol th:unless="${#lists.isEmpty(comments.items)}" class="comment-list divide-y divide-slate-100">
+            <li th:each="comment : ${comments.items}" th:id="${'comment-' + comment.id}" class="comment px-4 py-3 sm:px-6"
+                th:classappend="${comment.reply} ? 'comment-reply bg-slate-50 pl-8 sm:pl-12'">
+                <p th:if="${comment.deleted}" class="comment-deleted py-1 text-sm text-slate-400">삭제된 댓글입니다.</p>
+                <th:block th:unless="${comment.deleted}">
+                    <div class="flex flex-wrap items-baseline gap-x-2 text-sm">
+                        <span th:if="${comment.reply}" class="text-slate-400" aria-hidden="true">↳</span>
+                        <span th:if="${comment.reply}" class="sr-only">답글</span>
+                        <strong class="comment-author font-semibold text-slate-800" th:text="${comment.author}">글쓴이</strong>
+                        <span class="text-xs tabular-nums text-slate-400" th:text="${comment.writtenAt}">10:00</span>
+                        <span th:if="${comment.edited}" class="text-xs text-slate-400">수정됨</span>
+                    </div>
+                    <div class="comment-content mt-1 whitespace-pre-wrap break-words leading-relaxed text-slate-800"
+                         th:text="${comment.content}">내용</div>
+                    <div th:if="${comment.canReply or comment.mine or comment.canDelete}" class="-ml-2 mt-1 flex flex-wrap items-center text-sm">
+                        <button th:if="${comment.canReply}" type="button" th:data-toggle="${'reply-form-' + comment.id}"
+                                class="comment-reply-button min-h-11 rounded-lg px-3 text-slate-500 hover:bg-slate-100">답글</button>
+                        <button th:if="${comment.mine}" type="button" th:data-toggle="${'edit-form-' + comment.id}"
+                                class="comment-edit-button min-h-11 rounded-lg px-3 text-slate-500 hover:bg-slate-100">수정</button>
+                        <form th:if="${comment.canDelete}" th:action="${postUrl + '/comments/' + comment.id + '/delete'}" method="post"
+                              data-confirm="이 댓글을 삭제할까요? 되돌릴 수 없습니다.">
+                            <button type="submit" class="comment-delete-button min-h-11 rounded-lg px-3 text-rose-600 hover:bg-rose-50">삭제</button>
+                        </form>
+                    </div>
+                    <th:block th:if="${comment.mine}"><form th:replace="~{fragments/board :: commentForm('edit-form-' + ${comment.id},
+                            ${postUrl + '/comments/' + comment.id + '/edit'}, null,
+                            ${commentEditing == comment.id} ? ${commentDraft} : ${comment.content}, '수정', ${commentEditing != comment.id})}"></form></th:block>
+                    <th:block th:if="${comment.canReply}"><form th:replace="~{fragments/board :: commentForm('reply-form-' + ${comment.id},
+                            ${postUrl + '/comments'}, ${comment.id}, ${commentParent == comment.id} ? ${commentDraft} : '',
+                            '답글 등록', ${commentParent != comment.id})}"></form></th:block>
+                </th:block>
+            </li>
+        </ol>
+        <p th:if="${#lists.isEmpty(comments.items)}" class="px-4 py-6 text-center text-sm text-slate-400 sm:px-6">아직 댓글이 없습니다.</p>
+        <div class="border-t border-slate-200 px-4 py-4 sm:px-6">
+            <th:block th:if="${permissions.comment}"><form th:replace="~{fragments/board :: commentForm('comment-form', ${postUrl + '/comments'}, null,
+                    ${commentParent == null and commentEditing == null} ? ${commentDraft} : '', '댓글 등록', false)}"></form></th:block>
+            <p th:if="${!permissions.comment and visitor}" class="comment-sign-in text-center text-sm text-slate-500">
+                댓글을 쓰려면 <a th:href="@{/login}" class="font-medium text-indigo-600 hover:underline">로그인</a>하세요.</p>
+            <p th:if="${!permissions.comment and !visitor}" class="text-center text-sm text-slate-400">이 게시판에 댓글을 쓸 권한이 없습니다.</p>
+        </div>
+    </section>
+
     <nav class="divide-y divide-slate-100 rounded-2xl bg-white text-sm shadow-sm ring-1 ring-slate-200" aria-label="이전 글과 다음 글">
         <a th:if="${article.previous}" th:href="@{/boards/{code}/{id}(code=${board.code},id=${article.previous.id})}"
            class="previous-link flex gap-3 px-4 py-3 hover:bg-slate-50 sm:px-6">

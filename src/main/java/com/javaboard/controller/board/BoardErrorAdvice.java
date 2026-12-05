@@ -12,7 +12,7 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
  * Shows why a board page cannot be used (no permission, no such board or post, a post that cannot be deleted) on a
  * page of its own with the matching status, offering to sign in when a visitor was refused.
  */
-@ControllerAdvice(assignableTypes = {BoardReadController.class, ArticleWriteController.class})
+@ControllerAdvice(assignableTypes = {BoardReadController.class, ArticleWriteController.class, CommentController.class})
 class BoardErrorAdvice {
 
     @ExceptionHandler(BusinessException.class)
@@ -29,8 +29,7 @@ class BoardErrorAdvice {
                                Model model) {
         response.setStatus(status);
         model.addAttribute("message", message);
-        model.addAttribute("offerSignIn", status == 403 && (authentication == null || !authentication.isAuthenticated()
-                || "anonymousUser".equals(authentication.getPrincipal())));
+        model.addAttribute("offerSignIn", status == 403 && BoardPages.isVisitor(authentication));
         return "board/message";
     }
 }

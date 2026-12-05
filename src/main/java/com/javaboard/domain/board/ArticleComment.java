@@ -1,0 +1,99 @@
+package com.javaboard.domain.board;
+
+import com.javaboard.domain.member.User;
+import jakarta.persistence.*;
+import java.time.Instant;
+
+/**
+ * A comment on an {@link Article} ({@code article_comments}), or a reply to one: two levels only, so a reply to a
+ * reply joins the same comment. A comment deleted while it has replies stays {@link #isDeleted() deleted} with its
+ * text cleared. The author is {@code null} once the member is purged.
+ */
+@Entity
+@Table(name = "article_comments")
+public class ArticleComment {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "article_id", nullable = false)
+    private Article article;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id")
+    private ArticleComment parent;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "author_id")
+    private User author;
+
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String content;
+
+    @Column(name = "is_deleted", nullable = false)
+    private Boolean deleted = false;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected ArticleComment() {
+    }
+
+    private ArticleComment(Article article, ArticleComment parent, User author, String content) {
+        this.article = article;
+        this.parent = parent;
+        this.author = author;
+        this.content = content;
+    }
+
+    /** A comment on the post. */
+    public static ArticleComment on(Article article, User author, String content) {
+        return new ArticleComment(article, null, author, content);
+    }
+
+    /** A reply under {@code to}'s comment (under {@code to} itself, or under its parent when {@code to} is a reply). */
+    public static ArticleComment replyTo(ArticleComment to, User author, String content) {
+        return new ArticleComment(to.article, to.parent == null ? to : to.parent, author, content);
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = updatedAt = Instant.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public void edit(String content) {
+        this.content = content;
+    }
+
+    /** Deleted while replies hang under it: the row stays, its text does not. */
+    public void markDeleted() {
+        this.deleted = true;
+        this.content = "";
+    }
+
+    public boolean isWrittenBy(Long userId) {
+        return author != null && author.getId().equals(userId);
+    }
+
+    public Long getId() { return id; }
+    public Article getArticle() { return article; }
+    public ArticleComment getParent() { return parent; }
+    /** The comment this one replies to, or {@code null} for a comment on the post (reads no row). */
+    public Long getParentId() { return parent == null ? null : parent.getId(); }
+    public User getAuthor() { return author; }
+    public Long getAuthorId() { return author == null ? null : author.getId(); }
+    public String getContent() { return content; }
+    public boolean isDeleted() { return Boolean.TRUE.equals(deleted); }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+}

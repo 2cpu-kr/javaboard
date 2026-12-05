@@ -1,0 +1,107 @@
+package com.javaboard.service.board;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.board.ArticleComment;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.member.User;
+import com.javaboard.dto.board.BoardPermissions;
+import com.javaboard.dto.board.CommentForm;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleCommentRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.service.audit.AuditRecorder;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Writing comments: new comments and replies (COMMENT permission), edits (author only) and deletions (author or a
+ * board manager). A comment deleted while it has replies stays as a deleted row; otherwise it is removed, and so is
+ * a deleted comment whose last reply goes. Every change is audited in the same transaction with the member as actor.
+ */
+@Service
+public class CommentService {
+
+    private final ArticleCommentRepository comments;
+    private final CommentQueryService query;
+    private final ArticleQueryService articles;
+    private final UserRepository users;
+    private final AuditRecorder auditRecorder;
+
+    public CommentService(ArticleCommentRepository comments, CommentQueryService query, ArticleQueryService articles,
+                          UserRepository users, AuditRecorder auditRecorder) {
+        this.comments = comments;
+        this.query = query;
+        this.articles = articles;
+        this.users = users;
+        this.auditRecorder = auditRecorder;
+    }
+
+    /** A comment on the post, or a reply when the form names a comment. Returns the new comment's id. */
+    @Transactional
+    public Long write(Board board, Long articleId, Long authorId, CommentForm form, BoardPermissions permissions) {
+        BoardAccess.require(permissions.comment(), "이 게시판에 댓글을 쓸 권한이 없습니다.");
+        var article = articles.find(board, articleId);
+        var author = member(authorId);
+        ArticleComment comment;
+        if (form.getParentId() == null) {
+            comment = ArticleComment.on(article, author, form.getContent());
+        } else {
+            var to = query.find(articleId, form.getParentId());
+            if (to.isDeleted()) {
+                throw new BusinessException(HttpStatus.CONFLICT, "삭제된 댓글에는 답글을 달 수 없습니다.");
+            }
+            comment = ArticleComment.replyTo(to, author, form.getContent());
+        }
+        comment = comments.save(comment);
+        auditRecorder.recordContentAction(AuditAction.COMMENT_CREATE, author, comment.getId(), detail(board, articleId)
+                + (comment.getParentId() == null ? "" : ", parent=" + comment.getParentId()));
+        return comment.getId();
+    }
+
+    @Transactional
+    public void edit(Board board, Long articleId, Long commentId, Long editorId, CommentForm form) {
+        articles.find(board, articleId);
+        var comment = live(articleId, commentId);
+        BoardAccess.require(comment.isWrittenBy(editorId), "직접 쓴 댓글만 수정할 수 있습니다.");
+        comment.edit(form.getContent());
+        auditRecorder.recordContentAction(AuditAction.COMMENT_UPDATE, member(editorId), commentId, detail(board, articleId));
+    }
+
+    @Transactional
+    public void delete(Board board, Long articleId, Long commentId, Long memberId, BoardPermissions permissions) {
+        articles.find(board, articleId);
+        var comment = live(articleId, commentId);
+        boolean own = comment.isWrittenBy(memberId);
+        BoardAccess.require(own || permissions.manage(), "직접 쓴 댓글만 삭제할 수 있습니다.");
+        boolean kept = comments.existsByParent_Id(commentId);
+        if (kept) {
+            comment.markDeleted();
+        } else {
+            var parent = comment.getParent();
+            comments.delete(comment);
+            comments.flush();
+            if (parent != null && parent.isDeleted() && !comments.existsByParent_Id(parent.getId())) {
+                comments.delete(parent);
+            }
+        }
+        auditRecorder.recordContentAction(AuditAction.COMMENT_DELETE, member(memberId), commentId, detail(board, articleId)
+                + (kept ? ", kept=replies" : "") + (own ? "" : ", moderated=true"));
+    }
+
+    private ArticleComment live(Long articleId, Long commentId) {
+        var comment = query.find(articleId, commentId);
+        if (comment.isDeleted()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");
+        }
+        return comment;
+    }
+
+    private User member(Long id) {
+        return users.findById(id).orElseThrow(() -> new BusinessException(HttpStatus.FORBIDDEN, "회원만 댓글을 쓸 수 있습니다."));
+    }
+
+    private static String detail(Board board, Long articleId) {
+        return "board=" + board.getCode() + ", article=" + articleId;
+    }
+}

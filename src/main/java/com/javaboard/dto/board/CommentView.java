@@ -1,0 +1,16 @@
+package com.javaboard.dto.board;
+
+/**
+ * One comment under a post, in display order.
+ *
+ * @param reply     a reply to the comment above it (indented)
+ * @param deleted   deleted while it has replies: shown as "삭제된 댓글입니다." without author or text
+ * @param writtenAt short time ({@code HH:mm} today, older dates otherwise)
+ * @param edited    changed after it was written
+ * @param mine      written by the viewer (who may edit it)
+ * @param canReply  the viewer may reply to it
+ * @param canDelete the viewer may delete it (its author or a board manager)
+ */
+public record CommentView(Long id, boolean reply, boolean deleted, String author, String writtenAt, boolean edited,
+                          String content, boolean mine, boolean canReply, boolean canDelete) {
+}

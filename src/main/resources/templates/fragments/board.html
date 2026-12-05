@@ -12,12 +12,14 @@
        th:classappend="${tab.code == current} ? 'bg-indigo-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50'">게시판</a>
 </nav>
 
-<!--/* A post's title in a list (ArticleRow): indented by reply level with a "답글" mark, then "N" for a fresh post. */-->
+<!--/* A post's title in a list (ArticleRow): indented by reply level with a "답글" mark, then its comment count and "N" for a fresh post. */-->
 <span th:fragment="title(row)" class="inline-flex min-w-0 items-baseline gap-1">
     <span th:each="level : ${#numbers.sequence(1, row.depth > 0 ? row.depth : 1)}" th:if="${row.depth > 0}"
           class="inline-block w-3 shrink-0" aria-hidden="true"></span>
     <span th:if="${row.depth > 0}" class="reply-mark shrink-0 rounded bg-slate-100 px-1 text-[0.65rem] font-semibold text-slate-500">답글</span>
     <span class="truncate" th:text="${row.title}">제목</span>
+    <span th:if="${row.comments > 0}" class="comment-mark shrink-0 text-xs font-semibold text-indigo-600"
+          th:title="|댓글 ${row.comments}개|" th:text="|[${row.comments}]|">[1]</span>
     <span th:if="${row.fresh}" class="fresh-mark shrink-0 rounded bg-rose-500 px-1 text-[0.6rem] font-bold leading-4 text-white" title="새 글">N</span>
 </span>
 
@@ -63,5 +65,20 @@
     <a th:if="${nav.hasNext()}" th:href="${base + search.link(nav.current + 1)}" rel="next"
        class="inline-flex h-10 items-center rounded-lg px-3 text-slate-600 hover:bg-slate-100">다음</a>
 </nav>
+
+<!--/* A comment form posting to action (new comment, reply with parentId, or edit): one text box and its button.
+       folded keeps it closed until its "답글"/"수정" button opens it (site-ui/board.js). */-->
+<form th:fragment="commentForm(formId, action, parentId, content, submit, folded)" th:id="${formId}" th:action="${action}"
+      method="post" th:hidden="${folded}" class="comment-form mt-2">
+    <input th:if="${parentId != null}" type="hidden" name="parentId" th:value="${parentId}">
+    <label th:for="${formId + '-content'}" class="sr-only">댓글 내용</label>
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-stretch">
+        <textarea th:id="${formId + '-content'}" name="content" rows="3" required maxlength="2000" th:text="${content}"
+                  placeholder="댓글을 입력하세요"
+                  class="block w-full flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-base leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"></textarea>
+        <button type="submit" th:text="${submit}"
+                class="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500">등록</button>
+    </div>
+</form>
 </body>
 </html>

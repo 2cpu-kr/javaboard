@@ -7,6 +7,7 @@ import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.BoardAccess;
+import com.javaboard.service.board.CommentQueryService;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,7 +20,7 @@ import java.util.LinkedHashSet;
 
 /**
  * A board's list ({@code /boards/<code>}, with paging and search) and its posts ({@code /boards/<code>/<id>}), open
- * to whoever may READ the board. A post's views are counted once per session.
+ * to whoever may READ the board, with its comments. A post's views are counted once per session.
  */
 @SitePage
 public class BoardReadController {
@@ -30,11 +31,14 @@ public class BoardReadController {
     private final BoardAccess access;
     private final ArticleQueryService articles;
     private final ArticleService articleService;
+    private final CommentQueryService comments;
 
-    public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService) {
+    public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
+                               CommentQueryService comments) {
         this.access = access;
         this.articles = articles;
         this.articleService = articleService;
+        this.comments = comments;
     }
 
     @GetMapping("/boards/{code}")
@@ -66,7 +70,10 @@ public class BoardReadController {
         }
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);
-        model.addAttribute("article", articles.view(board, id, BoardPages.memberId(principal), permissions));
+        var viewerId = BoardPages.memberId(principal);
+        model.addAttribute("article", articles.view(board, id, viewerId, permissions));
+        model.addAttribute("comments", comments.of(board, id, viewerId, permissions));
+        model.addAttribute("visitor", BoardPages.isVisitor(authentication));
         model.addAttribute("search", new ArticleSearch(field, q));
         model.addAttribute("page", Math.max(page, 1));
         model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
