@@ -15,7 +15,7 @@ import java.lang.annotation.Target;
  */
 @Constraint(validatedBy = PlainTextValidator.class)
 @Documented
-@Target({ElementType.FIELD, ElementType.METHOD, ElementType.PARAMETER})
+@Target({ElementType.FIELD, ElementType.METHOD, ElementType.PARAMETER, ElementType.TYPE_USE})
 @Retention(RetentionPolicy.RUNTIME)
 public @interface PlainText {
 

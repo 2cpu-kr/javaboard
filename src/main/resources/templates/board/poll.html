@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/default :: layout(~{::title}, ~{}, ~{::main})}">
+<head>
+    <title th:text="(${editing} ? '투표 수정' : '투표 만들기') + ' - ' + ${board.name} + ' | Javaboard'">투표 만들기 | Javaboard</title>
+</head>
+<body>
+<!--/* The poll form of a post, for its author: title, period (service time zone; an empty start means now), options
+       (empty boxes are left out), one or several choices, and when the results show. Once members voted (locked) only
+       the end can change and the rest is shown as it is. */-->
+<main id="content" th:with="postUrl=@{/boards/{code}/{id}(code=${board.code},id=${articleId})},
+        action=${editing} ? @{/boards/{code}/{id}/poll/edit(code=${board.code},id=${articleId})}
+            : @{/boards/{code}/{id}/poll/new(code=${board.code},id=${articleId})}">
+    <section class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="form-title">
+        <header class="border-b border-slate-200 px-4 py-4 sm:px-6">
+            <a th:href="${postUrl}" class="text-xs font-medium text-indigo-600 hover:underline">글로 돌아가기</a>
+            <h1 id="form-title" class="mt-1 text-xl font-bold text-slate-900" th:text="${editing} ? '투표 수정' : '투표 만들기'">투표 만들기</h1>
+            <p th:if="${locked}" class="poll-locked mt-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                참여한 회원이 있어 마감 일시만 바꿀 수 있습니다.</p>
+        </header>
+        <form th:action="${action}" th:object="${form}" method="post" novalidate class="space-y-5 px-4 py-5 sm:px-6">
+            <p th:replace="~{fragments/form :: requiredNote}"></p>
+            <div th:replace="~{fragments/form :: globalErrors}"></div>
+
+            <th:block th:if="${locked}">
+                <dl class="poll-summary space-y-2 rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                    <div><dt class="inline font-medium">제목:</dt> <dd class="inline" th:text="*{title}">제목</dd></div>
+                    <div><dt class="inline font-medium">시작:</dt> <dd class="inline" th:text="${#strings.replace(form.startsAt, 'T', ' ')}">시작</dd></div>
+                    <div><dt class="inline font-medium">항목:</dt>
+                        <dd><ol class="ml-5 list-decimal"><li th:each="option : ${form.filledOptions()}" th:text="${option}">항목</li></ol></dd></div>
+                    <div><dt class="inline font-medium">투표 방법:</dt>
+                        <dd class="inline" th:text="*{multiple} ? '최대 ' + *{maxChoices} + '개 선택' : '1개 선택'">1개 선택</dd></div>
+                    <div><dt class="inline font-medium">결과 공개:</dt> <dd class="inline" th:text="*{resultVisibility.label()}">투표 참여 후 공개</dd></div>
+                </dl>
+            </th:block>
+
+            <th:block th:unless="${locked}">
+                <div th:replace="~{fragments/form :: field('title', '투표 제목', 'text', 'off', true, null)}"></div>
+                <div th:replace="~{fragments/form :: field('startsAt', '시작 일시', 'datetime-local', 'off', false, '비우면 지금부터 시작합니다.')}"></div>
+            </th:block>
+            <div th:replace="~{fragments/form :: field('endsAt', '마감 일시', 'datetime-local', 'off', true, '투표 기간은 최대 1년입니다. 마감 후에는 수정할 수 없습니다.')}"></div>
+
+            <th:block th:unless="${locked}">
+                <fieldset class="space-y-2" th:with="hasError=${#fields.hasErrors('options*')}">
+                    <legend class="text-sm font-medium text-slate-700">투표 항목<span th:replace="~{fragments/form :: requiredMark}"></span>
+                        <span class="ml-1 text-xs font-normal text-slate-500" th:text="|2~${maxOptions}개, 빈 칸은 빠집니다.|">2~10개</span></legend>
+                    <input th:each="option, row : ${form.optionBoxes()}" type="text" name="options" th:value="${option}"
+                           th:attr="aria-label=|항목 ${row.count}|" maxlength="100" autocomplete="off"
+                           class="poll-option-input block w-full rounded-lg border px-3 py-2.5 text-base text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                           th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+                    <ul th:if="${hasError}" id="options-error" class="space-y-0.5 text-sm text-rose-700">
+                        <li th:each="message : ${#fields.errors('options*')}" th:text="${message}">오류</li>
+                    </ul>
+                </fieldset>
+
+                <fieldset class="space-y-2" th:with="hasError=${#fields.hasErrors('maxChoices')}">
+                    <legend class="text-sm font-medium text-slate-700">투표 방법</legend>
+                    <label class="flex min-h-11 items-center gap-3 text-sm text-slate-700">
+                        <input type="radio" th:field="*{multiple}" value="false" class="h-5 w-5 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        1개만 선택
+                    </label>
+                    <label class="flex min-h-11 flex-wrap items-center gap-3 text-sm text-slate-700">
+                        <input type="radio" th:field="*{multiple}" value="true" class="h-5 w-5 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        여러 개 선택, 최대
+                        <input type="number" th:field="*{maxChoices}" min="2" th:max="${maxOptions}" aria-label="최대 선택 개수"
+                               class="w-20 rounded-lg border px-2 py-2 text-base text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                               th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+                        개
+                    </label>
+                    <ul th:if="${hasError}" class="space-y-0.5 text-sm text-rose-700">
+                        <li th:each="message : ${#fields.errors('maxChoices')}" th:text="${message}">오류</li>
+                    </ul>
+                </fieldset>
+
+                <fieldset class="space-y-2">
+                    <legend class="text-sm font-medium text-slate-700">결과 공개<span th:replace="~{fragments/form :: requiredMark}"></span></legend>
+                    <label th:each="visibility : ${visibilities}" class="flex items-start gap-3 text-sm text-slate-700">
+                        <input type="radio" th:field="*{resultVisibility}" th:value="${visibility}" class="mt-0.5 h-5 w-5 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <span><span class="font-medium" th:text="${visibility.label()}">즉시 공개</span>
+                            <span class="block text-xs text-slate-500" th:text="${visibility.description()}">설명</span></span>
+                    </label>
+                </fieldset>
+                <p class="text-xs text-slate-500">투표는 무기명입니다. 누가 어떤 항목을 골랐는지는 아무에게도 보이지 않고, 한 번 투표하면 바꿀 수 없습니다.
+                    참여한 회원이 생기면 마감 일시만 바꿀 수 있습니다.</p>
+            </th:block>
+
+            <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+                <a th:href="${postUrl + '#poll'}" class="rounded-lg border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</a>
+                <button type="submit" class="rounded-lg bg-indigo-600 px-6 py-3 text-sm font-bold text-white hover:bg-indigo-500"
+                        th:text="${editing} ? '수정하기' : '만들기'">만들기</button>
+            </div>
+        </form>
+    </section>
+</main>
+</body>
+</html>

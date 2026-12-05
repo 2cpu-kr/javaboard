@@ -47,7 +47,9 @@ public record BoardRequest(
         @Schema(description = "목록에 추천·비추천 수 표시(쓰는 것만). 없으면 false.", example = "true")
         Boolean showVotesInList,
         @Schema(description = "글·댓글 신고 사용. 없으면 false.", example = "true")
-        Boolean useReport
+        Boolean useReport,
+        @Schema(description = "글에 투표 만들기 허용. 없으면 false.", example = "false")
+        Boolean usePoll
 ) {
     public BoardRequest {
         code = Codes.normalize(code);
@@ -58,10 +60,11 @@ public record BoardRequest(
         useDisrecommend = Boolean.TRUE.equals(useDisrecommend);
         showVotesInList = Boolean.TRUE.equals(showVotesInList);
         useReport = Boolean.TRUE.equals(useReport);
+        usePoll = Boolean.TRUE.equals(usePoll);
     }
 
     public BoardSettings settings() {
         return new BoardSettings(name, description, pageRows, deletedCommentDisplay, sortOrder, active,
-                new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport);
+                new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll);
     }
 }

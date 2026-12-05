@@ -109,6 +109,9 @@ class PostgresFlywayMigrationTest {
                 .as("V8 allows REPLY and COMMENT").contains("REPLY", "COMMENT");
         assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
                 + "and table_name like 'board%' and table_name not like '%audit_logs'", String.class, SCHEMA)).as("V8, V17").containsExactlyInAnyOrder("board_groups", "boards", "board_reports");
+        assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
+                + "and table_name like 'poll%'", String.class, SCHEMA)).as("V20")
+                .containsExactlyInAnyOrder("polls", "poll_options", "poll_votes", "poll_vote_options");
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'articles'",
                 String.class, SCHEMA)).as("V9").contains("idx_articles_list", "idx_articles_notice", "idx_articles_author",
                 "idx_articles_recent");

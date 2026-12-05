@@ -1,0 +1,125 @@
+package com.javaboard.domain.poll;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A post's poll (V20 {@code polls}), at most one per post. Members vote from {@code startsAt} until {@code endsAt}.
+ * What may change depends on its state ({@code PollService}): everything until the first vote, then only the end,
+ * nothing after it ended.
+ */
+@Entity
+@Table(name = "polls")
+public class Poll {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "article_id", nullable = false, updatable = false)
+    private Long articleId;
+
+    @Column(nullable = false, length = 100)
+    private String title;
+
+    @Column(name = "starts_at", nullable = false)
+    private Instant startsAt;
+
+    @Column(name = "ends_at", nullable = false)
+    private Instant endsAt;
+
+    @Column(name = "max_choices", nullable = false)
+    private Integer maxChoices;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "result_visibility", nullable = false, length = 20)
+    private PollResultVisibility resultVisibility;
+
+    @OneToMany(mappedBy = "poll", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("position")
+    private List<PollOption> options = new ArrayList<>();
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected Poll() {
+    }
+
+    public Poll(Long articleId, PollSettings settings) {
+        this.articleId = articleId;
+        change(settings);
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        createdAt = updatedAt = Instant.now();
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    /** Everything but the options, which {@link #replaceOptions} sets. */
+    public void change(PollSettings settings) {
+        this.title = settings.title();
+        this.startsAt = settings.startsAt();
+        this.endsAt = settings.endsAt();
+        this.maxChoices = settings.maxChoices();
+        this.resultVisibility = settings.resultVisibility();
+    }
+
+    /** Drops every option; the caller flushes before {@link #addOptions}, so new positions do not clash. */
+    public void clearOptions() {
+        options.clear();
+    }
+
+    public void addOptions(List<String> labels) {
+        for (var label : labels) {
+            options.add(new PollOption(this, options.size(), label));
+        }
+    }
+
+    public void moveEnd(Instant endsAt) {
+        this.endsAt = endsAt;
+    }
+
+    public boolean hasStarted(Instant now) {
+        return !now.isBefore(startsAt);
+    }
+
+    public boolean isClosed(Instant now) {
+        return !now.isBefore(endsAt);
+    }
+
+    public boolean isOpen(Instant now) {
+        return hasStarted(now) && !isClosed(now);
+    }
+
+    public Long getId() { return id; }
+    public Long getArticleId() { return articleId; }
+    public String getTitle() { return title; }
+    public Instant getStartsAt() { return startsAt; }
+    public Instant getEndsAt() { return endsAt; }
+    public int getMaxChoices() { return maxChoices; }
+    public PollResultVisibility getResultVisibility() { return resultVisibility; }
+    public List<PollOption> getOptions() { return options; }
+}

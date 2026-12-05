@@ -12,5 +12,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record BoardAdminView(Long id, Long groupId, String groupName, String code, String name, String description,
                              int pageRows, DeletedCommentDisplay deletedCommentDisplay, int sortOrder, boolean active,
                              boolean useRecommend, boolean useDisrecommend, boolean showVotesInList, boolean useReport,
+                             boolean usePoll,
                              boolean ownRules, String createdAt) {
 }

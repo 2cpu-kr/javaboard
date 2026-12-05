@@ -7,14 +7,15 @@ import com.javaboard.domain.board.BoardVoting;
  * What a board's pages show about the board itself.
  *
  * @param reports members may report its posts and comments
+ * @param polls   authors may add a poll to their posts
  */
 public record BoardSummary(Long id, String code, String name, String description, Long groupId, String groupName,
-                           BoardVoting voting, boolean reports) {
+                           BoardVoting voting, boolean reports, boolean polls) {
 
     /** Needs the board's group loaded. */
     public static BoardSummary of(Board board) {
         return new BoardSummary(board.getId(), board.getCode(), board.getName(), board.getDescription(),
                 board.getGroup().getId(), board.getGroup().getName(), board.getVoting(),
-                board.isReportable());
+                board.isReportable(), board.allowsPolls());
     }
 }

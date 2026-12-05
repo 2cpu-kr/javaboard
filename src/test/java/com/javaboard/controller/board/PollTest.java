@@ -1,0 +1,271 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.BoardVoting;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Polls on posts: the author makes one per post on boards that allow them; members vote once (one option or up to the
+ * set number), anonymously; results show as the author chose; once members voted only the end changes, nothing after
+ * it ended. Usernames start with "poll-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class PollTest extends BoardWebTest {
+
+    private static final DateTimeFormatter INPUT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+    private static final ZoneId SERVICE_ZONE = ZoneId.of("Asia/Seoul");
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    private Board polls;
+    private Board plain;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("poll-writer", "투표만든이", "poll-voter", "투표한이", "poll-other", "또투표한이", "poll-leaver", "떠날투표인"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("poll-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        var group = openGroup("poll_group", "투표 그룹");
+        polls = boardRepository.save(new Board(group, "poll_on",
+                new BoardSettings("poll_on", null, 5, DeletedCommentDisplay.SHOW_TEXT, 0, true, BoardVoting.OFF, false, true)));
+        plain = board(group, "poll_off", "투표 없음", true);
+    }
+
+    private static String post(Board board, long id) {
+        return "/boards/" + board.getCode() + "/" + id;
+    }
+
+    private static String input(Instant time) {
+        return LocalDateTime.ofInstant(time, SERVICE_ZONE).format(INPUT);
+    }
+
+    private static Map<String, Object> poll(String title, List<String> options, int maxChoices, String visibility) {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("title", title);
+        fields.put("startsAt", "");
+        fields.put("endsAt", input(Instant.now().plus(Duration.ofDays(1))));
+        fields.put("options", options);
+        fields.put("multiple", maxChoices > 1);
+        fields.put("maxChoices", maxChoices > 1 ? String.valueOf(maxChoices) : "");
+        fields.put("resultVisibility", visibility);
+        return fields;
+    }
+
+    private HttpResponse<String> create(HttpClient client, Board board, long article, Map<String, Object> fields) throws Exception {
+        return submitForm(client, post(board, article) + "/poll/new", post(board, article) + "/poll/new", fields);
+    }
+
+    /** A post by poll-writer with a poll; returns the post id. */
+    private long postWithPoll(String title, List<String> options, int maxChoices, String visibility) throws Exception {
+        var writer = member("poll-writer");
+        long article = write(writer, polls, title, "본문");
+        assertThat(location(create(writer, polls, article, poll(title, options, maxChoices, visibility))))
+                .endsWith(post(polls, article) + "#poll");
+        return article;
+    }
+
+    private HttpResponse<String> vote(HttpClient client, long article, List<String> optionIds) throws Exception {
+        return submitForm(client, post(polls, article), post(polls, article) + "/poll/vote", Map.of("option", optionIds));
+    }
+
+    private List<String> optionIds(long article) {
+        return jdbcTemplate.queryForList("SELECT o.id FROM poll_options o JOIN polls p ON p.id = o.poll_id "
+                + "WHERE p.article_id = ? ORDER BY o.position", Long.class, article).stream().map(String::valueOf).toList();
+    }
+
+    private int votes(long article) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM poll_votes v JOIN polls p ON p.id = v.poll_id "
+                + "WHERE p.article_id = ?", Integer.class, article);
+    }
+
+    private void endPoll(long article) {
+        jdbcTemplate.update("UPDATE polls SET ends_at = ? WHERE article_id = ?",
+                Timestamp.from(Instant.now().minusSeconds(60)), article);
+    }
+
+    @Test
+    void theAuthorMakesAPollAndEachMemberVotesOnce() throws Exception {
+        var writer = member("poll-writer");
+        long article = write(writer, polls, "점심 메뉴", "골라 주세요");
+        assertThat(page(writer, post(polls, article))).contains("투표 만들기");
+        assertThat(page(member("poll-voter"), post(polls, article))).doesNotContain("poll-new-link");
+
+        var made = create(writer, polls, article, poll("오늘 점심", List.of("김밥", "라면", " ", "우동"), 1, "ALWAYS"));
+        assertThat(location(made)).endsWith(post(polls, article) + "#poll");
+        assertThat(page(writer, location(made))).contains("투표를 만들었습니다.", "오늘 점심", "진행 중", "1개 선택")
+                .doesNotContain("poll-new-link");
+        var options = optionIds(article);
+        assertThat(options).hasSize(3);  // the empty box is left out
+
+        var voter = member("poll-voter");
+        assertThat(page(voter, post(polls, article))).contains("poll-vote", "type=\"radio\"", "투표하기");
+        var voted = page(voter, location(vote(voter, article, List.of(options.get(1)))));
+        assertThat(voted).contains("투표했습니다.", "1표 (100%)", "내 선택", "투표에 참여했습니다.").doesNotContain("투표하기");
+        assertThat(page(voter, location(vote(voter, article, List.of(options.get(0)))))).contains("이미 투표했습니다.");
+        assertThat(votes(article)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM poll_vote_options vo JOIN poll_votes v ON v.id = vo.vote_id "
+                + "JOIN polls p ON p.id = v.poll_id WHERE p.article_id = ?", Integer.class, article)).isEqualTo(1);
+
+        // Anonymous: the counts show, never who chose what.
+        assertThat(page(browser(), post(polls, article))).contains("1표 (100%)", "로그인</a>하면 투표할 수 있습니다.")
+                .doesNotContain("투표한이");
+    }
+
+    @Test
+    void severalChoicesAreLimitedToTheSetNumberOfOptionsInThePoll() throws Exception {
+        long article = postWithPoll("여러 개", List.of("가", "나", "다"), 2, "ALWAYS");
+        var options = optionIds(article);
+        var voter = member("poll-voter");
+        assertThat(page(voter, post(polls, article))).contains("type=\"checkbox\"", "최대 2개 선택");
+        assertThat(page(voter, location(vote(voter, article, options)))).contains("최대 2개까지 선택할 수 있습니다.");
+        assertThat(page(voter, location(vote(voter, article, List.of("999999"))))).contains("이 투표에 없는 항목입니다.");
+        assertThat(page(voter, location(vote(voter, article, List.of()))) ).contains("투표할 항목을 선택하세요.");
+        assertThat(votes(article)).isZero();
+
+        assertThat(page(voter, location(vote(voter, article, options.subList(0, 2))))).contains("투표했습니다.", "1표 (100%)");
+        vote(member("poll-other"), article, List.of(options.get(0)));
+        assertThat(page(voter, post(polls, article))).contains("2표 (100%)", "1표 (50%)", "0표 (0%)", "2명");
+    }
+
+    @Test
+    void resultsShowAfterVotingOrClosingAsTheAuthorChose() throws Exception {
+        long afterVote = postWithPoll("참여 후 공개", List.of("예", "아니오"), 1, "AFTER_VOTE");
+        var voter = member("poll-voter");
+        assertThat(page(browser(), post(polls, afterVote))).contains("결과는 투표한 뒤에 볼 수 있습니다.").doesNotContain("poll-count");
+        assertThat(page(voter, location(vote(voter, afterVote, List.of(optionIds(afterVote).get(0)))))).contains("1표 (100%)");
+        assertThat(page(member("poll-other"), post(polls, afterVote))).doesNotContain("poll-count");
+        endPoll(afterVote);
+        assertThat(page(browser(), post(polls, afterVote))).contains("마감", "1표 (100%)");
+
+        long afterClose = postWithPoll("마감 후 공개", List.of("예", "아니오"), 1, "AFTER_CLOSE");
+        var counted = page(voter, location(vote(voter, afterClose, List.of(optionIds(afterClose).get(1)))));
+        assertThat(counted).contains("투표했습니다.", "결과는 마감 후에 공개됩니다.", "내 선택").doesNotContain("poll-count");
+        endPoll(afterClose);
+        assertThat(page(browser(), post(polls, afterClose))).contains("1표 (100%)");
+        var other = member("poll-other");
+        assertThat(page(other, location(vote(other, afterClose, List.of(optionIds(afterClose).get(0)))))).contains("마감된 투표입니다.");
+    }
+
+    @Test
+    void untilTheFirstVoteEverythingChangesThenOnlyTheEndAndNothingAfterItEnded() throws Exception {
+        long article = postWithPoll("고칠 투표", List.of("하나", "둘"), 1, "ALWAYS");
+        var writer = member("poll-writer");
+        var edit = post(polls, article) + "/poll/edit";
+        assertThat(location(submitForm(writer, edit, edit, poll("고친 투표", List.of("하나", "둘", "셋"), 2, "AFTER_CLOSE"))))
+                .endsWith("#poll");
+        assertThat(optionIds(article)).hasSize(3);
+        assertThat(jdbcTemplate.queryForMap("SELECT title, max_choices, result_visibility FROM polls WHERE article_id = ?", article))
+                .containsEntry("TITLE", "고친 투표").containsEntry("MAX_CHOICES", 2).containsEntry("RESULT_VISIBILITY", "AFTER_CLOSE");
+
+        vote(member("poll-voter"), article, List.of(optionIds(article).get(0)));
+        assertThat(page(writer, post(polls, article))).contains("마감 일시 변경", "지금 마감").doesNotContain("poll-delete");
+        assertThat(page(writer, edit)).contains("참여한 회원이 있어 마감 일시만 바꿀 수 있습니다.").doesNotContain("name=\"title\"");
+
+        var later = Instant.now().plus(Duration.ofDays(3));
+        var changed = poll("몰래 바꾼 제목", List.of("다른"), 1, "ALWAYS");
+        changed.put("endsAt", input(later));
+        assertThat(page(writer, location(submitForm(writer, edit, edit, changed)))).contains("투표 마감 일시를 바꿨습니다.");
+        assertThat(jdbcTemplate.queryForObject("SELECT title FROM polls WHERE article_id = ?", String.class, article)).isEqualTo("고친 투표");
+        assertThat(optionIds(article)).hasSize(3);
+
+        changed.put("endsAt", input(Instant.now().minus(Duration.ofHours(1))));
+        assertThat(submitForm(writer, edit, edit, changed).body()).contains("마감 일시는 지금 이후여야 합니다.");
+
+        var closed = submitForm(writer, post(polls, article), post(polls, article) + "/poll/close", Map.of());
+        assertThat(page(writer, location(closed))).contains("투표를 마감했습니다.", "마감").doesNotContain("마감 일시 변경");
+        assertThat(get(writer, edit).statusCode()).isEqualTo(409);
+        assertThat(get(writer, edit).body()).contains("마감된 투표는 수정할 수 없습니다.");
+    }
+
+    @Test
+    void pollsAreRefusedWhereTheBoardOrTheFormDoesNotAllowThem() throws Exception {
+        var writer = member("poll-writer");
+        long other = write(writer, plain, "투표 없는 게시판", "본문");
+        assertThat(page(writer, post(plain, other))).doesNotContain("투표 만들기");
+        assertThat(get(writer, post(plain, other) + "/poll/new").statusCode()).isEqualTo(400);
+
+        long article = write(writer, polls, "남의 글", "본문");
+        assertThat(get(member("poll-voter"), post(polls, article) + "/poll/new").statusCode()).isEqualTo(403);
+        assertThat(get(browser(), post(polls, article) + "/poll/new").statusCode()).isEqualTo(302);
+
+        assertThat(create(writer, polls, article, poll("항목 하나", List.of("혼자"), 1, "ALWAYS")).body())
+                .contains("투표 항목은 2~10개를 입력하세요.");
+        assertThat(create(writer, polls, article, poll("같은 항목", List.of("같음", "같음"), 1, "ALWAYS")).body())
+                .contains("같은 투표 항목을 두 번 넣을 수 없습니다.");
+        assertThat(create(writer, polls, article, poll("너무 많이", List.of("가", "나"), 3, "ALWAYS")).body())
+                .contains("여러 개 선택은 2개부터 항목 수(2개)까지 정할 수 있습니다.");
+        var backwards = poll("거꾸로", List.of("가", "나"), 1, "ALWAYS");
+        backwards.put("startsAt", input(Instant.now().plus(Duration.ofDays(2))));
+        assertThat(create(writer, polls, article, backwards).body()).contains("마감 일시는 시작 일시(비우면 지금) 이후여야 합니다.");
+        var tooLong = poll("너무 길게", List.of("가", "나"), 1, "ALWAYS");
+        tooLong.put("endsAt", input(Instant.now().plus(Duration.ofDays(400))));
+        assertThat(create(writer, polls, article, tooLong).body()).contains("투표 기간은 1년을 넘을 수 없습니다.");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM polls WHERE article_id = ?", Integer.class, article)).isZero();
+
+        var upcoming = poll("예약 투표", List.of("가", "나"), 1, "ALWAYS");
+        upcoming.put("startsAt", input(Instant.now().plus(Duration.ofDays(1))));
+        upcoming.put("endsAt", input(Instant.now().plus(Duration.ofDays(2))));
+        create(writer, polls, article, upcoming);
+        assertThat(page(writer, post(polls, article))).contains("시작 전", "에 시작합니다.");
+        assertThat(get(writer, post(polls, article) + "/poll/new").statusCode()).isEqualTo(409);
+        var voter = member("poll-voter");
+        assertThat(page(voter, post(polls, article))).doesNotContain("poll-vote\"");
+        assertThat(page(voter, location(vote(voter, article, List.of(optionIds(article).get(0)))))).contains("아직 시작하지 않은 투표입니다.");
+    }
+
+    @Test
+    void pollsWithVotesStayUntilTheirPostGoesAndAPurgedMembersVotesGo() throws Exception {
+        var writer = member("poll-writer");
+        long empty = postWithPoll("지울 투표", List.of("가", "나"), 1, "ALWAYS");
+        var deleted = submitForm(writer, post(polls, empty), post(polls, empty) + "/poll/delete", Map.of());
+        assertThat(page(writer, location(deleted))).contains("투표를 삭제했습니다.", "투표 만들기");
+
+        long article = postWithPoll("지울 수 없는 투표", List.of("가", "나"), 1, "ALWAYS");
+        vote(member("poll-leaver"), article, List.of(optionIds(article).get(0)));
+        vote(member("poll-other"), article, List.of(optionIds(article).get(1)));
+        assertThat(page(writer, location(submitForm(writer, post(polls, article), post(polls, article) + "/poll/delete", Map.of()))))
+                .contains("참여한 회원이 있는 투표는 삭제할 수 없습니다.");
+        var refused = submitForm(writer, post(polls, article), post(polls, article) + "/delete", Map.of());
+        assertThat(refused.statusCode()).isEqualTo(409);
+        assertThat(refused.body()).contains("다른 회원이 참여한 투표가 있는 글은 삭제할 수 없습니다.");
+
+        var leaver = userRepository.findByUsername("poll-leaver").orElseThrow();
+        leaver.setStatus(MemberStatus.WITHDRAWN);
+        userRepository.save(leaver);
+        assertThat(sendJson("DELETE", "/api/admin/withdrawn-members/" + leaver.getId(), "poll-admin", PASSWORD, "")
+                .statusCode()).isEqualTo(204);
+        assertThat(votes(article)).isEqualTo(1);
+        assertThat(page(writer, post(polls, article))).contains("1명");
+
+        // A post whose poll only its author voted on goes with the poll and its votes.
+        long own = postWithPoll("혼자 투표", List.of("가", "나"), 1, "ALWAYS");
+        vote(writer, own, List.of(optionIds(own).get(0)));
+        assertThat(location(submitForm(writer, post(polls, own), post(polls, own) + "/delete", Map.of()))).contains("?deleted");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM polls WHERE article_id = ?", Integer.class, own)).isZero();
+    }
+}

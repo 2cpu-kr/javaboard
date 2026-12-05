@@ -1,0 +1,61 @@
+게시글에 투표 기능 넣기. 관리자가 게시판 관리에서 투표기능 허용할지 여부를 선택 가능.
+
+1개의 게시글에 1개의 투표만 가능하고, 작성자는 투표 작성 기능으로, 제목 기간 투표항목 투표방법(1개만 선택, 여러개 선택 가능+선택 가능 갯수 지정)을 지정할 수 있습니다.
+
+중복 투표 방지를 위해서 투표는 회원 ID 기반 중복 투표 방지 (poll_votes 엔티티 유니크 제약조건)를 합니다.
+투표가 시작 되어서 투표에 참여한 사람이 있는 경우 투표의 제목 투표항목 투표방법은 수정할 수 없고, 투표 마감 기간만 수정이 가능. 투표 마감 후에는 수정할 수 없슴
+
+투표 결과도 작성자가 선택할 수 있으며
+'즉시 공개(투표 전에도 보기 가능)', '투표 참여 후 공개', '마감 후 공개' 등 게시판 성격에 맞는 옵션 제공
+
+더 좋은 제안이 있으면 알려주고
+
+(선택)
+- 투표 저장: 참여 1행 + 선택 항목 (권장) — poll_votes(투표·회원 UNIQUE = 회원당 한 번 참여) + poll_vote_options(참여·항목 PK). 여러 개 선택도 한 번에 제출하고 선택 개수는 서버에서 검사
+- 투표 변경: 바꿀 수 없음 (권장)
+- 공개 범위: 무기명 (권장) — 항목별 표 수·참여 인원만, 작성자·관리자에게도 누가 골랐는지 보이지 않음
+- 기간: 시작·마감 일시
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 여러 개 선택이 있으면 poll_votes에 (투표, 회원, 항목) 유니크를 걸어도 같은 회원이 나눠서 다시 투표해 개수를 넘길 수 있음 → 참여 1행(poll_votes, 투표+회원 UNIQUE) + 고른 항목(poll_vote_options)으로 나눔
+- 한 번 투표하면 바꿀 수 없게(결과를 보고 바꾸는 일 방지), 무기명(표 수만 공개)
+- 참여자가 있는 투표는 글쓴이가 지울 수 없고(마감만 가능), 다른 회원이 참여한 투표가 있는 글도 글쓴이가 지울 수 없음(기존 "다른 회원 댓글이 달린 글" 규칙과 같음). 게시판 관리자는 지울 수 있음
+- "지금 마감" 버튼(마감 일시를 지금으로), 마감 후에는 결과 공개 설정과 관계없이 누구나 결과를 봄
+
+## 변경 내용
+- V20 마이그레이션(`V20__Polls.sql`): `boards.use_poll`(기본 끔), `polls`(글당 1개 UNIQUE `article_id`, 제목 100자, 시작·마감, `max_choices`, `result_visibility` CHECK, 마감 > 시작 CHECK), `poll_options`(순서 UNIQUE), `poll_votes`(UNIQUE `poll_id`+`user_id`), `poll_vote_options`(PK 참여+항목). 표 수는 저장하지 않고 투표에서 셈(회원 완전 삭제·글 삭제 때 수를 맞출 필요 없음)
+- 관리자 게시판 관리: 등록·수정 대화상자에 "투표 사용", 목록 "추천 · 신고 · 투표" 칸. API `POST/PUT /api/admin/boards`에 선택 항목 `usePoll`(없으면 false). 끄면 새 투표만 막고 기존 투표는 그대로
+- 투표 만들기·수정(`/boards/{code}/{id}/poll/new`, `/poll/edit`, 화면 `board/poll.html`): 글쓴이만, 글 아래 "투표 만들기" 버튼. 제목, 시작 일시(비우면 지금), 마감 일시(기간 최대 1년), 항목 2~10개(빈 칸 제외, 같은 항목 불가, 100자, 금지어·제어 문자 검사), 1개만 선택 / 여러 개 + 최대 개수(2~항목 수), 결과 공개 3가지. 시각은 서비스 시간대로 입력(`datetime-local`)
+  - 참여자가 없으면 모두 수정, 참여자가 생기면 "마감 일시 변경"만(나머지는 읽기 전용으로 보여 주고 보낸 값은 무시), "지금 마감", 마감 후에는 수정 불가(409)
+- 글 화면 투표 패널(`fragments/poll :: panel`): 제목, 상태(시작 전·진행 중·마감), 기간·방법·결과 공개·참여 인원, 투표할 수 있으면 라디오/체크박스와 "투표하기", 아니면 항목별 "N표 (P%)"와 막대(`<progress>`, CSP 때문에 인라인 스타일 없음)·"내 선택" 표시, 결과를 볼 수 없으면 "결과는 투표한 뒤에 볼 수 있습니다."/"마감 후에 공개됩니다.", 비로그인은 "로그인하면 투표할 수 있습니다."
+- 투표(`POST /boards/{code}/{id}/poll/vote`): 읽기 권한이 있는 로그인 회원(글쓴이 포함)이 진행 중에 한 번. 시작 전·마감·이미 투표·없는 항목·개수 초과·선택 없음은 안내 문구, 두 번 빨리 눌러도 UNIQUE로 하나만
+- 삭제: 글쓴이는 참여자가 없을 때 "투표 삭제", 관리자(MANAGE)는 언제나. 글 삭제 때 투표·참여 기록도 삭제(게시판 모듈은 `ArticleDeletingEvent`만 발행, 투표 모듈이 거부·정리)
+- 회원 완전 삭제: `PollMemberCleaner`가 그 회원의 참여 기록 삭제
+- 감사 로그는 남기지 않음(투표 테이블이 기록)
+
+## 재사용한 공통 코드
+- `BoardAccess`(게시판 열기·권한·`require`), `ArticleQueryService.find`, `BoardPages`(`postPath`·`memberId`·`isVisitor`), `BoardSettings`·`BoardRequest`·`BoardSummary`·`adminDialogs.editor`(게시판 설정), `FormErrors`, `@PlainText`·`@NoBannedWords`, `fragments/form`(`field`·`requiredNote`·`requiredMark`·`globalErrors`), `form[data-confirm]`(site-ui/common.js), `DisplayTime`, `MemberDataCleaner`, `BusinessException`
+- 테스트: `BoardWebTest`, `WebIntegrationTest`(`submitForm`·`location`·`sendJson`)
+
+## 새로 분리한 공통 코드
+- `service/board/ArticleDeletingEvent`: 글 삭제 직전 이벤트(다른 모듈이 거부하거나 딸린 데이터 정리) — `ArticleService`에 의존성·분기를 더하지 않음
+- `DisplayTime.formatMinutes`·`toInput`·`fromInput`: `yyyy-MM-dd HH:mm` 표시와 `datetime-local` 입력칸 값 변환(서비스 시간대)
+- `@PlainText`·`@NoBannedWords`를 목록 항목에도 쓸 수 있게(`TYPE_USE`) — 투표 항목 `List<@PlainText @NoBannedWords String>`
+- `fragments/poll :: panel`, `PollResultVisibility.shows(마감, 투표함)`
+
+## 변경 파일
+- 새 파일: `db/migration/V20__Polls.sql`, `domain/poll/{Poll,PollOption,PollVote,PollSettings,PollResultVisibility}.java`, `repository/poll/{PollRepository,PollVoteRepository}.java`, `dto/poll/{PollForm,PollView,PollEditing}.java`, `service/poll/{PollService,PollVoteService,PollQueryService,PollMemberCleaner}.java`, `service/board/ArticleDeletingEvent.java`, `controller/board/PollController.java`, 템플릿 `board/poll.html`·`fragments/poll.html`, 테스트 `controller/board/PollTest.java`
+- 수정: `domain/board/{Board,BoardSettings}.java`, `dto/board/{BoardRequest,BoardAdminView,BoardSummary}.java`, `service/board/{BoardAdminService,ArticleService}.java`, `controller/board/BoardReadController.java`, `config/SecurityConfig.java`(투표 화면 GET 로그인 필요), `service/settings/DisplayTime.java`, `dto/common/PlainText.java`, `service/wordfilter/NoBannedWords.java`, 템플릿 `board/view.html`·`admin/boards.html`, `static/admin/boards-ui/boards.js`, CSS 빌드(`site.css`), 테스트 `FlywayMigrationTest`(V20)·`PostgresFlywayMigrationTest`(투표 테이블 4개)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 416개 중 392개 PASS, 24개 SKIP(opt-in), 실패 0
+  - 새 테스트(`PollTest` 6개): 글쓴이만 만들기·빈 칸 제외·회원 1번 투표·다시 투표 거부·무기명(이름 안 보임), 여러 개 선택 개수 제한·없는 항목·선택 없음·비율, 결과 공개(참여 후·마감 후, 마감 후 누구나), 참여 전 전체 수정 → 참여 후 마감 일시만(보낸 제목·항목 무시)·지난 마감 거부·지금 마감·마감 후 수정 409, 투표 안 쓰는 게시판 400·남의 글 403·비로그인 로그인 화면·이미 있음 409·항목 수·같은 항목·개수·기간 순서·1년 초과·시작 전 투표 거부, 참여자 없는 투표 삭제·참여자 있는 투표와 글 삭제 거부·회원 완전 삭제 시 참여 기록 삭제·자기만 투표한 글 삭제 시 투표 삭제
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 24개 PASS(투표 화면 전용 브라우저 테스트는 아직 없음)
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`): 3개 PASS(V20 포함)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(실제 PostgreSQL, V20 적용)에서 실제 브라우저 확인(날짜 입력칸, 휴대폰 화면, 결과 막대 색)과 투표 화면 브라우저 테스트 추가
+- 글 목록에 투표 표시, 마감 때 참여자·글쓴이 알림, 글쓰기 화면에서 바로 투표 만들기 필요 여부

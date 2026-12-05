@@ -7,6 +7,7 @@ import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.ArticleVoteService;
+import com.javaboard.service.poll.PollQueryService;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentQueryService;
 import com.javaboard.service.search.BoardSearchLogs;
@@ -37,10 +38,13 @@ public class BoardReadController {
     private final CommentQueryService comments;
     private final BoardSearchLogs searchLogs;
     private final ArticleVoteService votes;
+    private final PollQueryService polls;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
-                               CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes) {
+                               CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes,
+                               PollQueryService polls) {
         this.votes = votes;
+        this.polls = polls;
         this.access = access;
         this.articles = articles;
         this.articleService = articleService;
@@ -79,7 +83,9 @@ public class BoardReadController {
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);
         var viewerId = BoardPages.memberId(principal);
-        model.addAttribute("article", articles.view(board, id, viewerId, permissions));
+        var article = articles.view(board, id, viewerId, permissions);
+        model.addAttribute("article", article);
+        model.addAttribute("poll", polls.panel(id, viewerId, article.mine(), permissions));
         model.addAttribute("comments", comments.of(board, id, viewerId, permissions));
         model.addAttribute("votes", board.getVoting().any() ? votes.panel(board, id, viewerId) : null);
         model.addAttribute("visitor", BoardPages.isVisitor(authentication));

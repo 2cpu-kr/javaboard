@@ -4,6 +4,9 @@ import org.springframework.stereotype.Component;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.Optional;
 import java.time.format.DateTimeFormatter;
 
 /**
@@ -17,6 +20,9 @@ public class DisplayTime {
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter MONTH_DAY_FORMAT = DateTimeFormatter.ofPattern("MM-dd");
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter MINUTE_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    /** The value of an {@code <input type="datetime-local">}. */
+    private static final DateTimeFormatter INPUT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
 
     private final ServiceTimeZone timeZone;
 
@@ -32,6 +38,31 @@ public class DisplayTime {
     /** The day of the time in the service time zone, e.g. {@code 2026-12-04}, or {@code null} when there is none. */
     public String formatDate(Instant time) {
         return format(time, DATE_FORMAT);
+    }
+
+    /** {@code yyyy-MM-dd HH:mm} in the service time zone, or {@code null} when there is none. */
+    public String formatMinutes(Instant time) {
+        return format(time, MINUTE_FORMAT);
+    }
+
+    /** The time as an {@code <input type="datetime-local">} value in the service time zone; empty when there is none. */
+    public String toInput(Instant time) {
+        return time == null ? "" : format(time, INPUT_FORMAT);
+    }
+
+    /**
+     * A typed {@code <input type="datetime-local">} value ({@code yyyy-MM-ddTHH:mm}, seconds allowed) read in the
+     * service time zone; empty when blank or not a date and time.
+     */
+    public Optional<Instant> fromInput(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(LocalDateTime.parse(value.strip()).atZone(timeZone.zone()).toInstant());
+        } catch (DateTimeParseException e) {
+            return Optional.empty();
+        }
     }
 
     /**

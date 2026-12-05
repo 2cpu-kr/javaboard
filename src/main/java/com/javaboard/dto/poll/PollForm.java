@@ -1,0 +1,100 @@
+package com.javaboard.dto.poll;
+
+import com.javaboard.domain.poll.PollResultVisibility;
+import com.javaboard.dto.common.PlainText;
+import com.javaboard.service.wordfilter.NoBannedWords;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The poll form (make and edit). Times are {@code yyyy-MM-ddTHH:mm} in the service time zone (an
+ * {@code <input type="datetime-local">}); an empty start means now. Empty option boxes are left out. Once members
+ * voted only {@code endsAt} counts.
+ */
+public class PollForm {
+
+    public static final int MIN_OPTIONS = 2;
+    public static final int MAX_OPTIONS = 10;
+    /** Option boxes the form shows. */
+    public static final int OPTION_BOXES = MAX_OPTIONS;
+
+    @NotBlank(message = "투표 제목을 입력하세요.")
+    @Size(max = 100, message = "투표 제목은 100자 이하로 입력하세요.")
+    @PlainText(message = "투표 제목에 줄바꿈이나 제어 문자는 넣을 수 없습니다.")
+    @NoBannedWords
+    private String title;
+
+    private String startsAt;
+
+    private String endsAt;
+
+    private List<@Size(max = 100, message = "투표 항목은 100자 이하로 입력하세요.")
+            @PlainText(message = "투표 항목에 줄바꿈이나 제어 문자는 넣을 수 없습니다.") @NoBannedWords String> options = new ArrayList<>();
+
+    /** false: one option; true: up to {@link #maxChoices}. */
+    private boolean multiple;
+
+    private Integer maxChoices;
+
+    @NotNull(message = "결과 공개 방법을 선택하세요.")
+    private PollResultVisibility resultVisibility = PollResultVisibility.AFTER_VOTE;
+
+    public PollForm() {
+    }
+
+    public PollForm(String title, String startsAt, String endsAt, List<String> options, int maxChoices,
+                    PollResultVisibility resultVisibility) {
+        this.title = title;
+        this.startsAt = startsAt;
+        this.endsAt = endsAt;
+        setOptions(options);
+        this.multiple = maxChoices > 1;
+        this.maxChoices = maxChoices > 1 ? maxChoices : null;
+        this.resultVisibility = resultVisibility;
+    }
+
+    /** Takes every value but the end from {@code stored} (members voted, so only the end may change). */
+    public void keepAllButEnd(PollForm stored) {
+        title = stored.title;
+        startsAt = stored.startsAt;
+        setOptions(stored.options);
+        multiple = stored.multiple;
+        maxChoices = stored.maxChoices;
+        resultVisibility = stored.resultVisibility;
+    }
+
+    /** The typed options, without empty boxes, trimmed. */
+    public List<String> filledOptions() {
+        return options.stream().filter(option -> option != null && !option.isBlank()).map(String::strip).toList();
+    }
+
+    /** The options padded with empty boxes up to {@link #OPTION_BOXES}, for the form. */
+    public List<String> optionBoxes() {
+        var boxes = new ArrayList<>(options);
+        while (boxes.size() < OPTION_BOXES) {
+            boxes.add("");
+        }
+        return boxes;
+    }
+
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title == null ? null : title.strip(); }
+    public String getStartsAt() { return startsAt; }
+    public void setStartsAt(String startsAt) { this.startsAt = startsAt; }
+    public String getEndsAt() { return endsAt; }
+    public void setEndsAt(String endsAt) { this.endsAt = endsAt; }
+    public List<String> getOptions() { return options; }
+    public void setOptions(List<String> options) {
+        this.options = options == null ? new ArrayList<>() : new ArrayList<>(options.subList(0, Math.min(options.size(), OPTION_BOXES)));
+    }
+    public boolean isMultiple() { return multiple; }
+    public void setMultiple(boolean multiple) { this.multiple = multiple; }
+    public Integer getMaxChoices() { return maxChoices; }
+    public void setMaxChoices(Integer maxChoices) { this.maxChoices = maxChoices; }
+    public PollResultVisibility getResultVisibility() { return resultVisibility; }
+    public void setResultVisibility(PollResultVisibility resultVisibility) { this.resultVisibility = resultVisibility; }
+}

@@ -54,6 +54,9 @@ public class Board {
     @Column(name = "use_report", nullable = false)
     private Boolean useReport = false;
 
+    @Column(name = "use_poll", nullable = false)
+    private Boolean usePoll = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -91,6 +94,7 @@ public class Board {
         this.useDisrecommend = settings.voting().disrecommend();
         this.showVotesInList = settings.voting().showInList();
         this.useReport = settings.reports();
+        this.usePoll = settings.polls();
     }
 
     public Long getId() { return id; }
@@ -108,6 +112,8 @@ public class Board {
     }
     /** Members may report its posts and comments. */
     public boolean isReportable() { return Boolean.TRUE.equals(useReport); }
+    /** Authors may add a poll to their posts (existing polls stay when it is switched off). */
+    public boolean allowsPolls() { return Boolean.TRUE.equals(usePoll); }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

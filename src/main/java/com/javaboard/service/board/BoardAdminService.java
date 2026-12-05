@@ -103,7 +103,7 @@ public class BoardAdminService {
         return new BoardAdminView(board.getId(), group.getId(), group.getName(), board.getCode(), board.getName(),
                 board.getDescription(), board.getPageRows(), board.getDeletedCommentDisplay(), board.getSortOrder(),
                 board.isActive(), board.getVoting().recommend(), board.getVoting().disrecommend(),
-                board.getVoting().showInList(), board.isReportable(), withOwnRules.contains(String.valueOf(board.getId())),
+                board.getVoting().showInList(), board.isReportable(), board.allowsPolls(), withOwnRules.contains(String.valueOf(board.getId())),
                 displayTime.format(board.getCreatedAt()));
     }
 }
