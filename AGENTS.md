@@ -29,7 +29,7 @@
   - 계정: `service/member/AccountService`(users+user_profiles 생성(SNS 가입은 자동 아이디·비밀번호 없음), 아이디·이메일·닉네임 중복 확인, 이메일·닉네임·비밀번호 변경, 자동 아이디 1회 변경, 비밀번호 확인), 가입 그룹 소속은 `SignupGroups`
   - 로그인 화면 분리: 관리자 `/admin/login`·회원 `/login`은 `security/AccountKind`(화면 주소·로그아웃·감사 작업)와 `security/SignInForms`(폼 로그인·로그아웃·로그인 화면 이동 설정)로 두 보안 체인에 같은 방식으로 연결. 아이디·비밀번호 입력칸은 `fragments/form :: credentials`
   - SNS 로그인: 새 SNS는 `security/social`에 `ConfiguredSocialProvider` 구현 빈 + application.yml 설정 + `site.css`의 `.social-<id>` 색만 추가(관리자 사용 설정 `social.<id>.enabled`는 `SocialLoginSettings`가 자동 생성). 화면 버튼은 `fragments/social :: buttons(동사)`(로그인·회원가입 화면에만, 사이드바 카드에는 없음), 비밀번호 없이 로그인시키기는 `security/SessionSignIn`, 회원 쪽 처리는 `MemberSocialService`·`SocialLinkConfirmService`·`SocialAccountQueryService`
-  - 입력 규칙 애너테이션(공개·회원 폼): `@UsernameField`, `@NicknameField`, `@EmailField`(`dto/common`, 한국어 메시지 포함)
+  - 입력 규칙 애너테이션(공개·회원 폼): `@UsernameField`, `@NicknameField`, `@EmailField`(`dto/common`, 한국어 메시지 포함), 사람이 입력하는 글(제목·본문·댓글 등)의 제어 문자 거부는 `@PlainText`(`multiline = true`면 줄바꿈·탭 허용)
   - 가입 약관 동의: 가입 폼 DTO는 `dto/member/PolicyConsentForm`을 상속(이용약관·개인정보처리방침 `@AssertTrue`), 화면은 `fragments/form :: policyConsent`(각 문서 "보기" 팝업 포함) + 페이지 assets에 `site-ui/consent.js`("전체 동의", 팝업 열기·닫기), 저장은 `User.agreeToPolicies(Instant)`
   - 회원: 조회는 `MemberQueryService`, 관리자 변경은 `MemberAdminService`, 회원 본인(가입·정보 수정·탈퇴)은 `MemberSelfService`, 화면용 변환은 `MemberViews`, 회원 찾기는 `MemberLookup`
   - 관리자 화면 컨트롤러: `@AdminPage`(레이아웃 값·CSRF 쿠키 자동), 목록 화면은 `AdminListPage.show`, 관리자 메뉴 항목은 `admin/layout.html`에 `admin/nav :: item(키, 아이콘, ${active})` 한 줄(주소는 `/admin/<키>`, 이름은 `@AdminMenu` label, 모르는 키는 오류)
@@ -53,7 +53,7 @@
     - `notice.js`: `adminNotice.show`/`reloadWith`
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트
-  - `support/WebIntegrationTest`(폼 제출 `submitForm`, 게시판 테스트는 `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미), 회원 로그인 `loginMember`, 리다이렉트 위치 `location`, 최근 감사 행 `lastAudit` 포함), SNS 흐름은 `support/FakeSocialServer.shared()`(4개 SNS 흉내, `src/testFixtures`에 있어 개발 서버 `bootRunFakeSns`도 같이 사용), 브라우저 스크린샷은 `BrowserTestSupport.screenshot`, 가로 스크롤 없음 확인은 `expectNoSidewaysScroll`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)
+  - `support/WebIntegrationTest`(폼 제출 `submitForm`, CSRF 토큰 없이 보내기 `postForm`, 게시판 테스트는 `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미), 회원 로그인 `loginMember`, 리다이렉트 위치 `location`, 최근 감사 행 `lastAudit` 포함), SNS 흐름은 `support/FakeSocialServer.shared()`(4개 SNS 흉내, `src/testFixtures`에 있어 개발 서버 `bootRunFakeSns`도 같이 사용), 브라우저 스크린샷은 `BrowserTestSupport.screenshot`, 가로 스크롤 없음 확인은 `expectNoSidewaysScroll`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)
 
 ### 규칙
 1. 복사·붙여넣기 금지: 다른 파일의 코드 블록(대략 5줄 이상)을 그대로 옮겨 쓰지 않습니다.

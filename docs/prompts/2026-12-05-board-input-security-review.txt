@@ -1,0 +1,46 @@
+게시판은 사용자가 정보를 입력하는 것이야. 제목이나 내용 댓글에 csrf, sql injection 대응은 잘 되었는지 리뷰해줘
+
+(리뷰 후 이어진 요청: "둘 다 보완" — 리뷰에서 찾은 NUL 문자 500 오류와 게시판 CSRF 테스트 부재.
+ 이어서 "제목에 들어가는 해킹은 차단이 된거야?" → 제목 출력 위치 전체 확인 후 "테스트 추가 후 커밋")
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 리뷰 결과
+- SQL 인젝션: 안전. 게시판 쿼리는 모두 JPQL 이름 파라미터 또는 Criteria API(`cb.like`에 값을 파라미터로)로만 값을 넘김.
+  문자열 이어 붙이기·네이티브 SQL·JdbcTemplate 없음. 검색어의 `%`·`_`·`\`는 이스케이프, 검색 항목은 enum, 검색어 50자 제한.
+- CSRF: 안전. 사이트 보안 체인 `csrf.spa()` 활성, 게시판 경로 제외 없음. 모든 쓰기 폼이 `th:action` + POST라 `_csrf` 자동 포함,
+  상태 변경은 POST만(GET은 조회수뿐), 세션 쿠키 SameSite=Lax. CSRF 앞 필터(`FormPostCallbackBridge`)는 SNS 콜백 경로만 처리.
+- XSS: 안전. 본문·댓글은 `th:text`(이스케이프) + CSS 줄바꿈, 템플릿에 `th:utext` 없음, 사이트 스크립트에 innerHTML·eval 없음, 엄격한 CSP.
+- 제목: 나오는 곳(목록, 글 보기 제목·`<title>`, 이전/다음 글, 홈 최근 글·위젯, 수정 폼 값) 모두 `th:text`/`th:field`로 이스케이프, 삭제 확인 문구에 제목 없음, 감사 로그에 제목 기록 안 함.
+- 발견: (1) 제목·내용·댓글의 NUL 문자(`\u0000`)는 PostgreSQL이 거부(SQLState 22021 "invalid byte sequence for encoding UTF8: 0x00",
+  실제 DB에 읽기 전용 쿼리로 확인) → 500 오류. 테스트 DB(H2)에서는 드러나지 않음. (2) 게시판 쓰기 요청의 CSRF 토큰 누락을 확인하는 테스트 없음.
+
+## 보완
+- 새 공통 검증 `@PlainText`(`dto/common/PlainText`·`PlainTextValidator`): 제어 문자 거부, `multiline = true`면 줄바꿈(\n, \r)·탭 허용.
+  - 글 제목: 한 줄("제목에 줄바꿈이나 제어 문자는 넣을 수 없습니다."), 글 내용·댓글: 줄바꿈·탭 허용. 거부되면 기존처럼 폼 오류로 안내(글은 폼 화면, 댓글은 글로 돌아가 오류 문구).
+- 테스트
+  - `BoardArticleTest`: NUL·줄바꿈 제목·ESC 문자 거부(글이 저장되지 않음), 본문의 줄바꿈·탭은 그대로 저장
+  - `BoardArticleTest`: 글쓰기·수정·답글·삭제·댓글을 CSRF 토큰 없이 보내면 403, 지어낸 토큰도 403, 아무것도 바뀌지 않음
+  - `BoardCommentTest`: NUL 댓글 거부·오류 문구, 줄바꿈 댓글은 그대로 저장
+  - `BoardArticleTest`: 제목에 `"><img onerror=...><script>`를 넣어도 목록·글 보기(본문 제목·브라우저 탭 `<title>`)·이전 글·홈·검색·수정 폼 입력칸 값 모두 글자 그대로(이스케이프) 표시, DB에는 입력 그대로 저장
+
+### 재사용한 공통 코드
+- Bean Validation + 기존 폼 오류 표시(`ArticleWriteController`의 BindingResult, `CommentController`의 flash `commentError`), `WebIntegrationTest.submitForm`, `BoardWebTest`
+
+### 새로 분리한 공통 코드
+- `dto/common/PlainText`(+ `PlainTextValidator`)
+- 테스트 도우미 `WebIntegrationTest.postForm`(폼을 토큰 없이 그대로 보냄 — `submitForm`도 이것을 사용하도록 정리)
+
+### 주요 파일
+- 추가: `dto/common/PlainText.java`, `dto/common/PlainTextValidator.java`
+- 변경: `dto/board/ArticleForm.java`, `dto/board/CommentForm.java`, 테스트 `BoardArticleTest`, `BoardCommentTest`, `support/WebIntegrationTest`,
+  문서 `CLAUDE.md`, `AGENTS.md`, `docs/DOMAIN_RULES.md`
+
+### 테스트 결과
+- `./gradlew test`: 321개 중 304개 PASS, 17개 SKIP(opt-in: PostgreSQL 3개, 브라우저 14개), 실패 0 (새 테스트 4개)
+- 템플릿·스크립트·마이그레이션 변경 없음(브라우저·PostgreSQL 마이그레이션 테스트는 다시 돌리지 않음)
+
+### 남은 일·미확인
+- 다른 입력 폼(닉네임, 관리자 약관·설정 등)의 제어 문자 처리는 이번 범위 밖 — 다음 작업으로 남김
+- 보이지 않는 유니코드 문자(방향 바꿈 U+202E, 폭 없는 공백 등)로 제목을 꾸미는 것은 막지 않음(제어 문자 아님)
+- 내용 검색은 `LIKE '%..%'`라 글이 아주 많아지면 느려질 수 있음(보안 취약점은 아님, 전문 검색은 별도 검토)

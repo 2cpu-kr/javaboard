@@ -49,6 +49,70 @@ class BoardArticleTest extends BoardWebTest {
     }
 
     @Test
+    void aTitleWithMarkupIsShownAsTextEverywhereItAppears() throws Exception {
+        var writer = member("art-writer");
+        var attack = "\"><img src=x onerror=alert(1)><script>alert(1)</script>";
+        long id = write(writer, free, attack, "제목 공격 본문");
+        long after = write(writer, free, "다음 글", "본문");
+        var escaped = "&lt;img src=x onerror=alert(1)&gt;&lt;script&gt;alert(1)&lt;/script&gt;";
+        var visitor = browser();
+        var pages = Map.of(
+                "list", page(visitor, "/boards/art_free"),
+                "view", page(visitor, "/boards/art_free/" + id),
+                "previous", page(visitor, "/boards/art_free/" + after),
+                "home", page(visitor, "/"),
+                "edit form", page(writer, "/boards/art_free/" + id + "/edit"),
+                "search", page(visitor, "/boards/art_free?field=TITLE&q=" + java.net.URLEncoder.encode(attack,
+                        java.nio.charset.StandardCharsets.UTF_8)));
+        pages.forEach((name, html) -> assertThat(html).as(name).contains(escaped)
+                .doesNotContain("<img src=x", "<script>alert(1)", "\"><img"));
+        assertThat(pages.get("view")).contains("<title>&quot;&gt;" + escaped);
+        assertThat(pages.get("edit form")).contains("value=\"&quot;&gt;" + escaped + "\"");
+        assertThat(jdbcTemplate.queryForObject("SELECT title FROM articles WHERE id = ?", String.class, id))
+                .as("stored as typed, escaped only when shown").isEqualTo(attack);
+    }
+
+    @Test
+    void controlCharactersAreRefusedWithAMessageInsteadOfReachingTheDatabase() throws Exception {
+        var writer = member("art-writer");
+        var path = "/boards/art_free/write";
+        long before = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles", Long.class);
+        // NUL cannot be stored in PostgreSQL text; a line break would break the one-line title.
+        var nul = submitForm(writer, path, path, fields("제목\u0000끝", "내용\u0000끝", false));
+        assertThat(nul.statusCode()).isEqualTo(200);
+        assertThat(nul.body()).contains("제목에 줄바꿈이나 제어 문자는 넣을 수 없습니다.",
+                "내용에 입력할 수 없는 문자(제어 문자)가 들어 있습니다.");
+        var brokenTitle = submitForm(writer, path, path, fields("둘째\n줄 제목", "내용\u001b[31m", false));
+        assertThat(brokenTitle.body()).contains("제목에 줄바꿈이나 제어 문자는 넣을 수 없습니다.",
+                "내용에 입력할 수 없는 문자(제어 문자)가 들어 있습니다.");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles", Long.class)).isEqualTo(before);
+
+        long id = write(writer, free, "본문의 줄바꿈과 탭", "줄바꿈\r\n과\t탭은 본문에 그대로");
+        assertThat(id).isPositive();
+        assertThat(jdbcTemplate.queryForObject("SELECT content FROM articles WHERE id = ?", String.class, id)).isEqualTo("줄바꿈\r\n과\t탭은 본문에 그대로");
+    }
+
+    @Test
+    void writingWithoutTheFormsCsrfTokenIsRefused() throws Exception {
+        var writer = member("art-writer");
+        long id = write(writer, free, "위조 대상", "본문");
+        long before = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles", Long.class);
+        // A page on another site can make the member's browser post these forms, but cannot read the token.
+        for (var action : java.util.List.of("/boards/art_free/write", "/boards/art_free/" + id + "/edit",
+                "/boards/art_free/" + id + "/reply", "/boards/art_free/" + id + "/delete",
+                "/boards/art_free/" + id + "/comments")) {
+            assertThat(postForm(writer, action, Map.of("title", "위조", "content", "위조")).statusCode())
+                    .as(action).isEqualTo(403);
+        }
+        var forged = postForm(writer, "/boards/art_free/write", Map.of("title", "위조", "content", "위조", "_csrf", "guess"));
+        assertThat(forged.statusCode()).isEqualTo(403);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles", Long.class)).isEqualTo(before);
+        assertThat(jdbcTemplate.queryForObject("SELECT title FROM articles WHERE id = ?", String.class, id)).isEqualTo("위조 대상");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_comments WHERE article_id = ?", Integer.class, id))
+                .isZero();
+    }
+
+    @Test
     void membersWriteEditAndDeleteTheirOwnPosts() throws Exception {
         var visitor = browser();
         assertThat(page(visitor, "/boards/art_free")).contains("글 자유", "글 그룹").doesNotContain("class=\"write-link");

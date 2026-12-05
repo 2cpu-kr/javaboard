@@ -82,6 +82,21 @@ class BoardCommentTest extends BoardWebTest {
     }
 
     @Test
+    void commentsWithControlCharactersAreSentBackWithAMessage() throws Exception {
+        var writer = member("cmt-writer");
+        long article = write(writer, shown, "제어 문자 글", "본문");
+        var refused = send(writer, shown, article, "/comments", Map.of("content", "널\u0000문자"));
+        assertThat(location(refused)).endsWith("#comment-form");
+        assertThat(page(writer, post(shown, article))).contains("댓글에 입력할 수 없는 문자(제어 문자)가 들어 있습니다.");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_comments WHERE article_id = ?",
+                Integer.class, article)).isZero();
+
+        long kept = comment(writer, shown, article, "첫 줄\n둘째 줄");
+        assertThat(jdbcTemplate.queryForObject("SELECT content FROM article_comments WHERE id = ?", String.class, kept))
+                .isEqualTo("첫 줄\n둘째 줄");
+    }
+
+    @Test
     void membersCommentReplyAndEditTheirOwnComments() throws Exception {
         var writer = member("cmt-writer");
         var other = member("cmt-other");

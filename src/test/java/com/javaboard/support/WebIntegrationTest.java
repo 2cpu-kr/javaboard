@@ -187,10 +187,20 @@ public abstract class WebIntegrationTest {
         assertThat(page.statusCode()).as(pagePath).isEqualTo(200);
         var csrf = FORM_CSRF.matcher(page.body());
         assertThat(csrf.find()).as("CSRF field on " + pagePath).isTrue();
-        var body = new StringBuilder();
-        fields.forEach((name, value) -> body.append(URLEncoder.encode(name, StandardCharsets.UTF_8)).append('=')
-                .append(URLEncoder.encode(value, StandardCharsets.UTF_8)).append('&'));
-        body.append("_csrf=").append(URLEncoder.encode(csrf.group(1), StandardCharsets.UTF_8));
+        var withToken = new java.util.LinkedHashMap<>(fields);
+        withToken.put("_csrf", csrf.group(1));
+        return postForm(client, actionPath, withToken);
+    }
+
+    /**
+     * Posts the fields to {@code actionPath} as a form, exactly as given: without a CSRF token unless the fields
+     * carry one (a forged cross-site form looks like this). Redirects are not followed.
+     */
+    protected HttpResponse<String> postForm(HttpClient client, String actionPath, Map<String, String> fields)
+            throws IOException, InterruptedException {
+        var body = new java.util.StringJoiner("&");
+        fields.forEach((name, value) -> body.add(URLEncoder.encode(name, StandardCharsets.UTF_8) + '='
+                + URLEncoder.encode(value, StandardCharsets.UTF_8)));
         return client.send(htmlRequest(actionPath)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))

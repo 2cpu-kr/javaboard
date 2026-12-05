@@ -129,6 +129,7 @@ EOF
 - [x] 게시판 3단계(댓글): V10 `article_comments`, 글 아래 댓글·답글 2단계(답글의 답글은 같은 댓글 아래), COMMENT 권한·작성자 수정·작성자/관리자 삭제, 답글 있는 댓글 삭제 시 게시판 설정대로 "삭제된 댓글입니다." 표시 또는 숨김(답글은 유지)·마지막 답글과 함께 정리, 다른 회원 댓글이 달린 글은 작성자 삭제 금지, 목록 댓글 수 [N], 답글·수정 폼 그 자리 열기(`board.js`), 감사 `COMMENT_*`, 공통 `fragments/board :: commentForm`·테스트 기반 `BoardWebTest` (315개 중 298개 PASS, 17개 SKIP; 브라우저 16 PASS; PostgreSQL 마이그레이션 3 PASS)
 - [x] README.md "문서 안내"에 빠진 `README.md`(이 문서)와 `docs/prompts/README.md`(작업 기록 규칙·진행 현황) 추가 (문서만 변경, 테스트 변화 없음: 총 315개)
 - [x] 감사 로그를 목적별 4개 테이블로 분리(V11): 관리자 `admin_audit_logs`(기존 `admin_access_logs` 이름 변경), 회원 `member_audit_logs`, 게시판 `board_audit_logs`(`board_id`), 보안 `security_audit_logs`(로그인 성공·인증/인가 실패). 기존 행은 작업별로 옮김, 관리자 화면 4개(메뉴 권한 따로, 기존 감사 로그 권한자는 새 메뉴 권한도 받음), 대시보드 로그인 성공·실패는 보안 로그 기준, 공통 `AuditLogEntry`·`AuditLogReader`·`AuditLogScreen` (317개 중 300개 PASS, 17개 SKIP; 브라우저 16 PASS; PostgreSQL 마이그레이션 3 PASS)
+- [x] 게시판 입력 보안 리뷰(SQL 인젝션·CSRF·XSS 모두 대응 확인)와 보완: 제목·내용·댓글의 제어 문자 거부(`@PlainText`, NUL이 PostgreSQL 오류로 500이 되던 문제), 게시판 쓰기 요청의 CSRF 토큰 누락·위조 403 테스트, 제목에 넣은 HTML·스크립트가 모든 화면에서 글자 그대로 보이는지 테스트, 테스트 도우미 `postForm` (321개 중 304개 PASS, 17개 SKIP)
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V10까지 적용(V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`, V5: 기존 일반 관리자의 관리자 메뉴 권한 시드(Java 마이그레이션, 스키마 변경 없음), V6: `acl_policies` 주체 기준 인덱스, V7: `acl_policies` 값 CHECK 제약·삭제된 관리자 규칙 정리, V8: `board_groups`·`boards`, ACL 작업 `REPLY`·`COMMENT`, V9: `articles`, V10: `article_comments`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -141,7 +142,7 @@ EOF
 - 게시판: 관리자 화면에서 게시판 그룹·게시판 관리와 권한 표(그룹 따름·게시판 권한) 완료. 공개 게시판 목록·글 보기·글쓰기·답글·수정·삭제·공지·댓글(2단계, 삭제 표시 설정) 완료(일반 텍스트). 첨부 파일은 다음 작업
 - 공개 화면: 홈(`/`, 최근 글·그룹별 게시판 위젯)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드·게시판 메뉴, 게시판 화면(`/boards/**`)
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 317개 테스트 중 300개 통과, 17개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 14개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 16개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 321개 테스트 중 304개 통과, 17개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 14개 — 브라우저 테스트를 켜면 모바일·데스크톱 포함 16개 실행). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
@@ -155,6 +156,7 @@ EOF
 - [ ] 댓글이 매우 많은 글의 댓글 페이지 나누기 필요 여부, 댓글 알림·신고 검토
 - [ ] 감사 로그 화면 보강: 게시판 감사 로그에 게시판 이름 표시(지금은 `ARTICLE #id`, 게시판 코드는 상세 `board=`에만), 테이블별 검색·기간 필터, 보안 로그의 실패만 보기
 - [ ] 개발 서버(실제 PostgreSQL)에서 V11 적용 후 네 감사 로그 화면 직접 확인
+- [ ] 다른 공개·회원 입력 폼(닉네임, 관리자 약관·설정 등)에도 `@PlainText` 적용 검토(이번에는 게시판 글·댓글만)
 - [ ] 회원그룹 관리 화면 스크립트(`member-groups.js`, 등록·수정 대화상자 2개)를 `adminDialogs.editor` 한 대화상자로 정리
 - [ ] 기존 일반 관리자에게 새 메뉴("게시판 그룹"·"게시판 관리") 권한 부여(슈퍼 관리자가 `PUT /api/admin/users/{id}/menu-permissions`, 관리자 권한 설정 화면은 다음 작업)
 - [ ] 개발 서버에서 게시판 그룹·게시판·권한 표 화면 실제 브라우저 확인(한글 글꼴 포함)

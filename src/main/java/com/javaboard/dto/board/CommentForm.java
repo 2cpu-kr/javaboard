@@ -1,5 +1,6 @@
 package com.javaboard.dto.board;
 
+import com.javaboard.dto.common.PlainText;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -10,6 +11,7 @@ public class CommentForm {
 
     @NotBlank(message = "댓글 내용을 입력하세요.")
     @Size(max = MAX_LENGTH, message = "댓글은 2,000자 이하로 입력하세요.")
+    @PlainText(multiline = true, message = "댓글에 입력할 수 없는 문자(제어 문자)가 들어 있습니다.")
     private String content;
 
     private Long parentId;
