@@ -21,6 +21,8 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 | `JAVABOARD_STORAGE_TIME_ZONE` | | `Asia/Seoul` | DB에 저장하는 시각의 시간대 (아래 참고) |
 | `JAVABOARD_OAUTH_*` | | | SNS 로그인 키 ([SNS 로그인 설정](#sns-로그인-설정) 참고) |
 | `JAVABOARD_BANNER_UPLOAD_DIR` | | `./data/banners` | 배너 이미지를 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
+| `JAVABOARD_PRESENCE_STORE` | | `db` | 현재 접속자를 두는 곳: `db`(`current_visitors` 테이블) 또는 `redis` |
+| `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | | `127.0.0.1` / `6379` / | `JAVABOARD_PRESENCE_STORE=redis`일 때만 사용하는 Redis 서버 |
 
 `JAVABOARD_STORAGE_TIME_ZONE` 참고:
 
@@ -160,6 +162,8 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 로그인한 회원은 헤더·사이드바의 ✉ 쪽지(안 읽은 수 뱃지)에서 쪽지 창(새 창 팝업, 휴대폰은 새 탭)을 열어 받은 쪽지함·보낸 쪽지함·쪽지 보내기·차단 목록을 씁니다. 받는 사람은 닉네임으로만 고르고(한 번에 10명까지, 받는 사람마다 1대1로 따로 전달), 서로 차단하면 양쪽 모두 보낼 수 없습니다. 하루 발송 한도는 사이트 설정 `message.daily_send_limit`(기본 100)입니다.
 
 [금지어](http://localhost:8080/admin/word-filter)에서 글·댓글·쪽지 금지어, 닉네임 금지어(기본 admin·관리자·운영자 등), 허용어(예외)를 관리합니다. 금지어가 들어 있으면(띄어쓰기·특수문자 무시, 포함만 돼도) 저장하지 않고 어떤 단어 때문인지 알려 주며, 쓰던 내용은 폼에 남습니다.
+
+공개 화면 사이드바에 "현재 접속자 N명"이 나옵니다(회원·비회원 합계, 검색 로봇 제외). 마지막으로 페이지를 연 뒤 몇 분 안이면 접속 중으로 볼지는 [사이트 설정](http://localhost:8080/admin/settings)의 `presence.window_minutes`(기본 5분, 1~60)로 정합니다. 기본은 DB에 두며, 서버가 여러 대이거나 접속이 많으면 `JAVABOARD_PRESENCE_STORE=redis`와 `SPRING_DATA_REDIS_*`로 Redis로 바꿀 수 있습니다.
 
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.

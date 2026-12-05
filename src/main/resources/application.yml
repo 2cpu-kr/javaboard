@@ -33,6 +33,14 @@ spring:
   sql:
     init:
       mode: never
+  data:
+    redis:
+      # Only used with javaboard.presence.store=redis. Nothing connects to Redis otherwise.
+      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      repositories:
+        enabled: false
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -63,6 +71,10 @@ javaboard:
     # Time zone of the wall-clock times stored in TIMESTAMP columns (not the server's zone). Asia/Seoul matches the
     # rows written so far; changing it on a database with data needs those rows converted. See StorageTimeZone.
     time-zone: ${JAVABOARD_STORAGE_TIME_ZONE:Asia/Seoul}
+  presence:
+    # Where current visitors are kept: db (the current_visitors table, default) or redis (spring.data.redis.*, for
+    # many servers or heavy traffic). The counting window is the site setting presence.window_minutes.
+    store: ${JAVABOARD_PRESENCE_STORE:db}
   banner:
     # Where uploaded banner images are kept (served at /banner-images/<name>). Keep it outside the deployed files and
     # back it up with the database.

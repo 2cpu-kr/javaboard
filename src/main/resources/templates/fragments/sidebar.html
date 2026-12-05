@@ -2,7 +2,7 @@
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
 <!--/* The right-hand sidebar of layouts/default.html: a login card for visitors, a profile card once signed in
-       (siteMember from SiteLayoutAdvice), and on wide screens the boards the visitor may read (siteBoards; phones reach
+       (siteMember from SiteLayoutAdvice), the current visitors count (currentVisitors, CurrentVisitorsAdvice), and on wide screens the boards the visitor may read (siteBoards; phones reach
        them from the home page and each board's tabs). On small screens it comes first, above the page content. The SNS buttons are
        on the login and sign-up pages, not in the card. */-->
 <aside th:fragment="sidebar" id="site-sidebar" aria-label="로그인, 내 정보와 게시판" class="space-y-4">
@@ -56,6 +56,12 @@
             </ul>
         </div>
     </nav>
+
+    <p th:if="${currentVisitors != null}" id="current-visitors"
+       class="rounded-2xl bg-white px-5 py-3 text-sm text-slate-600 shadow-sm ring-1 ring-slate-200">
+        현재 접속자 <strong class="current-visitors-count font-semibold tabular-nums text-slate-900"
+                        th:text="${#numbers.formatInteger(currentVisitors, 1, 'COMMA')}">1</strong>명
+    </p>
 
     <th:block th:replace="~{fragments/banner :: slot('SIDEBAR_BOTTOM')}"></th:block>
 </aside>

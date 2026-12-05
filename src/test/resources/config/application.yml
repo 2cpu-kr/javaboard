@@ -17,6 +17,10 @@ javaboard:
     language-cache-ttl: 0s
   social:
     settings-cache-ttl: 0s
+  # Current visitor tests count exactly what they just did.
+  presence:
+    settings-cache-ttl: 0s
+    count-cache: 0s
   # Banner tests write the statistics themselves (BannerCounter.flush) and keep images in a throwaway folder.
   banner:
     cache-ttl: 0s

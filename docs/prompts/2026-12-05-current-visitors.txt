@@ -1,0 +1,56 @@
+동시접속자 기능. redis 같은 것을 쓰지 않고, db에서 가능하게 만들어줘. 물론 필요한 경우에는 설정 변경으로 redis로 변경 가능하게 해주고. 동시접속자를 계산하는 기준(허용시간)은 관리자가 설정할 수 있게 해주고.
+
+[작업 전 선택]
+- 표시 위치: "동시 접속자는 동시에 접속한 사람들의 숫자를 보는 것이 목적이지, 지금 접속한 사람들이 누구인지를 보는 것이 목적은 아냐. 통계의 숫자만 나오면 되고, 공개 사이드바에 동계를 보여주면 되. 회원 몇명, 비회원 몇명 접속, 이런 정보도 필요 없어. 그부분은 나중에 필요하면 업그레이드 하는 것이 맞아"
+- 세는 대상: 회원+비회원, 로봇 제외 (권장)
+- Redis: 저장소 인터페이스+Redis 구현 (권장)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 결과: 현재 접속자 수(DB 기본, 설정으로 Redis 전환, 허용시간 관리자 설정)
+
+### 정한 방식
+- 공개 화면 사이드바에 "현재 접속자 N명" 합계만 표시(목록·회원/비회원 구분 없음 — 선택대로)
+- 공개·회원 화면(`@SitePage`)을 열면 접속으로 셈. 회원은 회원 id 기준 1명(기기 여러 개여도), 비회원은 IP+브라우저 기준 1명. 검색 로봇·관리자 화면·API는 제외
+- 허용시간: 사이트 설정 `presence.window_minutes`(기본 5분, 1~60), 관리자 사이트 설정 화면에서 변경(범위 검증, 감사 `SITE_SETTING_UPDATE`)
+- 저장소 교체: `PresenceStore` 인터페이스 + `DatabasePresenceStore`(기본) + `RedisPresenceStore`. 설정 `javaboard.presence.store`(환경변수 `JAVABOARD_PRESENCE_STORE`) `db`/`redis`,
+  Redis 서버는 `SPRING_DATA_REDIS_HOST`/`PORT`/`PASSWORD`. `db`일 때는 Redis에 연결하지 않음
+- 개인정보 최소화: 방문자 키는 SHA-256 해시(64자)만 저장, IP·회원 id·접속 경로는 저장하지 않음. FK 없음(회원 완전 삭제 정리 대상 아님)
+- DB 부하 줄이기: 같은 방문자는 허용시간의 1/3(최대 1분)마다 한 번만 기록(서버 메모리에 마지막 기록 시각, 최대 10만 명), 수는 서버마다 5초 재사용,
+  만료 행은 1분마다 삭제. 기록은 업무와 별도 트랜잭션, "갱신 → 없으면 추가 → 경합이면 다시 갱신"(DB 방언 upsert 없음 — MariaDB 이관 호환)
+- 저장소 오류(DB·Redis 연결 실패)가 나도 화면은 정상으로 열리고 그 방문만 빠짐(경고 로그)
+
+### 바뀐 점
+- V14 `V14__Current_visitors.sql`: `current_visitors`(visitor_key PK, last_seen_at, 인덱스 `idx_current_visitors_last_seen`)
+- 새 모듈: `domain/presence/CurrentVisitor`, `repository/presence/CurrentVisitorRepository`, `service/presence/{PresenceStore,DatabasePresenceStore,RedisPresenceStore,CurrentVisitors}`,
+  `controller/site/CurrentVisitorsAdvice`(모든 공개 화면에서 기록하고 `currentVisitors` 제공)
+- 사이드바 `fragments/sidebar.html`에 "현재 접속자 N명"
+- 의존성 `spring-boot-starter-data-redis`(Redis 저장소용, 기본 설정에서는 쓰지 않음), `application.yml`에 `javaboard.presence.store`·`spring.data.redis.*`(Redis 리포지토리 끔)
+
+### 재사용한 공통 코드
+- `SiteSettingDefinitions`·`SiteSettingDefinition.number`/`clampedNumber`·`CachedSetting`·`SiteSettingChangedEvent`(허용시간 설정), 배너 통계와 같은 update-then-insert 방식,
+  `@SitePage` 컨트롤러 어드바이스, `SchedulingConfig`(`@Scheduled`)
+- 테스트: `WebIntegrationTest`(browser·loginMember·login·sendJson·lastAudit)
+
+### 새로 분리한 공통 코드
+- `service/visitor/VisitorAgent`: 배너 모듈 안에 있던 검색 로봇·모바일 판단을 공용으로 옮김(배너·현재 접속자가 함께 사용)
+- `PresenceStore`: 현재 접속자 저장소 교체 지점(새 저장소는 구현 빈 + `javaboard.presence.store` 값)
+
+### 주요 파일
+- 추가: `db/migration/V14__Current_visitors.sql`, 위 새 모듈 파일, 테스트 `controller/site/CurrentVisitorsTest`, `service/presence/RedisPresenceStoreTest`, `service/presence/RedisPresenceSwitchTest`
+- 변경: `build.gradle`, `application.yml`(+테스트 `config/application.yml`), `service/banner/SiteBanners`(VisitorAgent 위치), `fragments/sidebar.html`, `site.css`(재빌드),
+  테스트 `SiteSettingAdminControllerTest`(설정 키), `FlywayMigrationTest`·`PostgresFlywayMigrationTest`(V14)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`(환경변수 2줄), `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`(30개 테이블, V14), `docs/DOMAIN_RULES.md`
+
+### 테스트 결과
+- `./gradlew test`: 360개 중 340개 PASS, 20개 SKIP(opt-in: PostgreSQL 3개, 브라우저 17개), 실패 0. 새 테스트 6개:
+  비회원 브라우저마다 1명·같은 브라우저는 1명·로봇 제외·키는 해시만, 회원은 브라우저 2개여도 1명, 관리자 화면은 세지 않음, 허용시간 안만 셈·설정 변경(감사)·범위 밖 400·만료 정리,
+  Redis 명령(가짜 Redis 객체로 확인), `store=redis`면 Redis 저장소 선택·Redis에 연결 못 해도 화면 200
+- 브라우저 테스트: 20개 PASS(사이드바 변경 후 가로 스크롤 없음 포함)
+- PostgreSQL 마이그레이션 테스트: 3개 PASS(V14 테이블·인덱스 확인)
+
+### 남은 일·확인하지 못한 것
+- 실제 Redis 서버로 동작 확인(테스트에는 Redis 서버가 없어 명령 형태와 전환·장애 시 동작만 확인)
+- 개발 서버에서 사이드바 표시 실제 브라우저 확인
+- 필요해지면: 회원/비회원 수 구분, 관리자 대시보드 표시, 하루 최대 동시접속자 기록 등(이번에는 요청대로 합계만)
+- 프록시 뒤에서 비회원 IP는 운영 프로필의 전달 헤더 설정을 따름(내부 프록시만 신뢰). 같은 공유기·회사 IP에서 같은 브라우저를 쓰는 비회원은 1명으로 셀 수 있음

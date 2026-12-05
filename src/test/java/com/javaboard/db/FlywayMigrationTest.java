@@ -41,7 +41,7 @@ class FlywayMigrationTest {
         // Every migration on the classpath applied and none failed; later versions need no change here.
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied() && !migration.getState().isFailed());
-        assertThat(versions).containsSubsequence("1", "2", "5", "6", "7", "8", "9", "10", "11", "12", "13");
+        assertThat(versions).containsSubsequence("1", "2", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14");
     }
 
     @Test

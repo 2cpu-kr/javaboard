@@ -61,6 +61,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     // Sessions live in the SPRING_SESSION tables (created by the V1 migration), so they survive restarts.
     implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
+    // Current visitors may be kept in Redis instead of the database (javaboard.presence.store=redis); unused otherwise.
+    implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     // Kept for the planned two-factor sign-in (users.totp_enabled / totp_secret_enc); not used yet.
     implementation 'dev.samstevens.totp:totp:1.7.1'
     runtimeOnly 'org.postgresql:postgresql'

@@ -1,5 +1,6 @@
 package com.javaboard.service.banner;
 
+import com.javaboard.service.visitor.VisitorAgent;
 import com.javaboard.domain.banner.Banner;
 import com.javaboard.domain.banner.BannerSlot;
 import com.javaboard.domain.banner.BannerType;

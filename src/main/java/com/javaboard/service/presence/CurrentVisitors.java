@@ -1,0 +1,167 @@
+package com.javaboard.service.presence;
+
+import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.settings.CachedSetting;
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.service.settings.SiteSettingDefinition;
+import com.javaboard.service.settings.SiteSettingDefinitions;
+import com.javaboard.service.visitor.VisitorAgent;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * The current visitors count ("현재 접속자"): people who requested a site page within the last
+ * {@value #WINDOW_KEY} minutes (set by administrators). A member counts once however many browsers they use, a guest
+ * once per IP address and browser; robots are not counted. Visitors are kept in the {@link PresenceStore} as hashed
+ * keys. To spare the store, a visitor is written again only after a third of the window (at most a minute), and the
+ * count is read again only every {@code javaboard.presence.count-cache}.
+ */
+@Service
+public class CurrentVisitors implements SiteSettingDefinitions {
+
+    public static final String WINDOW_KEY = "presence.window_minutes";
+    static final int DEFAULT_WINDOW = 5;
+    static final int MIN_WINDOW = 1;
+    static final int MAX_WINDOW = 60;
+    private static final Duration MAX_WRITE_INTERVAL = Duration.ofMinutes(1);
+    /** Beyond this many visitors in the window, new ones are written on every request instead of remembered. */
+    private static final int MAX_REMEMBERED = 100_000;
+    private static final Logger log = LoggerFactory.getLogger(CurrentVisitors.class);
+
+    private final PresenceStore store;
+    private final CachedSetting<Integer> window;
+    private final Duration countCache;
+    /** When each visitor was last written by this server, so most page requests write nothing. */
+    private final Map<String, Instant> written = new ConcurrentHashMap<>();
+    private volatile Count count = new Count(Instant.EPOCH, 0);
+
+    private record Count(Instant readAt, long value) {
+    }
+
+    public CurrentVisitors(PresenceStore store, SiteSettingRepository settings,
+                           @Value("${javaboard.presence.settings-cache-ttl:60s}") Duration settingsCacheTtl,
+                           @Value("${javaboard.presence.count-cache:5s}") Duration countCache) {
+        this.store = store;
+        this.countCache = countCache;
+        this.window = new CachedSetting<>(settings, WINDOW_KEY, value -> Optional.of(
+                SiteSettingDefinition.clampedNumber(value, MIN_WINDOW, MAX_WINDOW, DEFAULT_WINDOW)), DEFAULT_WINDOW,
+                settingsCacheTtl);
+    }
+
+    @Override
+    public List<SiteSettingDefinition> siteSettings() {
+        return List.of(SiteSettingDefinition.number(WINDOW_KEY, DEFAULT_WINDOW, MIN_WINDOW, MAX_WINDOW,
+                "현재 접속자로 셀 시간(분): 마지막으로 페이지를 연 뒤 이 시간 안이면 접속 중 (" + MIN_WINDOW + "~" + MAX_WINDOW + ")",
+                "현재 접속자 기준 시간은 " + MIN_WINDOW + "~" + MAX_WINDOW + " 사이의 분(정수)이어야 합니다."));
+    }
+
+    /** The counting window now in force. */
+    public Duration window() {
+        return Duration.ofMinutes(window.get());
+    }
+
+    /**
+     * Counts the visitor of this site page request and returns the number of current visitors (at least 1 when this
+     * visitor counts). A store that cannot be reached never breaks the page: the visit is then not counted.
+     */
+    public long visit(HttpServletRequest request, Authentication authentication) {
+        var userAgent = request.getHeader(HttpHeaders.USER_AGENT);
+        if (VisitorAgent.isRobot(userAgent)) {
+            return current();
+        }
+        record(visitorKey(request, authentication, userAgent), Instant.now());
+        return Math.max(current(), 1);
+    }
+
+    private void record(String key, Instant now) {
+        var last = written.get(key);
+        if (last != null && last.plus(writeInterval()).isAfter(now)) {
+            return;
+        }
+        try {
+            store.touch(key, now);
+            if (last != null || written.size() < MAX_REMEMBERED) {
+                written.put(key, now);
+            }
+        } catch (RuntimeException e) {
+            log.warn("Could not record a current visitor: {}", e.toString());
+        }
+    }
+
+    private Duration writeInterval() {
+        var third = window().dividedBy(3);
+        return third.compareTo(MAX_WRITE_INTERVAL) < 0 ? third : MAX_WRITE_INTERVAL;
+    }
+
+    /** The number of current visitors, read from the store at most every {@code count-cache}. */
+    public long current() {
+        var now = Instant.now();
+        var cached = count;
+        if (cached.readAt().plus(countCache).isAfter(now)) {
+            return cached.value();
+        }
+        try {
+            long value = store.countSince(now.minus(window()));
+            count = new Count(now, value);
+            return value;
+        } catch (RuntimeException e) {
+            log.warn("Could not count current visitors: {}", e.toString());
+            return cached.value();
+        }
+    }
+
+    /** Forgets visitors outside the window, in the store and in this server's memory. */
+    @Scheduled(fixedDelayString = "${javaboard.presence.cleanup-interval:60s}")
+    public void removeExpired() {
+        var before = Instant.now().minus(window());
+        written.values().removeIf(at -> at.isBefore(before));
+        try {
+            store.removeBefore(before);
+        } catch (RuntimeException e) {
+            log.warn("Could not remove expired current visitors: {}", e.toString());
+        }
+    }
+
+    @TransactionalEventListener
+    public void onSaved(SiteSettingChangedEvent event) {
+        if (WINDOW_KEY.equals(event.key())) {
+            window.evict();
+            count = new Count(Instant.EPOCH, 0);
+        }
+    }
+
+    /**
+     * A member is their user id, a guest their IP address and browser; hashed, so the store holds neither. Members and
+     * guests use different prefixes, so they never collide.
+     */
+    static String visitorKey(HttpServletRequest request, Authentication authentication, String userAgent) {
+        var principal = authentication != null ? authentication.getPrincipal() : null;
+        var identity = principal instanceof DatabaseUserPrincipal member ? "member:" + member.getUserId()
+                : "guest:" + request.getRemoteAddr() + "|" + userAgent;
+        try {
+            var digest = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is always available", e);
+        }
+    }
+}

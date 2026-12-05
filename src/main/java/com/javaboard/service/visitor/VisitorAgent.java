@@ -1,13 +1,13 @@
-package com.javaboard.service.banner;
+package com.javaboard.service.visitor;
 
 import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * What a browser's User-Agent says about the visitor, for banners: phones and tablets see MOBILE banners (as
- * gnuboard decides), and search engines, link previews and other robots are not counted as impressions or clicks.
+ * What a browser's User-Agent says about the visitor: phones and tablets see MOBILE banners (as gnuboard decides), and
+ * search engines, link previews and other robots are not counted (banner impressions and clicks, current visitors).
  */
-final class VisitorAgent {
+public final class VisitorAgent {
 
     private static final Pattern MOBILE = Pattern.compile("mobi|android|iphone|ipad|ipod|windows phone|blackberry|opera mini");
     private static final Pattern ROBOT = Pattern.compile(
@@ -16,12 +16,12 @@ final class VisitorAgent {
     private VisitorAgent() {
     }
 
-    static boolean isMobile(String userAgent) {
+    public static boolean isMobile(String userAgent) {
         return userAgent != null && MOBILE.matcher(userAgent.toLowerCase(Locale.ROOT)).find();
     }
 
     /** A robot, or no User-Agent at all (browsers always send one). */
-    static boolean isRobot(String userAgent) {
+    public static boolean isRobot(String userAgent) {
         return userAgent == null || userAgent.isBlank() || ROBOT.matcher(userAgent.toLowerCase(Locale.ROOT)).find();
     }
 }

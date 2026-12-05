@@ -139,5 +139,8 @@ class PostgresFlywayMigrationTest {
                 + "where table_schema = ? and table_name like 'message%' and constraint_type in ('CHECK', 'FOREIGN KEY')",
                 String.class, SCHEMA)).as("V13").contains("fk_messages_sender", "fk_messages_receiver",
                 "fk_message_blocks_blocker", "fk_message_blocks_blocked", "ck_message_blocks_not_self");
+        assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
+                + "and tablename = 'current_visitors'", String.class, SCHEMA)).as("V14")
+                .contains("pk_current_visitors", "idx_current_visitors_last_seen");
     }
 }

@@ -1,6 +1,6 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (29개)
+## 테이블 구성 (30개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
 - 포인트/감사/통계/설정: `point_histories`, `visit_logs`, `daily_visit_stats`, `site_settings`
@@ -8,6 +8,7 @@
 - 게시판: `board_groups`, `boards`(V8), `articles`(V9), `article_comments`(V10)
 - 배너(V12): `banner_groups`, `banners`, `banner_daily_stats`
 - 쪽지(V13): `messages`, `message_blocks`
+- 현재 접속자(V14): `current_visitors`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -24,6 +25,7 @@
 - V11: 감사 로그를 목적별 4개 테이블로 분리. `admin_access_logs` → `admin_audit_logs`로 이름 변경(관리자 작업만 남고 `success` 컬럼 삭제, 인덱스 `idx_admin_audit_logs_user`·`_created`로 새 이름. 기본 키 이름은 DB가 만든 그대로), 새 `member_audit_logs`(회원 본인 계정 작업), `board_audit_logs`(글·댓글, `board_id` — FK 없음: 게시판이 지워져도 기록 유지, `target_type`·`target_id`), `security_audit_logs`(로그인 성공·인증/인가 실패, `path`·`success`). 모두 `user_id` users FK ON DELETE SET NULL, `created_at`은 기본값 없이 애플리케이션이 저장 시간대로 기록. 기존 행은 작업(`action`)별로 새 테이블로 옮기고 원래 테이블에서 삭제(시각 그대로, 옮긴 게시판 기록은 `board_id` 없음). `audit-logs` 메뉴 권한(`ADMIN_MENU`)이 있던 관리자는 새 메뉴 `member-audit-logs`·`board-audit-logs`·`security-logs`에도 같은 권한을 받음
 - V12: 배너. `banner_groups`(코드 UNIQUE `uq_banner_groups_code`, 표시 위치 `slot` — CHECK 없음: 위치는 앱의 `BannerSlot` enum이라 새 위치는 마이그레이션 없이 추가, 정렬·활성), `banners`(그룹 FK `fk_banners_group`, `banner_type` IMAGE/ADSENSE·`device` ALL/PC/MOBILE CHECK, 이미지는 서버가 준 파일 이름 `image_file`만, 애드센스는 게시자 ID·광고 단위 ID만 저장 — 스크립트·HTML은 저장하지 않음, 게시 기간 `starts_at`·`ends_at`), `banner_daily_stats`(배너·날짜 PK, 노출·클릭 수; 누적 클릭 수 컬럼 대신 일별 합계로 계산, 배너 삭제 때 서비스가 먼저 지움 — ON DELETE CASCADE 없음). 날짜는 저장 시간대 기준
 - V13: 쪽지. `messages`(보낸 회원 `sender_id` FK NULL 허용 — 완전 삭제 때 NULL로 끊음, 받는 회원 `receiver_id` FK NOT NULL, 제목 200자, 내용 TEXT, 읽은 시각 `read_at` — NULL이면 안 읽음(별도 `is_read` 컬럼 없음), 양쪽 삭제 표시 `sender_deleted`·`receiver_deleted`, 시각 — DB 기본값 없음). 여러 명에게 보내면 받는 사람마다 1행(언제나 1대1). 한쪽이 지우면 표시만, 양쪽 모두 지우면(보낸 회원이 없으면 받는 쪽만으로) 행 삭제. 인덱스 `idx_messages_receiver (receiver_id, receiver_deleted, id)`·`idx_messages_sender (sender_id, sender_deleted, id)`(쪽지함 목록·안 읽은 수). `message_blocks`(차단한 회원·차단된 회원 PK `pk_message_blocks`, 각각 users FK, 자기 자신 차단 금지 CHECK `ck_message_blocks_not_self`, 역방향 조회 인덱스 `idx_message_blocks_blocked`, 시각). 차단은 양방향으로 막음(어느 쪽이 차단했든 서로 보낼 수 없음). FK에 ON DELETE CASCADE 없음 — 회원 완전 삭제 때 `MessageMemberCleaner`가 받은 쪽지·차단을 지우고 보낸 쪽지는 보낸 회원을 NULL로(받는 사람이 이미 지운 것은 삭제)
+- V14: 현재 접속자 `current_visitors`(방문자 키 PK `pk_current_visitors` — 회원 id 또는 비회원 IP+브라우저의 SHA-256 해시 64자라 IP·회원 id를 저장하지 않고 FK 없음, 마지막 요청 시각 `last_seen_at`, 인덱스 `idx_current_visitors_last_seen`). 허용시간 밖의 행은 앱이 주기적으로 삭제. `javaboard.presence.store=redis`이면 이 테이블 대신 Redis를 씀
 
 ## ACL(`acl_policies`) 사용 방식
 - 한 행 = 한 규칙: 대상(`resource_type`+`resource_key`, 예: `BOARD`+`12`, `ADMIN_MENU`+`members`)에 대해 누가(`subject_type`+`subject_key`) 무엇을(`action`) 허용/거부(`effect`)하는지와 우선순위(`priority`, 작을수록 먼저, 기본 100). 새 테이블 없이 V1 테이블을 그대로 사용
