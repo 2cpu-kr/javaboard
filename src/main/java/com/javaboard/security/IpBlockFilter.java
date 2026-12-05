@@ -36,8 +36,7 @@ public class IpBlockFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        var path = request.getRequestURI().substring(request.getContextPath().length());
-        return path.equals("/admin") || path.startsWith("/admin/") || path.startsWith("/api/admin/");
+        return AdminArea.contains(AdminArea.path(request));
     }
 
     @Override

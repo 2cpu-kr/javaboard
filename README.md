@@ -179,6 +179,8 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 
 [IP 차단](http://localhost:8080/admin/ip-blocks)에서 봇 등의 IPv4 주소·대역을 등록·수정·삭제합니다. `192.168.1.1`(또는 `/32`)은 그 주소만, `192.168.1.1/24`는 `192.168.1.0`~`192.168.1.255` 전체를 막고, 종료일을 정하면 그날까지만 막습니다. 막힌 IP는 공개 화면 전체에서 403을 받고, 관리자 화면은 막지 않습니다.
 
+[봇 차단](http://localhost:8080/admin/bot-block)에서 막을 User-Agent 문자열을 한 줄에 하나씩(3~100자, 최대 200개) 적으면, 요청의 User-Agent에 그 문자열이 들어 있을 때(대소문자 무시) 공개 화면이 403과 빈 응답을 돌려줍니다(예: `python-requests`, `AhrefsBot`). User-Agent가 없는 요청 차단도 켤 수 있고, 규칙마다 이 서버가 시작된 뒤 막은 횟수와 마지막 시각이 보입니다. 같은 화면에서 `/robots.txt` 내용을 고칩니다. 관리자 화면과 `/robots.txt`는 막지 않습니다. 어떤 User-Agent가 많이 오는지는 [User-Agent 통계](http://localhost:8080/admin/agent-stats)에서 일별·월별 요청·차단 수와 하루·한 달 상위 100개(봇 표시, 지금 걸리는 규칙)로 봅니다(정적 파일 제외, 1분마다 반영, 보관 기간 `agent_stats.retention_days` 기본 400일).
+
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
 운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.

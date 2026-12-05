@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{}, ~{::main}, 'agent-stats')}">
+<head>
+    <title>User-Agent 통계 | Javaboard</title>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+      th:with="month=${stats.shown().month()}">
+    <div class="mx-auto max-w-6xl space-y-6">
+        <header>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">User-Agent 통계</h1>
+            <p class="mt-1 text-sm text-slate-500">공개 화면 요청을 브라우저·봇이 보낸 User-Agent별로 셉니다(정적 파일·관리자 화면 제외, 1분마다 반영, 날짜는 저장 시간대 기준).
+                많이 오는 봇은 <a th:href="@{/admin/bot-block}" class="font-medium text-indigo-600 hover:underline">봇 차단</a>에서 막을 수 있습니다.</p>
+        </header>
+
+        <div class="grid gap-6 lg:grid-cols-2">
+            <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="days-title">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
+                    <h2 id="days-title" class="text-base font-semibold text-slate-900" th:text="|${month} 일별|">일별</h2>
+                    <nav class="flex items-center gap-1 text-sm" aria-label="달 이동">
+                        <a th:href="@{/admin/agent-stats(month=${stats.shown().previous()})}" class="month-previous rounded-md border border-slate-300 px-2.5 py-1 text-slate-700 hover:bg-slate-50">이전 달</a>
+                        <a th:if="${stats.shown().next() != null}" th:href="@{/admin/agent-stats(month=${stats.shown().next()})}" class="month-next rounded-md border border-slate-300 px-2.5 py-1 text-slate-700 hover:bg-slate-50">다음 달</a>
+                    </nav>
+                </div>
+                <div th:replace="~{admin/agent-stats :: totalsTable(${stats.days()}, ${stats.monthTotal()}, ${stats.dayMax()}, '날짜', 'day-row', '일별 요청 표', true)}"></div>
+            </section>
+            <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="months-title">
+                <div class="border-b border-slate-200 px-5 py-4">
+                    <h2 id="months-title" class="text-base font-semibold text-slate-900" th:text="|${month.getYear()}년 월별|">월별</h2>
+                </div>
+                <div th:replace="~{admin/agent-stats :: totalsTable(${stats.months()}, ${stats.yearTotal()}, ${stats.monthMax()}, '월', 'month-row', '월별 요청 표', false)}"></div>
+            </section>
+        </div>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="agents-title">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
+                <div>
+                    <h2 id="agents-title" class="text-base font-semibold text-slate-900"
+                        th:text="|${stats.day() != null ? stats.day() : month} 요청이 많은 User-Agent|">요청이 많은 User-Agent</h2>
+                    <p class="mt-1 text-xs text-slate-500" th:text="|서로 다른 User-Agent ${#numbers.formatInteger(stats.agentCount(), 1, 'COMMA')}개 중 상위 ${topAgents}개|">상위</p>
+                </div>
+                <a th:if="${stats.day() != null}" th:href="@{/admin/agent-stats(month=${month})}"
+                   class="agents-month rounded-md border border-slate-300 px-2.5 py-1 text-sm text-slate-700 hover:bg-slate-50">달 전체 보기</a>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="User-Agent 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-2">User-Agent</th>
+                        <th scope="col" class="px-4 py-2 text-right">요청</th>
+                        <th scope="col" class="px-4 py-2 text-right">차단</th>
+                        <th scope="col" class="px-4 py-2">차단 규칙</th>
+                    </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    <tr th:each="agent : ${stats.agents()}" class="agent-row">
+                        <td class="max-w-xl px-4 py-2">
+                            <span class="agent-name break-all font-mono text-xs text-slate-800" th:text="${agent.userAgent().isEmpty()} ? '(없음)' : ${agent.userAgent()}">Mozilla/5.0</span>
+                            <span th:if="${agent.robot()}" class="robot-badge ml-1 inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">봇</span>
+                        </td>
+                        <td class="agent-requests px-4 py-2 text-right tabular-nums text-slate-900" th:text="${#numbers.formatInteger(agent.requests(), 1, 'COMMA')}">0</td>
+                        <td class="agent-blocked px-4 py-2 text-right tabular-nums text-slate-500" th:text="${#numbers.formatInteger(agent.blocked(), 1, 'COMMA')}">0</td>
+                        <td class="agent-rule break-all px-4 py-2 font-mono text-xs text-rose-700" th:text="${agent.rule()} ?: '-'">-</td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(stats.agents())}">
+                        <td colspan="4" class="px-4 py-6 text-center text-slate-500">기록된 요청이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
+
+<!--/* One table of rows (days or months): label (a day links to its top list), requests with a bar, blocked, User-Agents. */-->
+<div th:fragment="totalsTable(rows, total, max, labelTitle, rowClass, tableLabel, dayLinks)" class="overflow-x-auto" tabindex="0" role="region" th:aria-label="${tableLabel}">
+    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+        <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+        <tr>
+            <th scope="col" class="px-4 py-2" th:text="${labelTitle}">날짜</th>
+            <th scope="col" class="px-4 py-2 text-right">요청</th>
+            <th scope="col" class="w-1/4 px-4 py-2"><span class="sr-only">막대</span></th>
+            <th scope="col" class="px-4 py-2 text-right">차단</th>
+            <th scope="col" class="px-4 py-2 text-right">UA 수</th>
+        </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+        <tr th:each="row : ${rows}" th:class="${rowClass}">
+            <td class="whitespace-nowrap px-4 py-2 tabular-nums text-slate-700">
+                <a th:if="${dayLinks and row.requests() > 0}" th:href="@{/admin/agent-stats(month=${#strings.substring(row.label(), 0, 7)},day=${row.label()})}"
+                   class="text-indigo-600 hover:underline" th:text="${row.label()}">2026-12-01</a>
+                <span th:unless="${dayLinks and row.requests() > 0}" th:text="${row.label()}">2026-12-01</span>
+            </td>
+            <td class="request-count px-4 py-2 text-right font-medium tabular-nums text-slate-900" th:text="${#numbers.formatInteger(row.requests(), 1, 'COMMA')}">0</td>
+            <td class="px-4 py-2">
+                <meter class="block h-3 w-full" min="0" th:max="${max > 0 ? max : 1}" th:value="${row.requests()}"
+                       th:text="${row.requests()}" aria-hidden="true">0</meter>
+            </td>
+            <td class="px-4 py-2 text-right tabular-nums text-slate-500" th:text="${#numbers.formatInteger(row.blocked(), 1, 'COMMA')}">0</td>
+            <td class="px-4 py-2 text-right tabular-nums text-slate-500" th:text="${#numbers.formatInteger(row.agents(), 1, 'COMMA')}">0</td>
+        </tr>
+        </tbody>
+        <tfoot class="bg-slate-50">
+        <tr>
+            <th scope="row" class="px-4 py-2 text-left text-sm font-semibold text-slate-700">합계</th>
+            <td class="request-total px-4 py-2 text-right font-semibold tabular-nums text-slate-900" th:text="${#numbers.formatInteger(total.requests(), 1, 'COMMA')}">0</td>
+            <td></td>
+            <td class="px-4 py-2 text-right font-semibold tabular-nums text-slate-700" th:text="${#numbers.formatInteger(total.blocked(), 1, 'COMMA')}">0</td>
+            <td class="px-4 py-2 text-right font-semibold tabular-nums text-slate-700" th:text="${#numbers.formatInteger(total.agents(), 1, 'COMMA')}">0</td>
+        </tr>
+        </tfoot>
+    </table>
+</div>
+</body>
+</html>

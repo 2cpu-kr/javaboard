@@ -1,6 +1,7 @@
 package com.javaboard.service.analytics;
 
 import com.javaboard.domain.analytics.DailyVisitStat;
+import com.javaboard.dto.common.StatsMonth;
 import com.javaboard.dto.analytics.VisitStatsView;
 import com.javaboard.repository.analytics.DailyVisitStatRepository;
 import org.springframework.stereotype.Service;
@@ -8,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -26,35 +26,29 @@ public class VisitStatsQueryService {
         this.dailyVisitors = dailyVisitors;
     }
 
-    /** The statistics with the days of {@code month} (this month when {@code null} or in the future). */
+    /** The statistics with the days of {@code month} ({@code yyyy-MM}; this month when missing, unreadable or in the future). */
     @Transactional(readOnly = true)
-    public VisitStatsView stats(YearMonth month) {
+    public VisitStatsView stats(String month) {
         var today = dailyVisitors.today();
+        var shown = StatsMonth.of(month, today);
         var current = YearMonth.from(today);
-        var chosen = month == null || month.isAfter(current) ? current : month;
 
-        var yearRows = byDate(stats.findByStatDateBetweenOrderByStatDateAsc(LocalDate.of(chosen.getYear(), 1, 1),
-                LocalDate.of(chosen.getYear(), 12, 31)));
-        var days = new ArrayList<VisitStatsView.Row>();
-        var lastDay = chosen.equals(current) ? today : chosen.atEndOfMonth();
-        for (var day = chosen.atDay(1); !day.isAfter(lastDay); day = day.plusDays(1)) {
+        var yearRows = byDate(stats.findByStatDateBetweenOrderByStatDateAsc(shown.yearStart(), shown.yearEnd()));
+        var days = shown.days().stream().map(day -> {
             var stat = yearRows.get(day);
-            days.add(new VisitStatsView.Row(day.toString(), visitors(stat), members(stat)));
-        }
-        var months = new ArrayList<VisitStatsView.Row>();
-        int lastMonth = chosen.getYear() == current.getYear() ? current.getMonthValue() : 12;
-        for (int m = 1; m <= lastMonth; m++) {
-            var ym = YearMonth.of(chosen.getYear(), m);
+            return new VisitStatsView.Row(day.toString(), visitors(stat), members(stat));
+        }).toList();
+        var months = shown.yearMonths().stream().map(ym -> {
             var inMonth = yearRows.values().stream().filter(stat -> YearMonth.from(stat.getStatDate()).equals(ym)).toList();
-            months.add(new VisitStatsView.Row(ym.toString(), inMonth.stream().mapToLong(VisitStatsQueryService::visitors).sum(),
-                    inMonth.stream().mapToLong(VisitStatsQueryService::members).sum()));
-        }
+            return new VisitStatsView.Row(ym.toString(), inMonth.stream().mapToLong(VisitStatsQueryService::visitors).sum(),
+                    inMonth.stream().mapToLong(VisitStatsQueryService::members).sum());
+        }).toList();
 
         var busiest = stats.findFirstByOrderByUniqueVisitorsDescStatDateDesc();
         return new VisitStatsView(stats.sumBetween(today, today), stats.sumBetween(today.minusDays(1), today.minusDays(1)),
                 stats.sumBetween(current.atDay(1), today), stats.sumAll(),
                 busiest != null ? busiest.getStatDate() : null, busiest != null ? busiest.getUniqueVisitors() : 0,
-                chosen, chosen.minusMonths(1), chosen.equals(current) ? null : chosen.plusMonths(1),
+                shown.month(), shown.previous(), shown.next(),
                 days, sum(days), max(days), months, sum(months), max(months), dailyVisitors.shownInSidebar());
     }
 

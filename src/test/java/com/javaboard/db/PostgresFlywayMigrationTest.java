@@ -112,6 +112,8 @@ class PostgresFlywayMigrationTest {
         assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
                 + "and table_name like 'poll%'", String.class, SCHEMA)).as("V20")
                 .containsExactlyInAnyOrder("polls", "poll_options", "poll_votes", "poll_vote_options");
+        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+                + "where n.nspname = ? and conname = 'uk_user_agent_daily_stats'", String.class, SCHEMA)).as("V21").hasSize(1);
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'articles'",
                 String.class, SCHEMA)).as("V9").contains("idx_articles_list", "idx_articles_notice", "idx_articles_author",
                 "idx_articles_recent");

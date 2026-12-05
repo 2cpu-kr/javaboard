@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'bot-block')}">
+<head>
+    <title>봇 차단 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/bot-block-ui/bot-block.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl space-y-6">
+        <header>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">봇 차단</h1>
+            <p class="mt-1 text-sm text-slate-500">요청의 User-Agent에 아래 문자열이 들어 있으면(대소문자 무시) 403과 빈 응답을 돌려줍니다.
+                관리자 화면과 /robots.txt는 막지 않습니다. 무엇이 많이 오는지는
+                <a th:href="@{/admin/agent-stats}" class="font-medium text-indigo-600 hover:underline">User-Agent 통계</a>에서 볼 수 있습니다.</p>
+        </header>
+
+        <!--/* bot-block.js saves the whole form through PUT /api/admin/bot-block. */-->
+        <form id="bot-block-form" class="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <div class="grid gap-5 px-5 py-5 lg:grid-cols-2">
+                <div class="flex flex-col gap-2">
+                    <label for="user-agents" class="text-sm font-semibold text-slate-900">차단할 User-Agent</label>
+                    <p id="user-agents-help" class="text-xs leading-5 text-slate-500">한 줄에 하나, 3~100자. 예: python-requests, AhrefsBot, HeadlessChrome.
+                        Googlebot·bingbot처럼 검색 엔진을 막으면 검색 결과에서 사이트가 빠질 수 있습니다.</p>
+                    <textarea id="user-agents" name="userAgents" rows="14" th:text="${botBlock.userAgents()}" data-label="차단할 User-Agent"
+                              aria-describedby="user-agents-help" spellcheck="false"
+                              class="block w-full resize-y rounded-md border border-slate-300 px-3 py-2 font-mono text-sm leading-6 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+                    <p class="text-xs text-slate-500"><span id="rule-count" th:text="${botBlock.ruleCount()}">0</span>개
+                        / <span th:text="${botBlock.maxRules()}">200</span>개</p>
+                    <label class="mt-1 flex items-center gap-2 text-sm text-slate-700">
+                        <input id="block-empty" type="checkbox" name="blockEmpty" th:checked="${botBlock.blockEmpty()}"
+                               class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        User-Agent가 없는 요청도 차단
+                    </label>
+                </div>
+                <div class="flex flex-col gap-2">
+                    <label for="robots-txt" class="text-sm font-semibold text-slate-900">robots.txt</label>
+                    <p id="robots-txt-help" class="text-xs leading-5 text-slate-500">/robots.txt로 보이는 내용입니다. 규칙을 지키는 검색 로봇에게 들어오지 말 곳을 알려 줍니다(지키지 않는 봇은 왼쪽 목록으로 막으세요).</p>
+                    <textarea id="robots-txt" name="robotsTxt" rows="14" th:text="${botBlock.robotsTxt()}" data-label="robots.txt"
+                              aria-describedby="robots-txt-help" spellcheck="false"
+                              class="block w-full resize-y rounded-md border border-slate-300 px-3 py-2 font-mono text-sm leading-6 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+                    <a th:href="@{/robots.txt}" target="_blank" rel="noopener" class="text-xs font-medium text-indigo-600 hover:underline">/robots.txt 열기</a>
+                </div>
+            </div>
+            <div class="space-y-3 border-t border-slate-200 px-5 py-4">
+                <div th:replace="~{admin/dialogs :: errors('bot-block-errors')}"></div>
+                <div class="flex justify-end">
+                    <button type="submit"
+                            class="rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">저장</button>
+                </div>
+            </div>
+        </form>
+        <noscript><p class="text-sm text-red-700">봇 차단 설정을 저장하려면 JavaScript를 활성화하세요.</p></noscript>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="counts-title">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 id="counts-title" class="text-base font-semibold text-slate-900">규칙별 차단 횟수</h2>
+                <p class="mt-1 text-xs text-slate-500" th:text="|${botBlock.since()} 서버 시작 후 이 서버에서 막은 횟수입니다(다시 시작하면 0부터).|">서버 시작 후</p>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="규칙별 차단 횟수 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-2">규칙</th>
+                        <th scope="col" class="px-4 py-2 text-right">차단</th>
+                        <th scope="col" class="px-4 py-2">마지막 차단</th>
+                    </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    <tr th:each="count : ${botBlock.counts()}" class="rule-row">
+                        <td class="break-all px-4 py-2 font-mono text-slate-800" th:text="${count.rule()}">python-requests</td>
+                        <td class="rule-blocked px-4 py-2 text-right tabular-nums text-slate-900" th:text="${#numbers.formatInteger(count.requests(), 1, 'COMMA')}">0</td>
+                        <td class="whitespace-nowrap px-4 py-2 tabular-nums text-slate-500" th:text="${count.last()} ?: '-'">-</td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(botBlock.counts())}">
+                        <td colspan="3" class="px-4 py-6 text-center text-slate-500">차단 규칙이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+</main>
+</body>
+</html>

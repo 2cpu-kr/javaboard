@@ -1,0 +1,68 @@
+package com.javaboard.security;
+
+import com.javaboard.service.analytics.UserAgentCounter;
+import com.javaboard.service.block.BlockedAgentCounts;
+import com.javaboard.service.block.UserAgentRules;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Refuses requests whose User-Agent an administrator blocked (/admin/bot-block, {@link UserAgentRules}) with 403 and an
+ * empty body, before any sign-in or page work, right after {@link IpBlockFilter}; and counts site requests per
+ * User-Agent for the statistics ({@link UserAgentCounter}; static files are not counted). {@code /robots.txt} is never
+ * blocked, so crawlers can always read what they may visit. The admin area is neither blocked nor counted, like
+ * {@link IpBlockFilter}.
+ */
+@Component
+@Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 9)
+public class UserAgentFilter extends OncePerRequestFilter {
+
+    static final String ROBOTS_TXT = "/robots.txt";
+    private static final List<String> NOT_COUNTED = List.of("/site-ui/", "/banner-images/", "/favicon.ico",
+            "/swagger-ui", "/v3/api-docs", "/error");
+
+    private final UserAgentRules rules;
+    private final BlockedAgentCounts blockedCounts;
+    private final UserAgentCounter counter;
+
+    public UserAgentFilter(UserAgentRules rules, BlockedAgentCounts blockedCounts, UserAgentCounter counter) {
+        this.rules = rules;
+        this.blockedCounts = blockedCounts;
+        this.counter = counter;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return AdminArea.contains(AdminArea.path(request));
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        var path = AdminArea.path(request);
+        var userAgent = request.getHeader(HttpHeaders.USER_AGENT);
+        var rule = path.equals(ROBOTS_TXT) ? Optional.<String>empty() : rules.match(userAgent);
+        if (NOT_COUNTED.stream().noneMatch(path::startsWith)) {
+            counter.count(userAgent, rule.isPresent());
+        }
+        if (rule.isEmpty()) {
+            chain.doFilter(request, response);
+            return;
+        }
+        blockedCounts.record(rule.get());
+        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+        response.setContentLength(0);
+    }
+}

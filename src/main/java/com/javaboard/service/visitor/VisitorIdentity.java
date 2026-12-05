@@ -1,14 +1,11 @@
 package com.javaboard.service.visitor;
 
+import com.javaboard.domain.common.Sha256;
 import com.javaboard.security.DatabaseUserPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.Optional;
 
 /**
@@ -28,21 +25,12 @@ public record VisitorIdentity(String key, Long userId) {
         }
         var principal = authentication != null ? authentication.getPrincipal() : null;
         if (principal instanceof DatabaseUserPrincipal member) {
-            return Optional.of(new VisitorIdentity(hash("member:" + member.getUserId()), member.getUserId()));
+            return Optional.of(new VisitorIdentity(Sha256.hex("member:" + member.getUserId()), member.getUserId()));
         }
-        return Optional.of(new VisitorIdentity(hash("guest:" + request.getRemoteAddr() + "|" + userAgent), null));
+        return Optional.of(new VisitorIdentity(Sha256.hex("guest:" + request.getRemoteAddr() + "|" + userAgent), null));
     }
 
     public boolean member() {
         return userId != null;
-    }
-
-    private static String hash(String identity) {
-        try {
-            var digest = MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 is always available", e);
-        }
     }
 }

@@ -1,0 +1,52 @@
+이제 user-agent 기반의 봇 차단을 만들고 싶어. HTTP 요청의 User-Agent 헤더를 검사하여 Googlebot, bingbot, YandexBot, python-requests, HeadlessChrome 등 Bot / Crawler 전용 문자열이 포함된 경우 null 페이지를 리턴. 차단하고 싶은 user-agent는 관리자가 지정 더 좋은 방법이 있을까?
+
+(선택)
+- 차단 응답: 403 + 빈 본문 (권장)
+- 규칙 저장: 사이트 설정 목록 (한 줄에 하나, access_blocks 아님)
+- 추가 기능: user-agent별 일별 월별 통계도 만들어줘. 그것을 보면 무엇을 차단할지 어떤 agent가 많은지 판단할 수 있을 것 같아, 빈 User-Agent 차단 (권장), 규칙별 막은 횟수 (권장), robots.txt 관리자 편집
+- 추천 차단 목록(미리 채운 목록)은 선택하지 않음, IP별 접속 횟수 제한은 다음 작업
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- "null 페이지" 대신 403 + 빈 본문(`Cache-Control: no-store`): 봇이 정상 응답으로 오해하지 않고 서버 일도 가장 적음
+- Googlebot·bingbot 같은 검색 엔진을 막으면 검색 결과에서 사이트가 빠지므로 기본 목록은 비워 두고 관리자가 통계를 보고 고름(화면에 경고 문구). 브라우저 테스트가 HeadlessChrome을 쓰므로 기본으로 막으면 안 됨
+- 규칙은 3자 이상(한두 글자로 모든 사람을 막는 실수 방지), 관리자 화면과 /robots.txt는 막지 않음(잘못된 규칙에도 관리자가 들어와 풀 수 있고, 봇은 언제나 robots.txt를 읽을 수 있게)
+- 규칙을 지키는 봇에게는 robots.txt로 알리고(관리자 편집), 지키지 않는 봇은 User-Agent로 막는 두 단계
+- User-Agent는 위장할 수 있으므로, 위장 봇 대응은 IP별 접속 횟수 제한(다음 작업)으로 보완
+
+## 변경 내용
+- V21 마이그레이션(`V21__User_agent_daily_stats.sql`): `user_agent_daily_stats`(날짜·User-Agent SHA-256·User-Agent 앞 300자·요청 수·차단 수, UNIQUE 날짜+해시). 차단 규칙·robots.txt는 사이트 설정이라 테이블 없음
+- 차단(`security/UserAgentFilter`, IP 차단 필터 바로 다음, Spring Security보다 먼저): User-Agent에 규칙이 포함되면(대소문자 무시) 403·빈 본문, "User-Agent가 없는 요청도 차단"을 켜면 빈 User-Agent도 403. 관리자 영역(`/admin/**`, `/api/admin/**`)과 `/robots.txt`는 제외
+- 설정: `bot_block.user_agents`(한 줄에 하나, 3~100자, 최대 200개, 대소문자만 다른 줄은 하나로), `bot_block.block_empty`(기본 끔), `seo.robots_txt`(최대 10,000자, 기본은 모든 로봇에 /admin/·/api/·/my/·/messages/·/notifications/ 금지), `agent_stats.retention_days`(기본 400일, 31~3650). 서버마다 30초 캐시, 저장하면 즉시 비움. 설정을 읽지 못하면 아무도 막지 않음
+- 관리자 "봇 차단"(`/admin/bot-block`, 메뉴 `bot-block`, API `GET/PUT /api/admin/bot-block`): 차단 목록·빈 User-Agent 차단·robots.txt를 한 번에 저장(바뀐 값만 `SITE_SETTING_UPDATE` 감사, 값은 남기지 않음), 규칙별 차단 횟수와 마지막 차단 시각(이 서버 시작 후, 메모리)
+- `GET /robots.txt`: 누구나, text/plain, 관리자가 쓴 내용
+- User-Agent 통계: 정적 파일(`/site-ui/`, `/banner-images/`, favicon, Swagger, `/error`)과 관리자 영역을 뺀 모든 공개 요청(막힌 요청 포함)을 User-Agent·날짜별로 메모리에서 세고 1분마다(서버 종료 때도) DB에 더함. 제어 문자는 `?`, 두 번 반영 사이 서로 다른 User-Agent가 10,000개를 넘으면 나머지는 "(그 밖의 User-Agent)"로 합침(무작위 User-Agent 폭주로 메모리가 차지 않게). IP는 남기지 않음. 보관 기간이 지난 날은 6시간마다 삭제
+- 관리자 "User-Agent 통계"(`/admin/agent-stats`, 메뉴 `agent-stats`): 한 달의 일별(요청·막대·차단·UA 수, 날짜를 누르면 그날 상위 목록), 그해 월별, 하루 또는 한 달의 요청 많은 User-Agent 상위 100개(봇으로 보이면 "봇" 표시, 지금 걸리는 차단 규칙)
+- 관리자 메뉴 2개 추가(새 관리자 메뉴라 일반 관리자는 슈퍼 관리자가 권한을 줘야 보임)
+
+## 재사용한 공통 코드
+- `repository/common/UpdateOrInsert`(통계 행 "수정 후 없으면 추가"), `CachedSetting`·`SiteSettingDefinitions`·`SiteSettingDefinition.number/bool`·`clampedNumber`·`SiteSettingChangedEvent`, `SiteSettingService.updateSetting`(저장·감사), `StorageTimeZone`(날짜), `DisplayTime`(차단 시각 표시), `service/visitor/VisitorAgent.isRobot`(봇 표시), `@AdminMenu`·`@AdminPage`·`admin/nav :: item`·`admin/dialogs :: errors`, `adminApi.client`·`adminApi.showErrors`·`adminNotice.reloadWith`, `BannerCounter`와 같은 메모리 → 주기 반영 방식
+- 테스트: `WebIntegrationTest`(`sendJson`·`login`·`htmlRequest`·`grantAllAdminMenus`)
+
+## 새로 분리한 공통 코드
+- `domain/common/Sha256.hex`: SHA-256 16진수(기존 `VisitorIdentity`·`SessionAccountGuard`의 같은 코드도 이것으로 바꿈)
+- `service/settings/SettingLines`: 한 줄에 하나인 목록 설정 읽기(최대 개수·길이, 같은 항목 판단). 기존 `ReportReasons.parse`도 이것으로 바꿈
+- `dto/common/StatsMonth`: 통계 화면의 달 고르기(`?month=yyyy-MM`, 이전·다음 달, 그 달의 날짜·그해의 달). 기존 방문자 통계(`VisitStatsQueryService`·`VisitStatsPageAdminController`)도 이것으로 바꿈
+- `security/AdminArea`: 관리자 영역 판단(IP 차단 필터와 공용)
+
+## 변경 파일
+- 새 파일: `db/migration/V21__User_agent_daily_stats.sql`, `domain/analytics/UserAgentDailyStat.java`, `domain/common/Sha256.java`, `repository/analytics/UserAgentDailyStatRepository.java`, `dto/analytics/{AgentDayTotal,AgentTotal,AgentStatsView}.java`, `dto/block/{BotBlockRequest,BotBlockView}.java`, `dto/common/StatsMonth.java`, `service/block/{UserAgentRules,BlockedAgentCounts,RobotsTxt,BotBlockAdminService}.java`, `service/analytics/{UserAgentCounter,UserAgentStatsQueryService}.java`, `service/settings/SettingLines.java`, `security/{UserAgentFilter,AdminArea}.java`, `controller/site/RobotsTxtController.java`, `controller/admin/block/{BotBlockApiController,BotBlockPageAdminController}.java`, `controller/admin/analytics/AgentStatsPageAdminController.java`, 템플릿 `admin/bot-block.html`·`admin/agent-stats.html`, 스크립트 `static/admin/bot-block-ui/bot-block.js`, 테스트 `controller/admin/block/BotBlockTest.java`
+- 수정: `config/SecurityConfig.java`(/robots.txt 공개), `security/{IpBlockFilter,SessionAccountGuard}.java`, `service/visitor/VisitorIdentity.java`, `service/report/ReportReasons.java`, `service/analytics/VisitStatsQueryService.java`, `controller/admin/analytics/VisitStatsPageAdminController.java`, `templates/admin/layout.html`(메뉴 2개), CSS 빌드(`admin.css`), 테스트 설정 `src/test/resources/config/application.yml`, 테스트 `FlywayMigrationTest`(V21)·`PostgresFlywayMigrationTest`(V21 제약)·`SiteSettingAdminControllerTest`(설정 키 4개)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 421개 중 397개 PASS, 24개 SKIP(opt-in), 실패 0
+  - 새 테스트(`BotBlockTest` 5개): 규칙에 걸린 User-Agent 403·빈 본문·no-store, 대소문자 무시·같은 규칙 합침, 일반 브라우저 200, 관리자 로그인 화면·/robots.txt는 막지 않음, 바뀐 값만 감사; 빈 User-Agent는 켰을 때만 403(소켓으로 헤더 없이 요청); 짧은·긴 규칙과 너무 긴 robots.txt 거부, 메뉴 권한 없는 관리자 403; User-Agent·날짜별 요청·차단 수 집계(정적 파일 제외, 같은 행에 더하기, 해시 64자), 통계 화면(봇 표시·걸리는 규칙, 지난 달·날짜); 보관 기간 지난 날 삭제
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 24개 PASS(봇 차단·통계 화면 전용 브라우저 테스트는 아직 없음)
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`): 3개 PASS(V21 포함)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(실제 PostgreSQL, V21 적용)에서 실제 브라우저로 두 화면과 /robots.txt 확인, 두 화면 브라우저 테스트 추가
+- 기존 일반 관리자에게 "봇 차단"·"User-Agent 통계" 메뉴 권한 부여(슈퍼 관리자)
+- 추천 차단 목록 버튼, 통계에서 바로 "차단 목록에 추가", 검색 로봇 진위 확인(역방향 DNS), 여러 서버일 때 규칙별 차단 횟수 저장 방식, IP별 접속 횟수 제한(다음 작업)

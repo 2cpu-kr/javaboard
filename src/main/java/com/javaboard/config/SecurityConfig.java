@@ -198,6 +198,7 @@ public class SecurityConfig {
                         .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
                         .requestMatchers(HttpMethod.GET, "/policies/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/robots.txt").permitAll()
                         .requestMatchers(swaggerUi).permitAll()
                         // Members only: administrators manage their account in the admin area.
                         .requestMatchers(memberPages).access(memberAuthorization)

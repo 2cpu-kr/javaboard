@@ -2,6 +2,7 @@ package com.javaboard.service.report;
 
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.settings.CachedSetting;
+import com.javaboard.service.settings.SettingLines;
 import com.javaboard.service.settings.SiteSettingChangedEvent;
 import com.javaboard.service.settings.SiteSettingDefinition;
 import com.javaboard.service.settings.SiteSettingDefinitions;
@@ -11,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,24 +44,14 @@ public class ReportReasons implements SiteSettingDefinitions {
      * too long or there are too many.
      */
     static Optional<List<String>> parse(String value) {
-        var reasons = new LinkedHashSet<String>();
-        for (var line : (value == null ? "" : value).split("\\R")) {
-            var reason = line.strip();
-            if (reason.length() > MAX_LENGTH) {
-                return Optional.empty();
-            }
-            if (!reason.isEmpty() && !reason.equals(OTHER)) {
-                reasons.add(reason);
-            }
-        }
-        return reasons.size() > MAX_REASONS ? Optional.empty() : Optional.of(List.copyOf(reasons));
+        return SettingLines.parse(value, MAX_REASONS, MAX_LENGTH, reason -> reason.equals(OTHER) ? null : reason);
     }
 
     @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(new SiteSettingDefinition(KEY, "STRING", DEFAULTS,
                 "신고 항목 (한 줄에 하나, 관리자 > 신고 관리 화면에서 수정)",
-                value -> parse(value).map(list -> String.join("\n", list)), INVALID));
+                value -> parse(value).map(SettingLines::join), INVALID));
     }
 
     /** The reasons now offered, without "기타". */
