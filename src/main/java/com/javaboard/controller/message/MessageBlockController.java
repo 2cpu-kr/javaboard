@@ -1,0 +1,68 @@
+package com.javaboard.controller.message;
+
+import com.javaboard.controller.FormErrors;
+import com.javaboard.controller.site.SitePage;
+import com.javaboard.dto.message.BlockForm;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.message.MessageBlockService;
+import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/**
+ * The member's block list ({@code templates/messages/blocks.html}): block by nickname (also from a received
+ * message, which {@code message} brings back to), and unblock.
+ */
+@SitePage
+@RequestMapping("/messages/blocks")
+public class MessageBlockController {
+
+    private static final String VIEW = "messages/blocks";
+
+    private final MessageBlockService blocks;
+
+    public MessageBlockController(MessageBlockService blocks) {
+        this.blocks = blocks;
+    }
+
+    @GetMapping
+    public String list(@AuthenticationPrincipal DatabaseUserPrincipal principal, Model model) {
+        model.addAttribute("blockForm", new BlockForm());
+        return show(principal, model);
+    }
+
+    @PostMapping
+    public String block(@AuthenticationPrincipal DatabaseUserPrincipal principal,
+                        @Valid @ModelAttribute("blockForm") BlockForm form, BindingResult result,
+                        @RequestParam(required = false) Long message, Model model) {
+        if (!result.hasErrors()) {
+            try {
+                blocks.block(principal.getUserId(), form.getNickname());
+                return message != null ? "redirect:/messages/" + message + "?blocked" : "redirect:/messages/blocks?blocked";
+            } catch (BusinessException e) {
+                FormErrors.reject(result, e);
+            }
+        }
+        return show(principal, model);
+    }
+
+    @PostMapping("/{userId}/delete")
+    public String unblock(@AuthenticationPrincipal DatabaseUserPrincipal principal, @PathVariable Long userId,
+                          @RequestParam(required = false) Long message) {
+        blocks.unblock(principal.getUserId(), userId);
+        return message != null ? "redirect:/messages/" + message + "?unblocked" : "redirect:/messages/blocks?unblocked";
+    }
+
+    private String show(DatabaseUserPrincipal principal, Model model) {
+        model.addAttribute("blocks", blocks.blocked(principal.getUserId()));
+        return VIEW;
+    }
+}

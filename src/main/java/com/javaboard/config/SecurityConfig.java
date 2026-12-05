@@ -155,7 +155,7 @@ public class SecurityConfig {
     }
 
     /**
-     * The site: public pages, sign-up and SNS sign-in, and the member pages ({@code /my/**}). Its sign-in page
+     * The site: public pages, sign-up and SNS sign-in, and the member pages ({@code /my/**}, {@code /messages/**}). Its sign-in page
      * {@code /login} is for members only.
      */
     @Bean
@@ -164,8 +164,9 @@ public class SecurityConfig {
                                             MemberAuthorizationManager memberAuthorization, SocialProviders socialProviders,
                                             SocialLoginHandler socialLoginHandler, SignInForms signInForms)
             throws Exception {
-        var memberPages = PathPatternRequestMatcher.withDefaults().matcher("/my/**");
         var paths = PathPatternRequestMatcher.withDefaults();
+        // The member's own page and messages (opened in a popup window): signed-in members only.
+        RequestMatcher memberPages = new OrRequestMatcher(paths.matcher("/my/**"), paths.matcher("/messages/**"));
         // Styles and scripts of the public pages (login, sign-up, member pages); they hold no data.
         RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
         // Banner images (named once, cached for a year) and banner clicks are for every visitor.

@@ -113,6 +113,16 @@ class BoardArticleTest extends BoardWebTest {
     }
 
     @Test
+    void otherMembersCanMessageAPostsAuthorFromThePost() throws Exception {
+        long id = write(member("art-writer"), free, "쪽지 링크", "본문");
+        var path = "/boards/art_free/" + id;
+        assertThat(page(member("art-other"), path)).contains("class=\"send-message",
+                "href=\"/messages/write?to=%EA%B8%80%EC%93%B4%EC%9D%B4\"", "data-popup");
+        assertThat(page(member("art-writer"), path)).doesNotContain("class=\"send-message");
+        assertThat(page(browser(), path)).doesNotContain("class=\"send-message");
+    }
+
+    @Test
     void membersWriteEditAndDeleteTheirOwnPosts() throws Exception {
         var visitor = browser();
         assertThat(page(visitor, "/boards/art_free")).contains("글 자유", "글 그룹").doesNotContain("class=\"write-link");

@@ -1,14 +1,6 @@
 "use strict";
 
-// Board pages: forms marked data-confirm (e.g. deleting a post) ask before they are sent.
-for (const form of document.querySelectorAll("form[data-confirm]")) {
-    form.addEventListener("submit", event => {
-        if (!window.confirm(form.dataset.confirm)) {
-            event.preventDefault();
-        }
-    });
-}
-
+// Board pages (forms marked data-confirm ask first: site-ui/common.js).
 // Buttons marked data-toggle (a comment's "답글" and "수정") open and close the form with that id.
 for (const button of document.querySelectorAll("button[data-toggle]")) {
     const target = document.getElementById(button.dataset.toggle);

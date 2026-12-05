@@ -1,0 +1,322 @@
+package com.javaboard.controller.message;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.message.MessageMemberCleaner;
+import com.javaboard.service.message.MessageSettings;
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.support.WebIntegrationTest;
+import com.jayway.jsonpath.JsonPath;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Member-to-member messages: one row per receiver even when sent to several, nickname-only receivers, blocks that
+ * stop both directions, the boxes and the unread badge, who may open or remove a message, and purging.
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class MessageWebTest extends WebIntegrationTest {
+
+    private static final String PASSWORD = "Message!pass1";
+    private static final String WRITE = "/messages/write";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private MessageSettings messageSettings;
+
+    @Autowired
+    private MessageMemberCleaner cleaner;
+
+    @BeforeAll
+    void seed() {
+        var hash = passwordEncoder.encode(PASSWORD);
+        var nicknames = new LinkedHashMap<String, String>();
+        nicknames.put("msg-alice", "앨리스");
+        nicknames.put("msg-bob", "밥");
+        nicknames.put("msg-carol", "캐럴");
+        nicknames.put("msg-dave", "데이브");
+        nicknames.put("msg-erin", "에린");
+        nicknames.put("msg-gone", "떠난이");
+        nicknames.put("msg-admin", "운영자");
+        transactionTemplate.executeWithoutResult(status -> nicknames.forEach((username, nickname) ->
+                entityManager.persist(new UserProfile(userRepository.save(new User(username, hash)), nickname))));
+        jdbcTemplate.update("UPDATE users SET status = 'WITHDRAWN' WHERE username = 'msg-gone'");
+        adminUserRepository.save(new AdminUser(userRepository.findByUsername("msg-admin").orElseThrow(), AdminRole.ADMIN));
+    }
+
+    @AfterEach
+    void clear() {
+        jdbcTemplate.update("DELETE FROM messages");
+        jdbcTemplate.update("DELETE FROM message_blocks");
+    }
+
+    private HttpClient member(String username) throws Exception {
+        var client = browser();
+        loginMember(client, username, PASSWORD);
+        return client;
+    }
+
+    private long id(String username) {
+        return userRepository.findByUsername(username).orElseThrow().getId();
+    }
+
+    private static Map<String, Object> message(List<String> to, String title, String content) {
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("recipients", to);
+        fields.put("title", title);
+        fields.put("content", content);
+        return fields;
+    }
+
+    private HttpResponse<String> send(HttpClient client, List<String> to, String title) throws Exception {
+        return submitForm(client, WRITE, WRITE, message(to, title, "안녕하세요\n두 번째 줄"));
+    }
+
+    private long messageTo(String receiver, String title) {
+        return jdbcTemplate.queryForObject("SELECT m.id FROM messages m JOIN users u ON u.id = m.receiver_id "
+                + "WHERE u.username = ? AND m.title = ?", Long.class, receiver, title);
+    }
+
+    private int count(String where, Object... args) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM messages WHERE " + where, Integer.class, args);
+    }
+
+    /** What the form's recipient check (site-ui/messages.js) answers for a nickname. */
+    private boolean available(HttpClient client, String nickname) throws Exception {
+        var answer = getJson(client, "/messages/recipients/check?nickname=" + URLEncoder.encode(nickname, StandardCharsets.UTF_8));
+        assertThat(answer.statusCode()).as(answer.body()).isEqualTo(200);
+        return JsonPath.parse(answer.body()).read("$.available", Boolean.class);
+    }
+
+    private String page(HttpClient client, String path) throws Exception {
+        var response = get(client, path);
+        assertThat(response.statusCode()).as(path + "\n" + response.body()).isEqualTo(200);
+        return response.body();
+    }
+
+    @Test
+    void aMessageToSeveralMembersIsStoredOncePerReceiverAndAudited() throws Exception {
+        var alice = member("msg-alice");
+        var sent = send(alice, List.of("밥", " 캐럴 ", "밥"), "모두에게");
+        assertThat(location(sent)).isEqualTo("/messages/sent?sent=2");
+        assertThat(count("title = ?", "모두에게")).isEqualTo(2);
+        assertThat(count("title = ? AND sender_id = ? AND read_at IS NULL AND content = ?", "모두에게", id("msg-alice"),
+                "안녕하세요\n두 번째 줄")).isEqualTo(2);
+        var audit = lastAudit("MESSAGE_SEND");
+        assertThat(audit).containsEntry("user_id", id("msg-alice"));
+        assertThat(audit.get("detail").toString()).contains("count=2").doesNotContain("모두에게", "안녕하세요");
+
+        var box = page(alice, "/messages/sent?sent=2");
+        assertThat(box).contains("쪽지 2통을 보냈습니다.", "모두에게", "밥", "캐럴", "읽지 않음");
+        // The receivers do not see each other.
+        var bob = member("msg-bob");
+        var opened = page(bob, "/messages/" + messageTo("msg-bob", "모두에게"));
+        assertThat(opened).contains("앨리스", "모두에게").doesNotContain("캐럴");
+    }
+
+    @Test
+    void receiversAreExactNicknamesOfActiveMembersAndTheRefusalSaysNoMore() throws Exception {
+        var alice = member("msg-alice");
+        for (var refused : List.of("앨리", "떠난이", "운영자", "앨리스")) {
+            var response = send(alice, List.of("밥", refused), "거절");
+            assertThat(response.statusCode()).as(refused).isEqualTo(200);
+            assertThat(response.body()).as(refused).contains("쪽지를 받을 수 없는 회원입니다: " + refused);
+        }
+        assertThat(count("title = ?", "거절")).as("nothing is sent while one receiver is refused").isZero();
+
+        var tooMany = send(alice, IntStream.rangeClosed(1, 11).mapToObj(n -> "회원" + n).toList(), "많이");
+        assertThat(tooMany.body()).contains("10명까지");
+        var empty = submitForm(alice, WRITE, WRITE, message(List.of(" "), " ", "제어\u0000문자"));
+        assertThat(empty.body()).contains("받는 사람을 입력하세요.", "제목을 입력하세요.");
+        assertThat(count("1 = 1")).isZero();
+
+        assertThat(available(alice, "밥")).isTrue();
+        for (var nickname : List.of("떠난이", "운영자", "앨리스", "없는이")) {
+            assertThat(available(alice, nickname)).as(nickname).isFalse();
+        }
+    }
+
+    @Test
+    void theDailyLimitCountsEveryReceiver() throws Exception {
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = '3' WHERE setting_key = ?", MessageSettings.DAILY_LIMIT_KEY);
+        messageSettings.onSaved(new SiteSettingChangedEvent(MessageSettings.DAILY_LIMIT_KEY));
+        try {
+            var dave = member("msg-dave");
+            assertThat(location(send(dave, List.of("밥", "캐럴"), "한도1"))).isEqualTo("/messages/sent?sent=2");
+            var over = send(dave, List.of("밥", "캐럴"), "한도2");
+            assertThat(over.statusCode()).isEqualTo(200);
+            assertThat(over.body()).contains("24시간에 3통");
+            assertThat(location(send(dave, List.of("에린"), "한도3"))).isEqualTo("/messages/sent?sent=1");
+        } finally {
+            jdbcTemplate.update("UPDATE site_settings SET setting_value = '100' WHERE setting_key = ?", MessageSettings.DAILY_LIMIT_KEY);
+            messageSettings.onSaved(new SiteSettingChangedEvent(MessageSettings.DAILY_LIMIT_KEY));
+        }
+    }
+
+    @Test
+    void openingAMessageMarksItReadAndOnlyItsTwoMembersMayOpenIt() throws Exception {
+        var alice = member("msg-alice");
+        send(alice, List.of("밥"), "읽기 확인");
+        long messageId = messageTo("msg-bob", "읽기 확인");
+
+        var bob = member("msg-bob");
+        var home = page(bob, "/");
+        assertThat(home).contains("data-unread-badge", "안 읽은 쪽지 1통");
+        var inbox = page(bob, "/messages/inbox");
+        assertThat(inbox).contains("읽기 확인", "data-unread-count=\"1\"", "class=\"message-row");
+
+        var view = page(bob, "/messages/" + messageId);
+        assertThat(view).contains("class=\"message-content", "안녕하세요\n두 번째 줄", "data-unread-count=\"0\"",
+                "class=\"message-answer", "class=\"message-block");
+        assertThat(count("id = ? AND read_at IS NOT NULL", messageId)).isEqualTo(1);
+        assertThat(page(bob, "/")).doesNotContain("안 읽은 쪽지");
+        assertThat(page(alice, "/messages/sent")).contains("읽음 20").doesNotContain("읽지 않음");
+        // The sender's own copy does not mark it read again, nor offer to block.
+        assertThat(page(alice, "/messages/" + messageId)).doesNotContain("class=\"message-block");
+
+        var carol = member("msg-carol");
+        var refused = get(carol, "/messages/" + messageId);
+        assertThat(refused.statusCode()).isEqualTo(403);
+        assertThat(refused.body()).contains("이 쪽지를 볼 수 없습니다.");
+        assertThat(get(carol, "/messages/999999").statusCode()).isEqualTo(404);
+        assertThat(get(carol, "/messages/abc").statusCode()).isEqualTo(404);
+
+        var reply = page(bob, WRITE + "?to=" + URLEncoder.encode("앨리스", StandardCharsets.UTF_8) + "&reply=" + messageId);
+        assertThat(reply).contains("value=\"Re: 읽기 확인\"", "value=\"앨리스\"");
+        assertThat(get(carol, WRITE + "?reply=" + messageId).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void aMessageLeavesTheDatabaseOnceBothSidesRemovedIt() throws Exception {
+        var alice = member("msg-alice");
+        var bob = member("msg-bob");
+        send(alice, List.of("밥"), "지울 쪽지");
+        long messageId = messageTo("msg-bob", "지울 쪽지");
+
+        // Someone else's id is ignored.
+        var carol = member("msg-carol");
+        submitForm(carol, "/messages/inbox", "/messages/delete", Map.of("ids", String.valueOf(messageId), "box", "inbox"));
+        assertThat(count("id = ? AND receiver_deleted = FALSE AND sender_deleted = FALSE", messageId)).isEqualTo(1);
+
+        var removed = submitForm(bob, "/messages/inbox", "/messages/delete", Map.of("ids", String.valueOf(messageId), "box", "inbox"));
+        assertThat(location(removed)).isEqualTo("/messages/inbox?deleted=1");
+        assertThat(page(bob, "/messages/inbox")).doesNotContain("지울 쪽지");
+        assertThat(get(bob, "/messages/" + messageId).statusCode()).isEqualTo(404);
+        assertThat(page(alice, "/messages/sent")).contains("지울 쪽지");
+
+        submitForm(alice, "/messages/sent", "/messages/delete", Map.of("ids", String.valueOf(messageId), "box", "sent"));
+        assertThat(count("id = ?", messageId)).isZero();
+    }
+
+    @Test
+    void aBlockStopsMessagesBothWaysUntilItIsLifted() throws Exception {
+        var erin = member("msg-erin");
+        var carol = member("msg-carol");
+        var blocked = submitForm(erin, "/messages/blocks", "/messages/blocks", Map.of("nickname", "캐럴"));
+        assertThat(location(blocked)).isEqualTo("/messages/blocks?blocked");
+        assertThat(page(erin, "/messages/blocks")).contains("class=\"block-name", "캐럴");
+        assertThat(lastAudit("MESSAGE_BLOCK").get("detail").toString()).contains("blocked=" + id("msg-carol"));
+
+        assertThat(send(carol, List.of("에린"), "차단됨").body()).contains("쪽지를 받을 수 없는 회원입니다: 에린");
+        assertThat(send(erin, List.of("캐럴"), "차단함").body()).contains("쪽지를 받을 수 없는 회원입니다: 캐럴");
+        assertThat(count("1 = 1")).isZero();
+        assertThat(available(carol, "에린")).isFalse();
+
+        assertThat(submitForm(erin, "/messages/blocks", "/messages/blocks", Map.of("nickname", "에린")).body())
+                .contains("자기 자신은 차단할 수 없습니다.");
+        assertThat(submitForm(erin, "/messages/blocks", "/messages/blocks", Map.of("nickname", "없는이")).body())
+                .contains("그 닉네임의 회원을 찾을 수 없습니다.");
+
+        var lifted = submitForm(erin, "/messages/blocks", "/messages/blocks/" + id("msg-carol") + "/delete", Map.of());
+        assertThat(location(lifted)).isEqualTo("/messages/blocks?unblocked");
+        assertThat(lastAudit("MESSAGE_UNBLOCK").get("detail").toString()).contains("blocked=" + id("msg-carol"));
+        assertThat(location(send(carol, List.of("에린"), "다시"))).isEqualTo("/messages/sent?sent=1");
+    }
+
+    @Test
+    void blockingFromAReceivedMessageReturnsToIt() throws Exception {
+        var alice = member("msg-alice");
+        var bob = member("msg-bob");
+        send(alice, List.of("밥"), "광고");
+        long messageId = messageTo("msg-bob", "광고");
+        var blocked = submitForm(bob, "/messages/" + messageId, "/messages/blocks?message=" + messageId,
+                Map.of("nickname", "앨리스"));
+        assertThat(location(blocked)).isEqualTo("/messages/" + messageId + "?blocked");
+        assertThat(page(bob, "/messages/" + messageId + "?blocked")).contains("이 회원을 차단했습니다.")
+                .doesNotContain("class=\"message-answer", "class=\"message-block");
+    }
+
+    @Test
+    void messagesAreForSignedInMembersOnly() throws Exception {
+        var visitor = browser();
+        assertThat(location(get(visitor, "/messages/inbox"))).isEqualTo("/login");
+        assertThat(location(get(visitor, WRITE))).isEqualTo("/login");
+        assertThat(page(visitor, "/")).doesNotContain("data-unread-badge");
+
+        jdbcTemplate.update("UPDATE users SET password_hash = ? WHERE username = 'msg-admin'", passwordEncoder.encode(PASSWORD));
+        var admin = browser();
+        login(admin, "msg-admin", PASSWORD);
+        assertThat(get(admin, "/messages/inbox").statusCode()).isEqualTo(403);
+
+        // A form without the CSRF token changes nothing.
+        var alice = member("msg-alice");
+        var forged = postForm(alice, WRITE, message(List.of("밥"), "위조", "위조"));
+        assertThat(forged.statusCode()).isEqualTo(403);
+        assertThat(count("1 = 1")).isZero();
+    }
+
+    @Test
+    void purgingAMemberKeepsWhatTheySentToOthers() throws Exception {
+        var alice = member("msg-alice");
+        var bob = member("msg-bob");
+        send(alice, List.of("밥"), "남는 쪽지");
+        send(alice, List.of("캐럴"), "지워진 쪽지");
+        send(bob, List.of("앨리스"), "앨리스가 받은 쪽지");
+        submitForm(member("msg-carol"), "/messages/inbox", "/messages/delete",
+                Map.of("ids", String.valueOf(messageTo("msg-carol", "지워진 쪽지")), "box", "inbox"));
+        submitForm(bob, "/messages/blocks", "/messages/blocks", Map.of("nickname", "앨리스"));
+
+        transactionTemplate.executeWithoutResult(status -> cleaner.clean(id("msg-alice")));
+        assertThat(count("title = ? AND sender_id IS NULL", "남는 쪽지")).isEqualTo(1);
+        assertThat(count("title IN (?, ?)", "지워진 쪽지", "앨리스가 받은 쪽지")).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM message_blocks", Integer.class)).isZero();
+        assertThat(page(bob, "/messages/inbox")).contains("남는 쪽지", "탈퇴한 회원");
+        var view = page(bob, "/messages/" + messageTo("msg-bob", "남는 쪽지"));
+        assertThat(view).contains("탈퇴한 회원").doesNotContain("class=\"message-answer", "class=\"message-block");
+    }
+}

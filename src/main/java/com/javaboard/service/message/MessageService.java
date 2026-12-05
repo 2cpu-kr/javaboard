@@ -1,0 +1,113 @@
+package com.javaboard.service.message;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.message.Message;
+import com.javaboard.dto.message.MessageForm;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.message.MessageRepository;
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.member.MemberLookup;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Sending and removing messages. A message to several members is one message per receiver, so each pair sees an
+ * ordinary one-to-one message. Receivers are ACTIVE members (not administrators) picked by exact nickname, never the
+ * sender, and nobody on either side of a block ({@link MessageBlockService}); all of them are refused with the same
+ * words, so a member cannot tell whether someone blocked them. A member may send {@link MessageSettings#dailyLimit()}
+ * messages in 24 hours. Each side removes a message from their own box; the row goes once neither keeps it.
+ */
+@Service
+public class MessageService {
+
+    static final String UNREACHABLE = "쪽지를 받을 수 없는 회원입니다";
+
+    private final MessageRepository messages;
+    private final UserRepository users;
+    private final MemberLookup memberLookup;
+    private final MessageBlockService blocks;
+    private final MessageSettings settings;
+    private final AuditRecorder auditRecorder;
+
+    public MessageService(MessageRepository messages, UserRepository users, MemberLookup memberLookup,
+                          MessageBlockService blocks, MessageSettings settings, AuditRecorder auditRecorder) {
+        this.messages = messages;
+        this.users = users;
+        this.memberLookup = memberLookup;
+        this.blocks = blocks;
+        this.settings = settings;
+        this.auditRecorder = auditRecorder;
+    }
+
+    /** Sends the form to each receiver; returns how many messages were sent. Nothing is sent if any receiver is refused. */
+    @Transactional
+    public int send(Long senderId, MessageForm form) {
+        var receivers = reachable(senderId, form.getRecipients());
+        var since = Instant.now().minus(Duration.ofDays(1));
+        int limit = settings.dailyLimit();
+        if (messages.countSentSince(senderId, since) + receivers.size() > limit) {
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS,
+                    "24시간 동안 보낼 수 있는 쪽지(" + limit + "통)를 넘습니다. 나중에 다시 보내 주세요.");
+        }
+        var sender = users.getReferenceById(senderId);
+        for (var receiver : receivers) {
+            messages.save(new Message(sender, receiver, form.getTitle(), form.getContent()));
+        }
+        auditRecorder.recordMemberAction(AuditAction.MESSAGE_SEND, sender, "count=" + receivers.size());
+        return receivers.size();
+    }
+
+    /** Whether {@code senderId} may send a message to the member with this nickname (the form's receiver check). */
+    @Transactional(readOnly = true)
+    public boolean canSendTo(Long senderId, String nickname) {
+        try {
+            reachable(senderId, List.of(nickname));
+            return true;
+        } catch (BusinessException refused) {
+            return false;
+        }
+    }
+
+    /** Removes the member's messages among {@code ids} from their boxes; returns how many were theirs. */
+    @Transactional
+    public int remove(Long userId, Collection<Long> ids) {
+        if (ids.isEmpty()) {
+            return 0;
+        }
+        var owned = messages.findOwnedBy(userId, ids);
+        for (var message : owned) {
+            message.removeFor(userId);
+            if (message.keptByNobody()) {
+                messages.delete(message);
+            }
+        }
+        return owned.size();
+    }
+
+    /** The receivers by nickname, in the order given; refuses the whole list when any of them cannot receive. */
+    private List<User> reachable(Long senderId, List<String> nicknames) {
+        if (nicknames.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "recipients", "받는 사람을 입력하세요.");
+        }
+        Map<String, User> found = memberLookup.activeByNickname(nicknames);
+        var blocked = blocks.blockedEitherWay(senderId, found.values().stream().map(User::getId).toList());
+        var refused = nicknames.stream().filter(name -> {
+            var user = found.get(name);
+            return user == null || user.getId().equals(senderId) || blocked.contains(user.getId());
+        }).toList();
+        if (!refused.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "recipients",
+                    UNREACHABLE + ": " + String.join(", ", refused));
+        }
+        return nicknames.stream().map(found::get).toList();
+    }
+}

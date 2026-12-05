@@ -41,12 +41,14 @@
   - 회원 완전 삭제: `users`를 가리키는 엔티티를 새로 만들면 그 모듈에 `MemberDataCleaner` 구현을 추가(삭제 또는 연결 끊기). 빠지면 `MemberDataCleanerCoverageTest`가 실패
   - 요청 안에서 한 번만 계산할 값(권한 규칙 등): `security/RequestMemo`
   - 배너: 화면 자리는 `fragments/banner :: slot('위치')` 한 줄(새 위치는 `domain/banner/BannerSlot` 상수 + 템플릿 한 줄), 표시·클릭은 `service/banner/SiteBanners`, 집계는 `BannerCounter`(메모리 → 주기 반영), 업로드 이미지는 `BannerImageStore`(내용으로 형식 확인), 배너가 바뀌면 `BannersChangedEvent`
+  - 쪽지: 보내기·삭제 `service/message/MessageService`, 쪽지함·읽기·안 읽은 수 `MessageQueryService`, 차단 `MessageBlockService`, 닉네임으로 활성 회원 찾기(관리자 제외)는 `MemberLookup.activeByNickname`
   - 페이지 CSP: `config/PageContentSecurityPolicy`(기본은 엄격한 정책, 요청에 `allowAds`를 표시한 공개 화면만 광고용 정책)
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
-  - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음)
-  - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `board.html`(게시판 탭 `tabs`, 목록 행 `row(row, href)`, 제목 `title(row)`, 페이지 `pagination(nav, base, search)`, 댓글 폼 `commentForm(id, action, parentId, content, 버튼, 접힘)` — 여닫기는 `site-ui/board.js`의 `button[data-toggle]`), `policy.html`(약관·방침 본문 `document(policy)` — 공개 화면과 가입 팝업 공용), `banner.html`(배너 자리 `slot(위치)`), `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `policyConsent`(가입 약관 동의), `submit`)
+  - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음), `layouts/popup.html`(쪽지 창: 탭과 본문만)
+  - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `message.html`(쪽지 창 탭 `tabs(현재)`, 안 읽은 수 `badge`, ✉ 링크 `link(클래스)`, 이름 옆 "쪽지" `sendTo(닉네임)` — 모두 `data-popup`으로 쪽지 창에 열림), `board.html`(게시판 탭 `tabs`, 목록 행 `row(row, href)`, 제목 `title(row)`, 페이지 `pagination(nav, base, search)`, 댓글 폼 `commentForm(id, action, parentId, content, 버튼, 접힘)` — 여닫기는 `site-ui/board.js`의 `button[data-toggle]`), `policy.html`(약관·방침 본문 `document(policy)` — 공개 화면과 가입 팝업 공용), `banner.html`(배너 자리 `slot(위치)`), `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `policyConsent`(가입 약관 동의), `submit`)
   - 조각: `admin/nav.html`(관리자 메뉴 항목), `admin/pagination.html`, `admin/badges.html`(활성/비활성 `active` 포함), `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
+- 공개·회원 화면 스크립트: `static/site-ui/common.js`(모든 공개 화면이 불러옴: `form[data-confirm]` 확인 창, `a[data-popup]`을 쪽지 창으로 열기, 쪽지 창에서 원래 화면 ✉ 뱃지 갱신), 화면별 스크립트(`board.js`, `messages.js` 등)는 그 화면에만
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
     - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`
@@ -55,7 +57,7 @@
     - `notice.js`: `adminNotice.show`/`reloadWith`
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트
-  - `support/WebIntegrationTest`(폼 제출 `submitForm`, CSRF 토큰 없이 보내기 `postForm`, 게시판 테스트는 `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미), 회원 로그인 `loginMember`, 리다이렉트 위치 `location`, 최근 감사 행 `lastAudit` 포함), SNS 흐름은 `support/FakeSocialServer.shared()`(4개 SNS 흉내, `src/testFixtures`에 있어 개발 서버 `bootRunFakeSns`도 같이 사용), 브라우저 스크린샷은 `BrowserTestSupport.screenshot`, 가로 스크롤 없음 확인은 `expectNoSidewaysScroll`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(테스트가 실제 DB에 붙지 않게 막는 `support/TestDatabaseGuard`(H2·PostgreSQL 마이그레이션 테스트의 임시 스키마만 허용), 소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)
+  - `support/WebIntegrationTest`(폼 제출 `submitForm`, CSRF 토큰 없이 보내기 `postForm` — 값이 컬렉션이면 같은 이름으로 여러 번 보냄, 게시판 테스트는 `controller/board/BoardWebTest`(회원·게시판 시드, 글 쓰기 도우미), 회원 로그인 `loginMember`, 리다이렉트 위치 `location`, 최근 감사 행 `lastAudit` 포함), SNS 흐름은 `support/FakeSocialServer.shared()`(4개 SNS 흉내, `src/testFixtures`에 있어 개발 서버 `bootRunFakeSns`도 같이 사용), 브라우저 스크린샷은 `BrowserTestSupport.screenshot`, 가로 스크롤 없음 확인은 `expectNoSidewaysScroll`, `controller/admin/AdminWebTestSupport`, `support/*`의 도우미(테스트가 실제 DB에 붙지 않게 막는 `support/TestDatabaseGuard`(H2·PostgreSQL 마이그레이션 테스트의 임시 스키마만 허용), 소스 규칙 검사는 `support/SourceRules`, 브라우저 테스트는 `support/BrowserTestSupport` + 각 클래스에 `@BrowserTest`)
 
 ### 규칙
 1. 복사·붙여넣기 금지: 다른 파일의 코드 블록(대략 5줄 이상)을 그대로 옮겨 쓰지 않습니다.

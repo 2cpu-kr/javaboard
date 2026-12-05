@@ -157,6 +157,8 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 
 [배너 그룹](http://localhost:8080/admin/banner-groups)에서 표시 위치(홈 상단·사이드바 하단·게시판 상단)를 정하고, [배너 관리](http://localhost:8080/admin/banners)에서 이미지(업로드) 또는 구글 애드센스(게시자 ID·광고 단위 ID) 배너를 게시 기간·기기·순서와 함께 등록합니다. [배너 통계](http://localhost:8080/admin/banner-stats)에서 배너별·일별 노출·클릭 수와 클릭률을 보고, 통계 반영 주기(초)는 배너 관리 화면에서 정합니다.
 
+로그인한 회원은 헤더·사이드바의 ✉ 쪽지(안 읽은 수 뱃지)에서 쪽지 창(새 창 팝업, 휴대폰은 새 탭)을 열어 받은 쪽지함·보낸 쪽지함·쪽지 보내기·차단 목록을 씁니다. 받는 사람은 닉네임으로만 고르고(한 번에 10명까지, 받는 사람마다 1대1로 따로 전달), 서로 차단하면 양쪽 모두 보낼 수 없습니다. 하루 발송 한도는 사이트 설정 `message.daily_send_limit`(기본 100)입니다.
+
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
 운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.

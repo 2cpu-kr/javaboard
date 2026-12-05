@@ -4,6 +4,12 @@
 @tailwind components;
 @tailwind utilities;
 
+/* The hidden attribute always hides, even on elements with a display class (the ✉ unread badge at zero, buttons that
+   scripts show): without this a class such as inline-flex would win over the browser's [hidden] rule. */
+[hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+}
+
 /* SNS sign-in buttons (templates/fragments/social.html): one .social-<id> per provider with its brand colors. */
 @layer components {
     .social-button {

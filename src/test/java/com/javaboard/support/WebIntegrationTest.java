@@ -182,25 +182,30 @@ public abstract class WebIntegrationTest {
      * {@code actionPath}; returns the answer to the post (redirects are not followed).
      */
     protected HttpResponse<String> submitForm(HttpClient client, String pagePath, String actionPath,
-                                              Map<String, String> fields) throws IOException, InterruptedException {
+                                              Map<String, ?> fields) throws IOException, InterruptedException {
         var page = get(client, pagePath);
         assertThat(page.statusCode()).as(pagePath).isEqualTo(200);
         var csrf = FORM_CSRF.matcher(page.body());
         assertThat(csrf.find()).as("CSRF field on " + pagePath).isTrue();
-        var withToken = new java.util.LinkedHashMap<>(fields);
+        var withToken = new java.util.LinkedHashMap<String, Object>(fields);
         withToken.put("_csrf", csrf.group(1));
         return postForm(client, actionPath, withToken);
     }
 
     /**
      * Posts the fields to {@code actionPath} as a form, exactly as given: without a CSRF token unless the fields
-     * carry one (a forged cross-site form looks like this). Redirects are not followed.
+     * carry one (a forged cross-site form looks like this). A collection value sends the field once per element, as
+     * several inputs with the same name do. Redirects are not followed.
      */
-    protected HttpResponse<String> postForm(HttpClient client, String actionPath, Map<String, String> fields)
+    protected HttpResponse<String> postForm(HttpClient client, String actionPath, Map<String, ?> fields)
             throws IOException, InterruptedException {
         var body = new java.util.StringJoiner("&");
-        fields.forEach((name, value) -> body.add(URLEncoder.encode(name, StandardCharsets.UTF_8) + '='
-                + URLEncoder.encode(value, StandardCharsets.UTF_8)));
+        fields.forEach((name, value) -> {
+            for (Object each : value instanceof java.util.Collection<?> values ? values : java.util.List.of(value)) {
+                body.add(URLEncoder.encode(name, StandardCharsets.UTF_8) + '='
+                        + URLEncoder.encode(String.valueOf(each), StandardCharsets.UTF_8));
+            }
+        });
         return client.send(htmlRequest(actionPath)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))

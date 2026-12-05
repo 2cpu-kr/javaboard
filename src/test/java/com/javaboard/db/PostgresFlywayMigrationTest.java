@@ -132,5 +132,12 @@ class PostgresFlywayMigrationTest {
                 + "where table_schema = ? and table_name like 'banner%' and constraint_type in ('CHECK', 'FOREIGN KEY')",
                 String.class, SCHEMA)).as("V12").contains("ck_banners_type", "ck_banners_device", "fk_banners_group",
                 "fk_banner_daily_stats_banner");
+        assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
+                + "and tablename like 'message%'", String.class, SCHEMA)).as("V13")
+                .contains("idx_messages_receiver", "idx_messages_sender", "pk_message_blocks", "idx_message_blocks_blocked");
+        assertThat(jdbcTemplate.queryForList("select constraint_name from information_schema.table_constraints "
+                + "where table_schema = ? and table_name like 'message%' and constraint_type in ('CHECK', 'FOREIGN KEY')",
+                String.class, SCHEMA)).as("V13").contains("fk_messages_sender", "fk_messages_receiver",
+                "fk_message_blocks_blocker", "fk_message_blocks_blocked", "ck_message_blocks_not_self");
     }
 }

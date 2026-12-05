@@ -8,7 +8,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,6 +27,16 @@ class V11SplitAuditLogsTest {
             AuditLogKind.MEMBER, "member_audit_logs", AuditLogKind.BOARD, "board_audit_logs",
             AuditLogKind.SECURITY, "security_audit_logs");
 
+    /** Actions added after V11: they never had rows in the old table, so V11 does not know them. */
+    private static final Set<AuditAction> AFTER_V11 = EnumSet.of(AuditAction.BANNER_GROUP_CREATE,
+            AuditAction.BANNER_GROUP_UPDATE, AuditAction.BANNER_GROUP_DELETE, AuditAction.BANNER_CREATE,
+            AuditAction.BANNER_UPDATE, AuditAction.BANNER_DELETE, AuditAction.MESSAGE_SEND, AuditAction.MESSAGE_BLOCK,
+            AuditAction.MESSAGE_UNBLOCK);
+
+    private static List<AuditAction> v11Actions() {
+        return Arrays.stream(AuditAction.values()).filter(action -> !AFTER_V11.contains(action)).toList();
+    }
+
     @Test
     void rowsMoveToTheirKindsTableAndAuditLogReadersKeepEveryLog() {
         var dataSource = new SingleConnectionDataSource(
@@ -33,7 +47,7 @@ class V11SplitAuditLogsTest {
                 .target("10").load().migrate();
         jdbc.update("INSERT INTO users (username, password_hash) VALUES ('v11-member', 'x')");
         long user = jdbc.queryForObject("SELECT id FROM users WHERE username = 'v11-member'", Long.class);
-        for (var action : AuditAction.values()) {
+        for (var action : v11Actions()) {
             jdbc.update("INSERT INTO admin_access_logs (user_id, action, http_method, path, target_type, target_id, "
                             + "success, ip_address, user_agent, detail, created_at) "
                             + "VALUES (?, ?, 'POST', '/somewhere', 'THING', '42', ?, '10.0.0.1', 'agent', ?, "
@@ -48,7 +62,7 @@ class V11SplitAuditLogsTest {
 
         Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").javaMigrations(v5).load().migrate();
 
-        for (var action : AuditAction.values()) {
+        for (var action : v11Actions()) {
             for (var table : TABLES.entrySet()) {
                 int rows = jdbc.queryForObject("SELECT count(*) FROM " + table.getValue() + " WHERE action = ?",
                         Integer.class, action.name());

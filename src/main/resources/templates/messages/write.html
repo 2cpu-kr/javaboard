@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/popup :: layout(~{::title}, ~{::assets}, 'write', ~{::main})}">
+<head>
+    <title>쪽지 보내기 | Javaboard</title>
+    <th:block th:fragment="assets"><script defer th:src="@{/site-ui/messages.js}"></script></th:block>
+</head>
+<body>
+<!--/* The message form. Receivers are exact nicknames, added one at a time and checked first (site-ui/messages.js);
+       each receives a one-to-one message of their own and does not see the others. */-->
+<main id="content">
+    <form th:action="@{/messages/write}" th:object="${form}" method="post" novalidate
+          class="space-y-5 rounded-2xl bg-white px-4 py-5 shadow-sm ring-1 ring-slate-200">
+        <h1 class="text-base font-bold text-slate-900">쪽지 보내기</h1>
+        <p th:replace="~{fragments/form :: requiredNote}"></p>
+        <div th:replace="~{fragments/form :: globalErrors}"></div>
+        <div id="recipient-picker" class="space-y-1.5" th:attr="data-max=${maxRecipients},data-check-url=@{/messages/recipients/check}"
+             th:with="hasError=${#fields.hasErrors('recipients')}">
+            <label for="recipient-input" class="block text-sm font-medium text-slate-700">받는 사람<span th:replace="~{fragments/form :: requiredMark}"></span></label>
+            <ul id="recipient-list" class="flex flex-wrap gap-1.5" aria-label="받는 사람 목록" aria-live="polite">
+                <li th:each="name : *{recipients}" class="recipient-chip inline-flex items-center gap-1 rounded-full bg-indigo-50 py-1 pl-3 pr-1 text-sm text-indigo-800 ring-1 ring-inset ring-indigo-200">
+                    <span th:text="${name}">닉네임</span>
+                    <input type="hidden" name="recipients" th:value="${name}">
+                    <button type="button" data-remove hidden th:aria-label="|${name} 빼기|"
+                            class="flex h-6 w-6 items-center justify-center rounded-full text-indigo-600 hover:bg-indigo-100">×</button>
+                </li>
+            </ul>
+            <div class="flex gap-2">
+                <input id="recipient-input" name="recipients" type="text" autocomplete="off" maxlength="30"
+                       th:attr="aria-invalid=${hasError}, aria-describedby=${hasError} ? 'recipients-error' : 'recipients-hint'"
+                       class="block w-full rounded-lg border px-3 py-3 text-base text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                       th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+                <button type="button" id="recipient-add" hidden
+                        class="shrink-0 rounded-lg border border-indigo-300 px-4 text-sm font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60">추가</button>
+            </div>
+            <p id="recipients-hint" class="text-xs text-slate-500"
+               th:text="|닉네임을 정확히 입력하고 '추가'를 누르세요. 한 번에 ${maxRecipients}명까지, 받는 사람끼리는 서로 보이지 않습니다.|">닉네임을 정확히 입력하세요.</p>
+            <p id="recipient-status" class="text-sm text-slate-500" role="status"></p>
+            <ul th:if="${hasError}" id="recipients-error" class="space-y-0.5 text-sm text-rose-700">
+                <li th:each="message : ${#fields.errors('recipients')}" th:text="${message}">오류</li>
+            </ul>
+        </div>
+        <div th:replace="~{fragments/form :: field('title', '제목', 'text', 'off', true, null)}"></div>
+        <div class="space-y-1.5" th:with="hasError=${#fields.hasErrors('content')}">
+            <label for="message-body" class="block text-sm font-medium text-slate-700">내용<span th:replace="~{fragments/form :: requiredMark}"></span></label>
+            <textarea id="message-body" th:field="*{content}" rows="10"
+                      th:attr="aria-required='true', aria-invalid=${hasError}, aria-describedby=${hasError} ? 'content-error' : 'content-hint'"
+                      class="block w-full rounded-lg border px-3 py-3 text-base leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                      th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'"></textarea>
+            <p id="content-hint" class="text-xs text-slate-500" th:text="|일반 텍스트, 최대 5,000자. 24시간에 ${dailyLimit}통까지 보낼 수 있습니다(받는 사람마다 1통).|">일반 텍스트</p>
+            <ul th:if="${hasError}" id="content-error" class="space-y-0.5 text-sm text-rose-700">
+                <li th:each="message : ${#fields.errors('content')}" th:text="${message}">오류</li>
+            </ul>
+        </div>
+        <div class="flex justify-end gap-2 border-t border-slate-100 pt-4">
+            <a th:href="@{/messages/inbox}" class="rounded-lg border border-slate-300 px-5 py-3 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</a>
+            <button type="submit" class="rounded-lg bg-indigo-600 px-6 py-3 text-sm font-bold text-white hover:bg-indigo-500">보내기</button>
+        </div>
+    </form>
+</main>
+</body>
+</html>

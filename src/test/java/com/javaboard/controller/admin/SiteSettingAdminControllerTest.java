@@ -42,10 +42,10 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
                 assertThat(value).startsWith("application/json"));
         var json = JsonPath.parse(response.body());
         List<String> keys = json.read("$[*].settingKey");
-        assertThat(keys).containsExactly("admin.page_size", "analytics.script", "banner.stats_flush_seconds", "point.enabled", "policy.privacy", "policy.terms", "site.custom", "site.description",
+        assertThat(keys).containsExactly("admin.page_size", "analytics.script", "banner.stats_flush_seconds", "message.daily_send_limit", "point.enabled", "policy.privacy", "policy.terms", "site.custom", "site.description",
                 "site.language", "site.time_zone", "site.title", "social.apple.enabled", "social.google.enabled",
                 "social.kakao.enabled", "social.naver.enabled");
-        Map<String, Object> item = json.read("$[6]");
+        Map<String, Object> item = json.read("$[7]");
         assertThat(item).containsOnlyKeys("settingKey", "settingValue", "valueType", "description", "updatedAt")
                 .containsEntry("settingKey", "site.custom")
                 .containsEntry("settingValue", "custom value")

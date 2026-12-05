@@ -1,0 +1,29 @@
+package com.javaboard.controller.message;
+
+import com.javaboard.exception.BusinessException;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ControllerAdvice;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+/** Shows why a message page cannot be used (someone else's message, one already removed) in the popup, with its status. */
+@ControllerAdvice(assignableTypes = {MessagePageController.class, MessageWriteController.class, MessageBlockController.class})
+class MessageErrorAdvice {
+
+    @ExceptionHandler(BusinessException.class)
+    String refused(BusinessException error, HttpServletResponse response, Model model) {
+        return show(error.getStatus().value(), error.getMessage(), response, model);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    String malformed(HttpServletResponse response, Model model) {
+        return show(404, "쪽지를 찾을 수 없습니다.", response, model);
+    }
+
+    private static String show(int status, String message, HttpServletResponse response, Model model) {
+        response.setStatus(status);
+        model.addAttribute("error", message);
+        return "messages/message";
+    }
+}

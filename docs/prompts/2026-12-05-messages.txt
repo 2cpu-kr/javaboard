@@ -1,0 +1,127 @@
+다음은 쪽지 기능을 만들거야. 1대1로만 동작하는 것이 원칙이지만, 발송을 여러명에게 할 수 있게 해줘. 상대는 닉네임으로만 선택 가능하고, 서로간 수신차단 기능도 넣어줘. 기존 웹페이지에서 쪽지를 보는게 아니라, 새창 팝업이나 레이어 새창에서 볼 수 있게 하고. 제미나이가 조언한 것을 참조해서 만들어줘
+
+`javaboard` 프로젝트에 회원 간 1:1 쪽지(Message) 모듈, 안 읽은 쪽지 뱃지, 수신/발신함 관리 및 프론트엔드 UI를 구현해줘.
+
+[1. 도메인 및 DB 스키마 설계 (PostgreSQL 18)]
+- `messages` (쪽지 엔티티):
+  * id: BIGSERIAL (PK)
+  * sender_id: BIGINT REFERENCES members(id) ON DELETE SET NULL (발신자)
+  * receiver_id: BIGINT NOT NULL REFERENCES members(id) ON DELETE CASCADE (수신자)
+  * title: VARCHAR(200) NOT NULL
+  * content: TEXT NOT NULL
+  * is_read: BOOLEAN NOT NULL DEFAULT FALSE (수신자 읽음 여부)
+  * read_at: TIMESTAMP WITH TIME ZONE (수신자가 읽은 시간)
+  * sender_deleted: BOOLEAN NOT NULL DEFAULT FALSE (발신자 쪽지함에서 삭제 여부)
+  * receiver_deleted: BOOLEAN NOT NULL DEFAULT FALSE (수신자 쪽지함에서 삭제 여부)
+  * created_at: TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+- 인덱스: (receiver_id, is_read, receiver_deleted), (sender_id, sender_deleted)
+
+[2. 백엔드 핵심 서비스 로직 (`MessageService`)]
+- `sendMessage(senderId, receiverNickname/Id, title, content)`:
+  * 수신자 존재 여부 및 본인에게 보내기 방지 예외 처리
+  * 정지/탈퇴 회원의 수신 차단 검증
+- `getReceivedMessages(receiverId, pageable)`: 수신함 조회 (`receiver_deleted = false`)
+- `getSentMessages(senderId, pageable)`: 발신함 조회 (`sender_deleted = false`)
+- `getMessageDetail(messageId, currentMemberId)`:
+  * 본인이 발신자 또는 수신자인 경우만 접근 허용 (권한 검증)
+  * 수신자가 조회 시 `is_read = true`, `read_at = NOW()` 갱신
+- `deleteMessage(messageId, currentMemberId)`:
+  * 발신자가 삭제 시 `sender_deleted = true`, 수신자가 삭제 시 `receiver_deleted = true`
+  * 둘 다 삭제 상태(`sender_deleted = true` AND `receiver_deleted = true`)가 될 때만 DB에서 레코드 실제 DELETE (Soft Delete & Cleanup)
+- `getUnreadCount(memberId)`: 안 읽은 쪽지 개수 반환
+
+[3. 프론트엔드 UI 연동 (Thymeleaf + Tailwind CSS)]
+- **상단 헤더/프로필 영역 (`templates/fragments/header.html` 또는 `sidebar.html`):**
+  * 쪽지 아이콘(✉️) 및 안 읽은 쪽지 수 빨간색 뱃지(`badge`) 실시간 표출
+- **쪽지 보관함 UI (`templates/messages/index.html`):**
+  * 탭 구성: [받은 쪽지함] / [보낸 쪽지함] / [쪽지 보내기]
+  * 받은 쪽지함: 읽음/안읽음 상태 구분 뱃지, 발신자 닉네임, 제목, 수신일시
+  * 보낸 쪽지함: 수신자 닉네임, 제목, 발송일시, 읽음 확인 여부(읽은 시간 또는 '미독')
+- **쪽지 작성 모달/페이지 (`templates/messages/form.html`):**
+  * 받은사람 닉네임 자동완성 또는 지정 입력, 제목, 본문 작성
+  * 게시글 상세 페이지 작성자 닉네임 클릭 시 '쪽지 보내기' 레이어 팝업 연동
+
+[4. Security & 감사 로그 & 검증]
+- 로그인된 회원만 `/messages/**` 엔드포인트 접근 가능 (Spring Security 설정)
+- 쪽지 발송, 조회(읽음 처리), 양측 삭제에 따른 DB cleanup 동작 단위/통합 테스트 작성
+- 타인의 쪽지 URL 접근 시 403 Forbidden 예외 발생 검증
+- 전체 테스트 (`./gradlew test`) 전원 통과 유지 및 `docs/prompts/README.md` 스냅샷 자동 갱신
+
+[작업 전 선택]
+- 여러 명에게 보낼 때 저장 방식: 받는 사람마다 행 복사 (제미나이 안)
+- 쪽지 화면: 새 창 팝업 (권장) — 팝업이 막히거나 휴대폰이면 새 탭
+- 받는 사람 지정: 정확히 입력 + 확인 (권장) — 닉네임 정확히 입력, 서버 확인 후 이름표로 추가, 글쓴이 링크로 자동 채움
+- 차단: 양쪽 다 막힘 (권장) — 어느 쪽이 차단했든 서로 보낼 수 없음, 차단된 사람에게는 탈퇴 회원과 같은 문구
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 결과: 회원 간 쪽지(1대1, 여러 명 발송, 닉네임 지정, 서로 차단, 쪽지 창)
+
+### 제미나이 프롬프트와 다르게 만든 점(더 나은 방법)
+- `is_read` + `read_at` 두 컬럼 대신 `read_at`만(NULL이면 안 읽음): 같은 사실을 두 컬럼에 두면 어긋날 수 있음. 인덱스도 실제 조회(쪽지함 목록·안 읽은 수)에 맞춰
+  `(receiver_id, receiver_deleted, id)`, `(sender_id, sender_deleted, id)`
+- `members` 테이블이 아니라 실제 회원 테이블 `users` 참조. 시각은 `TIMESTAMP WITH TIME ZONE`·`DEFAULT CURRENT_TIMESTAMP` 대신 프로젝트 규칙대로
+  저장 시간대의 `TIMESTAMP`(Java에서 `Instant.now()`로 넣음, DB 기본값 없음)
+- FK의 `ON DELETE CASCADE`/`SET NULL` 대신 회원 완전 삭제 모듈(`MemberDataCleaner`)로 정리: 받은 쪽지·차단 기록은 삭제, 보낸 쪽지는 받은 사람에게 남기고
+  보낸 사람만 NULL(받은 사람이 이미 지운 것은 삭제). 다른 모듈과 같은 방식이고 MariaDB 이관에도 같은 동작
+- 차단 테이블 `message_blocks` 추가(요청 문장의 "서로간 수신차단"): 양방향으로 막고 상대에게 알리지 않음. 받을 수 없는 이유(없음·탈퇴·관리자·본인·차단)를
+  모두 같은 문구로 안내해 차단 여부·계정 상태가 드러나지 않게 함. 받는 사람 중 하나라도 안 되면 아무에게도 보내지 않음
+- 하루 발송 한도(사이트 설정 `message.daily_send_limit`, 기본 100, 최근 24시간, 받는 사람마다 1통)와 한 번에 받는 사람 10명 제한: 여러 명 발송이 스팸 통로가 되지 않게
+- 감사 기록: 프로젝트 규칙대로 업무와 같은 트랜잭션으로 `member_audit_logs`에 `MESSAGE_SEND`(`count=`)·`MESSAGE_BLOCK`·`MESSAGE_UNBLOCK`(`blocked=회원 id`).
+  제목·내용·닉네임은 기록하지 않음
+- `messages/index.html` 한 화면 + 모달 대신 쪽지 창 전용 레이아웃 `layouts/popup.html`과 탭(받은 쪽지함·보낸 쪽지함·쪽지 보내기·차단 목록) 화면 4개 + 안내 화면:
+  CSP(`script-src 'self'`)를 바꾸지 않고 새 창으로 열림. 휴대폰(좁은 화면)·팝업 차단 때는 같은 주소를 새 탭으로 열고, 쪽지 창에서 읽으면 원래 화면의 ✉ 뱃지도 갱신
+- 받는 사람 "자동완성" 대신 정확한 닉네임 + 서버 확인: 자동완성은 회원 닉네임 목록을 누구에게나 보여 주게 되므로, 하나씩 확인(`GET /messages/recipients/check`)해 이름표로 추가
+- 남의 쪽지 403 외에 지운 쪽지·없는 쪽지 404를 쪽지 창 안내 화면으로 보여 줌
+
+### 바뀐 점
+- V13 `V13__Messages.sql`: `messages`(보낸·받는 회원 FK, 제목 200자, 내용, `read_at`, 양쪽 삭제 표시, 시각, 인덱스 2개), `message_blocks`(PK 차단한·차단된 회원, FK 2개,
+  자기 자신 차단 금지 CHECK, 역방향 인덱스)
+- 화면(로그인 회원만, 관리자 세션은 403): `/messages/inbox`·`/messages/sent`(페이지, 선택 삭제·전체 선택, 안 읽은 쪽지 "새 쪽지", 보낸 쪽지 읽음 시각/읽지 않음),
+  `/messages/{id}`(읽음 처리, 답장·차단·삭제), `/messages/write`(받는 사람 이름표, `?to=닉네임`·`?reply=id`로 채움, "Re: " 제목), `/messages/blocks`(닉네임으로 차단, 차단 풀기)
+- 헤더 계정 메뉴와 사이드바 프로필 카드에 ✉ 쪽지 링크 + 안 읽은 수 빨간 뱃지(99 넘으면 "99+"), 글 보기 화면의 글쓴이 옆 "✉ 쪽지"(본인 글·탈퇴 회원·비로그인 제외)
+- 고친 문제(작업 중 발견):
+  - 쪽지를 연 화면의 안 읽은 수가 읽음 처리 전 값으로 나오던 것(열고 나서 다시 셈)
+  - 휴대폰 새 탭에서 원래 화면 뱃지가 갱신되지 않던 것(`rel="opener"`)
+  - 공개 화면에서 `hidden` 속성이 Tailwind 표시 클래스(`inline-flex` 등)에 가려 0개 뱃지 등이 보일 수 있던 것(`site.css`에 `[hidden]` 우선 규칙)
+
+### 재사용한 공통 코드
+- `@SitePage`·`SiteLayoutAdvice`, `fragments/head`·`form :: field/requiredNote/requiredMark/globalErrors`, `fragments/board :: pagination`, `FormErrors`, `BusinessException`,
+  `@PlainText`, `PageNavigation`, `MemberDisplayNames`("탈퇴한 회원"), `DisplayTime`, `MemberLookup`, `MemberDataCleaner`, `SiteSettingDefinitions`·`CachedSetting`·
+  `SiteSettingDefinition.number`, `AuditRecorder.recordMemberAction`·`AuditActionBadges`, 보안 설정의 회원 전용 경로(`/my/**`와 같은 규칙)
+- 테스트: `WebIntegrationTest`(submitForm·postForm·loginMember·lastAudit·getJson), `BrowserTestSupport`(screenshot·expectNoSidewaysScroll)
+
+### 새로 분리한 공통 코드
+- `static/site-ui/common.js`(모든 공개 화면): `form[data-confirm]` 확인 창(`board.js`에서 옮김 — 게시판·쪽지 공용), `a[data-popup]` 쪽지 창 열기, 쪽지 창에서 원래 화면 뱃지 갱신
+- `layouts/popup.html`(쪽지 창 레이아웃), `fragments/message.html`(`tabs`·`badge`·`link`·`sendTo`)
+- `MemberLookup.activeByNickname`(+ `UserProfileRepository.findActiveMembersByNickname`): 닉네임으로 활성 일반 회원 찾기
+- `WebIntegrationTest.submitForm`/`postForm`이 컬렉션 값을 같은 이름 여러 번으로 보냄(받는 사람 여러 명)
+
+### 주요 파일
+- 추가: `db/migration/V13__Messages.sql`, `domain/message/{Message,MessageBlock,MessageBlockId}`, `repository/message/{MessageRepository,MessageBlockRepository}`,
+  `dto/message/{MessageForm,MessageBox,MessageRow,MessagePage,MessageView,BlockView,BlockForm}`,
+  `service/message/{MessageService,MessageQueryService,MessageBlockService,MessageSettings,MessageMemberCleaner}`,
+  `controller/message/{MessagePageController,MessageWriteController,MessageBlockController,MessageRecipientController,MessageErrorAdvice,MessageBadgeAdvice}`,
+  템플릿 `layouts/popup.html`·`fragments/message.html`·`messages/{list,view,write,blocks,message}.html`, 스크립트 `site-ui/common.js`·`site-ui/messages.js`,
+  테스트 `controller/message/MessageWebTest`, `browser/MessageScreensBrowserTest`
+- 변경: `SecurityConfig`(`/messages/**` 회원 전용), `AuditAction`·`AuditActionBadges`, `UserProfileRepository`, `MemberLookup`, 템플릿 `fragments/head.html`·`header.html`·
+  `sidebar.html`·`board/view.html`, `site-ui/board.js`, `src/main/tailwind/site.css`·`site-ui/site.css`(재빌드),
+  테스트 `WebIntegrationTest`, `BoardArticleTest`(글쓴이 쪽지 링크), `V11SplitAuditLogsTest`(V11 뒤 작업 목록), `SiteSettingAdminControllerTest`(설정 키),
+  `FlywayMigrationTest`·`PostgresFlywayMigrationTest`(V13)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`(29개 테이블, V13), `docs/DOMAIN_RULES.md`
+
+### 테스트 결과
+- `./gradlew test`: 346개 중 327개 PASS, 19개 SKIP(opt-in: PostgreSQL 3개, 브라우저 16개), 실패 0. 새 테스트 10개:
+  여러 명 발송(받는 사람마다 1행, 중복 이름 1번, 감사 `count=2`, 받는 사람끼리 안 보임), 받을 수 없는 경우(없는 닉네임·탈퇴·관리자·본인 — 같은 문구, 아무에게도 안 감),
+  10명 초과·빈 입력·제어 문자, 받는 사람 확인 API, 하루 한도(받는 사람마다 셈), 읽음 처리·뱃지·남의 쪽지 403·없는/잘못된 id 404·답장 제목, 양쪽 삭제 후 행 삭제(남의 id 무시),
+  차단 양방향·해제·감사·자기 자신/없는 닉네임, 받은 쪽지에서 차단, 비로그인 로그인 화면·관리자 403·CSRF 없는 요청 403, 완전 삭제 정리, 글쓴이 옆 쪽지 링크
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 19개 PASS(새 쪽지 창 테스트 휴대폰·데스크톱 — 쪽지 창 열기, 이름표 추가·거절 안내,
+  보내기, 받는 사람 뱃지, 쪽지 창에서 읽으면 원래 화면 뱃지 사라짐, 가로 스크롤 없음)
+- PostgreSQL 마이그레이션 테스트: 3개 PASS(V13 테이블·인덱스·제약 확인)
+
+### 남은 일·확인하지 못한 것
+- 개발 서버(빈 DB)에서 실제 브라우저로 쪽지 창 확인(한글 글꼴 포함) — 테스트 브라우저에는 한글 글꼴이 없어 스크린샷 글자가 네모로 보임
+- 새 쪽지 실시간 알림(지금은 화면을 열 때·쪽지 창에서 읽을 때만 뱃지 갱신)
+- 관리자의 쪽지 관리(신고·스팸 확인) 필요 여부, 오래된 쪽지 자동 삭제(보관 기간) 정책
+- 회원그룹·포인트 등으로 쪽지 보내기 권한을 나눌지(지금은 모든 활성 회원)
+- 관리자 화면 스크립트 쪽 `hidden` + 표시 클래스 문제는 이번 범위 밖(관리자 화면은 지금처럼 표시 클래스 없는 요소에 `hidden`)

@@ -23,11 +23,12 @@
     </nav>
 </header>
 
-<!--/* Account links once signed in: the member page (the admin portal for administrators) and sign out. Visitors get
+<!--/* Account links once signed in: the member page (the admin portal for administrators), messages (members) and sign out. Visitors get
        nothing here: sign-in and sign-up are on the sidebar login card (first on phones) and linked from the form pages. */-->
 <div th:fragment="account(boxClass, linkClass)" th:if="${siteMember != null}" th:class="${boxClass}">
     <a th:if="${siteMember.admin}" th:href="@{/admin/dashboard}" th:class="${linkClass} + ' text-slate-700 hover:bg-slate-100'">관리자 포털</a>
     <a th:unless="${siteMember.admin}" th:href="@{/my/profile}" th:class="${linkClass} + ' text-slate-700 hover:bg-slate-100'">마이페이지</a>
+    <a th:replace="~{fragments/message :: link(${linkClass})}"></a>
     <form th:action="@{/logout}" method="post">
         <button type="submit" th:class="${linkClass} + ' w-full text-left text-slate-700 hover:bg-slate-100'">로그아웃</button>
     </form>

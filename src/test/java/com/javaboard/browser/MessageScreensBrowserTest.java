@@ -1,0 +1,120 @@
+package com.javaboard.browser;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.support.BrowserTest;
+import com.javaboard.support.BrowserTestSupport;
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Page;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+/**
+ * Messages in headless Chromium on a small phone and on a desktop: the ✉ link opens the message window (a popup on
+ * desktops, a tab on phones), receivers are added as checked names (site-ui/messages.js), and reading a message in
+ * the window clears the ✉ badge of the page that opened it (site-ui/common.js). Nothing scrolls sideways.
+ * Screenshots go to build/browser-screenshots.
+ */
+@BrowserTest
+class MessageScreensBrowserTest extends BrowserTestSupport {
+
+    private static final String PASSWORD = "Br0wser!message";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @BeforeAll
+    void seed() {
+        transactionTemplate.executeWithoutResult(status -> {
+            for (var screen : new String[]{"mobile", "desktop"}) {
+                for (var role : new String[]{"from", "to"}) {
+                    var user = userRepository.save(new User("browser-msg-" + role + "-" + screen, passwordEncoder.encode(PASSWORD)));
+                    entityManager.persist(new UserProfile(user, "쪽지" + role + screen));
+                }
+            }
+        });
+    }
+
+    private void signIn(String screen, String username) {
+        openPage(screen.equals("mobile")
+                ? new Browser.NewContextOptions().setViewportSize(360, 740).setIsMobile(true).setHasTouch(true)
+                : new Browser.NewContextOptions().setViewportSize(1280, 800));
+        page.navigate("/login");
+        page.locator("#username").fill(username);
+        page.locator("#password").fill(PASSWORD);
+        page.locator("button[type=submit]").click();
+        page.waitForURL(url -> url.endsWith(":" + port + "/"));
+    }
+
+    /** Clicks the sidebar card's ✉ link and returns the message window it opens. */
+    private Page openMessages() {
+        var window = page.waitForPopup(() -> page.locator("#profile-card .message-link").click());
+        window.waitForLoadState();
+        return window;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mobile", "desktop"})
+    void aMemberSendsAndTheReceiverReadsInTheMessageWindow(String screen) {
+        signIn(screen, "browser-msg-from-" + screen);
+        var window = openMessages();
+        window.locator(".message-tab[href='/messages/write']").click();
+        window.waitForURL("**/messages/write");
+
+        var input = window.locator("#recipient-input");
+        input.fill("없는닉네임");
+        window.locator("#recipient-add").click();
+        assertThat(window.locator("#recipient-status")).containsText("쪽지를 받을 수 없는 회원입니다");
+        input.fill("쪽지to" + screen);
+        input.press("Enter");
+        assertThat(window.locator(".recipient-chip")).hasCount(1);
+        assertThat(window.locator(".recipient-chip")).containsText("쪽지to" + screen);
+        assertThat(input).hasValue("");
+        window.locator("#title").fill("브라우저 쪽지");
+        window.locator("#message-body").fill("첫 줄\n둘째 줄");
+        page = window;
+        screenshot(screen + "-message-write");
+        expectNoSidewaysScroll(screen + "-message-write");
+        window.locator("main form button[type=submit]").click();
+        window.waitForURL("**/messages/sent?sent=1");
+        assertThat(window.locator(".message-row")).hasCount(1);
+        assertThat(window.locator(".message-read")).hasText("읽지 않음");
+        context.close();
+        context = null;
+
+        signIn(screen, "browser-msg-to-" + screen);
+        var badge = page.locator("#profile-card [data-unread-badge]");
+        assertThat(badge).isVisible();
+        assertThat(badge).hasText("1");
+        var opener = page;
+        window = openMessages();
+        page = window;
+        screenshot(screen + "-message-inbox");
+        expectNoSidewaysScroll(screen + "-message-inbox");
+        window.locator(".message-row a").first().click();
+        window.waitForURL(url -> url.matches(".*/messages/\\d+$"));
+        assertThat(window.locator(".message-content")).hasText("첫 줄\n둘째 줄");
+        screenshot(screen + "-message-view");
+        expectNoSidewaysScroll(screen + "-message-view");
+        // Reading it in the window clears the opener's badge.
+        assertThat(opener.locator("#profile-card [data-unread-badge]")).isHidden();
+        assertThat(window.locator("#popup-close")).isVisible();
+    }
+}
