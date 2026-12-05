@@ -47,4 +47,10 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
     @Modifying
     @Query("update Article a set a.viewCount = a.viewCount + 1 where a.id = :id")
     void incrementViews(Long id);
+
+    /** Adds to a post's recommend ({@code up}) and not-recommend ({@code down}) counts (negative to take away). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Article a set a.recommendCount = a.recommendCount + :up, "
+            + "a.disrecommendCount = a.disrecommendCount + :down where a.id = :id")
+    void addVotes(Long id, int up, int down);
 }

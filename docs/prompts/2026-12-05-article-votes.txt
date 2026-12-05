@@ -1,0 +1,48 @@
+게시글 추천, 비추천 기능을 추가해줘. 게시판별로 관리자가 게시판 관리에서 사용 여부를 선택가능하게. 어떤 글에 대헤서 추천 비추천을 누가 했는지는 별도의 테이블에 기록을 해두고.
+
+(선택)
+- 사용 설정: 따로 설정 (권장) — 추천 사용·비추천 사용을 게시판마다 따로 켬
+- 취소: 취소·변경 가능 — 같은 버튼을 다시 누르면 취소, 다른 버튼을 누르면 바뀜
+- 표시: 글보기에 두고, 목록에 보여줄지 말지는 관리자가 게시판별로 설정할 수 있게 해줘
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 변경 내용
+- V16 마이그레이션(`V16__Article_votes.sql`)
+  - `boards`: `use_recommend`, `use_disrecommend`, `show_votes_in_list` (BOOLEAN NOT NULL DEFAULT FALSE, 기존 게시판은 모두 꺼짐)
+  - `articles`: `recommend_count`, `disrecommend_count` (INT NOT NULL DEFAULT 0)
+  - `article_votes`: 누가 어떤 글에 무엇을 눌렀는지 기록. PK(`article_id`, `user_id`) = 회원마다 글 하나에 한 표, FK 글·회원, `vote_type` CHECK UP·DOWN, `created_at`(마지막으로 누른 시각), 인덱스 `user_id`
+- 관리자 게시판 관리(`/admin/boards`): 등록·수정 대화상자에 "추천 사용", "비추천 사용", "글 목록에 추천 수 표시" 체크박스, 목록에 "추천" 칸(추천·비추천 / 추천 / 비추천 / 안 씀, 목록 표시 여부). API `POST/PUT /api/admin/boards`에 선택 항목 `useRecommend`·`useDisrecommend`·`showVotesInList` 추가(없으면 false), 응답에도 포함. 저장은 기존처럼 `BOARD_UPDATE` 감사
+- 글보기: 본문 아래 추천·비추천 버튼(게시판이 켠 것만, 수 표시, 내가 누른 버튼은 채워진 색과 `aria-pressed`). `POST /boards/{code}/{id}/vote`(type=UP|DOWN)
+  - 로그인 회원 + 읽기 권한, 자기 글은 불가(버튼 비활성, "내 글에는 추천할 수 없습니다."), 게시판이 쓰지 않는 종류는 거부
+  - 처음 누르면 기록, 같은 버튼 다시 누르면 취소, 다른 버튼이면 변경("추천을 비추천으로 바꿨습니다.") — 결과 문구는 버튼 아래에, 글 목록 페이지·검색 유지, `#votes`로 돌아옴
+  - 비로그인은 수만 보이고 누르면 로그인 화면으로(기존 `POST /boards/**` 회원 전용 규칙)
+  - 글의 추천 수는 투표와 같은 트랜잭션에서 일괄 UPDATE로 증감(동시에 눌러도 수가 어긋나지 않음), 같은 회원이 두 번 빨리 눌러 PK가 겹치면 오류 화면 대신 안내 문구
+- 글 목록: 게시판이 "목록에 추천 수 표시"를 켜고 추천·비추천 중 하나라도 쓰면 넓은 화면에 "추천/비추천" 칸, 휴대폰은 두 번째 줄에 " · 추천 수"
+- 정리: 글을 지우면 그 글의 투표를 먼저 지움, 회원 완전 삭제 시 `ArticleVoteMemberCleaner`가 그 회원의 투표를 지우고 글의 수를 줄임
+- 감사 로그는 남기지 않음(요청대로 `article_votes` 테이블 자체가 기록)
+
+## 재사용한 공통 코드
+- `BoardAccess`(게시판 열기·권한·`require`), `ArticleQueryService.find`, `BoardPermissions`, `ArticleSearch.link`(돌아갈 주소의 페이지·검색 유지), `MemberDataCleaner`(+ `MemberDataCleanerCoverageTest`), `adminDialogs.editor`(게시판 대화상자), `fragments/form :: requiredMark` 규칙, `BoardWebTest`·`BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `BoardPages.postPath(code, id)`: 글 주소 — 댓글 컨트롤러에 있던 같은 코드를 옮겨 댓글·추천이 함께 씀
+- `domain/board/BoardVoting`: 게시판의 추천 설정 묶음(`allows(type)`, `any()`, `listed()`) — `BoardSettings`·`BoardSummary`·관리자 요청이 함께 씀
+- `fragments/board :: votes(row, voting)`: 목록의 추천 수 표시(넓은 화면 칸·휴대폰 줄 공용), `row(row, href, voting)`에 인자 추가
+- 브라우저 테스트 `BoardScreensBrowserTest.signIn(screen, username)`: 다른 회원으로 다시 로그인
+
+## 변경 파일
+- 새 파일: `db/migration/V16__Article_votes.sql`, `domain/board/{VoteType,BoardVoting,ArticleVote,ArticleVoteId}.java`, `repository/board/ArticleVoteRepository.java`, `dto/board/ArticleVotes.java`, `service/board/{ArticleVoteService,ArticleVoteMemberCleaner}.java`, `controller/board/ArticleVoteController.java`, 테스트 `controller/board/BoardVoteTest.java`
+- 수정: `domain/board/{Board,BoardSettings,Article}.java`, `dto/board/{BoardRequest,BoardAdminView,BoardSummary,ArticleRow}.java`, `repository/board/ArticleRepository.java`(`addVotes`), `service/board/{ArticleService,ArticleQueryService,BoardAdminService}.java`, `controller/board/{BoardPages,BoardReadController,CommentController}.java`, 템플릿 `board/view.html`·`board/list.html`·`fragments/board.html`·`admin/boards.html`, `static/admin/boards-ui/boards.js`, `static/site-ui/site.css`(빌드), 테스트 `BoardAdminTest`·`FlywayMigrationTest`(V16)·`BoardScreensBrowserTest`
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 388개 중 365개 PASS, 23개 SKIP(opt-in), 실패 0
+  - 새 테스트: 추천·취소·변경과 수·기록 행, 자기 글·쓰지 않는 종류 거부, 비로그인 거부, 목록 칸은 설정한 게시판만, 글 삭제·회원 완전 삭제 시 투표 정리(`BoardVoteTest` 5개), 관리자 게시판 설정 저장·감사(`BoardAdminTest`)
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 23개 PASS — 휴대폰·PC에서 작성자 버튼 비활성, 다른 회원 추천 → 비추천으로 변경, 목록 수, 가로 스크롤 없음
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`): 3개 PASS(V16 포함)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(실제 PostgreSQL, V16 적용)에서 실제 브라우저로 관리자 설정·글보기 버튼·목록 칸 확인(한글 글꼴 포함)
+- 인기글·베스트(추천 많은 글 모아보기), 추천한 회원 목록 보기, 추천 시 포인트, 관리자 투표 기록 화면 필요 여부 결정
+- 지금은 버튼을 누르면 화면을 다시 불러옴(스크립트 없이 폼 전송). 새로고침 없는 방식이 필요한지 검토

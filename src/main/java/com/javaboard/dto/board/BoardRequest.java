@@ -2,6 +2,7 @@ package com.javaboard.dto.board;
 
 import com.javaboard.dto.common.Codes;
 import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
@@ -38,16 +39,26 @@ public record BoardRequest(
         @Schema(description = "그룹 안에서 작을수록 먼저", example = "0")
         Integer sortOrder,
         @Schema(description = "false면 화면에 보이지 않습니다. 없으면 true.", example = "true")
-        Boolean active
+        Boolean active,
+        @Schema(description = "글 추천 사용. 없으면 false.", example = "true")
+        Boolean useRecommend,
+        @Schema(description = "글 비추천 사용. 없으면 false.", example = "false")
+        Boolean useDisrecommend,
+        @Schema(description = "목록에 추천·비추천 수 표시(쓰는 것만). 없으면 false.", example = "true")
+        Boolean showVotesInList
 ) {
     public BoardRequest {
         code = Codes.normalize(code);
         name = name == null ? null : name.strip();
         description = Codes.optional(description);
         active = active == null || active;
+        useRecommend = Boolean.TRUE.equals(useRecommend);
+        useDisrecommend = Boolean.TRUE.equals(useDisrecommend);
+        showVotesInList = Boolean.TRUE.equals(showVotesInList);
     }
 
     public BoardSettings settings() {
-        return new BoardSettings(name, description, pageRows, deletedCommentDisplay, sortOrder, active);
+        return new BoardSettings(name, description, pageRows, deletedCommentDisplay, sortOrder, active,
+                new BoardVoting(useRecommend, useDisrecommend, showVotesInList));
     }
 }

@@ -102,7 +102,8 @@ public class BoardAdminService {
         var group = board.getGroup();
         return new BoardAdminView(board.getId(), group.getId(), group.getName(), board.getCode(), board.getName(),
                 board.getDescription(), board.getPageRows(), board.getDeletedCommentDisplay(), board.getSortOrder(),
-                board.isActive(), withOwnRules.contains(String.valueOf(board.getId())),
+                board.isActive(), board.getVoting().recommend(), board.getVoting().disrecommend(),
+                board.getVoting().showInList(), withOwnRules.contains(String.valueOf(board.getId())),
                 displayTime.format(board.getCreatedAt()));
     }
 }

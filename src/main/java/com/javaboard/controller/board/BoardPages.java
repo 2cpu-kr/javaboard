@@ -25,6 +25,11 @@ final class BoardPages {
                 || "anonymousUser".equals(authentication.getPrincipal());
     }
 
+    /** The address of a post. */
+    static String postPath(String code, Long articleId) {
+        return "/boards/" + code + "/" + articleId;
+    }
+
     /** The signed-in member's id, or {@code null} for visitors and administrators. */
     static Long memberId(DatabaseUserPrincipal principal) {
         return principal == null || principal.getAdminUserId() != null ? null : principal.getUserId();

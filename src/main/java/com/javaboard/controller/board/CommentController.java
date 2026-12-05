@@ -65,7 +65,7 @@ public class CommentController {
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         service.delete(board, id, commentId, principal.getUserId(), permissions);
-        return "redirect:" + postPath(code, id) + "#comments";
+        return "redirect:" + BoardPages.postPath(code, id) + "#comments";
     }
 
     /** Saves and shows the comment, or goes back to the form that was sent with the reason. */
@@ -76,7 +76,7 @@ public class CommentController {
             error = result.getAllErrors().getFirst().getDefaultMessage();
         } else {
             try {
-                return "redirect:" + postPath(code, articleId) + "#comment-" + save.get();
+                return "redirect:" + BoardPages.postPath(code, articleId) + "#comment-" + save.get();
             } catch (BusinessException e) {
                 if (e.getStatus() != HttpStatus.CONFLICT) {
                     throw e;
@@ -90,10 +90,6 @@ public class CommentController {
         flash.addFlashAttribute("commentEditing", editing);
         var anchor = editing != null ? "comment-" + editing
                 : form.getParentId() != null ? "comment-" + form.getParentId() : "comment-form";
-        return "redirect:" + postPath(code, articleId) + "#" + anchor;
-    }
-
-    private static String postPath(String code, Long articleId) {
-        return "/boards/" + code + "/" + articleId;
+        return "redirect:" + BoardPages.postPath(code, articleId) + "#" + anchor;
     }
 }

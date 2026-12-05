@@ -3,6 +3,7 @@ package com.javaboard.browser;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.board.BoardGroup;
 import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.member.UserProfile;
@@ -59,12 +60,15 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
             for (var screen : new String[]{"mobile", "desktop"}) {
                 var user = userRepository.save(new User("browser-board-" + screen, passwordEncoder.encode(PASSWORD)));
                 entityManager.persist(new UserProfile(user, "게시판" + screen));
+                var voter = userRepository.save(new User("browser-voter-" + screen, passwordEncoder.encode(PASSWORD)));
+                entityManager.persist(new UserProfile(voter, "추천인" + screen));
             }
         });
         var group = groupRepository.save(new BoardGroup("brw_group", "브라우저 그룹", 0, true));
         for (var code : new String[]{"brw_mobile", "brw_desktop"}) {
             boardRepository.save(new Board(group, code,
-                    new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true)));
+                    new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
+                            new BoardVoting(true, true, true))));
         }
         aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.READ,
                 AclSubjectType.EVERYONE, "*"));
@@ -74,17 +78,25 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"mobile", "desktop"})
-    void aMemberWritesRepliesAndDeletes(String screen) {
+    /** A fresh browser on the screen size, signed in as the member and on the home page. */
+    private void signIn(String screen, String username) {
+        if (context != null) {
+            context.close();
+        }
         openPage(screen.equals("mobile")
                 ? new Browser.NewContextOptions().setViewportSize(360, 740).setIsMobile(true).setHasTouch(true)
                 : new Browser.NewContextOptions().setViewportSize(1280, 800));
         page.navigate("/login");
-        page.locator("#username").fill("browser-board-" + screen);
+        page.locator("#username").fill(username);
         page.locator("#password").fill(PASSWORD);
         page.locator("button[type=submit]").click();
         page.waitForURL(url -> url.endsWith(":" + port + "/"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mobile", "desktop"})
+    void aMemberWritesRepliesAndDeletes(String screen) {
+        signIn(screen, "browser-board-" + screen);
 
         // The home page has a widget per readable board, linking to it.
         page.locator("#content a[href='/boards/brw_" + screen + "']").first().click();
@@ -148,5 +160,25 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         page.waitForURL("**/boards/brw_" + screen + "?deleted");
         assertThat(page.locator(".board-notice")).hasText("글을 삭제했습니다.");
         assertThat(page.locator(".article-row")).hasCount(1);
+
+        // The author cannot vote on their own post; another member recommends it, then turns it into a not-recommend.
+        page.locator(".article-row a").click();
+        assertThat(page.locator("#votes .vote-up")).isDisabled();
+        signIn(screen, "browser-voter-" + screen);
+        page.navigate("/boards/brw_" + screen);
+        page.locator(".article-row a").click();
+        page.locator("#votes .vote-up").click();
+        assertThat(page.locator(".vote-message")).hasText("추천했습니다.");
+        assertThat(page.locator("#votes .vote-up")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#votes .vote-up-count")).hasText("1");
+        screenshot(screen + "-board-votes");
+        expectNoSidewaysScroll(screen + "-board-votes");
+        page.locator("#votes .vote-down").click();
+        assertThat(page.locator(".vote-message")).hasText("추천을 비추천으로 바꿨습니다.");
+        assertThat(page.locator("#votes .vote-up-count")).hasText("0");
+        assertThat(page.locator("#votes .vote-down-count")).hasText("1");
+        page.navigate("/boards/brw_" + screen);
+        assertThat(page.locator(".article-row .vote-down-count").first()).hasText("1");
+        expectNoSidewaysScroll(screen + "-board-list-votes");
     }
 }

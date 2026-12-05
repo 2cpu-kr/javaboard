@@ -10,6 +10,7 @@ import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.ArticleCommentRepository;
 import com.javaboard.repository.board.ArticleRepository;
+import com.javaboard.repository.board.ArticleVoteRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import org.springframework.http.HttpStatus;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ArticleService {
 
+    private final ArticleVoteRepository votes;
     private final ArticleRepository articles;
     private final ArticleCommentRepository comments;
     private final ArticleQueryService query;
@@ -32,7 +34,8 @@ public class ArticleService {
     private final AuditRecorder auditRecorder;
 
     public ArticleService(ArticleRepository articles, ArticleCommentRepository comments, ArticleQueryService query,
-                          UserRepository users, AuditRecorder auditRecorder) {
+                          UserRepository users, AuditRecorder auditRecorder, ArticleVoteRepository votes) {
+        this.votes = votes;
         this.articles = articles;
         this.comments = comments;
         this.query = query;
@@ -95,6 +98,7 @@ public class ArticleService {
         }
         comments.deleteRepliesOf(id);
         comments.deleteAllOf(id);
+        votes.deleteAllOf(id);
         articles.delete(article);
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_DELETE, member(memberId), board.getId(), id,
                 "board=" + board.getCode() + (own ? "" : ", moderated=true"));

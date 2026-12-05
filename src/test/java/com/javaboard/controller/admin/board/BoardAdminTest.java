@@ -188,6 +188,27 @@ class BoardAdminTest extends WebIntegrationTest {
     }
 
     @Test
+    void votingIsSwitchedOnPerBoard() throws Exception {
+        long group = createGroup("vote_group", "추천");
+        long id = createBoard(group, "vote_board");
+        assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list FROM boards WHERE id = ?", id))
+                .as("off by default").containsValues(false, false, false);
+
+        var saved = call("PUT", BOARDS + "/" + id, """
+                {"groupId":%d,"name":"추천 게시판","pageRows":20,"deletedCommentDisplay":"SHOW_TEXT","sortOrder":0,
+                 "active":true,"useRecommend":true,"useDisrecommend":false,"showVotesInList":true}
+                """.formatted(group));
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        var json = JsonPath.parse(saved.body());
+        assertThat(json.read("$.useRecommend", Boolean.class)).isTrue();
+        assertThat(json.read("$.useDisrecommend", Boolean.class)).isFalse();
+        assertThat(json.read("$.showVotesInList", Boolean.class)).isTrue();
+        assertThat(lastAudit("BOARD_UPDATE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list FROM boards WHERE id = ?", id))
+                .containsEntry("USE_RECOMMEND", true).containsEntry("USE_DISRECOMMEND", false).containsEntry("SHOW_VOTES_IN_LIST", true);
+    }
+
+    @Test
     void aBoardFollowsItsGroupUntilItHasPermissionsOfItsOwn() throws Exception {
         long group = createGroup("acl_group", "권한 그룹");
         long id = createBoard(group, "vip_only");

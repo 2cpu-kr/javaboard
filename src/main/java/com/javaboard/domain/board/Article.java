@@ -43,6 +43,12 @@ public class Article {
     @Column(name = "view_count", nullable = false)
     private Integer viewCount = 0;
 
+    @Column(name = "recommend_count", nullable = false)
+    private Integer recommendCount = 0;
+
+    @Column(name = "disrecommend_count", nullable = false)
+    private Integer disrecommendCount = 0;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -117,6 +123,8 @@ public class Article {
     public String getTitle() { return title; }
     public String getContent() { return content; }
     public int getViewCount() { return viewCount; }
+    public int getRecommendCount() { return recommendCount; }
+    public int getDisrecommendCount() { return disrecommendCount; }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

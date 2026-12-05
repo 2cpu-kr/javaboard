@@ -6,6 +6,7 @@ import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
+import com.javaboard.service.board.ArticleVoteService;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentQueryService;
 import com.javaboard.service.search.BoardSearchLogs;
@@ -35,9 +36,11 @@ public class BoardReadController {
     private final ArticleService articleService;
     private final CommentQueryService comments;
     private final BoardSearchLogs searchLogs;
+    private final ArticleVoteService votes;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
-                               CommentQueryService comments, BoardSearchLogs searchLogs) {
+                               CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes) {
+        this.votes = votes;
         this.access = access;
         this.articles = articles;
         this.articleService = articleService;
@@ -78,6 +81,7 @@ public class BoardReadController {
         var viewerId = BoardPages.memberId(principal);
         model.addAttribute("article", articles.view(board, id, viewerId, permissions));
         model.addAttribute("comments", comments.of(board, id, viewerId, permissions));
+        model.addAttribute("votes", board.getVoting().any() ? votes.panel(board, id, viewerId) : null);
         model.addAttribute("visitor", BoardPages.isVisitor(authentication));
         model.addAttribute("search", new ArticleSearch(field, q));
         model.addAttribute("page", Math.max(page, 1));

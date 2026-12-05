@@ -12,7 +12,8 @@ window.adminDialogs.editor({
     submit: document.querySelector("#board-submit"),
     labels: {
         groupId: "게시판 그룹", code: "코드", name: "이름", description: "설명", pageRows: "목록 글 수",
-        deletedCommentDisplay: "삭제된 댓글 표시", sortOrder: "정렬 순서", active: "활성"
+        deletedCommentDisplay: "삭제된 댓글 표시", sortOrder: "정렬 순서", active: "활성",
+        useRecommend: "추천 사용", useDisrecommend: "비추천 사용", showVotesInList: "글 목록에 추천 수 표시"
     },
     readonlyWhenEditing: ["code"],
     fill(fields, data) {
@@ -25,6 +26,9 @@ window.adminDialogs.editor({
             fields.deletedCommentDisplay.value = data.commentDisplay;
             fields.sortOrder.value = data.sortOrder;
             fields.active.checked = data.active === "true";
+            fields.useRecommend.checked = data.useRecommend === "true";
+            fields.useDisrecommend.checked = data.useDisrecommend === "true";
+            fields.showVotesInList.checked = data.showVotesInList === "true";
         }
     },
     save: (id, fields) => request(id ? encodeURIComponent(id) : "", {
@@ -33,7 +37,8 @@ window.adminDialogs.editor({
             groupId: fields.groupId.value, code: fields.code.value, name: fields.name.value,
             description: fields.description.value, pageRows: fields.pageRows.value,
             deletedCommentDisplay: fields.deletedCommentDisplay.value, sortOrder: fields.sortOrder.value,
-            active: fields.active.checked
+            active: fields.active.checked, useRecommend: fields.useRecommend.checked,
+            useDisrecommend: fields.useDisrecommend.checked, showVotesInList: fields.showVotesInList.checked
         }
     }),
     doneMessage: (fields, adding) => `게시판 '${fields.name.value.trim()}'을(를) ${adding ? "만들었" : "수정했"}습니다.`

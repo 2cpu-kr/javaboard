@@ -42,6 +42,15 @@ public class Board {
     @Column(name = "is_active", nullable = false)
     private Boolean active = true;
 
+    @Column(name = "use_recommend", nullable = false)
+    private Boolean useRecommend = false;
+
+    @Column(name = "use_disrecommend", nullable = false)
+    private Boolean useDisrecommend = false;
+
+    @Column(name = "show_votes_in_list", nullable = false)
+    private Boolean showVotesInList = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -75,6 +84,9 @@ public class Board {
         this.deletedCommentDisplay = settings.deletedCommentDisplay();
         this.sortOrder = settings.sortOrder();
         this.active = settings.active();
+        this.useRecommend = settings.voting().recommend();
+        this.useDisrecommend = settings.voting().disrecommend();
+        this.showVotesInList = settings.voting().showInList();
     }
 
     public Long getId() { return id; }
@@ -86,6 +98,10 @@ public class Board {
     public DeletedCommentDisplay getDeletedCommentDisplay() { return deletedCommentDisplay; }
     public int getSortOrder() { return sortOrder; }
     public boolean isActive() { return Boolean.TRUE.equals(active); }
+    public BoardVoting getVoting() {
+        return new BoardVoting(Boolean.TRUE.equals(useRecommend), Boolean.TRUE.equals(useDisrecommend),
+                Boolean.TRUE.equals(showVotesInList));
+    }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

@@ -146,7 +146,8 @@ public class ArticleQueryService {
         return new ArticleRow(article.getId(), number, article.getTitle(),
                 MemberDisplayNames.nameOf(shown.authors, authorId(article)), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
-                article.getCreatedAt().isAfter(Instant.now().minus(FRESH)), shown.commentCounts.getOrDefault(article.getId(), 0));
+                article.getCreatedAt().isAfter(Instant.now().minus(FRESH)), shown.commentCounts.getOrDefault(article.getId(), 0),
+                article.getRecommendCount(), article.getDisrecommendCount());
     }
 
     private static ArticleView.Neighbour neighbour(Article article) {
