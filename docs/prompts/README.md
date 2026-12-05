@@ -137,6 +137,7 @@ EOF
 - [x] 일별·월별 방문자 통계(V1 `visit_logs`·`daily_visit_stats` 사용, 스키마 변경 없음): 하루 처음 화면을 연 사람 1명(회원 계정·비회원 IP+브라우저, 로봇·관리자 화면 제외), 해시 키만 저장·31일 뒤 삭제, 관리자 "방문자 통계"(오늘·어제·이번 달·전체·최대, 일별·월별 표), 사이드바 표시 설정 `visit.show_in_sidebar`(기본 끔, 오늘·이번 달 숫자만), 공통 `service/visitor/VisitorIdentity` (367개 중 346개 PASS, 21개 SKIP; 브라우저 21 PASS)
 - [x] 쪽지함 검색(제목+내용·제목·내용 선택, 자기 쪽지함에 남은 쪽지만)과 목록 검색 공통화(`dto/common/TextSearch`·`SearchField`, `repository/common/TextMatch`, `fragments/search.html`); 게시판 검색(글쓴이 포함)은 기존 기능을 공통 코드로 옮김 (368개 중 347개 PASS, 21개 SKIP; 브라우저 21 PASS)
 - [x] 검색어 통계(V15 `search_logs`·`daily_search_stats`): 게시판 목록 검색만 기록(쪽지함 제외, 첫 페이지, 로봇 제외), 검색마다 원본 1줄(회원 id·IP 없음, `search.log_retention_days` 기본 90일 뒤 삭제) + 날짜·게시판·검색어별 검색한 사람 수(하루 1명 1번, 계속 보관), 관리자 "검색어 통계"(기간·게시판별 인기 검색어 50개·최근 검색 50건); 공통 `UpdateOrInsert`·`DateRange`·`SeenToday`·`admin/stats :: period` (373개 중 352개 PASS, 21개 SKIP; 브라우저 22 PASS; PostgreSQL 마이그레이션 3 PASS)
+- [x] IP 차단(V1 `access_blocks` 사용, 스키마 변경 없음): 관리자 "IP 차단"에서 IPv4 주소·대역(/8~/32, 대역 첫 주소로 저장, 사유·종료일) 등록·수정·삭제, 공개 화면 전체 403(관리자 영역 제외, "내 IP 포함" 표시), 캐시 30초·저장 즉시 반영, `IP_BLOCK_*` 감사; 공통 `service/block/IpRange` (382개 중 359개 PASS, 23개 SKIP; 브라우저 23 PASS)
 - [x] 테스트 DB 안전장치 `TestDatabaseGuard`: `.env`를 읽은 셸에서 테스트가 실제 개발 DB에 붙어 `create-drop`으로 테이블을 지운 사고 후, H2(와 PostgreSQL 마이그레이션 테스트 임시 스키마)가 아니면 테스트 컨텍스트를 멈춤. 개발 DB는 빈 DB로 다시 만듦(V1~V12, 기존 데이터·관리자 계정 없음)
 
 ## 2. 현재 상태 (Current Architecture State)
@@ -155,14 +156,16 @@ EOF
 - 현재 접속자: 공개 사이드바 합계, 허용시간 `presence.window_minutes`, 저장소 DB(기본)/Redis(`JAVABOARD_PRESENCE_STORE`)
 - 방문자 통계: 관리자 "방문자 통계"(일별·월별), 공개 사이드바 오늘·이번 달 방문자는 `visit.show_in_sidebar`로 켤 때만
 - 검색어 통계: 게시판 검색 기록(`search_logs`, 기본 90일 보관)·날짜별 검색어 집계(`daily_search_stats`), 관리자 "검색어 통계"에서 인기 검색어·최근 검색 확인(공개 화면 표시는 아직 없음)
+- IP 차단: 관리자 "IP 차단"에서 IPv4 주소·대역 관리, 공개 화면만 차단(관리자 영역 제외)
 - 회원: 회원가입(`/register`, 이용약관·개인정보처리방침 필수 동의, SNS 가입도 같음)·마이페이지(정보 수정·탈퇴) 제공. `users`+`user_profiles`, 그룹은 관리자가 정의하는 `user_groups`(기본·고정 그룹 없음)+`user_group_members`. 관리자 계정은 회원 목록에서 제외, 차단(BLOCKED) 회원은 로그인 불가
-- Total Quality Gate: 373개 테스트 중 352개 통과, 21개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 18개 — 브라우저 테스트를 켜면 22개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
+- Total Quality Gate: 382개 테스트 중 359개 통과, 23개 SKIP (`./gradlew test`; opt-in인 PostgreSQL 3개·브라우저 20개 — 브라우저 테스트를 켜면 23개 모두 PASS). SNS 흐름은 가짜 SNS 서버(`FakeSocialServer`)로 4개 모두 테스트. 브라우저 테스트는 `./gradlew playwrightInstall`(최초 1회) 후 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`로 실행. 실제 PostgreSQL 마이그레이션 검증은 `JAVABOARD_PG_TEST_URL`·`JAVABOARD_PG_TEST_USERNAME`·`JAVABOARD_PG_TEST_PASSWORD` 환경변수를 주고 `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`로 실행(실행마다 무작위 이름의 임시 스키마 사용 후 삭제)
 - 시간대: 화면에 보이는 시각은 서비스 시간대(사이트 설정 `site.time_zone`, 기본 Asia/Seoul) 기준. DB 저장은 시간대 없는 TIMESTAMP로 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 Asia/Seoul) 기준이며 서버 시간대와 무관. 모든 작업에서 서버 시간대 API는 쓰지 않음(`ServerTimeZoneUsageTest`)
 - 문서 언어: 모든 페이지의 `<html lang>`은 사이트 설정 `site.language`(기본 ko). 화면 문구는 한국어만 있음
 - 작업 규칙: 모든 개발·수정에 `AGENTS.md` "코드 구조와 재사용"(확장성·모듈화·중복 방지) 적용
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
+- [ ] 봇 차단 2단계: User-Agent(봇 이름) 차단 규칙과 추천 목록(AI 수집기·SEO 봇·스크립트 도구, 검색엔진은 경고), 규칙별 막은 횟수, IP별 접속 횟수 제한(위장 봇), 관리자가 편집하는 robots.txt. IP 차단은 개발 서버에서 실제 브라우저 확인 필요
 - [ ] 검색어 통계: 공개 화면 인기 검색어 표시(사이드바·검색창 아래, 관리자 켜기 설정), 욕설·광고 검색어 숨김(금지어 적용·관리자 숨김 목록), CSV 내보내기·일별 검색 수 추이 필요 여부, 개발 서버에서 실제 브라우저 확인
 - [ ] 쪽지 검색: 보낸 사람·받는 사람 닉네임 검색 필요 여부, 쪽지를 열었다 돌아올 때 검색 유지, 데이터가 많아질 때 검색 성능(LIKE) 점검
 - [ ] 방문자 통계: 개발 서버에서 실제 브라우저로 방문자 수·사이드바 표시 확인, 대시보드 카드·페이지뷰(PV)·유입 경로·기기별 통계 필요 여부 결정

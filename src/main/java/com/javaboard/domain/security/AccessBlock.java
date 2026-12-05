@@ -10,12 +10,15 @@ import java.time.Instant;
 )
 public class AccessBlock {
 
+    /** {@code block_type} of an IPv4 address or range, stored as {@code a.b.c.d/prefix} (network address). */
+    public static final String TYPE_IP = "IP";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "block_type", nullable = false, length = 20)
-    private String blockType; // IP, USER 등
+    private String blockType; // IP (TYPE_IP); other kinds later
 
     @Column(name = "block_value", nullable = false, length = 100)
     private String blockValue;
@@ -55,4 +58,16 @@ public class AccessBlock {
 
     public void setReason(String reason) { this.reason = reason; }
     public void setExpiresAt(Instant expiresAt) { this.expiresAt = expiresAt; }
+
+    /** Changes what is blocked, why and until when ({@code null}: no end). */
+    public void change(String blockValue, String reason, Instant expiresAt) {
+        this.blockValue = blockValue;
+        this.reason = reason;
+        this.expiresAt = expiresAt;
+    }
+
+    /** Whether the block applies at {@code now} (no end, or the end is still ahead). */
+    public boolean activeAt(Instant now) {
+        return expiresAt == null || expiresAt.isAfter(now);
+    }
 }

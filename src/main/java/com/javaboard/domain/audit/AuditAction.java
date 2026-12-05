@@ -63,6 +63,10 @@ public enum AuditAction {
     BOARD_UPDATE("PUT", "/api/admin/boards/{id}", "BOARD"),
     BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD"),
 
+    IP_BLOCK_CREATE("POST", "/api/admin/ip-blocks", "ACCESS_BLOCK"),
+    IP_BLOCK_UPDATE("PUT", "/api/admin/ip-blocks/{id}", "ACCESS_BLOCK"),
+    IP_BLOCK_DELETE("DELETE", "/api/admin/ip-blocks/{id}", "ACCESS_BLOCK"),
+
     BANNER_GROUP_CREATE("POST", "/api/admin/banner-groups", "BANNER_GROUP"),
     BANNER_GROUP_UPDATE("PUT", "/api/admin/banner-groups/{id}", "BANNER_GROUP"),
     BANNER_GROUP_DELETE("DELETE", "/api/admin/banner-groups/{id}", "BANNER_GROUP"),

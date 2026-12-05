@@ -46,6 +46,7 @@
   - 쪽지: 보내기·삭제 `service/message/MessageService`, 쪽지함(검색 포함)·읽기·안 읽은 수 `MessageQueryService`, 차단 `MessageBlockService`, 닉네임으로 활성 회원 찾기(관리자 제외)는 `MemberLookup.activeByNickname`
   - 금지어: 회원이 쓰는 글(제목·본문·댓글·쪽지 등) 필드에는 `@NoBannedWords`(`service/wordfilter`, 글·쪽지 금지어 + 허용어), 닉네임은 `WordFilter.requireAllowedNickname`(닉네임 금지어 + 글 금지어). 비교 규칙은 `WordFilterText.normalize`(글자·숫자만, 소문자), 새 목록은 `WordFilterList` 상수
   - 방문자: 검색 로봇·모바일 판단은 `service/visitor/VisitorAgent`(배너·현재 접속자 공용), 방문자 한 명을 가리키는 해시 키(회원 id 또는 비회원 IP+브라우저, 로봇은 없음)는 `service/visitor/VisitorIdentity`(현재 접속자·일별 방문자 공용), 현재 접속자 수는 `service/presence/CurrentVisitors`(저장소는 `PresenceStore` 구현 — DB·Redis, `javaboard.presence.store`로 선택), 일별 방문자 집계·사이드바 표시는 `service/analytics/DailyVisitors`, 관리자 통계 조회는 `VisitStatsQueryService`, 게시판 검색 기록·인기 검색어 집계는 `service/search/BoardSearchLogs`(관리자 조회 `SearchStatsQueryService`)
+  - IP 차단: IPv4 주소·대역 해석·포함 여부는 `service/block/IpRange`, 요청 IP가 막혔는지는 `BlockedAddresses.isBlocked`(캐시, 바뀌면 `AccessBlocksChangedEvent`), 관리자 변경은 `IpBlockAdminService`, 차단 응답은 `security/IpBlockFilter`
   - 페이지 CSP: `config/PageContentSecurityPolicy`(기본은 엄격한 정책, 요청에 `allowAds`를 표시한 공개 화면만 광고용 정책)
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
@@ -56,7 +57,7 @@
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
     - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`
-    - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침), `adminDialogs.editor`(등록·수정 겸용 폼 대화상자: 채우기·저장·완료 문구만 넘김, 수정 때 읽기 전용 칸)
+    - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침), `adminDialogs.editor`(등록·수정 겸용 폼 대화상자: 채우기·저장·완료 문구만 넘김, 완료 문구는 저장 응답도 받음, 수정 때 읽기 전용 칸)
     - `acl.js`(권한 표가 필요한 화면만 불러옴): `adminAcl.attach(버튼)`
     - `notice.js`: `adminNotice.show`/`reloadWith`
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.

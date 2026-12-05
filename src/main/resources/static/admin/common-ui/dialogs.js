@@ -5,7 +5,7 @@
 // confirming runs action(id), then reloads the page with doneMessage(name) in the header notice.
 // adminDialogs.editor({...}) runs one form dialog for adding (createButton) and changing (editButtons, whose data-*
 // attributes fill the form): fill(fields, data) gets null data when adding, save(id, fields) gets a null id when
-// adding, and doneMessage(fields, adding) is shown after the page reloads. Fields named in readonlyWhenEditing are
+// adding, and doneMessage(fields, adding, saved) (saved: what save resolved to) is shown after the page reloads. Fields named in readonlyWhenEditing are
 // read-only while changing (e.g. a code fixed once created).
 (() => {
     for (const button of document.querySelectorAll("dialog [data-close]")) {
@@ -66,8 +66,8 @@
             event.preventDefault();
             submit.disabled = true;
             try {
-                await save(targetId, form.elements);
-                window.adminNotice.reloadWith(doneMessage(form.elements, targetId === null));
+                const saved = await save(targetId, form.elements);
+                window.adminNotice.reloadWith(doneMessage(form.elements, targetId === null, saved));
             } catch (error) {
                 window.adminApi.showErrors(errors, error, labels);
             } finally {

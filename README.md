@@ -169,6 +169,8 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 
 [검색어 통계](http://localhost:8080/admin/search-stats)에서 기간·게시판별 인기 검색어(상위 50개, 같은 사람이 같은 날 여러 번 찾아도 1명)와 최근 검색 내역을 봅니다. 게시판 목록 검색만 기록하며(쪽지함 검색은 기록하지 않음) 누가 검색했는지는 남기지 않습니다. 검색 기록 보관 기간은 [사이트 설정](http://localhost:8080/admin/settings)의 `search.log_retention_days`(기본 90일)이고, 날짜별 검색어 집계는 계속 남습니다.
 
+[IP 차단](http://localhost:8080/admin/ip-blocks)에서 봇 등의 IPv4 주소·대역을 등록·수정·삭제합니다. `192.168.1.1`(또는 `/32`)은 그 주소만, `192.168.1.1/24`는 `192.168.1.0`~`192.168.1.255` 전체를 막고, 종료일을 정하면 그날까지만 막습니다. 막힌 IP는 공개 화면 전체에서 403을 받고, 관리자 화면은 막지 않습니다.
+
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
 운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.

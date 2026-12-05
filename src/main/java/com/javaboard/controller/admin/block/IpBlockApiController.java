@@ -1,0 +1,54 @@
+package com.javaboard.controller.admin.block;
+
+import com.javaboard.dto.block.IpBlockAdminView;
+import com.javaboard.dto.block.IpBlockRequest;
+import com.javaboard.security.menu.AdminMenu;
+import com.javaboard.service.block.IpBlockAdminService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+@AdminMenu(IpBlockAdminService.MENU)
+@RestController
+@RequestMapping("/api/admin/ip-blocks")
+@Tag(name = "Admin - IP Blocks", description = "IP 차단 API")
+public class IpBlockApiController {
+
+    private final IpBlockAdminService service;
+
+    public IpBlockApiController(IpBlockAdminService service) {
+        this.service = service;
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "IP 차단 등록", description = "IPv4 주소 또는 대역(/8~/32)을 공개 화면에서 차단합니다(관리자 화면은 제외). "
+            + "같은 대역은 한 번만(409). CSRF 토큰이 필요하고 IP_BLOCK_CREATE로 감사 기록됩니다.")
+    public IpBlockAdminView create(@Valid @RequestBody IpBlockRequest body, HttpServletRequest request) {
+        return service.create(body, request.getRemoteAddr());
+    }
+
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "IP 차단 수정", description = "주소·대역, 사유, 차단 종료일을 바꿉니다. CSRF 토큰이 필요하고 IP_BLOCK_UPDATE로 감사 기록됩니다.")
+    public IpBlockAdminView update(@PathVariable Long id, @Valid @RequestBody IpBlockRequest body, HttpServletRequest request) {
+        return service.update(id, body, request.getRemoteAddr());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "IP 차단 삭제", description = "CSRF 토큰이 필요하고 IP_BLOCK_DELETE로 감사 기록됩니다.")
+    public void delete(@PathVariable Long id) {
+        service.delete(id);
+    }
+}

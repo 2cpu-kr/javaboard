@@ -407,6 +407,38 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         expectNoSidewaysScroll("admin-search-stats");
     }
 
+    @Test
+    void anIpRangeIsBlockedChangedAndRemovedThroughItsDialogs() {
+        page.navigate("/admin/dashboard");
+        page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/ip-blocks']").click();
+        page.waitForURL("**/admin/ip-blocks");
+        page.locator("#open-create").click();
+        var dialog = page.locator("#block-dialog");
+        dialog.locator("input[name=address]").fill("10.9.8.300");
+        page.locator("#block-submit").click();
+        assertThat(page.locator("#block-errors")).containsText("192.168.1.0/24처럼");
+        dialog.locator("input[name=address]").fill("10.9.8.7 / 24");
+        dialog.locator("input[name=reason]").fill("브라우저 테스트 봇");
+        page.locator("#block-submit").click();
+        expectNotice("IP 10.9.8.0/24 차단을 등록했습니다.");
+        var row = page.locator("tr.ip-block-row:has-text('10.9.8.0/24')");
+        assertThat(row).containsText("10.9.8.0 ~ 10.9.8.255");
+        assertThat(row.locator(".block-status")).hasText("차단 중");
+        screenshot("admin-ip-blocks");
+        expectNoSidewaysScroll("admin-ip-blocks");
+
+        row.locator(".edit-block").click();
+        assertThat(dialog.locator("input[name=address]")).hasValue("10.9.8.0/24");
+        dialog.locator("input[name=address]").fill("10.9.8.7");
+        page.locator("#block-submit").click();
+        expectNotice("IP 10.9.8.7/32 차단을 수정했습니다.");
+
+        page.locator("tr.ip-block-row:has-text('10.9.8.7/32') .delete-block").click();
+        page.locator("#delete-confirm").click();
+        expectNotice("IP 10.9.8.7/32 차단을 풀었습니다.");
+        assertThat(page.locator("tr.ip-block-row")).hasCount(0);
+    }
+
     private java.util.stream.Stream<String> groupCodes() {
         return groupRepository.findAllByOrderByIdAsc().stream().map(UserGroup::getCode);
     }

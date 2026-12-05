@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'ip-blocks')}">
+<head>
+    <title>IP 차단 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/ip-blocks-ui/ip-blocks.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl">
+        <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">IP 차단</h1>
+                <p class="mt-1 text-sm text-slate-500">등록한 IP 주소·대역에서 오는 요청을 공개 화면 전체에서 막습니다(403). 관리자 화면은 막지 않습니다.
+                    지금 접속한 IP: <strong id="my-address" class="font-mono text-slate-700" th:text="${myAddress}">127.0.0.1</strong></p>
+            </div>
+            <button type="button" id="open-create"
+                    class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                IP 등록
+            </button>
+        </header>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 id="list-title" class="text-base font-semibold text-slate-900">차단 목록</h2>
+                <p class="mt-0.5 text-sm text-slate-500">총 <span class="block-count" th:text="${#lists.size(blocks)}">0</span>개.
+                    /32는 주소 하나, /24는 앞 세 자리가 같은 256개 주소입니다. 종료일이 지난 항목은 더 이상 막지 않습니다.</p>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="IP 차단 목록 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">IP · 대역</th>
+                        <th scope="col" class="px-4 py-3">범위</th>
+                        <th scope="col" class="px-4 py-3">사유</th>
+                        <th scope="col" class="px-4 py-3">차단 종료</th>
+                        <th scope="col" class="px-4 py-3">상태</th>
+                        <th scope="col" class="px-4 py-3">등록일</th>
+                        <th scope="col" class="px-4 py-3 text-right">관리</th>
+                    </tr>
+                    </thead>
+                    <tbody id="ip-blocks" class="divide-y divide-slate-100">
+                    <tr th:each="block : ${blocks}" class="ip-block-row" th:attr="data-id=${block.id()}">
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span class="block-address font-mono text-sm font-medium text-slate-900" th:text="${block.address()}">192.168.1.0/24</span>
+                            <span th:if="${block.coversViewer()}"
+                                  class="covers-me ml-1 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200">내 IP 포함</span>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap text-slate-600">
+                            <span class="font-mono text-xs" th:text="${block.size() == 1} ? ${block.first()} : |${block.first()} ~ ${block.last()}|">192.168.1.0 ~ 192.168.1.255</span>
+                            <span class="block text-xs text-slate-500" th:text="|${#numbers.formatInteger(block.size(), 1, 'COMMA')}개 주소|">256개 주소</span>
+                        </td>
+                        <td class="px-4 py-3 text-slate-700" th:text="${block.reason() ?: '-'}">사유</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-slate-600" th:text="${block.expiresOn() ?: '계속'}">계속</td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span th:if="${block.active()}" class="block-status inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200">차단 중</span>
+                            <span th:unless="${block.active()}" class="block-status inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">만료</span>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap tabular-nums text-slate-500" th:text="${block.createdAt()}">2026-12-05 10:00:00</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button type="button"
+                                    class="edit-block mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    th:attr="data-id=${block.id()},data-address=${block.address()},data-reason=${block.reason()},data-expires-on=${block.expiresOn()}">수정</button>
+                            <button type="button"
+                                    class="delete-block inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                    th:attr="data-id=${block.id()},data-name=${block.address()}">삭제</button>
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(blocks)}">
+                        <td colspan="7" class="px-4 py-8 text-center text-slate-500">차단한 IP가 없습니다. 'IP 등록'으로 추가하세요.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <dialog id="block-dialog" aria-labelledby="block-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="block-form" method="dialog" novalidate class="p-6">
+            <h2 id="block-title" class="text-lg font-semibold text-slate-900">IP 등록</h2>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
+            <div th:replace="~{admin/dialogs :: errors('block-errors')}"></div>
+            <div class="mt-4 space-y-4">
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">IP 주소 · 대역<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input name="address" required autocomplete="off" maxlength="40" placeholder="192.168.1.0/24"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">IPv4만. 192.168.1.1 또는 192.168.1.1/32는 그 주소만, 192.168.1.1/24는 192.168.1.0~255 전체(/8~/32).</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">사유</span>
+                    <input name="reason" autocomplete="off" maxlength="255"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">관리용 메모입니다. 차단된 사람에게는 보이지 않습니다.</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">차단 종료일</span>
+                    <input name="expiresOn" type="date"
+                           class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <span class="mt-1 block text-xs text-slate-500">이 날짜가 끝날 때까지 막습니다. 비우면 삭제할 때까지 계속 막습니다.</span>
+                </label>
+            </div>
+            <div th:replace="~{admin/dialogs :: formActions('block-submit', '저장')}"></div>
+        </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title"
+            class="w-full max-w-sm rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="p-6">
+            <h2 id="delete-title" class="text-lg font-semibold text-slate-900">IP 차단 삭제</h2>
+            <p class="mt-2 text-sm text-slate-600"><strong id="delete-name" class="font-mono font-semibold text-slate-900"></strong> 차단을 풀까요? 바로 다시 접속할 수 있게 됩니다.</p>
+            <div th:replace="~{admin/dialogs :: errors('delete-errors')}"></div>
+            <div th:replace="~{admin/dialogs :: confirmActions('delete-confirm', '삭제')}"></div>
+        </div>
+    </dialog>
+</main>
+</body>
+</html>

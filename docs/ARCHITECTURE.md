@@ -31,6 +31,7 @@
 - 현재 접속자(`domain/presence`, `repository/presence`, `service/presence`, 공개 `controller/site/CurrentVisitorsAdvice`): 집계 `CurrentVisitors`(허용시간 설정·쓰기 간격·수 캐시·만료 정리), 저장소 교체 지점 `PresenceStore` — `DatabasePresenceStore`(기본, `current_visitors`)·`RedisPresenceStore`(`javaboard.presence.store=redis`). 로봇 판단 `service/visitor/VisitorAgent`(배너와 공용), 방문자 키 `service/visitor/VisitorIdentity`(일별 방문자와 공용)
 - 일별 방문자(`domain/analytics`, `repository/analytics`, `service/analytics`, 관리자 `controller/admin/analytics`, 공개 `controller/site/VisitStatsAdvice`): 집계·사이드바 표시 설정 `DailyVisitors`(오늘 센 방문자 메모리 기억, 오래된 `visit_logs` 정리), 기록 `VisitRecorder`(별도 트랜잭션, 수정 후 없으면 추가), 관리자 화면 조회 `VisitStatsQueryService`
 - 검색어 통계(`domain/search`, `repository/search`, `service/search`, 관리자 `controller/admin/search`): 게시판 검색 기록·집계 `BoardSearchLogs`(게시판 목록 컨트롤러가 호출, 보관 기간 설정·오래된 기록 정리), 집계 키 `SearchKeywords`, 관리자 화면 조회 `SearchStatsQueryService`. 통계 공통: 기간 `dto/common/DateRange`, 집계 행 쓰기 `repository/common/UpdateOrInsert`(배너 통계와 공용), 오늘 센 키 기억 `service/visitor/SeenToday`(일별 방문자와 공용)
+- IP 차단(`domain/security/AccessBlock`, `repository/security/AccessBlockRepository`, `service/block`, 관리자 `controller/admin/block`, 필터 `security/IpBlockFilter`): 주소·대역 `IpRange`, 차단 판단·캐시 `BlockedAddresses`, 관리자 등록·수정·삭제 `IpBlockAdminService`. 필터는 Spring Security보다 먼저 돌고 관리자 영역(`/admin/**`, `/api/admin/**`)은 건너뜀
 - 세션 테이블(`SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`): V1 마이그레이션이 만들고 Spring Session JDBC가 사용하며(쿠키 이름 `SESSION`, 30분 유휴 만료), 별도 JPA 엔티티를 두지 않음. 세션이 DB에 있으므로 재시작 후에도 로그인이 유지되고 여러 서버가 세션을 공유함
 
 ## 운영 원칙
