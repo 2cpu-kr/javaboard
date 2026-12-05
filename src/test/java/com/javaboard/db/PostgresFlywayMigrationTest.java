@@ -114,6 +114,10 @@ class PostgresFlywayMigrationTest {
                 .containsExactlyInAnyOrder("polls", "poll_options", "poll_votes", "poll_vote_options");
         assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
                 + "where n.nspname = ? and conname = 'uk_user_agent_daily_stats'", String.class, SCHEMA)).as("V21").hasSize(1);
+        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+                + "where n.nspname = ? and conname in ('ck_boards_attachment_position', 'ck_boards_attachment_limits', "
+                + "'uk_article_attachments_stored', 'ck_article_attachments_image', 'ck_attachment_downloads_type', "
+                + "'fk_attachment_downloads_user')", String.class, SCHEMA)).as("V22").hasSize(6);
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'articles'",
                 String.class, SCHEMA)).as("V9").contains("idx_articles_list", "idx_articles_notice", "idx_articles_author",
                 "idx_articles_recent");

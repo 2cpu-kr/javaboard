@@ -1,5 +1,6 @@
 package com.javaboard.dto.board;
 
+import com.javaboard.domain.board.BoardAttachments;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -12,6 +13,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record BoardAdminView(Long id, Long groupId, String groupName, String code, String name, String description,
                              int pageRows, DeletedCommentDisplay deletedCommentDisplay, int sortOrder, boolean active,
                              boolean useRecommend, boolean useDisrecommend, boolean showVotesInList, boolean useReport,
-                             boolean usePoll,
+                             boolean usePoll, BoardAttachments attachments,
                              boolean ownRules, String createdAt) {
+
+    /** The per-file limit in whole MB, as the dialog asks for it. */
+    public int attachmentMaxMb() {
+        return Math.max(1, attachments.maxKb() / 1024);
+    }
 }

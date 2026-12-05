@@ -1,0 +1,326 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardAttachments;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.BoardVoting;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.board.ImagePosition;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.attachment.AttachmentStore;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Post attachments: each board's rules (on/off, count, size, extensions, images only), images above or below the text
+ * (a smaller copy of wide ones), downloads and original images sent only by the application after the permission
+ * check and recorded, files gone with the post while the history stays. Usernames start with "att-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AttachmentTest extends BoardWebTest {
+
+    private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private AttachmentStore store;
+
+    /** The store's folder (the configured one has a random part that differs on each lookup). */
+    private Path uploadDir;
+
+    private Board files;
+    private Board images;
+    private Board plain;
+    private Board locked;
+
+    /** A file part of a multipart form. */
+    private record Part(String name, String fileName, String type, byte[] content) {
+    }
+
+    @BeforeAll
+    void seed() {
+        uploadDir = (Path) ReflectionTestUtils.getField(store, "directory");
+        members(Map.of("att-writer", "첨부쓴이", "att-reader", "첨부읽은이", "att-leaver", "첨부떠날이"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("att-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        var group = openGroup("att_group", "첨부 그룹");
+        allow("BOARD_GROUP", group.getId(), AclPermission.DOWNLOAD, AclSubjectType.MEMBERS, "*");
+        files = board(group, "att_files", new BoardAttachments(true, 3, 100, "txt, png", false, ImagePosition.BOTTOM, 200, true));
+        images = board(group, "att_images", new BoardAttachments(true, 2, 100, "", true, ImagePosition.TOP, 800, false));
+        plain = board(group, "att_plain", BoardAttachments.OFF);
+        locked = board(group, "att_locked", new BoardAttachments(true, 2, 100, "", false, ImagePosition.TOP, 800, false));
+        // Members read the locked board but may not download from it (its own rules, so the group's do not apply).
+        allow("BOARD", locked.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
+        allow("BOARD", locked.getId(), AclPermission.WRITE, AclSubjectType.MEMBERS, "*");
+    }
+
+    private Board board(com.javaboard.domain.board.BoardGroup group, String code, BoardAttachments rules) {
+        return boardRepository.save(new Board(group, code, new BoardSettings(code, null, 5, DeletedCommentDisplay.SHOW_TEXT,
+                0, true, BoardVoting.OFF, false, false, rules)));
+    }
+
+    private static byte[] png(int width, int height) throws Exception {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
+
+    private static Part text(String name, String content) {
+        return new Part("files", name, "text/plain", content.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** Opens {@code pagePath}, takes its CSRF token and posts the fields and files as multipart/form-data. */
+    private HttpResponse<String> submitMultipart(HttpClient client, String pagePath, String actionPath,
+                                                 Map<String, ?> fields, List<Part> parts) throws Exception {
+        var csrf = CSRF.matcher(page(client, pagePath));
+        assertThat(csrf.find()).isTrue();
+        var boundary = "----javaboard" + System.nanoTime();
+        var body = new ByteArrayOutputStream();
+        var all = new LinkedHashMap<String, Object>(fields);
+        all.put("_csrf", csrf.group(1));
+        for (var field : all.entrySet()) {
+            for (Object value : field.getValue() instanceof List<?> values ? values : List.of(field.getValue())) {
+                body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + field.getKey()
+                        + "\"\r\n\r\n" + value + "\r\n").getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        for (var part : parts) {
+            body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + part.name()
+                    + "\"; filename=\"" + part.fileName() + "\"\r\nContent-Type: " + part.type() + "\r\n\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            body.writeBytes(part.content());
+            body.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        body.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return client.send(htmlRequest(actionPath)
+                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> writeWith(HttpClient client, Board board, String title, List<Part> parts) throws Exception {
+        var path = "/boards/" + board.getCode() + "/write";
+        return submitMultipart(client, path, path, fields(title, "첨부 내용", false), parts);
+    }
+
+    private long postWith(Board board, String title, List<Part> parts) throws Exception {
+        return postId(writeWith(member("att-writer"), board, title, parts));
+    }
+
+    private static String post(Board board, long id) {
+        return "/boards/" + board.getCode() + "/" + id;
+    }
+
+    private List<Long> fileIds(long article) {
+        return jdbcTemplate.queryForList("SELECT id FROM article_attachments WHERE article_id = ? ORDER BY position",
+                Long.class, article);
+    }
+
+    private HttpResponse<byte[]> fetch(HttpClient client, String path) throws Exception {
+        return client.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    private int downloads(long fileId, String type) {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM attachment_downloads WHERE attachment_id = ? AND access_type = ?",
+                Integer.class, fileId, type);
+    }
+
+    @Test
+    void filesAreListedImagesShownSmallerAndSentOnlyThroughTheApplication() throws Exception {
+        long article = postWith(files, "파일 글", List.of(text("메모.txt", "hello"),
+                new Part("files", "넓은.png", "image/png", png(400, 100))));
+        var ids = fileIds(article);
+        assertThat(ids).hasSize(2);
+
+        var reader = member("att-reader");
+        var html = page(reader, post(files, article));
+        assertThat(html).contains("메모.txt", "넓은.png", "첨부 파일", "원본 보기")
+                .contains(post(files, article) + "/files/" + ids.get(1) + "/image")
+                .contains("width=\"200\"", "height=\"50\"")
+                .containsSubsequence("article-content", "attachment-images");
+
+        // The picture in the post is the smaller copy.
+        var image = fetch(reader, post(files, article) + "/files/" + ids.get(1) + "/image");
+        assertThat(image.statusCode()).isEqualTo(200);
+        assertThat(ImageIO.read(new ByteArrayInputStream(image.body())).getWidth()).isEqualTo(200);
+        assertThat(image.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+        assertThat(downloads(ids.get(1), "ORIGINAL") + downloads(ids.get(1), "DOWNLOAD")).isZero();
+
+        // The download: attachment, never run by the browser, recorded with who and where.
+        var download = fetch(reader, post(files, article) + "/files/" + ids.get(0));
+        assertThat(download.statusCode()).isEqualTo(200);
+        assertThat(new String(download.body(), StandardCharsets.UTF_8)).isEqualTo("hello");
+        assertThat(download.headers().firstValue(HttpHeaders.CONTENT_DISPOSITION).orElseThrow()).startsWith("attachment");
+        assertThat(download.headers().firstValue("Content-Security-Policy").orElseThrow()).contains("sandbox");
+        assertThat(download.headers().firstValue(HttpHeaders.CACHE_CONTROL).orElseThrow()).contains("no-store");
+        var row = jdbcTemplate.queryForMap("SELECT * FROM attachment_downloads WHERE attachment_id = ?", ids.get(0));
+        assertThat(row).containsEntry("ACCESS_TYPE", "DOWNLOAD").containsEntry("FILE_NAME", "메모.txt")
+                .containsEntry("USER_ID", Long.valueOf(userId("att-reader"))).containsEntry("USER_AGENT", USER_AGENT)
+                .containsEntry("BOARD_ID", files.getId());
+        assertThat(row.get("IP_ADDRESS").toString()).isNotBlank();
+        assertThat(jdbcTemplate.queryForObject("SELECT download_count FROM article_attachments WHERE id = ?", Long.class,
+                ids.get(0))).isEqualTo(1L);
+        assertThat(page(reader, post(files, article))).contains("다운로드 1회");
+
+        // The original image, offered by this board, is recorded as well.
+        var original = fetch(reader, post(files, article) + "/files/" + ids.get(1) + "/original");
+        assertThat(original.statusCode()).isEqualTo(200);
+        assertThat(ImageIO.read(new ByteArrayInputStream(original.body())).getWidth()).isEqualTo(400);
+        assertThat(downloads(ids.get(1), "ORIGINAL")).isEqualTo(1);
+
+        // Visitors see the files but must sign in to take them; the stored names are not web addresses.
+        var visitor = browser();
+        assertThat(page(visitor, post(files, article))).contains("메모.txt", "로그인");
+        assertThat(fetch(visitor, post(files, article) + "/files/" + ids.get(0)).statusCode()).isEqualTo(403);
+        assertThat(fetch(visitor, post(files, article) + "/files/" + ids.get(1) + "/image").statusCode()).isEqualTo(200);
+        var stored = jdbcTemplate.queryForObject("SELECT stored_name FROM article_attachments WHERE id = ?", String.class, ids.get(0));
+        assertThat(get(visitor, "/" + stored).statusCode()).isNotEqualTo(200);
+        assertThat(get(visitor, "/attachments/" + stored).statusCode()).isNotEqualTo(200);
+        // A file of another post is not found through this one.
+        long other = postWith(files, "다른 글", List.of(text("다른.txt", "x")));
+        assertThat(fetch(reader, post(files, other) + "/files/" + ids.get(0)).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void eachBoardsRulesRefuseFilesAndKeepTheForm() throws Exception {
+        var writer = member("att-writer");
+        var tooMany = writeWith(writer, files, "너무 많음", List.of(text("a.txt", "a"), text("b.txt", "b"),
+                text("c.txt", "c"), text("d.txt", "d")));
+        assertThat(tooMany.statusCode()).isEqualTo(200);
+        assertThat(tooMany.body()).contains("파일은 3개까지 첨부할 수 있습니다.", "너무 많음");
+
+        var tooBig = writeWith(writer, files, "너무 큼", List.of(text("big.txt", "x".repeat(101 * 1024))));
+        assertThat(tooBig.body()).contains("big.txt: 파일은 100KB까지 첨부할 수 있습니다.");
+
+        assertThat(writeWith(writer, files, "형식", List.of(text("run.exe", "MZ"))).body())
+                .contains("run.exe: 첨부할 수 있는 파일 형식은 txt, png입니다.");
+
+        // Images only: decided by the content, not the name.
+        assertThat(writeWith(writer, images, "가짜 이미지", List.of(new Part("files", "fake.png", "image/png",
+                "<script>".getBytes(StandardCharsets.UTF_8)))).body())
+                .contains("fake.png: 이미지 파일(PNG, JPEG, GIF, WebP)만 첨부할 수 있습니다.");
+
+        assertThat(writeWith(writer, plain, "꺼진 게시판", List.of(text("a.txt", "a"))).body())
+                .contains("이 게시판에는 파일을 첨부할 수 없습니다.");
+        assertThat(page(writer, "/boards/" + plain.getCode() + "/write")).doesNotContain("type=\"file\"");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE title IN ('너무 많음', '너무 큼', '형식', "
+                + "'가짜 이미지', '꺼진 게시판')", Integer.class)).isZero();
+        try (var stored = Files.list(uploadDir)) {
+            var names = jdbcTemplate.queryForList("SELECT stored_name FROM article_attachments", String.class);
+            assertThat(stored.filter(Files::isDirectory).flatMap(AttachmentTest::list)
+                    .map(path -> path.getFileName().toString().replace("-t", ""))).allMatch(names::contains);
+        }
+
+        // A small image on an images-only board: shown above the text at its own size, no original view.
+        long article = postWith(images, "작은 이미지", List.of(new Part("files", "small.png", "image/png", png(120, 60))));
+        var html = page(writer, post(images, article));
+        assertThat(html).containsSubsequence("attachment-images", "article-content").contains("width=\"120\"")
+                .doesNotContain("원본 보기");
+        assertThat(fetch(writer, post(images, article) + "/files/" + fileIds(article).get(0) + "/original").statusCode())
+                .isEqualTo(404);
+    }
+
+    private static java.util.stream.Stream<Path> list(Path directory) {
+        try {
+            return new ArrayList<>(Files.list(directory).toList()).stream();
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void downloadNeedsItsOwnPermission() throws Exception {
+        long article = postWith(locked, "잠긴 파일", List.of(text("secret.txt", "s")));
+        var reader = member("att-reader");
+        assertThat(page(reader, post(locked, article))).contains("secret.txt", "이 게시판의 첨부 파일을 받을 권한이 없습니다.")
+                .doesNotContain("/files/" + fileIds(article).get(0) + "\"");
+        assertThat(fetch(reader, post(locked, article) + "/files/" + fileIds(article).get(0)).statusCode()).isEqualTo(403);
+        assertThat(downloads(fileIds(article).get(0), "DOWNLOAD")).isZero();
+    }
+
+    @Test
+    void editingRemovesAndAddsFilesAndDeletingThePostKeepsTheHistory() throws Exception {
+        var writer = member("att-writer");
+        long article = postWith(files, "고칠 글", List.of(text("one.txt", "1"), text("two.txt", "2")));
+        var ids = fileIds(article);
+        var paths = jdbcTemplate.queryForList("SELECT stored_name FROM article_attachments WHERE article_id = ?",
+                String.class, article).stream().map(name -> uploadDir.resolve(name.substring(0, 2)).resolve(name)).toList();
+        assertThat(paths).allMatch(Files::exists);
+
+        var edit = post(files, article) + "/edit";
+        var tooMany = submitMultipart(writer, edit, edit, Map.of("title", "고친 글", "content", "내용"),
+                List.of(text("three.txt", "3"), text("four.txt", "4")));
+        assertThat(tooMany.body()).contains("파일은 3개까지 첨부할 수 있습니다.");
+
+        var fields = new LinkedHashMap<String, Object>();
+        fields.put("title", "고친 글");
+        fields.put("content", "내용");
+        fields.put("removeFiles", List.of(ids.get(0)));
+        assertThat(submitMultipart(writer, edit, edit, fields, List.of(text("three.txt", "3"))).statusCode()).isEqualTo(302);
+        assertThat(jdbcTemplate.queryForList("SELECT original_name FROM article_attachments WHERE article_id = ? ORDER BY position",
+                String.class, article)).containsExactly("two.txt", "three.txt");
+        assertThat(paths.get(0)).doesNotExist();
+        assertThat(page(writer, edit)).contains("two.txt", "three.txt", "name=\"removeFiles\"");
+
+        var reader = member("att-reader");
+        var kept = fileIds(article).get(0);
+        assertThat(fetch(reader, post(files, article) + "/files/" + kept).statusCode()).isEqualTo(200);
+        assertThat(location(submitForm(writer, post(files, article), post(files, article) + "/delete", Map.of())))
+                .contains("?deleted");
+        assertThat(fileIds(article)).isEmpty();
+        assertThat(paths.get(1)).doesNotExist();
+        assertThat(downloads(kept, "DOWNLOAD")).isEqualTo(1);
+    }
+
+    @Test
+    void administratorsSeeTheHistoryAndAPurgedMemberIsForgotten() throws Exception {
+        long article = postWith(files, "기록 글", List.of(text("log.txt", "l")));
+        var fileId = fileIds(article).get(0);
+        assertThat(fetch(member("att-leaver"), post(files, article) + "/files/" + fileId).statusCode()).isEqualTo(200);
+
+        var admin = browser();
+        login(admin, "att-admin", PASSWORD);
+        var html = page(admin, "/admin/attachment-downloads?board=" + files.getId());
+        assertThat(html).contains("다운로드 기록", "log.txt", "첨부떠날이", USER_AGENT);
+        assertThat(html).contains("href=\"" + post(files, article) + "\"");
+
+        var leaver = userRepository.findByUsername("att-leaver").orElseThrow();
+        leaver.setStatus(MemberStatus.WITHDRAWN);
+        userRepository.save(leaver);
+        assertThat(sendJson("DELETE", "/api/admin/withdrawn-members/" + leaver.getId(), "att-admin", PASSWORD, "")
+                .statusCode()).isEqualTo(204);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM attachment_downloads WHERE attachment_id = ? "
+                + "AND user_id IS NULL", Integer.class, fileId)).isEqualTo(1);
+    }
+}

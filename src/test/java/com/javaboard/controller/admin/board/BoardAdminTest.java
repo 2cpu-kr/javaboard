@@ -123,8 +123,8 @@ class BoardAdminTest extends WebIntegrationTest {
         assertThat(lastAudit("BOARD_GROUP_CREATE")).containsEntry("target_id", String.valueOf(id))
                 .containsEntry("path", GROUPS);
         assertThat(lastAudit("ACL_UPDATE").get("detail").toString())
-                .contains("EVERYONE:*:READ", "MEMBERS:*:COMMENT", "MEMBERS:*:REPLY", "MEMBERS:*:WRITE");
-        assertThat(rules("BOARD_GROUP", id)).hasSize(4);
+                .contains("EVERYONE:*:READ", "MEMBERS:*:COMMENT", "MEMBERS:*:REPLY", "MEMBERS:*:WRITE", "EVERYONE:*:DOWNLOAD");
+        assertThat(rules("BOARD_GROUP", id)).hasSize(5);
         assertThat(can(null, "BOARD_GROUP", id, AclPermission.READ)).isTrue();
         assertThat(can(null, "BOARD_GROUP", id, AclPermission.WRITE)).isFalse();
         assertThat(can("board-member", "BOARD_GROUP", id, AclPermission.WRITE)).isTrue();
@@ -223,7 +223,7 @@ class BoardAdminTest extends WebIntegrationTest {
                 """);
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
         assertThat(JsonPath.parse(saved.body()).read("$.permissions", List.class))
-                .containsExactly("READ", "WRITE", "REPLY", "COMMENT", "MANAGE");
+                .containsExactly("READ", "WRITE", "REPLY", "COMMENT", "DOWNLOAD", "MANAGE");
         assertThat(can(null, "BOARD", id, AclPermission.READ)).isFalse();
         assertThat(can("board-member", "BOARD", id, AclPermission.READ)).isFalse();
         assertThat(can("board-vip", "BOARD", id, AclPermission.WRITE)).isTrue();

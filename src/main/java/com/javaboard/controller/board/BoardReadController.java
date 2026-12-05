@@ -3,6 +3,7 @@ package com.javaboard.controller.board;
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardSummary;
+import com.javaboard.service.attachment.AttachmentQueryService;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
@@ -39,10 +40,12 @@ public class BoardReadController {
     private final BoardSearchLogs searchLogs;
     private final ArticleVoteService votes;
     private final PollQueryService polls;
+    private final AttachmentQueryService attachments;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
                                CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes,
-                               PollQueryService polls) {
+                               PollQueryService polls, AttachmentQueryService attachments) {
+        this.attachments = attachments;
         this.votes = votes;
         this.polls = polls;
         this.access = access;
@@ -86,6 +89,7 @@ public class BoardReadController {
         var article = articles.view(board, id, viewerId, permissions);
         model.addAttribute("article", article);
         model.addAttribute("poll", polls.panel(id, viewerId, article.mine(), permissions));
+        model.addAttribute("attachments", attachments.ofPost(board, id, BoardPages.postPath(board.getCode(), id), permissions));
         model.addAttribute("comments", comments.of(board, id, viewerId, permissions));
         model.addAttribute("votes", board.getVoting().any() ? votes.panel(board, id, viewerId) : null);
         model.addAttribute("visitor", BoardPages.isVisitor(authentication));

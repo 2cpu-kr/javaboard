@@ -135,6 +135,10 @@ JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH=/home/<사용자>/secrets/AuthKey_XXXXXXX
 - 그 SNS로만 가입해 비밀번호가 없는 회원은 끄는 동안 로그인할 수 없으니 주의하세요.
 - 키가 없는 SNS는 `true`여도 나오지 않습니다.
 
+## 게시글 첨부 파일
+
+[게시판 관리](http://localhost:8080/admin/boards)의 게시판 수정 창 "첨부 파일"에서 게시판마다 첨부 사용, 최대 개수(1~20), 파일 하나의 최대 크기(MB, 서버 한도 `JAVABOARD_ATTACHMENT_MAX_FILE_SIZE` 기본 20MB 이하), 허용 확장자(쉼표로 구분, 비우면 모두), 이미지만 허용(PNG·JPEG·GIF·WebP를 내용으로 확인), 이미지 위치(본문 위·아래), 이미지 표시 너비(100~2000px, 더 넓은 이미지는 작은 사본을 보여 줌), 원본 보기 허용을 정합니다. 파일은 웹에서 주소로 열 수 없는 `JAVABOARD_ATTACHMENT_UPLOAD_DIR`(기본 `./data/attachments`)에 무작위 이름으로 저장되고, 권한(읽기, 받기는 DOWNLOAD 권한)을 확인한 뒤에만 애플리케이션이 보냅니다. 받기와 원본 보기는 [다운로드 기록](http://localhost:8080/admin/attachment-downloads)에 회원·IP·브라우저와 함께 남습니다(보관 `attachment.download_log_retention_days` 기본 365일). 한 번에 올리는 전체 크기 한도는 `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE`(기본 100MB)입니다. 운영 서버 앞의 프록시(nginx 등)도 이보다 큰 요청을 허용해야 하며(`client_max_body_size`), 업로드 폴더는 백업 대상에 넣으세요.
+
 ## API 문서
 
 DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI](http://localhost:8080/swagger-ui.html)에서

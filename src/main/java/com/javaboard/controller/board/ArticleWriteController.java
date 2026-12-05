@@ -8,6 +8,7 @@ import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.attachment.AttachmentQueryService;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.BoardAccess;
@@ -38,8 +39,11 @@ public class ArticleWriteController {
     private final BoardAccess access;
     private final ArticleQueryService articles;
     private final ArticleService service;
+    private final AttachmentQueryService attachments;
 
-    public ArticleWriteController(BoardAccess access, ArticleQueryService articles, ArticleService service) {
+    public ArticleWriteController(BoardAccess access, ArticleQueryService articles, ArticleService service,
+                                  AttachmentQueryService attachments) {
+        this.attachments = attachments;
         this.access = access;
         this.articles = articles;
         this.service = service;
@@ -173,6 +177,7 @@ public class ArticleWriteController {
             model.addAttribute("form", form);
         }
         model.addAttribute("canNotice", permissions.manage() && firstPost);
+        model.addAttribute("attachments", attachments.form(board, mode == Mode.EDIT ? id : null));
         return FORM;
     }
 

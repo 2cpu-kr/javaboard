@@ -4,10 +4,19 @@ package com.javaboard.domain.board;
  * The changeable settings of a {@link Board} (all but its code and group).
  *
  * @param reports members may report its posts and comments (신고)
- * @param polls   authors may add a poll (투표) to their posts
+ * @param polls       authors may add a poll (투표) to their posts
+ * @param attachments whether and which files posts may carry (첨부 파일)
  */
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
-                            int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls) {
+                            int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                            BoardAttachments attachments) {
+
+    /** Without attachments. */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls,
+                BoardAttachments.OFF);
+    }
 
     /** Without polls. */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
@@ -29,5 +38,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
 
     public BoardSettings {
         voting = voting == null ? BoardVoting.OFF : voting;
+        attachments = attachments == null ? BoardAttachments.OFF : attachments;
     }
 }

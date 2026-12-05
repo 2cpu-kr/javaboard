@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{}, ~{::main}, 'attachment-downloads')}">
+<head>
+    <title>다운로드 기록 | Javaboard</title>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+      th:with="listUrl=${boardId == null} ? '/admin/attachment-downloads' : '/admin/attachment-downloads?board=' + ${boardId}">
+    <div class="mx-auto max-w-6xl space-y-6">
+        <header>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">다운로드 기록</h1>
+            <p class="mt-1 text-sm text-slate-500">게시글 첨부 파일을 받거나 원본 이미지를 연 기록입니다. 글이나 파일을 지워도 기록은 남고,
+                <span th:text="${retentionDays}">365</span>일이 지나면 지워집니다(사이트 설정 <code>attachment.download_log_retention_days</code>).</p>
+        </header>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
+            <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                <div>
+                    <h2 id="list-title" class="text-base font-semibold text-slate-900">기록</h2>
+                    <p class="mt-0.5 text-sm text-slate-500">
+                        총 <span class="download-total" th:text="${downloads.totalElements}">0</span>건,
+                        <span th:text="${nav.total == 0 ? 0 : nav.current}">1</span> / <span th:text="${nav.total}">1</span> 페이지
+                    </p>
+                </div>
+                <form th:replace="~{admin/stats :: boardFilter('/admin/attachment-downloads', 'download-board', ${boards}, ${boardId})}"></form>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="다운로드 기록 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">시각</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">게시판</th>
+                        <th scope="col" class="px-4 py-3">파일</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">받은 사람</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">IP · 브라우저</th>
+                    </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    <tr th:each="row : ${downloads.content}" class="download-row align-top hover:bg-slate-50/60">
+                        <td class="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-slate-600" th:text="${row.time()}">2026-01-01 00:00:00</td>
+                        <td class="whitespace-nowrap px-4 py-3 text-slate-700" th:text="${row.board()}">자유게시판</td>
+                        <td class="min-w-[14rem] max-w-md px-4 py-3">
+                            <span class="download-type inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600" th:text="${row.type()}">다운로드</span>
+                            <a th:if="${row.link()}" th:href="@{${row.link()}}" target="_blank" rel="noopener"
+                               class="download-file mt-1 block break-all font-medium text-indigo-700 hover:underline" th:text="${row.fileName()}">파일.pdf</a>
+                            <span th:unless="${row.link()}" class="download-file mt-1 block break-all text-slate-500" th:text="|${row.fileName()} (글 삭제됨)|">파일.pdf</span>
+                        </td>
+                        <td class="download-member whitespace-nowrap px-4 py-3 text-slate-700" th:text="${row.member()}">회원</td>
+                        <td class="max-w-xs px-4 py-3">
+                            <span class="download-ip block font-mono text-xs text-slate-700" th:text="${row.ipAddress()}">127.0.0.1</span>
+                            <span class="mt-0.5 block break-all text-xs text-slate-500" th:text="${row.userAgent()}">Mozilla/5.0</span>
+                        </td>
+                    </tr>
+                    <tr th:if="${downloads.content.isEmpty()}">
+                        <td colspan="5" class="px-4 py-8 text-center text-slate-500">다운로드 기록이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div th:if="${nav.total > 1}" class="border-t border-slate-200 px-5 py-4">
+                <nav th:replace="~{admin/pagination :: pagination(${nav}, ${listUrl})}"></nav>
+            </div>
+        </section>
+    </div>
+</main>
+</body>
+</html>

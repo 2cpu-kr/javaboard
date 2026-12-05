@@ -50,6 +50,7 @@
   - 봇 차단: User-Agent 차단 규칙·일치 판단은 `service/block/UserAgentRules`(`match`, 통계 화면용 `matching`), 규칙별 차단 횟수(메모리) `BlockedAgentCounts`, robots.txt `RobotsTxt`, 관리자 저장 `BotBlockAdminService`, 필터 `security/UserAgentFilter`, 관리자 영역 판단(차단 필터 공용) `security/AdminArea`, User-Agent별 요청 집계 `service/analytics/UserAgentCounter`(조회 `UserAgentStatsQueryService`)
   - IP 차단: IPv4 주소·대역 해석·포함 여부는 `service/block/IpRange`, 요청 IP가 막혔는지는 `BlockedAddresses.isBlocked`(캐시, 바뀌면 `AccessBlocksChangedEvent`), 관리자 변경은 `IpBlockAdminService`, 차단 응답은 `security/IpBlockFilter`
   - 페이지 CSP: `config/PageContentSecurityPolicy`(기본은 엄격한 정책, 요청에 `allowAds`를 표시한 공개 화면만 광고용 정책)
+  - 첨부 파일: 게시판별 규칙 `domain/board/BoardAttachments`, 글 저장 때 파일 검사·저장은 `ArticleSavedEvent`를 받는 `service/attachment/AttachmentService`(글 모듈은 이벤트만 발행), 보관 `AttachmentStore`(웹 밖 무작위 이름·작은 사본), 보내기·기록 `AttachmentFileService`, 화면 `AttachmentQueryService` + `fragments/attachment :: images|list|form` + `site-ui/attachments.js`. 내용으로 이미지 형식 판단은 `domain/common/ImageType`(배너와 공용), 업로드 파일 쓰기(임시 파일 → 이동)·무작위 이름·커밋 후/롤백 때 삭제는 `service/storage/LocalFiles`, 업로드 이름 정리·크기 표시는 `AttachmentNames`, 저장할 User-Agent 정리는 `VisitorAgent.forStorage`, 관리자 목록의 게시판 고르기는 `admin/stats :: boardFilter(주소, id, boards, boardId)`
   - 오류 응답: `BusinessException`(ProblemDetail로 변환, 입력 항목이 있으면 `field`), 서버 렌더링 폼에서는 `controller/FormErrors`로 항목 옆에 표시
 - 템플릿
   - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음), `layouts/popup.html`(쪽지 창: 탭과 본문만)

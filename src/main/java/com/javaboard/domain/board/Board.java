@@ -57,6 +57,31 @@ public class Board {
     @Column(name = "use_poll", nullable = false)
     private Boolean usePoll = false;
 
+    @Column(name = "use_attachment", nullable = false)
+    private Boolean useAttachment = false;
+
+    @Column(name = "attachment_max_count", nullable = false)
+    private Integer attachmentMaxCount = 5;
+
+    @Column(name = "attachment_max_kb", nullable = false)
+    private Integer attachmentMaxKb = 5120;
+
+    @Column(name = "attachment_extensions", nullable = false, length = 500)
+    private String attachmentExtensions = "";
+
+    @Column(name = "attachment_images_only", nullable = false)
+    private Boolean attachmentImagesOnly = false;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "attachment_image_position", nullable = false, length = 10)
+    private ImagePosition attachmentImagePosition = ImagePosition.TOP;
+
+    @Column(name = "attachment_image_width", nullable = false)
+    private Integer attachmentImageWidth = 800;
+
+    @Column(name = "attachment_original_view", nullable = false)
+    private Boolean attachmentOriginalView = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -95,6 +120,15 @@ public class Board {
         this.showVotesInList = settings.voting().showInList();
         this.useReport = settings.reports();
         this.usePoll = settings.polls();
+        var attachments = settings.attachments();
+        this.useAttachment = attachments.enabled();
+        this.attachmentMaxCount = attachments.maxCount();
+        this.attachmentMaxKb = attachments.maxKb();
+        this.attachmentExtensions = attachments.extensions();
+        this.attachmentImagesOnly = attachments.imagesOnly();
+        this.attachmentImagePosition = attachments.imagePosition();
+        this.attachmentImageWidth = attachments.imageWidth();
+        this.attachmentOriginalView = attachments.originalView();
     }
 
     public Long getId() { return id; }
@@ -114,6 +148,12 @@ public class Board {
     public boolean isReportable() { return Boolean.TRUE.equals(useReport); }
     /** Authors may add a poll to their posts (existing polls stay when it is switched off). */
     public boolean allowsPolls() { return Boolean.TRUE.equals(usePoll); }
+    /** Its attachment rules (posts carry files only when {@code enabled}; existing files stay when switched off). */
+    public BoardAttachments getAttachments() {
+        return new BoardAttachments(Boolean.TRUE.equals(useAttachment), attachmentMaxCount, attachmentMaxKb,
+                attachmentExtensions, Boolean.TRUE.equals(attachmentImagesOnly), attachmentImagePosition,
+                attachmentImageWidth, Boolean.TRUE.equals(attachmentOriginalView));
+    }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

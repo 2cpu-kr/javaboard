@@ -24,4 +24,18 @@ public final class VisitorAgent {
     public static boolean isRobot(String userAgent) {
         return userAgent == null || userAgent.isBlank() || ROBOT.matcher(userAgent.toLowerCase(Locale.ROOT)).find();
     }
+
+    /**
+     * A User-Agent as it is stored (statistics, download history): trimmed, control characters as "?", at most
+     * {@code maxLength} characters; {@code ""} when none.
+     */
+    public static String forStorage(String userAgent, int maxLength) {
+        if (userAgent == null) {
+            return "";
+        }
+        var builder = new StringBuilder(Math.min(userAgent.length(), maxLength));
+        userAgent.strip().codePoints().limit(maxLength)
+                .forEach(c -> builder.appendCodePoint(Character.isISOControl(c) ? '?' : c));
+        return builder.toString();
+    }
 }

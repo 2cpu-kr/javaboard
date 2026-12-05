@@ -1,0 +1,61 @@
+게시글에 첨부파일 추가를 할 수 있는 기능을 추가
+게시글에 첨부파일의 추가를 할수 있다 없다, 첨부 파일은 몇개까지 가능하다, 첨부파일의 용량은 어디까지 가능하다를 게시판 관리자가 게시판 별로 설정 가능하게 해주고, 게시판의 첨부파일의 다운로드가 일어나면 다운로드 히스토리를 별도 테이블에 기록. 이미지 첨부 파일의 경우에는 이미지를 게시글 가장 위 또는 가장 아래에서 보여줌 (이미지를 보여주는 위치는 게시판 관리자가 지정) 보여주는 이미지의 width가 관리자가 지정한 width를 넘는 경우 관리자가 지정한 width로 만드어진 썸네일을 게시판에 출력 (원본이 너무 큰 경우가 많아서)
+게시판 관리자가 원본 보기 가능을 enable 시켰을 경우 첨부파일 목로의 원본보기 버튼을 클릭해서  원본을 볼 수 있슴. 더 좋은 방법이 있으면 개선해서 적용해줘. 이미지만 첨부가능을 enable로 하면, 이미지가 아닌 파일은 알림을 주고 첨부하지 않음. 첨부 파일의 경우 파일 인젝션 해킹을 막기 위해서 웹에서 저장소에 url로 접근할 수 없도록 해주고.
+
+(선택)
+- 다운로드 권한: 별도 다운로드 권한 (권장) — 기존 읽기 권한을 다운로드 권한으로 복사
+- 다운로드 기록: 매번·회원·IP·브라우저 (권장) — 보관 기간은 사이트 설정(기본 365일)
+- 파일 형식: "게시판별 허용 확장자를 지정하고, 이미지는 내용으로 확인한 png, jpeg, git, webp만 화면에 표시. 일괄된 위험 확장자 차단은 exe 파일을 관리자가 올려야 하는 경우가 있을 때 문제가 됨" (git은 gif) — 허용 확장자를 비우면 모든 파일 허용, 일괄 위험 확장자 차단 없음
+- 글 삭제 시: 파일 삭제·기록 유지 (권장)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 웹 주소로 저장소에 접근하지 못하게: 파일은 웹 폴더 밖(`JAVABOARD_ATTACHMENT_UPLOAD_DIR`, 기본 `./data/attachments`)에 업로드 이름이 아닌 무작위 32자 이름으로 저장하고, 애플리케이션이 권한을 확인한 뒤에만 보냄. 업로드한 HTML·스크립트가 사이트 페이지로 실행되지 않도록 응답에 `X-Content-Type-Options: nosniff`, `Content-Security-Policy: ... sandbox`, 받기는 언제나 `Content-Disposition: attachment`, `Cache-Control: private, no-store`
+- 이미지 판단은 확장자가 아니라 파일 내용(PNG·JPEG·GIF·WebP 머리 바이트)으로. 이름만 .png인 파일은 이미지로 보이지 않고, "이미지만 허용" 게시판에서는 거부
+- 작은 사본(썸네일)은 볼 때마다가 아니라 올릴 때 한 번 만듦(PNG·JPEG·GIF, 알파가 있으면 PNG 아니면 JPEG, 반씩 줄여 가며 부드럽게). 4천만 픽셀이 넘는 이미지는 메모리 보호를 위해 사본 없이 크기만 줄여 표시, WebP는 Java가 읽지 못해 크기만 줄여 표시
+- 받기 권한을 읽기와 분리(DOWNLOAD): "글은 누구나, 파일은 회원만" 같은 설정이 가능. 기존 게시판은 V22가 READ 규칙을 DOWNLOAD로 복사해 이전처럼 동작, 새 그룹은 모두에게 받기 허용
+- 글 속 이미지는 읽기 권한만으로 보이고 기록하지 않음(글을 열 때마다 기록이 쌓이지 않게), 받기와 원본 보기만 기록
+- 화면에서 먼저 검사(`site-ui/attachments.js`): 개수·크기·확장자·이미지만 위반 파일은 빼고 알림창과 안내 문구. 서버도 같은 규칙을 다시 확인하고, 위반이면 글을 저장하지 않고 입력한 내용과 이유를 보여 줌
+- 글 저장과 파일 저장을 한 트랜잭션으로: 글 모듈은 `ArticleSavedEvent`만 발행하고 첨부 모듈이 처리, 실패하면 글도 저장되지 않고 이미 쓴 파일은 지움
+
+## 변경 내용
+- V22 마이그레이션(`V22__Article_attachments.sql`): `boards`에 첨부 설정 8개 열(CHECK 2개), `article_attachments`(글의 파일, 무작위 저장 이름 UNIQUE, 이미지 형식·크기·작은 사본 이름, 다운로드 횟수), `attachment_downloads`(받기·원본 보기 기록, 글·파일 FK 없음 — 지워도 기록 유지), 기존 READ 규칙을 DOWNLOAD로 복사
+- 게시판 관리 수정 창 "첨부 파일": 사용, 최대 개수(1~20), 파일 하나 최대 크기(MB, 서버 한도 표시), 허용 확장자, 이미지만 허용, 이미지 위치(본문 위·아래), 표시 너비(100~2000px), 원본 보기 허용. 목록에 첨부 설정 요약
+- 글쓰기·답글·수정 화면: 파일 선택(여러 개), 게시판 규칙 안내, 수정 때 기존 파일 삭제 체크
+- 글보기: 이미지를 지정 위치(본문 위·아래)에 표시 너비 이하로, 첨부 파일 목록(이름=받기, 크기, 다운로드 횟수, "원본 보기"). 받을 권한이 없으면 안내(비회원은 로그인 링크)
+- 주소: `/boards/{code}/{id}/files/{fileId}`(받기, READ+DOWNLOAD, 기록), `/image`(글 속 이미지, READ), `/original`(원본, READ+DOWNLOAD+게시판 설정, 기록). 다른 글의 파일 번호는 404
+- 관리자 "다운로드 기록"(`/admin/attachment-downloads`, 메뉴 `attachment-downloads`): 최신순, 게시판별, 시각·게시판·종류·파일(글 링크, 지운 글 표시)·회원·IP·브라우저, 보관 기간 안내
+- 사이트 설정 `attachment.download_log_retention_days`(기본 365일, 1~3650), 6시간마다 오래된 기록 삭제
+- 서버 설정: `javaboard.attachment.upload-dir`, `max-file-size`(기본 20MB, `JAVABOARD_ATTACHMENT_MAX_FILE_SIZE`), 요청 전체 `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE`(기본 100MB)
+- 글 삭제: 첨부 행 삭제, 커밋 후 파일 삭제, 기록 유지. 회원 완전 삭제: 기록의 회원 연결만 끊음(`AttachmentDownloadMemberCleaner`)
+- 파일 응답 컨트롤러는 페이지가 아니므로 `@RestController` + `@Hidden`(API 문서 제외)
+
+## 재사용한 공통 코드
+- `ArticleDeletingEvent`(투표와 같은 글 삭제 정리), `BoardAccess`(게시판 열기·권한), `BoardPermissions`, `BoardAcl`, `MemberDisplayNames.of`·`nameOf`, `DisplayTime`, `PageNavigation`·`AdminListPage.show`, `@AdminMenu`·`@AdminPage`·`admin/nav :: item`·`admin/pagination`, `SiteSettingDefinitions`·`SiteSettingDefinition.number`·`CachedSetting`·`SiteSettingChangedEvent`, `MemberDataCleaner`, `BusinessException`·`FormErrors`
+- 테스트: `BoardWebTest`(회원·게시판 시드, 로그인, 글 번호), `WebIntegrationTest`(`grantAllAdminMenus`, `sendJson`, `location`)
+
+## 새로 분리한 공통 코드
+- `domain/common/ImageType`: 내용으로 이미지 형식 판단(배너 `BannerImageStore`의 내부 enum을 옮겨 공용)
+- `service/storage/LocalFiles`: 무작위 파일 이름, 업로드 쓰기(임시 파일 → 원자적 이동), 커밋 후·롤백 때 삭제(배너 이미지 저장도 이것으로 바꿈)
+- `VisitorAgent.forStorage`: 저장할 User-Agent 정리(제어 문자 `?`, 길이 제한). `UserAgentCounter`의 같은 코드도 이것으로 바꿈
+- `admin/stats :: boardFilter`: 관리자 목록의 게시판 고르기 폼. 신고 관리 화면도 이것으로 바꿈
+- `ArticleSavedEvent`: 글 저장 때 다른 모듈이 같은 트랜잭션에서 처리할 수 있는 훅
+
+## 변경 파일
+- 새 파일: `db/migration/V22__Article_attachments.sql`, `domain/board/{BoardAttachments,ImagePosition}.java`, `domain/common/ImageType.java`, `domain/attachment/{ArticleAttachment,StoredFile,AccessType,AttachmentDownload}.java`, `repository/attachment/{ArticleAttachmentRepository,AttachmentDownloadRepository}.java`, `dto/attachment/{AttachmentView,PostAttachments,AttachmentFormView,DownloadLogView}.java`, `service/storage/LocalFiles.java`, `service/attachment/{AttachmentStore,AttachmentService,AttachmentNames,AttachmentLimits,AttachmentQueryService,AttachmentDownloadLog,AttachmentFileService,AttachmentDownloadMemberCleaner,DownloadLogQueryService}.java`, `service/board/ArticleSavedEvent.java`, `controller/board/AttachmentController.java`, `controller/admin/attachment/DownloadLogPageAdminController.java`, 템플릿 `fragments/attachment.html`·`admin/attachment-downloads.html`, 스크립트 `static/site-ui/attachments.js`, 테스트 `controller/board/AttachmentTest.java`
+- 수정: `domain/board/{Board,BoardSettings}.java`, `dto/board/{ArticleForm,BoardAdminView,BoardPermissions,BoardRequest}.java`, `service/board/{ArticleService,BoardAcl,BoardAdminService}.java`, `controller/board/{ArticleWriteController,BoardReadController}.java`, `controller/admin/board/BoardPageController.java`, `service/banner/BannerImageStore.java`, `service/visitor/VisitorAgent.java`, `service/analytics/UserAgentCounter.java`, 템플릿 `board/{view,write}.html`·`admin/{boards,layout,reports,stats}.html`, `static/admin/boards-ui/boards.js`, CSS 빌드(`admin.css`, `site.css`), `application.yml`, 테스트 설정 `src/test/resources/config/application.yml`, 테스트 `BoardAdminTest`(DOWNLOAD 권한)·`SiteSettingAdminControllerTest`(설정 키)·`FlywayMigrationTest`(V22)·`PostgresFlywayMigrationTest`(V22 제약)
+- 문서: `CLAUDE.md`, `AGENTS.md`, `README.md`, `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `./gradlew test`: 426개 중 402개 PASS, 24개 SKIP(opt-in), 실패 0
+  - 새 테스트(`AttachmentTest` 5개): 업로드·목록·글 아래 이미지(넓은 PNG는 200px 사본, 원본은 400px), 받기 응답 헤더(attachment·nosniff·sandbox·no-store)와 기록(회원·IP·User-Agent·게시판)·다운로드 횟수, 원본 보기 기록, 비회원은 받기 403·이미지는 보임, 저장 이름으로 직접 접근 불가, 다른 글의 파일 404; 개수·크기·확장자·이미지만(내용 검사)·첨부 꺼짐 거부 시 글 미저장·입력 유지·남은 파일 없음, 작은 이미지는 본문 위·원본 보기 꺼짐 404; DOWNLOAD 권한 없는 게시판은 안내·403·기록 없음; 수정 때 파일 삭제·추가·개수 초과 거부, 글 삭제 시 파일 삭제·기록 유지; 관리자 다운로드 기록 화면, 회원 완전 삭제 시 기록의 회원 NULL
+- 브라우저 테스트(`JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`): 24개 PASS(첨부 화면 전용 브라우저 테스트는 아직 없음)
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`): 3개 PASS(V22 포함)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(실제 PostgreSQL, V22)에서 실제 브라우저로 업로드·이미지 표시·받기·원본 보기·다운로드 기록 화면 확인, `attachments.js` 동작(알림·파일 빼기) 브라우저 테스트 추가
+- 기존 일반 관리자에게 "다운로드 기록" 메뉴 권한 부여(슈퍼 관리자)
+- 운영: 앞단 프록시의 업로드 크기 한도(nginx `client_max_body_size`), 업로드 폴더 백업·디스크 용량
+- 서버 한도를 넘는 요청은 CSRF 토큰을 읽기 전에 실패해 403으로 보임(화면 검사로 대부분 막음). 필요하면 별도 오류 화면
+- WebP 작은 사본 없음, 이미 만든 사본은 게시판 너비를 바꿔도 다시 만들지 않음(표시 크기는 새 너비로 줄임), 바이러스 검사 연동 여부

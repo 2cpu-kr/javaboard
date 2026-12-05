@@ -54,6 +54,7 @@ public class ArticleService {
         var article = articles.saveAndFlush(Article.post(board, author, form.getTitle(), form.getContent(),
                 form.isNotice() && permissions.manage()));
         article.startThread();
+        events.publishEvent(new ArticleSavedEvent(board, article.getId(), authorId, form, true));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_CREATE, author, board.getId(), article.getId(), detail(board, article));
         return article.getId();
     }
@@ -67,7 +68,8 @@ public class ArticleService {
         var path = ReplyPath.nextChild(parent.getReplyPath(), articles.findReplyPaths(parent.getThreadNo()))
                 .orElseThrow(() -> new BusinessException(HttpStatus.CONFLICT, "더 이상 답글을 달 수 없는 글입니다."));
         var author = member(authorId);
-        var reply = articles.save(Article.reply(parent, author, form.getTitle(), form.getContent(), path));
+        var reply = articles.saveAndFlush(Article.reply(parent, author, form.getTitle(), form.getContent(), path));
+        events.publishEvent(new ArticleSavedEvent(board, reply.getId(), authorId, form, true));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_REPLY, author, board.getId(), reply.getId(),
                 "board=" + board.getCode() + ", parent=" + parentId);
         events.publishEvent(new ArticleRepliedEvent(reply.getId(), board.getCode(),
@@ -84,6 +86,7 @@ public class ArticleService {
         if (permissions.manage()) {
             article.markNotice(form.isNotice());
         }
+        events.publishEvent(new ArticleSavedEvent(board, id, editorId, form, false));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_UPDATE, member(editorId), board.getId(), id, detail(board, article));
     }
 

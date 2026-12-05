@@ -10,6 +10,7 @@ import com.javaboard.service.settings.CachedSetting;
 import com.javaboard.service.settings.SiteSettingChangedEvent;
 import com.javaboard.service.settings.SiteSettingDefinition;
 import com.javaboard.service.settings.SiteSettingDefinitions;
+import com.javaboard.service.visitor.VisitorAgent;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,22 +90,11 @@ public class UserAgentCounter implements SiteSettingDefinitions {
 
     /** Counts one request of {@code userAgent} ({@code null} when it sent none). */
     public void count(String userAgent, boolean blocked) {
-        var key = new Key(LocalDate.now(storageTimeZone.zone()), stored(userAgent));
+        var key = new Key(LocalDate.now(storageTimeZone.zone()), VisitorAgent.forStorage(userAgent, MAX_LENGTH));
         if (pending.size() >= MAX_PENDING && !pending.containsKey(key)) {
             key = new Key(key.day(), OTHERS);
         }
         pending.merge(key, new Counts(1, blocked ? 1 : 0), Counts::plus);
-    }
-
-    /** The User-Agent as it is stored: control characters as "?", at most {@value #MAX_LENGTH} characters. */
-    static String stored(String userAgent) {
-        if (userAgent == null) {
-            return "";
-        }
-        var builder = new StringBuilder(Math.min(userAgent.length(), MAX_LENGTH));
-        userAgent.strip().codePoints().limit(MAX_LENGTH)
-                .forEach(c -> builder.appendCodePoint(Character.isISOControl(c) ? '?' : c));
-        return builder.toString();
     }
 
     @Scheduled(fixedDelayString = "${javaboard.agent-stats.flush-interval:60s}",

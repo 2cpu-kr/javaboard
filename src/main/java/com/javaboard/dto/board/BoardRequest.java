@@ -1,7 +1,9 @@
 package com.javaboard.dto.board;
 
 import com.javaboard.dto.common.Codes;
+import com.javaboard.domain.board.BoardAttachments;
 import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.ImagePosition;
 import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -49,8 +51,31 @@ public record BoardRequest(
         @Schema(description = "글·댓글 신고 사용. 없으면 false.", example = "true")
         Boolean useReport,
         @Schema(description = "글에 투표 만들기 허용. 없으면 false.", example = "false")
-        Boolean usePoll
+        Boolean usePoll,
+        @Schema(description = "글에 파일 첨부 허용. 없으면 false.", example = "true")
+        Boolean useAttachment,
+        @Min(value = 1, message = "첨부 파일 수는 1~20개여야 합니다.") @Max(value = BoardAttachments.MAX_COUNT, message = "첨부 파일 수는 1~20개여야 합니다.")
+        @Schema(description = "글 하나에 첨부할 수 있는 파일 수(1~20). 없으면 5.", example = "5")
+        Integer attachmentMaxCount,
+        @Min(value = 1, message = "파일 크기는 1~100MB여야 합니다.") @Max(value = MAX_FILE_MB, message = "파일 크기는 1~100MB여야 합니다.")
+        @Schema(description = "파일 하나의 최대 크기(MB, 1~100; 서버 한도 javaboard.attachment.max-file-size를 넘지 못함). 없으면 5.", example = "5")
+        Integer attachmentMaxMb,
+        @Size(max = 500, message = "허용 확장자는 500자 이하여야 합니다.")
+        @Schema(description = "허용 확장자(쉼표로 구분, 비우면 모든 파일). 소문자·쉼표 형식으로 저장합니다.", example = "pdf, zip, hwp")
+        String attachmentExtensions,
+        @Schema(description = "이미지(PNG·JPEG·GIF·WebP, 내용으로 확인)만 첨부. 없으면 false.", example = "false")
+        Boolean attachmentImagesOnly,
+        @Schema(description = "첨부 이미지를 보여 주는 곳: TOP(본문 위) 또는 BOTTOM(본문 아래). 없으면 TOP.", example = "TOP")
+        ImagePosition attachmentImagePosition,
+        @Min(value = BoardAttachments.MIN_IMAGE_WIDTH, message = "이미지 너비는 100~2000px이어야 합니다.")
+        @Max(value = BoardAttachments.MAX_IMAGE_WIDTH, message = "이미지 너비는 100~2000px이어야 합니다.")
+        @Schema(description = "글에 보이는 이미지의 최대 너비(px). 더 넓은 이미지는 이 너비로 줄인 사본을 보여 줍니다. 없으면 800.", example = "800")
+        Integer attachmentImageWidth,
+        @Schema(description = "첨부 이미지의 원본 보기 허용(다운로드 권한 필요). 없으면 false.", example = "false")
+        Boolean attachmentOriginalView
 ) {
+    public static final int MAX_FILE_MB = 100;
+
     public BoardRequest {
         code = Codes.normalize(code);
         name = name == null ? null : name.strip();
@@ -61,10 +86,21 @@ public record BoardRequest(
         showVotesInList = Boolean.TRUE.equals(showVotesInList);
         useReport = Boolean.TRUE.equals(useReport);
         usePoll = Boolean.TRUE.equals(usePoll);
+        var off = BoardAttachments.OFF;
+        useAttachment = Boolean.TRUE.equals(useAttachment);
+        attachmentMaxCount = attachmentMaxCount == null ? off.maxCount() : attachmentMaxCount;
+        attachmentMaxMb = attachmentMaxMb == null ? off.maxKb() / 1024 : attachmentMaxMb;
+        attachmentExtensions = BoardAttachments.normalize(attachmentExtensions);
+        attachmentImagesOnly = Boolean.TRUE.equals(attachmentImagesOnly);
+        attachmentImagePosition = attachmentImagePosition == null ? off.imagePosition() : attachmentImagePosition;
+        attachmentImageWidth = attachmentImageWidth == null ? off.imageWidth() : attachmentImageWidth;
+        attachmentOriginalView = Boolean.TRUE.equals(attachmentOriginalView);
     }
 
     public BoardSettings settings() {
         return new BoardSettings(name, description, pageRows, deletedCommentDisplay, sortOrder, active,
-                new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll);
+                new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
+                new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
+                        attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView));
     }
 }

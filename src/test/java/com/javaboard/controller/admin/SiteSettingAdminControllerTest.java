@@ -42,7 +42,7 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
                 assertThat(value).startsWith("application/json"));
         var json = JsonPath.parse(response.body());
         List<String> keys = json.read("$[*].settingKey");
-        assertThat(keys).containsExactly("admin.page_size", "agent_stats.retention_days", "analytics.script", "banner.stats_flush_seconds", "bot_block.block_empty", "bot_block.user_agents", "login.failure_window_minutes", "login.lock_minutes", "login.max_failures_per_account",
+        assertThat(keys).containsExactly("admin.page_size", "agent_stats.retention_days", "analytics.script", "attachment.download_log_retention_days", "banner.stats_flush_seconds", "bot_block.block_empty", "bot_block.user_agents", "login.failure_window_minutes", "login.lock_minutes", "login.max_failures_per_account",
                 "login.max_failures_per_account_ip", "login.max_failures_per_ip", "message.daily_send_limit", "point.enabled", "policy.privacy", "policy.terms", "presence.window_minutes", "report.reasons", "search.log_retention_days", "seo.robots_txt", "site.custom", "site.description",
                 "site.language", "site.time_zone", "site.title", "social.apple.enabled", "social.google.enabled",
                 "social.kakao.enabled", "social.naver.enabled", "visit.show_in_sidebar", "word_filter.allowed", "word_filter.content", "word_filter.nickname");

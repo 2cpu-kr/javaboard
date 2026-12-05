@@ -33,8 +33,12 @@
             </dl>
         </header>
 
+        <th:block th:if="${attachments.imagesAt('TOP')}"><div th:replace="~{fragments/attachment :: images(${attachments})}"></div></th:block>
         <div class="article-content min-h-[8rem] whitespace-pre-wrap break-words px-4 py-6 text-base leading-relaxed text-slate-800 sm:px-6"
              th:text="${article.content}">내용</div>
+        <th:block th:if="${attachments.imagesAt('BOTTOM')}"><div th:replace="~{fragments/attachment :: images(${attachments})}"></div></th:block>
+        <th:block th:unless="${#lists.isEmpty(attachments.files())}"><section
+                th:replace="~{fragments/attachment :: list(${attachments}, ${visitor})}"></section></th:block>
 
         <th:block th:if="${poll != null}"><section th:replace="~{fragments/poll :: panel(${poll}, ${postUrl}, ${visitor})}"></section></th:block>
         <p th:if="${poll == null and pollMessage != null}" id="poll" role="status"

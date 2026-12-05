@@ -1,0 +1,91 @@
+package com.javaboard.service.attachment;
+
+import com.javaboard.domain.attachment.AccessType;
+import com.javaboard.domain.attachment.ArticleAttachment;
+import com.javaboard.domain.attachment.AttachmentDownload;
+import com.javaboard.repository.attachment.AttachmentDownloadRepository;
+import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.settings.CachedSetting;
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.service.settings.SiteSettingDefinition;
+import com.javaboard.service.settings.SiteSettingDefinitions;
+import com.javaboard.service.visitor.VisitorAgent;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * The download history ({@code attachment_downloads}): every download and original-image opening with the member
+ * (none for visitors), IP address, User-Agent and time, kept {@value #RETENTION_KEY} days.
+ */
+@Component
+public class AttachmentDownloadLog implements SiteSettingDefinitions {
+
+    public static final String RETENTION_KEY = "attachment.download_log_retention_days";
+    static final int DEFAULT_RETENTION_DAYS = 365;
+    static final int MIN_RETENTION_DAYS = 1;
+    static final int MAX_RETENTION_DAYS = 3650;
+    private static final Logger log = LoggerFactory.getLogger(AttachmentDownloadLog.class);
+
+    private final AttachmentDownloadRepository downloads;
+    private final TransactionTemplate transaction;
+    private final CachedSetting<Integer> retentionDays;
+
+    public AttachmentDownloadLog(AttachmentDownloadRepository downloads, PlatformTransactionManager transactions,
+                                 SiteSettingRepository settings,
+                                 @Value("${javaboard.attachment.settings-cache-ttl:60s}") Duration settingsCacheTtl) {
+        this.downloads = downloads;
+        this.transaction = new TransactionTemplate(transactions);
+        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.retentionDays = new CachedSetting<>(settings, RETENTION_KEY, value -> Optional.of(SiteSettingDefinition
+                .clampedNumber(value, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS, DEFAULT_RETENTION_DAYS)),
+                DEFAULT_RETENTION_DAYS, settingsCacheTtl);
+    }
+
+    @Override
+    public List<SiteSettingDefinition> siteSettings() {
+        return List.of(SiteSettingDefinition.number(RETENTION_KEY, DEFAULT_RETENTION_DAYS, MIN_RETENTION_DAYS,
+                MAX_RETENTION_DAYS, "첨부 파일 다운로드 기록(attachment_downloads)을 보관할 날짜 수 (1~3650)",
+                "다운로드 기록 보관 기간은 1~3650일 사이의 정수로 입력하세요."));
+    }
+
+    public int retentionDays() {
+        return retentionDays.get();
+    }
+
+    /** Records one download in the caller's transaction. */
+    void record(ArticleAttachment attachment, Long boardId, AccessType type, Long userId, String ipAddress,
+                String userAgent) {
+        downloads.save(new AttachmentDownload(attachment, boardId, type, userId, ipAddress,
+                VisitorAgent.forStorage(userAgent, AttachmentDownload.MAX_USER_AGENT)));
+    }
+
+    /** Deletes the rows older than the retention period. */
+    @Scheduled(fixedDelayString = "${javaboard.attachment.cleanup-interval:6h}")
+    public void removeOld() {
+        try {
+            var before = Instant.now().minus(Duration.ofDays(retentionDays()));
+            transaction.executeWithoutResult(status -> downloads.deleteBefore(before));
+        } catch (RuntimeException e) {
+            log.warn("Could not remove old download history: {}", e.toString());
+        }
+    }
+
+    @TransactionalEventListener
+    public void onSaved(SiteSettingChangedEvent event) {
+        if (RETENTION_KEY.equals(event.key())) {
+            retentionDays.evict();
+        }
+    }
+}
