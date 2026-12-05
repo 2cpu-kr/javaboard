@@ -12,7 +12,9 @@ import java.util.List;
 /**
  * The post form (new post, reply, edit). {@code notice} counts only for board managers on a first post. {@code files}
  * are new attachments (empty parts are left out) and {@code removeFiles} the ids of attachments to take off on edit;
- * the attachment module checks them against the board's rules.
+ * the attachment module checks them against the board's rules. On a board with the web editor {@code contentDoc} is the
+ * editor's document (JSON) and {@code content} its plain text as the browser saw it; the editor module checks the
+ * document and sets the text the server derives from it.
  */
 public class ArticleForm {
 
@@ -27,6 +29,9 @@ public class ArticleForm {
     @PlainText(multiline = true, message = "내용에 입력할 수 없는 문자(제어 문자)가 들어 있습니다.")
     @NoBannedWords
     private String content;
+
+    @Size(max = 300_000, message = "본문이 너무 깁니다. 내용을 줄이거나 나누어 올려 주세요.")
+    private String contentDoc;
 
     private boolean notice;
 
@@ -47,6 +52,8 @@ public class ArticleForm {
     public void setTitle(String title) { this.title = title == null ? null : title.strip(); }
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content == null ? null : content.stripTrailing(); }
+    public String getContentDoc() { return contentDoc; }
+    public void setContentDoc(String contentDoc) { this.contentDoc = contentDoc; }
     public boolean isNotice() { return notice; }
     public void setNotice(boolean notice) { this.notice = notice; }
     /** The new files actually chosen. */

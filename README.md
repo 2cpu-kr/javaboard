@@ -139,6 +139,19 @@ JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH=/home/<사용자>/secrets/AuthKey_XXXXXXX
 
 [게시판 관리](http://localhost:8080/admin/boards)의 게시판 수정 창 "첨부 파일"에서 게시판마다 첨부 사용, 최대 개수(1~20), 파일 하나의 최대 크기(MB, 서버 한도 `JAVABOARD_ATTACHMENT_MAX_FILE_SIZE` 기본 20MB 이하), 허용 확장자(쉼표로 구분, 비우면 모두), 이미지만 허용(PNG·JPEG·GIF·WebP를 내용으로 확인), 이미지 위치(본문 위·아래), 이미지 표시 너비(100~2000px, 더 넓은 이미지는 작은 사본을 보여 줌), 원본 보기 허용을 정합니다. 파일은 웹에서 주소로 열 수 없는 `JAVABOARD_ATTACHMENT_UPLOAD_DIR`(기본 `./data/attachments`)에 무작위 이름으로 저장되고, 권한(읽기, 받기는 DOWNLOAD 권한)을 확인한 뒤에만 애플리케이션이 보냅니다. 받기와 원본 보기는 [다운로드 기록](http://localhost:8080/admin/attachment-downloads)에 회원·IP·브라우저와 함께 남습니다(보관 `attachment.download_log_retention_days` 기본 365일). 한 번에 올리는 전체 크기 한도는 `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE`(기본 100MB)입니다. 운영 서버 앞의 프록시(nginx 등)도 이보다 큰 요청을 허용해야 하며(`client_max_body_size`), 업로드 폴더는 백업 대상에 넣으세요.
 
+## 웹편집기
+
+[게시판 관리](http://localhost:8080/admin/boards)의 게시판 수정 창 "본문 입력"에서 게시판마다 **텍스트만** 또는 **웹편집기**(공개 프로그램 [Tiptap](https://tiptap.dev))를 고르고, 편집기 이미지 하나의 최대 크기(MB, 첨부 서버 한도 이하)를 정합니다. 편집기에서 무엇을 허용할지는 [웹편집기](http://localhost:8080/admin/editor) 화면에서 기능별로 켜고 끄며, 설정과 관계없이 언제나 금지되는 것(스크립트, `on*`·`style` 속성, 모르는 태그, `javascript:`·`data:` 링크, 외부 이미지 주소, 유튜브 외 iframe, 이미지가 아닌 파일 업로드)도 같은 화면에 보입니다.
+
+- 글은 편집기 문서(JSON)로 저장되고, 화면 HTML은 서버가 허용한 요소만으로 다시 만듭니다. 기능을 끄면 이미 쓴 글에서도 보이지 않습니다(다시 켜면 보임).
+- 업로드는 이미지만(PNG·JPEG·GIF·WebP, 파일 내용으로 확인). doc·pdf·zip 등은 거절됩니다. 동영상은 유튜브 주소에서 영상 번호만 꺼내 `youtube-nocookie.com` 플레이어로 보여 줍니다.
+- 글에 넣지 않은 이미지는 하루 뒤 지워집니다. 편집기 이미지도 첨부 파일 폴더(`JAVABOARD_ATTACHMENT_UPLOAD_DIR`)에 저장됩니다.
+- 편집기 스크립트는 빌드해 커밋한 `src/main/resources/static/site-ui/editor.js`를 씁니다. 편집기 소스(`src/main/editor`)를 바꿀 때만 Node.js가 필요합니다:
+
+```bash
+scripts/build-editor.sh
+```
+
 ## API 문서
 
 DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI](http://localhost:8080/swagger-ui.html)에서

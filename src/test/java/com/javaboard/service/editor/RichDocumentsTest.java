@@ -1,0 +1,164 @@
+package com.javaboard.service.editor;
+
+import com.javaboard.exception.BusinessException;
+import com.javaboard.service.editor.RenderContext.ImageView;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * The editor's documents as the server keeps and shows them: only known, allowed parts with checked attributes; HTML
+ * only written by the site; features switched off disappear from stored documents too; size limits.
+ */
+@SpringJUnitConfig(RichDocumentsTest.Parts.class)
+class RichDocumentsTest {
+
+    @Configuration
+    @ComponentScan("com.javaboard.service.editor.parts")
+    @Import({DocumentSchema.class, RichDocuments.class})
+    static class Parts {
+        @Bean
+        EditorFeatures editorFeatures() {
+            return mock(EditorFeatures.class);
+        }
+    }
+
+    @Autowired
+    private RichDocuments documents;
+
+    @Autowired
+    private DocumentSchema schema;
+
+    @Autowired
+    private EditorFeatures features;
+
+    private final Set<String> allowed = new HashSet<>();
+
+    @BeforeEach
+    void allowEverything() {
+        allowed.clear();
+        schema.features().forEach(feature -> allowed.add(feature.key()));
+        when(features.allowed()).thenAnswer(call -> new HashSet<>(allowed));
+    }
+
+    private static String doc(String content) {
+        return "{\"type\":\"doc\",\"content\":[" + content + "]}";
+    }
+
+    private static String paragraph(String content) {
+        return "{\"type\":\"paragraph\",\"content\":[" + content + "]}";
+    }
+
+    private static String text(String text) {
+        return "{\"type\":\"text\",\"text\":\"" + text + "\"}";
+    }
+
+    private static String marked(String text, String marks) {
+        return "{\"type\":\"text\",\"text\":\"" + text + "\",\"marks\":[" + marks + "]}";
+    }
+
+    private String html(String json) {
+        return documents.render(documents.check(json).json(), RenderContext.NONE);
+    }
+
+    @Test
+    void textIsEscapedAndUnknownNodesGiveUpOnlyTheirText() {
+        var html = html(doc(paragraph(text("<script>alert(1)</script> & \\\"q\\\""))
+                + ",{\"type\":\"script\",\"content\":[" + text("안쪽") + "]}"
+                + ",{\"type\":\"iframe\",\"attrs\":{\"src\":\"https://evil.example\"}}"
+                + ",{\"type\":\"paragraph\",\"attrs\":{\"style\":\"color:red\",\"onclick\":\"x()\",\"class\":\"evil\"},\"content\":["
+                + text("문단") + "]}"));
+        assertThat(html).isEqualTo("<p>&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;q&quot;</p><p>안쪽</p><p>문단</p>")
+                .doesNotContain("iframe", "style", "onclick", "evil");
+    }
+
+    @Test
+    void marksLinksColorsAndAlignmentBecomeFixedTagsAndClasses() {
+        var json = doc("{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"center\"},\"content\":["
+                + marked("굵게", "{\"type\":\"bold\"},{\"type\":\"bold\"},{\"type\":\"unknownMark\"}") + ","
+                + marked("빨강", "{\"type\":\"textColor\",\"attrs\":{\"color\":\"red\"}}") + ","
+                + marked("마음대로", "{\"type\":\"textColor\",\"attrs\":{\"color\":\"#ff0000;background:url(x)\"}}") + ","
+                + marked("링크", "{\"type\":\"link\",\"attrs\":{\"href\":\"https://example.com/a?b=1\"}}") + ","
+                + marked("나쁜 링크", "{\"type\":\"link\",\"attrs\":{\"href\":\"javascript:alert(1)\"}}") + ","
+                + marked("데이터", "{\"type\":\"link\",\"attrs\":{\"href\":\"data:text/html,x\"}}")
+                + "]},{\"type\":\"paragraph\",\"attrs\":{\"textAlign\":\"left;position:fixed\"},\"content\":[" + text("왼쪽") + "]}");
+        assertThat(html(json)).isEqualTo("<p class=\"text-align-center\"><strong>굵게</strong>"
+                + "<span class=\"text-color-red\">빨강</span>마음대로"
+                + "<a href=\"https://example.com/a?b=1\" rel=\"nofollow ugc noopener noreferrer\" target=\"_blank\">링크</a>"
+                + "나쁜 링크데이터</p><p>왼쪽</p>");
+    }
+
+    @Test
+    void imagesAreShownOnlyByIdWhenTheyBelongToThePostAndVideosOnlyAsNocookiePlayers() {
+        var json = documents.check(doc("{\"type\":\"image\",\"attrs\":{\"id\":7,\"alt\":\"고양이\",\"src\":\"https://evil.example/x.png\"}}"
+                + ",{\"type\":\"image\",\"attrs\":{\"src\":\"https://evil.example/y.png\"}}"
+                + ",{\"type\":\"image\",\"attrs\":{\"id\":8}}"
+                + ",{\"type\":\"youtube\",\"attrs\":{\"videoId\":\"dQw4w9WgXcQ\"}}"
+                + ",{\"type\":\"youtube\",\"attrs\":{\"videoId\":\"x\\\" onload=\\\"alert(1)\"}}"));
+        assertThat(json.images()).containsExactlyInAnyOrder(7L, 8L);
+        assertThat(json.text()).isEqualTo("[이미지]\n[이미지]\n[동영상]");
+        var html = documents.render(json.json(), new RenderContext(Map.of(7L, new ImageView("/boards/b/images/7", 300, 200))));
+        assertThat(html).contains("<img src=\"/boards/b/images/7\" alt=\"고양이\" width=\"300\" height=\"200\"")
+                .contains("src=\"https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ\"", "sandbox=\"allow-scripts")
+                .doesNotContain("evil", "images/8", "onload");
+        assertThat(html.split("<iframe", -1)).hasSize(2);
+    }
+
+    @Test
+    void aFeatureSwitchedOffIsDroppedFromNewDocumentsAndHiddenInStoredOnes() {
+        var stored = documents.check(doc("{\"type\":\"heading\",\"attrs\":{\"level\":2},\"content\":["
+                + marked("제목", "{\"type\":\"bold\"}") + "]},{\"type\":\"youtube\",\"attrs\":{\"videoId\":\"dQw4w9WgXcQ\"}}")).json();
+        assertThat(documents.render(stored, RenderContext.NONE)).startsWith("<h2><strong>제목</strong></h2>").contains("iframe");
+
+        allowed.removeAll(Set.of("heading", "bold", "youtube"));
+        assertThat(documents.render(stored, RenderContext.NONE)).isEqualTo("<p>제목</p>");
+        assertThat(documents.check(stored).text()).isEqualTo("제목");
+    }
+
+    @Test
+    void listsKeepTheirItemsAndCodeBlocksTheirLinesWithoutMarks() {
+        var html = html(doc("{\"type\":\"bulletList\",\"content\":[" + paragraph(text("떠돌이")) + ","
+                + "{\"type\":\"listItem\",\"content\":[" + paragraph(text("항목")) + "]}]},"
+                + "{\"type\":\"orderedList\",\"attrs\":{\"start\":\"1; x\"},\"content\":[]},"
+                + "{\"type\":\"codeBlock\",\"content\":[" + marked("a < b", "{\"type\":\"bold\"}") + "]}"));
+        assertThat(html).isEqualTo("<ul><li><p>떠돌이</p></li><li><p>항목</p></li></ul><pre><code>a &lt; b</code></pre>");
+    }
+
+    @Test
+    void unreadableHugeOrTooDeepDocumentsAreRefused() {
+        assertThatThrownBy(() -> documents.check("<p>html</p>")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> documents.check("{\"type\":\"paragraph\"}")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> documents.check(doc(text("x".repeat(RichDocuments.MAX_JSON)))))
+                .isInstanceOf(BusinessException.class);
+        var deep = "{\"type\":\"blockquote\",\"content\":[".repeat(RichDocuments.MAX_DEPTH + 1) + paragraph(text("깊음"))
+                + "]}".repeat(RichDocuments.MAX_DEPTH + 1);
+        assertThatThrownBy(() -> documents.check(doc(deep))).isInstanceOf(BusinessException.class);
+        var images = new StringBuilder();
+        for (int i = 1; i <= RichDocuments.MAX_IMAGES + 1; i++) {
+            images.append(i > 1 ? "," : "").append("{\"type\":\"image\",\"attrs\":{\"id\":").append(i).append("}}");
+        }
+        assertThatThrownBy(() -> documents.check(doc(images.toString()))).isInstanceOf(BusinessException.class);
+        assertThat(documents.render("not json", RenderContext.NONE)).isEmpty();
+    }
+
+    @Test
+    void plainTextBecomesOneParagraphPerLine() {
+        var json = RichDocuments.fromText("첫 줄\n\n<b>셋째</b>");
+        assertThat(documents.render(json, RenderContext.NONE)).isEqualTo("<p>첫 줄</p><p></p><p>&lt;b&gt;셋째&lt;/b&gt;</p>");
+        assertThat(documents.check(json).text()).isEqualTo("첫 줄\n\n<b>셋째</b>");
+    }
+}

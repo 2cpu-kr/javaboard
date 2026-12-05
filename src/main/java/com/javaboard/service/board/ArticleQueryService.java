@@ -42,12 +42,14 @@ public class ArticleQueryService {
     private static final Duration FRESH = Duration.ofHours(24);
 
     private final ArticleRepository articles;
+    private final ArticleBodyRenderer bodyRenderer;
     private final MemberDisplayNames names;
     private final CommentQueryService comments;
     private final DisplayTime displayTime;
 
     public ArticleQueryService(ArticleRepository articles, MemberDisplayNames names, CommentQueryService comments,
-                               DisplayTime displayTime) {
+                               DisplayTime displayTime, ArticleBodyRenderer bodyRenderer) {
+        this.bodyRenderer = bodyRenderer;
         this.articles = articles;
         this.comments = comments;
         this.names = names;
@@ -92,7 +94,7 @@ public class ArticleQueryService {
         var previous = articles.findBefore(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
         var next = articles.findAfter(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
         var edited = Duration.between(article.getCreatedAt(), article.getUpdatedAt()).toSeconds() > 0;
-        return new ArticleView(article.getId(), article.getTitle(), article.getContent(),
+        return new ArticleView(article.getId(), article.getTitle(), article.getContent(), bodyRenderer.html(board, article),
                 MemberDisplayNames.nameOf(names.of(Collections.singleton(authorId(article))), authorId(article)),
                 displayTime.format(article.getCreatedAt()), edited ? displayTime.format(article.getUpdatedAt()) : null,
                 article.getViewCount(), article.getDepth(), article.isNotice(), article.isFirstPost(),

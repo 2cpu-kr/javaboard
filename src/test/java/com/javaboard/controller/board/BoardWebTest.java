@@ -18,7 +18,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import org.springframework.http.HttpHeaders;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -30,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 public abstract class BoardWebTest extends WebIntegrationTest {
 
     protected static final String PASSWORD = "Board!pass1";
+    private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
     private static final Pattern POST_ID = Pattern.compile("/boards/[a-z_]+/(\\d+)$");
 
     @Autowired
@@ -129,5 +138,52 @@ public abstract class BoardWebTest extends WebIntegrationTest {
         var response = get(client, path);
         assertThat(response.statusCode()).as(path + "\n" + response.body()).isEqualTo(200);
         return response.body();
+    }
+
+    /** A file part of a multipart form. */
+    protected record Part(String name, String fileName, String type, byte[] content) {
+    }
+
+    /** A black PNG picture of the given size. */
+    protected static byte[] png(int width, int height) throws Exception {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
+
+    /** Opens {@code pagePath}, takes its CSRF token and posts the fields and files as multipart/form-data. */
+    protected HttpResponse<String> submitMultipart(HttpClient client, String pagePath, String actionPath,
+                                                 Map<String, ?> fields, List<Part> parts) throws Exception {
+        return submitMultipart(client, pagePath, actionPath, fields, parts, htmlRequest(actionPath));
+    }
+
+    /** As above, sent with {@code request} (e.g. one that accepts JSON). */
+    protected HttpResponse<String> submitMultipart(HttpClient client, String pagePath, String actionPath,
+                                                 Map<String, ?> fields, List<Part> parts, HttpRequest.Builder request)
+            throws Exception {
+        var csrf = CSRF.matcher(page(client, pagePath));
+        assertThat(csrf.find()).isTrue();
+        var boundary = "----javaboard" + System.nanoTime();
+        var body = new ByteArrayOutputStream();
+        var all = new LinkedHashMap<String, Object>(fields);
+        all.put("_csrf", csrf.group(1));
+        for (var field : all.entrySet()) {
+            for (Object value : field.getValue() instanceof List<?> values ? values : List.of(field.getValue())) {
+                body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + field.getKey()
+                        + "\"\r\n\r\n" + value + "\r\n").getBytes(StandardCharsets.UTF_8));
+            }
+        }
+        for (var part : parts) {
+            body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + part.name()
+                    + "\"; filename=\"" + part.fileName() + "\"\r\nContent-Type: " + part.type() + "\r\n\r\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            body.writeBytes(part.content());
+            body.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        body.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return client.send(request
+                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(), HttpResponse.BodyHandlers.ofString());
     }
 }

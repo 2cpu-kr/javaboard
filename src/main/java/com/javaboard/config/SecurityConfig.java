@@ -66,9 +66,15 @@ import java.util.Set;
 @EnableConfigurationProperties(SocialProperties.class)
 public class SecurityConfig {
 
+    /**
+     * The only outside frames a page may show: the YouTube player the site writes for videos in editor posts
+     * ({@code YoutubeNode}).
+     */
+    public static final String VIDEO_FRAMES = "https://www.youtube-nocookie.com";
+
     public static final String CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self'; "
-            + "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; "
-            + "form-action 'self'; frame-ancestors 'none'";
+            + "img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src 'self' " + VIDEO_FRAMES + "; "
+            + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
     /** {@code hasPermission(id, 'TYPE', 'PERMISSION')} in method security asks the member ACL. */
     @Bean

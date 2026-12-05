@@ -82,6 +82,13 @@ public class Board {
     @Column(name = "attachment_original_view", nullable = false)
     private Boolean attachmentOriginalView = false;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "content_editor", nullable = false, length = 10)
+    private ContentFormat contentEditor = ContentFormat.TEXT;
+
+    @Column(name = "editor_image_max_kb", nullable = false)
+    private Integer editorImageMaxKb = 5120;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -129,6 +136,8 @@ public class Board {
         this.attachmentImagePosition = attachments.imagePosition();
         this.attachmentImageWidth = attachments.imageWidth();
         this.attachmentOriginalView = attachments.originalView();
+        this.contentEditor = settings.editor().format();
+        this.editorImageMaxKb = settings.editor().imageMaxKb();
     }
 
     public Long getId() { return id; }
@@ -153,6 +162,10 @@ public class Board {
         return new BoardAttachments(Boolean.TRUE.equals(useAttachment), attachmentMaxCount, attachmentMaxKb,
                 attachmentExtensions, Boolean.TRUE.equals(attachmentImagesOnly), attachmentImagePosition,
                 attachmentImageWidth, Boolean.TRUE.equals(attachmentOriginalView));
+    }
+    /** Plain text or the web editor for post text. */
+    public BoardEditor getEditor() {
+        return new BoardEditor(contentEditor, editorImageMaxKb);
     }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

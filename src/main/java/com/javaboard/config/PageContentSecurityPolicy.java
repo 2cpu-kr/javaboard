@@ -20,7 +20,7 @@ public final class PageContentSecurityPolicy implements HeaderWriter {
     /** The policy of pages that may show AdSense units. */
     public static final String AD_PAGE_POLICY = "default-src 'self'; script-src 'self' " + AD_HOSTS + "; "
             + "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; "
-            + "connect-src 'self' " + AD_HOSTS + "; frame-src " + AD_HOSTS + "; object-src 'none'; base-uri 'self'; "
+            + "connect-src 'self' " + AD_HOSTS + "; frame-src " + AD_HOSTS + " " + SecurityConfig.VIDEO_FRAMES + "; object-src 'none'; base-uri 'self'; "
             + "form-action 'self'; frame-ancestors 'none'";
 
     /** Marks the current page as one that may show AdSense units; call before the page is rendered. */

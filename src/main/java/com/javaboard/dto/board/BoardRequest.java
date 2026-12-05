@@ -2,6 +2,8 @@ package com.javaboard.dto.board;
 
 import com.javaboard.dto.common.Codes;
 import com.javaboard.domain.board.BoardAttachments;
+import com.javaboard.domain.board.BoardEditor;
+import com.javaboard.domain.board.ContentFormat;
 import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.domain.board.ImagePosition;
 import com.javaboard.domain.board.BoardVoting;
@@ -72,7 +74,12 @@ public record BoardRequest(
         @Schema(description = "글에 보이는 이미지의 최대 너비(px). 더 넓은 이미지는 이 너비로 줄인 사본을 보여 줍니다. 없으면 800.", example = "800")
         Integer attachmentImageWidth,
         @Schema(description = "첨부 이미지의 원본 보기 허용(다운로드 권한 필요). 없으면 false.", example = "false")
-        Boolean attachmentOriginalView
+        Boolean attachmentOriginalView,
+        @Schema(description = "글 내용 입력 방식: TEXT(텍스트만) 또는 RICH(웹편집기). 없으면 TEXT.", example = "TEXT")
+        ContentFormat contentEditor,
+        @Min(value = 1, message = "편집기 이미지 크기는 1~100MB여야 합니다.") @Max(value = MAX_FILE_MB, message = "편집기 이미지 크기는 1~100MB여야 합니다.")
+        @Schema(description = "웹편집기 이미지 하나의 최대 크기(MB, 1~100; 서버 한도를 넘지 못함). 없으면 5.", example = "5")
+        Integer editorImageMaxMb
 ) {
     public static final int MAX_FILE_MB = 100;
 
@@ -95,12 +102,15 @@ public record BoardRequest(
         attachmentImagePosition = attachmentImagePosition == null ? off.imagePosition() : attachmentImagePosition;
         attachmentImageWidth = attachmentImageWidth == null ? off.imageWidth() : attachmentImageWidth;
         attachmentOriginalView = Boolean.TRUE.equals(attachmentOriginalView);
+        contentEditor = contentEditor == null ? ContentFormat.TEXT : contentEditor;
+        editorImageMaxMb = editorImageMaxMb == null ? BoardEditor.TEXT.imageMaxKb() / 1024 : editorImageMaxMb;
     }
 
     public BoardSettings settings() {
         return new BoardSettings(name, description, pageRows, deletedCommentDisplay, sortOrder, active,
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
-                        attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView));
+                        attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024));
     }
 }

@@ -1,0 +1,161 @@
+package com.javaboard.browser;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardAttachments;
+import com.javaboard.domain.board.BoardEditor;
+import com.javaboard.domain.board.BoardGroup;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.BoardVoting;
+import com.javaboard.domain.board.ContentFormat;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclPolicy;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.repository.board.BoardGroupRepository;
+import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.support.BrowserTest;
+import com.javaboard.support.BrowserTestSupport;
+import com.microsoft.playwright.Browser;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+/**
+ * The web editor (site-ui/editor.js, Tiptap) in headless Chromium on a phone and a desktop: the toolbar shows the
+ * allowed features, text typed with bold, a heading and a colour, a picture uploaded from the image button and shown
+ * in the editor, the post saved and shown as the server's HTML. No script errors or CSP violations, nothing scrolls
+ * sideways. Screenshots go to build/browser-screenshots.
+ */
+@BrowserTest
+class EditorBrowserTest extends BrowserTestSupport {
+
+    private static final String PASSWORD = "Br0wser!editor";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private BoardGroupRepository groupRepository;
+
+    @Autowired
+    private BoardRepository boardRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @BeforeAll
+    void seed() {
+        transactionTemplate.executeWithoutResult(status -> {
+            for (var screen : new String[]{"mobile", "desktop"}) {
+                var user = userRepository.save(new User("browser-editor-" + screen, passwordEncoder.encode(PASSWORD)));
+                entityManager.persist(new UserProfile(user, "편집기" + screen));
+            }
+        });
+        var group = groupRepository.save(new BoardGroup("bre_group", "편집기 그룹", 0, true));
+        for (var code : new String[]{"bre_mobile", "bre_desktop"}) {
+            boardRepository.save(new Board(group, code, new BoardSettings("편집기 " + code.substring(4), null, 15,
+                    DeletedCommentDisplay.SHOW_TEXT, 0, true, BoardVoting.OFF, false, false, BoardAttachments.OFF,
+                    new BoardEditor(ContentFormat.RICH, 5120))));
+        }
+        aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.READ,
+                AclSubjectType.EVERYONE, "*"));
+        aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.WRITE,
+                AclSubjectType.MEMBERS, "*"));
+    }
+
+    private static Path picture() throws Exception {
+        var image = new BufferedImage(40, 20, BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        graphics.setColor(Color.ORANGE);
+        graphics.fillRect(0, 0, 40, 20);
+        graphics.dispose();
+        var file = Files.createTempFile("editor-picture", ".png");
+        ImageIO.write(image, "png", file.toFile());
+        return file;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"mobile", "desktop"})
+    void aMemberWritesWithTheEditor(String screen) throws Exception {
+        openPage(screen.equals("mobile")
+                ? new Browser.NewContextOptions().setViewportSize(360, 740).setIsMobile(true).setHasTouch(true)
+                : new Browser.NewContextOptions().setViewportSize(1280, 800));
+        page.navigate("/login");
+        page.locator("#username").fill("browser-editor-" + screen);
+        page.locator("#password").fill(PASSWORD);
+        page.locator("button[type=submit]").click();
+        page.waitForURL(url -> url.endsWith(":" + port + "/"));
+
+        page.navigate("/boards/bre_" + screen + "/write");
+        var editor = page.locator(".rich-editor.rich-ready");
+        assertThat(editor).isVisible();
+        assertThat(page.locator("#article-body")).isHidden();
+        assertThat(editor.locator(".rich-toolbar button[aria-label='굵게']")).isVisible();
+        assertThat(editor.locator(".rich-toolbar button[aria-label='유튜브 동영상 넣기']")).isVisible();
+
+        page.locator("#title").fill("편집기로 쓴 글");
+        var surface = editor.locator(".ProseMirror");
+        surface.click();
+        editor.locator("button[aria-label='큰 제목']").click();
+        page.keyboard().type("큰 제목");
+        page.keyboard().press("Enter");
+        // A colour switched on for the next text and off again, then bold on and off while typing.
+        var color = editor.locator("select.rich-color");
+        color.selectOption("red");
+        assertThat(surface).isFocused();
+        page.keyboard().type("빨간 글");
+        color.selectOption("none");
+        assertThat(surface).isFocused();
+        page.keyboard().press("Enter");
+        var bold = editor.locator("button[aria-label='굵게']");
+        bold.click();
+        assertThat(bold).hasAttribute("aria-pressed", "true");
+        assertThat(surface).isFocused();
+        page.keyboard().type("굵은 글");
+        bold.click();
+        assertThat(bold).hasAttribute("aria-pressed", "false");
+        assertThat(surface).isFocused();
+        page.keyboard().type(" 보통 글");
+        page.keyboard().press("Enter");
+
+        editor.locator("input[type=file]").setInputFiles(picture());
+        assertThat(surface.locator("img.rich-image")).hasCount(1);
+        page.waitForFunction("() => document.querySelector('.ProseMirror img.rich-image').naturalWidth > 0");
+        screenshot(screen + "-editor-write");
+        expectNoSidewaysScroll(screen + "-editor-write");
+
+        page.locator("main form[method=post] button[type=submit]").last().click();
+        page.waitForURL("**/boards/bre_" + screen + "/*");
+        var content = page.locator(".rich-content").first();
+        assertThat(content.locator("h2")).hasText("큰 제목");
+        assertThat(content.locator("strong")).hasText("굵은 글");
+        assertThat(content.locator("span.text-color-red")).hasText("빨간 글");
+        assertThat(content.locator("p", new com.microsoft.playwright.Locator.LocatorOptions().setHasText("보통 글")))
+                .hasText("굵은 글 보통 글");
+        assertThat(content.locator("img")).hasCount(1);
+        page.waitForFunction("() => document.querySelector('.rich-content img').naturalWidth > 0");
+        screenshot(screen + "-editor-view");
+        expectNoSidewaysScroll(screen + "-editor-view");
+    }
+}

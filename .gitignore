@@ -16,3 +16,6 @@ build/
 
 # Uploaded files of a local server (banner images)
 /data/
+
+# Packages of the post editor build (scripts/build-editor.sh)
+/src/main/editor/node_modules/

@@ -12,6 +12,7 @@ import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.service.acl.AclRuleService;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.DisplayTime;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ public class BoardAdminService {
 
     public static final String MENU = "boards";
 
+    private final ApplicationEventPublisher events;
     private final BoardRepository boards;
     private final BoardGroupRepository groups;
     private final ArticleRepository articles;
@@ -37,7 +39,9 @@ public class BoardAdminService {
     private final DisplayTime displayTime;
 
     public BoardAdminService(BoardRepository boards, BoardGroupRepository groups, ArticleRepository articles,
-                             AclRuleService aclRules, AuditRecorder auditRecorder, DisplayTime displayTime) {
+                             AclRuleService aclRules, AuditRecorder auditRecorder, DisplayTime displayTime,
+                             ApplicationEventPublisher events) {
+        this.events = events;
         this.boards = boards;
         this.groups = groups;
         this.articles = articles;
@@ -84,6 +88,7 @@ public class BoardAdminService {
                     "글이 있는 게시판은 삭제할 수 없습니다. 게시판을 비활성으로 바꾸면 화면에서 숨길 수 있습니다.");
         }
         aclRules.forget(BoardAcl.board(id));
+        events.publishEvent(new BoardDeletingEvent(id));
         boards.delete(board);
         auditRecorder.recordAdminAction(AuditAction.BOARD_DELETE, String.valueOf(id));
     }
@@ -103,7 +108,7 @@ public class BoardAdminService {
         return new BoardAdminView(board.getId(), group.getId(), group.getName(), board.getCode(), board.getName(),
                 board.getDescription(), board.getPageRows(), board.getDeletedCommentDisplay(), board.getSortOrder(),
                 board.isActive(), board.getVoting().recommend(), board.getVoting().disrecommend(),
-                board.getVoting().showInList(), board.isReportable(), board.allowsPolls(), board.getAttachments(), withOwnRules.contains(String.valueOf(board.getId())),
+                board.getVoting().showInList(), board.isReportable(), board.allowsPolls(), board.getAttachments(), board.getEditor(), withOwnRules.contains(String.valueOf(board.getId())),
                 displayTime.format(board.getCreatedAt()));
     }
 }

@@ -40,6 +40,13 @@ public class Article {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "content_format", nullable = false, length = 10)
+    private ContentFormat contentFormat = ContentFormat.TEXT;
+
+    @Column(name = "content_doc", columnDefinition = "TEXT")
+    private String contentDoc;
+
     @Column(name = "view_count", nullable = false)
     private Integer viewCount = 0;
 
@@ -101,6 +108,15 @@ public class Article {
         this.content = content;
     }
 
+    /**
+     * Sets how its text was written: plain text ({@code doc} null) or the web editor's document, already checked and
+     * rewritten by the server, with {@code content} as its plain text.
+     */
+    public void useFormat(ContentFormat format, String doc) {
+        this.contentFormat = format == null ? ContentFormat.TEXT : format;
+        this.contentDoc = this.contentFormat == ContentFormat.RICH ? doc : null;
+    }
+
     public void markNotice(boolean notice) {
         this.notice = notice && isFirstPost();
     }
@@ -122,6 +138,9 @@ public class Article {
     public boolean isNotice() { return Boolean.TRUE.equals(notice); }
     public String getTitle() { return title; }
     public String getContent() { return content; }
+    public ContentFormat getContentFormat() { return contentFormat; }
+    /** The web editor's document (JSON) of a {@link ContentFormat#RICH} post, otherwise {@code null}. */
+    public String getContentDoc() { return contentDoc; }
     public int getViewCount() { return viewCount; }
     public int getRecommendCount() { return recommendCount; }
     public int getDisrecommendCount() { return disrecommendCount; }

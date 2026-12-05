@@ -1,6 +1,6 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (30개)
+## 테이블 구성 (31개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
 - 포인트/감사/통계/설정: `point_histories`, `visit_logs`, `daily_visit_stats`, `site_settings`
@@ -15,6 +15,7 @@
 - 게시글 투표(V20): `polls`, `poll_options`, `poll_votes`, `poll_vote_options`, `boards.use_poll`
 - User-Agent 통계(V21): `user_agent_daily_stats`
 - 첨부 파일(V22): `article_attachments`, `attachment_downloads`, `boards.use_attachment`·`attachment_*`
+- 웹편집기(V23): `editor_images`, `boards.content_editor`·`editor_image_max_kb`, `articles.content_format`·`content_doc`
 - 신고(V17): `board_reports`, `boards.use_report`
 - 추천·비추천(V16): `article_votes`, `boards.use_recommend`·`use_disrecommend`·`show_votes_in_list`, `articles.recommend_count`·`disrecommend_count`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
@@ -42,6 +43,7 @@
 - V20: 게시글 투표. `boards.use_poll`(BOOLEAN NOT NULL DEFAULT FALSE). `polls`(id, `article_id` FK `fk_polls_article`·UNIQUE `uk_polls_article` — 글당 1개, `title` 100자, `starts_at`, `ends_at`, `max_choices` CHECK ≥1(1 = 1개 선택), `result_visibility` CHECK ALWAYS·AFTER_VOTE·AFTER_CLOSE, `created_at`, `updated_at`, CHECK `ends_at > starts_at`). `poll_options`(id, `poll_id` FK, `position` UNIQUE(poll_id, position), `label` 100자). `poll_votes`(id, `poll_id` FK, `user_id` FK `fk_poll_votes_user`, `created_at`, UNIQUE `uk_poll_votes_member`(poll_id, user_id) — 회원 ID 기반 중복 투표 방지, 인덱스 `user_id`). `poll_vote_options`(PK `vote_id`+`option_id`, 둘 다 FK, 인덱스 `option_id`) — 여러 개 선택도 참여는 1행. 표 수는 저장하지 않고 투표에서 셈. 글을 지우면 투표·참여 기록도 삭제, 회원 완전 삭제 때 그 회원의 참여 기록 삭제
 - V21: User-Agent 통계 `user_agent_daily_stats`(id, `stat_date` DATE(저장 시간대 날짜), `agent_hash` VARCHAR(64)(User-Agent의 SHA-256 16진수), `user_agent` VARCHAR(300)(앞 300자, 제어 문자는 `?`, 없으면 ''), `request_count`, `blocked_count` BIGINT, UNIQUE `uk_user_agent_daily_stats`(stat_date, agent_hash)). 메모리에서 세고 1분마다 "수정 후 없으면 추가". 사이트 설정 `agent_stats.retention_days`(기본 400일)보다 오래된 날은 삭제. 차단 규칙·robots.txt는 사이트 설정(`bot_block.user_agents`, `bot_block.block_empty`, `seo.robots_txt`), 규칙별 차단 횟수는 메모리에만
 - V22: 첨부 파일. `boards`에 `use_attachment`(기본 FALSE), `attachment_max_count`(5), `attachment_max_kb`(5120), `attachment_extensions` VARCHAR(500)(소문자 쉼표 목록, '' = 모두), `attachment_images_only`, `attachment_image_position` VARCHAR(10)(TOP/BOTTOM, CHECK `ck_boards_attachment_position`), `attachment_image_width`(800), `attachment_original_view`, CHECK `ck_boards_attachment_limits`(개수·크기 1 이상, 너비 100 이상). `article_attachments`(id, `article_id` FK `fk_article_attachments_article`, `position`, `stored_name` VARCHAR(64) UNIQUE(무작위 32자 16진수), `original_name` 255, `file_size`, `image_type`(PNG/JPEG/GIF/WEBP 또는 NULL, CHECK), `image_width`·`image_height`, `thumbnail_name`, `download_count`, `created_at`; 인덱스 (article_id, position)). `attachment_downloads`(id, `attachment_id`·`article_id`·`board_id`(FK 없음 — 글·파일을 지워도 기록 유지), `file_name` 255, `access_type` DOWNLOAD/ORIGINAL(CHECK), `user_id` FK(비회원·완전 삭제 회원 NULL), `ip_address` 45, `user_agent` 300, `created_at`; 인덱스 4개). 사이트 설정 `attachment.download_log_retention_days`(기본 365일)보다 오래된 기록은 삭제. 기존 게시판·그룹의 READ 규칙마다 같은 DOWNLOAD 규칙을 추가(받기 권한 분리 후에도 이전처럼 동작)
+- V23: 웹편집기. `boards`에 `content_editor` VARCHAR(10)(TEXT/RICH, 기본 TEXT, CHECK `ck_boards_content_editor`), `editor_image_max_kb` INT(기본 5120, CHECK `ck_boards_editor_image_size` 1 이상). `articles`에 `content_format` VARCHAR(10)(TEXT/RICH, 기본 TEXT, CHECK `ck_articles_content_format`), `content_doc` TEXT(웹편집기 문서 JSON, 서버가 검사·정리한 것만; 화면 HTML은 저장하지 않음). `editor_images`(id, `board_id` FK `fk_editor_images_board`, `article_id` FK `fk_editor_images_article`(글에 넣기 전 NULL), `uploader_id` FK `fk_editor_images_uploader`(완전 삭제 회원 NULL), `stored_name` VARCHAR(64) UNIQUE `uk_editor_images_stored`, `image_type`(PNG/JPEG/GIF/WEBP, CHECK `ck_editor_images_type`), `file_size`, `image_width`·`image_height` NOT NULL, `thumbnail_name`, `created_at`; 인덱스 `idx_editor_images_article`, `idx_editor_images_uploader`(uploader_id, created_at), `idx_editor_images_created_at`). 글에 넣지 않은 이미지는 하루 뒤 삭제
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 

@@ -6,10 +6,19 @@ package com.javaboard.domain.board;
  * @param reports members may report its posts and comments (신고)
  * @param polls       authors may add a poll (투표) to their posts
  * @param attachments whether and which files posts may carry (첨부 파일)
+ * @param editor      plain text or the web editor (웹편집기) for post text
  */
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
-                            BoardAttachments attachments) {
+                            BoardAttachments attachments, BoardEditor editor) {
+
+    /** With the plain text editor. */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                         BoardAttachments attachments) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
+                BoardEditor.TEXT);
+    }
 
     /** Without attachments. */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
@@ -39,5 +48,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
     public BoardSettings {
         voting = voting == null ? BoardVoting.OFF : voting;
         attachments = attachments == null ? BoardAttachments.OFF : attachments;
+        editor = editor == null ? BoardEditor.TEXT : editor;
     }
 }

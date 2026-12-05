@@ -1,5 +1,6 @@
 package com.javaboard.service.attachment;
 
+import com.javaboard.service.storage.FileToSend;
 import com.javaboard.domain.attachment.AccessType;
 import com.javaboard.domain.attachment.ArticleAttachment;
 import com.javaboard.domain.board.Board;
@@ -26,9 +27,6 @@ import java.util.Optional;
 public class AttachmentFileService {
 
     /** A file to send: where it is, the name to send it as and its media type ({@code null} for a download). */
-    public record FileToSend(Path path, String name, String mediaType) {
-    }
-
     /** Who asks, for the download history. */
     public record Requester(Long userId, String ipAddress, String userAgent) {
     }

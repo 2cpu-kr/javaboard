@@ -1,0 +1,350 @@
+// The post editor (웹편집기): Tiptap (MIT) bundled by scripts/build-editor.sh into
+// src/main/resources/static/site-ui/editor.js, loaded only by the post form of boards that use it.
+//
+// The server decides what is allowed (data-features, site setting editor.features) and checks every document again
+// (RichDocuments), so this script only offers those tools. Nothing here writes a style attribute or an inline style
+// tag: alignment and colors are classes, the editor's CSS lives in site.css (injectCSS off), so the page keeps its
+// Content-Security-Policy. Images are uploaded to this site and kept by number; videos by their YouTube id.
+import { Editor, Extension, Mark, Node } from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const ALIGNMENTS = ['center', 'right', 'justify'];
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** Alignment of paragraphs and headings, written as a class (text-align-center). */
+const TextAlign = Extension.create({
+    name: 'textAlign',
+    addGlobalAttributes() {
+        return [{
+            types: ['paragraph', 'heading'],
+            attributes: {
+                textAlign: {
+                    default: null,
+                    parseHTML: (element) => ALIGNMENTS.find((value) => element.classList.contains('text-align-' + value)) || null,
+                    renderHTML: (attributes) => (attributes.textAlign ? { class: 'text-align-' + attributes.textAlign } : {}),
+                },
+            },
+        }];
+    },
+    addCommands() {
+        return {
+            setTextAlign: (value) => ({ commands }) => {
+                const align = ALIGNMENTS.includes(value) ? value : null;
+                return ['paragraph', 'heading'].map((type) => commands.updateAttributes(type, { textAlign: align })).some(Boolean);
+            },
+        };
+    },
+});
+
+/** Text in one of the site's colors, written as a class (text-color-red). */
+function textColor(colors) {
+    return Mark.create({
+        name: 'textColor',
+        addAttributes() {
+            return {
+                color: {
+                    default: null,
+                    parseHTML: (element) => (colors.includes(element.getAttribute('data-color')) ? element.getAttribute('data-color') : null),
+                },
+            };
+        },
+        parseHTML() {
+            return [{ tag: 'span[data-color]' }];
+        },
+        renderHTML({ HTMLAttributes }) {
+            const color = colors.includes(HTMLAttributes.color) ? HTMLAttributes.color : null;
+            return ['span', color ? { class: 'text-color-' + color, 'data-color': color } : {}, 0];
+        },
+        addCommands() {
+            return {
+                setTextColor: (color) => ({ commands }) => (colors.includes(color)
+                    ? commands.setMark(this.name, { color }) : commands.unsetMark(this.name)),
+            };
+        },
+    });
+}
+
+/** An image uploaded to this site, kept as its number; shown from the board's image address. */
+function editorImage(baseUrl) {
+    return Node.create({
+        name: 'image',
+        group: 'block',
+        atom: true,
+        draggable: true,
+        addAttributes() {
+            return {
+                id: { default: null, parseHTML: (element) => element.getAttribute('data-editor-image-id') },
+                alt: { default: '', parseHTML: (element) => element.getAttribute('alt') || '' },
+            };
+        },
+        parseHTML() {
+            return [{ tag: 'img[data-editor-image-id]' }];
+        },
+        renderHTML({ HTMLAttributes }) {
+            return ['img', { src: baseUrl + '/' + encodeURIComponent(HTMLAttributes.id), alt: HTMLAttributes.alt || '',
+                'data-editor-image-id': HTMLAttributes.id, class: 'rich-image' }];
+        },
+    });
+}
+
+/** A YouTube video, kept as its id, played from youtube-nocookie.com in a sandboxed frame. */
+const Youtube = Node.create({
+    name: 'youtube',
+    group: 'block',
+    atom: true,
+    draggable: true,
+    addAttributes() {
+        return { videoId: { default: null, parseHTML: (element) => element.getAttribute('data-youtube-video') } };
+    },
+    parseHTML() {
+        return [{ tag: 'div[data-youtube-video]' }];
+    },
+    renderHTML({ HTMLAttributes }) {
+        const id = YOUTUBE_ID.test(HTMLAttributes.videoId || '') ? HTMLAttributes.videoId : '';
+        return ['div', { class: 'editor-youtube', 'data-youtube-video': id },
+            ['iframe', { src: 'https://www.youtube-nocookie.com/embed/' + id, title: 'YouTube 동영상', width: '560',
+                height: '315', sandbox: 'allow-scripts allow-same-origin allow-presentation allow-popups',
+                allow: 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen',
+                referrerpolicy: 'strict-origin-when-cross-origin', allowfullscreen: 'true' }]];
+    },
+});
+
+/** The video id of a YouTube address (watch, youtu.be, shorts, embed, live), or null. */
+export function youtubeId(address) {
+    let url;
+    try {
+        url = new URL(address.trim());
+    } catch (e) {
+        return null;
+    }
+    const host = url.hostname.replace(/^(www|m|music)\./, '');
+    let id = null;
+    if (host === 'youtu.be') {
+        id = url.pathname.slice(1).split('/')[0];
+    } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+        id = url.searchParams.get('v') || (url.pathname.match(/^\/(?:embed|shorts|live)\/([^/?#]+)/) || [])[1];
+    }
+    return id && YOUTUBE_ID.test(id) ? id : null;
+}
+
+function start(box) {
+    const form = box.closest('form');
+    const allowed = new Set((box.dataset.features || '').split(',').filter(Boolean));
+    const colors = (box.dataset.colors || '').split(',').filter(Boolean).map((pair) => pair.split(':'));
+    const colorKeys = colors.map(([key]) => key);
+    const has = (feature) => allowed.has(feature);
+    const docInput = form.querySelector('input[name=contentDoc]');
+    const textInput = form.querySelector('textarea[name=content]');
+    const notice = box.querySelector('.rich-notice');
+    const surface = box.querySelector('.rich-surface');
+    const toolbar = box.querySelector('.rich-toolbar');
+    const maxBytes = Number(box.dataset.imageMaxBytes || 0);
+
+    function tell(message) {
+        notice.textContent = message;
+        notice.hidden = false;
+        window.alert(message);
+    }
+
+    const extensions = [
+        StarterKit.configure({
+            bold: has('bold') ? {} : false,
+            italic: has('italic') ? {} : false,
+            underline: has('underline') ? {} : false,
+            strike: has('strike') ? {} : false,
+            code: has('code') ? {} : false,
+            heading: has('heading') ? { levels: [2, 3] } : false,
+            bulletList: has('bulletList') ? {} : false,
+            orderedList: has('orderedList') ? {} : false,
+            listItem: has('bulletList') || has('orderedList') ? {} : false,
+            listKeymap: has('bulletList') || has('orderedList') ? {} : false,
+            blockquote: has('blockquote') ? {} : false,
+            codeBlock: has('codeBlock') ? {} : false,
+            horizontalRule: has('horizontalRule') ? {} : false,
+            link: has('link') ? {
+                openOnClick: false,
+                autolink: true,
+                linkOnPaste: true,
+                isAllowedUri: (url) => /^https?:\/\/[^\s<>"'`\\]+$/i.test(url),
+                HTMLAttributes: { rel: 'nofollow ugc noopener noreferrer', target: '_blank' },
+            } : false,
+        }),
+    ];
+    if (has('textAlign')) extensions.push(TextAlign);
+    if (has('textColor')) extensions.push(textColor(colorKeys));
+    if (has('image')) extensions.push(editorImage(box.dataset.uploadUrl));
+    if (has('youtube')) extensions.push(Youtube);
+
+    let content = null;
+    try {
+        content = docInput.value ? JSON.parse(docInput.value) : null;
+    } catch (e) {
+        content = null;
+    }
+
+    async function upload(file) {
+        if (!IMAGE_TYPES.includes(file.type)) {
+            tell(file.name + ': 이미지 파일(PNG, JPEG, GIF, WebP)만 넣을 수 있습니다.');
+            return;
+        }
+        if (maxBytes && file.size > maxBytes) {
+            tell(file.name + ': 이미지는 ' + box.dataset.imageMaxSize + '까지 넣을 수 있습니다.');
+            return;
+        }
+        const body = new FormData();
+        body.append('file', file);
+        body.append('_csrf', form.querySelector('input[name=_csrf]').value);
+        let answer;
+        try {
+            answer = await fetch(box.dataset.uploadUrl, { method: 'POST', body, credentials: 'same-origin',
+                headers: { Accept: 'application/json' } });
+        } catch (e) {
+            tell('이미지를 올리지 못했습니다. 잠시 후 다시 시도하세요.');
+            return;
+        }
+        const result = await answer.json().catch(() => ({}));
+        if (!answer.ok) {
+            tell(result.detail || '이미지를 올리지 못했습니다.');
+            return;
+        }
+        editor.chain().focus().insertContent({ type: 'image', attrs: { id: result.id, alt: file.name.replace(/\.[^.]+$/, '') } }).run();
+    }
+
+    function filesOf(transfer) {
+        return transfer ? Array.from(transfer.files || []) : [];
+    }
+
+    const editor = new Editor({
+        element: surface,
+        extensions,
+        content,
+        injectCSS: false,
+        editorProps: {
+            attributes: { class: 'rich-content rich-input', 'aria-label': '본문', role: 'textbox', 'aria-multiline': 'true' },
+            handlePaste: (view, event) => {
+                const files = filesOf(event.clipboardData);
+                if (!files.length) return false;
+                if (has('image')) files.forEach(upload); else tell('이 게시판의 웹편집기에는 이미지를 넣을 수 없습니다.');
+                return true;
+            },
+            handleDrop: (view, event, slice, moved) => {
+                const files = moved ? [] : filesOf(event.dataTransfer);
+                if (!files.length) return false;
+                if (has('image')) files.forEach(upload); else tell('이 게시판의 웹편집기에는 이미지를 넣을 수 없습니다.');
+                return true;
+            },
+        },
+    });
+
+    const buttons = [];
+    function button(label, title, run, isActive) {
+        const element = document.createElement('button');
+        element.type = 'button';
+        element.className = 'rich-tool';
+        element.textContent = label;
+        element.title = title;
+        element.setAttribute('aria-label', title);
+        // A mouse click leaves the focus in the text, so the cursor and marks switched on or off stay as they are.
+        element.addEventListener('mousedown', (event) => event.preventDefault());
+        element.addEventListener('click', () => run());
+        toolbar.appendChild(element);
+        if (isActive) buttons.push([element, isActive]);
+        return element;
+    }
+    const chain = () => editor.chain().focus();
+
+    if (has('bold')) button('B', '굵게', () => chain().toggleBold().run(), () => editor.isActive('bold'));
+    if (has('italic')) button('I', '기울임', () => chain().toggleItalic().run(), () => editor.isActive('italic'));
+    if (has('underline')) button('U', '밑줄', () => chain().toggleUnderline().run(), () => editor.isActive('underline'));
+    if (has('strike')) button('S', '취소선', () => chain().toggleStrike().run(), () => editor.isActive('strike'));
+    if (has('code')) button('</>', '코드(글자)', () => chain().toggleCode().run(), () => editor.isActive('code'));
+    if (has('heading')) {
+        button('제목', '큰 제목', () => chain().toggleHeading({ level: 2 }).run(), () => editor.isActive('heading', { level: 2 }));
+        button('소제목', '작은 제목', () => chain().toggleHeading({ level: 3 }).run(), () => editor.isActive('heading', { level: 3 }));
+    }
+    if (has('bulletList')) button('• 목록', '글머리 목록', () => chain().toggleBulletList().run(), () => editor.isActive('bulletList'));
+    if (has('orderedList')) button('1. 목록', '번호 목록', () => chain().toggleOrderedList().run(), () => editor.isActive('orderedList'));
+    if (has('blockquote')) button('인용', '인용', () => chain().toggleBlockquote().run(), () => editor.isActive('blockquote'));
+    if (has('codeBlock')) button('코드', '코드 블록', () => chain().toggleCodeBlock().run(), () => editor.isActive('codeBlock'));
+    if (has('horizontalRule')) button('―', '구분선', () => chain().setHorizontalRule().run());
+    if (has('textAlign')) {
+        button('왼쪽', '왼쪽 정렬', () => chain().setTextAlign(null).run());
+        button('가운데', '가운데 정렬', () => chain().setTextAlign('center').run(),
+            () => editor.isActive({ textAlign: 'center' }));
+        button('오른쪽', '오른쪽 정렬', () => chain().setTextAlign('right').run(),
+            () => editor.isActive({ textAlign: 'right' }));
+    }
+    if (has('textColor')) {
+        const select = document.createElement('select');
+        select.className = 'rich-color';
+        select.setAttribute('aria-label', '글자색');
+        select.append(new Option('글자색', ''), new Option('기본색', 'none'),
+            ...colors.map(([key, label]) => new Option(label, key)));
+        select.addEventListener('change', () => {
+            chain().setTextColor(select.value).run();
+            select.value = '';
+        });
+        toolbar.appendChild(select);
+    }
+    if (has('link')) {
+        button('링크', '링크', () => {
+            const current = editor.getAttributes('link').href || 'https://';
+            const address = window.prompt('링크 주소 (http:// 또는 https://, 비우면 링크 삭제)', current);
+            if (address === null) return;
+            if (!address.trim() || address.trim() === 'https://') {
+                chain().extendMarkRange('link').unsetLink().run();
+            } else if (/^https?:\/\/[^\s<>"'`\\]+$/i.test(address.trim())) {
+                chain().extendMarkRange('link').setLink({ href: address.trim() }).run();
+            } else {
+                tell('링크는 http:// 또는 https:// 로 시작하는 주소만 넣을 수 있습니다.');
+            }
+        }, () => editor.isActive('link'));
+    }
+    if (has('image')) {
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.accept = IMAGE_TYPES.join(',');
+        picker.multiple = true;
+        picker.hidden = true;
+        picker.addEventListener('change', () => {
+            Array.from(picker.files).forEach(upload);
+            picker.value = '';
+        });
+        box.appendChild(picker);
+        button('이미지', '이미지 넣기 (PNG, JPEG, GIF, WebP)', () => picker.click());
+    }
+    if (has('youtube')) {
+        button('유튜브', '유튜브 동영상 넣기', () => {
+            const address = window.prompt('유튜브 동영상 주소');
+            if (address === null || !address.trim()) return;
+            const id = youtubeId(address);
+            if (!id) {
+                tell('유튜브 동영상 주소가 아닙니다. (예: https://www.youtube.com/watch?v=...)');
+                return;
+            }
+            chain().insertContent({ type: 'youtube', attrs: { videoId: id } }).run();
+        });
+    }
+    button('↶', '실행 취소', () => chain().undo().run());
+    button('↷', '다시 실행', () => chain().redo().run());
+
+    function refresh() {
+        buttons.forEach(([element, isActive]) => element.setAttribute('aria-pressed', String(Boolean(isActive()))));
+    }
+    editor.on('transaction', refresh);
+    refresh();
+
+    form.addEventListener('submit', () => {
+        docInput.value = JSON.stringify(editor.getJSON());
+        textInput.value = editor.getText({
+            blockSeparator: '\n',
+            textSerializers: { image: () => '[이미지]', youtube: () => '[동영상]' },
+        }).trim();
+    });
+    box.classList.add('rich-ready');
+    textInput.hidden = true;
+    textInput.required = false;
+}
+
+document.querySelectorAll('[data-rich-editor]').forEach(start);

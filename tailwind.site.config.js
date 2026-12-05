@@ -4,6 +4,8 @@ module.exports = {
         './src/main/resources/templates/**/*.html',
         '!./src/main/resources/templates/admin/**',
         './src/main/resources/static/site-ui/**/*.js',
+        // The editor bundle is library code; its own classes are written out in src/main/tailwind/site.css.
+        '!./src/main/resources/static/site-ui/editor.js',
     ],
     theme: {
         extend: {},

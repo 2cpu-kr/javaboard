@@ -32,6 +32,37 @@ public enum ImageType {
         return mediaType;
     }
 
+    /** How many bytes of a WebP file {@link #webpSize} reads. */
+    public static final int WEBP_HEAD_LENGTH = 30;
+
+    /**
+     * The width and height of a WebP picture from its first {@value #WEBP_HEAD_LENGTH} bytes (lossy VP8, lossless VP8L
+     * or extended VP8X), which Java's image readers do not know; empty for anything else.
+     */
+    public static Optional<int[]> webpSize(byte[] head) {
+        if (head.length < WEBP_HEAD_LENGTH || of(head).orElse(null) != WEBP) {
+            return Optional.empty();
+        }
+        var chunk = new String(head, 12, 4, java.nio.charset.StandardCharsets.US_ASCII);
+        return switch (chunk) {
+            case "VP8X" -> Optional.of(new int[] {1 + little(head, 24, 3), 1 + little(head, 27, 3)});
+            case "VP8 " -> Optional.of(new int[] {little(head, 26, 2) & 0x3FFF, little(head, 28, 2) & 0x3FFF});
+            case "VP8L" -> {
+                int bits = little(head, 21, 4);
+                yield Optional.of(new int[] {1 + (bits & 0x3FFF), 1 + ((bits >>> 14) & 0x3FFF)});
+            }
+            default -> Optional.empty();
+        };
+    }
+
+    private static int little(byte[] bytes, int offset, int length) {
+        int value = 0;
+        for (int i = length - 1; i >= 0; i--) {
+            value = (value << 8) | (bytes[offset + i] & 0xFF);
+        }
+        return value;
+    }
+
     /** The type of an image whose content starts with {@code head} (at least {@value #HEAD_LENGTH} bytes). */
     public static Optional<ImageType> of(byte[] head) {
         if (startsWith(head, 0, 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A)) {

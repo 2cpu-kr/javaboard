@@ -22,11 +22,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -35,7 +32,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,8 +42,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class AttachmentTest extends BoardWebTest {
-
-    private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
 
     @Autowired
     private AdminUserRepository adminUserRepository;
@@ -62,10 +56,6 @@ class AttachmentTest extends BoardWebTest {
     private Board images;
     private Board plain;
     private Board locked;
-
-    /** A file part of a multipart form. */
-    private record Part(String name, String fileName, String type, byte[] content) {
-    }
 
     @BeforeAll
     void seed() {
@@ -89,43 +79,8 @@ class AttachmentTest extends BoardWebTest {
                 0, true, BoardVoting.OFF, false, false, rules)));
     }
 
-    private static byte[] png(int width, int height) throws Exception {
-        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
-        var out = new ByteArrayOutputStream();
-        ImageIO.write(image, "png", out);
-        return out.toByteArray();
-    }
-
     private static Part text(String name, String content) {
         return new Part("files", name, "text/plain", content.getBytes(StandardCharsets.UTF_8));
-    }
-
-    /** Opens {@code pagePath}, takes its CSRF token and posts the fields and files as multipart/form-data. */
-    private HttpResponse<String> submitMultipart(HttpClient client, String pagePath, String actionPath,
-                                                 Map<String, ?> fields, List<Part> parts) throws Exception {
-        var csrf = CSRF.matcher(page(client, pagePath));
-        assertThat(csrf.find()).isTrue();
-        var boundary = "----javaboard" + System.nanoTime();
-        var body = new ByteArrayOutputStream();
-        var all = new LinkedHashMap<String, Object>(fields);
-        all.put("_csrf", csrf.group(1));
-        for (var field : all.entrySet()) {
-            for (Object value : field.getValue() instanceof List<?> values ? values : List.of(field.getValue())) {
-                body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + field.getKey()
-                        + "\"\r\n\r\n" + value + "\r\n").getBytes(StandardCharsets.UTF_8));
-            }
-        }
-        for (var part : parts) {
-            body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + part.name()
-                    + "\"; filename=\"" + part.fileName() + "\"\r\nContent-Type: " + part.type() + "\r\n\r\n")
-                    .getBytes(StandardCharsets.UTF_8));
-            body.writeBytes(part.content());
-            body.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
-        }
-        body.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-        return client.send(htmlRequest(actionPath)
-                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> writeWith(HttpClient client, Board board, String title, List<Part> parts) throws Exception {
@@ -237,7 +192,9 @@ class AttachmentTest extends BoardWebTest {
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE title IN ('너무 많음', '너무 큼', '형식', "
                 + "'가짜 이미지', '꺼진 게시판')", Integer.class)).isZero();
         try (var stored = Files.list(uploadDir)) {
-            var names = jdbcTemplate.queryForList("SELECT stored_name FROM article_attachments", String.class);
+            // Editor images (EditorTest, same context) live in the same folder.
+            var names = jdbcTemplate.queryForList("SELECT stored_name FROM article_attachments UNION ALL "
+                    + "SELECT stored_name FROM editor_images", String.class);
             assertThat(stored.filter(Files::isDirectory).flatMap(AttachmentTest::list)
                     .map(path -> path.getFileName().toString().replace("-t", ""))).allMatch(names::contains);
         }

@@ -98,8 +98,16 @@ public class AttachmentStore {
         return directory.resolve(storedName.substring(0, 2)).resolve(storedName);
     }
 
-    /** The picture's size read from its header without decoding it; empty when Java cannot read the format (WebP). */
+    /** The picture's size read from its header without decoding it (WebP from its own header); empty when unknown. */
     private static Optional<Dimension> dimensions(Path path) {
+        try (InputStream in = Files.newInputStream(path)) {
+            var webp = ImageType.webpSize(in.readNBytes(ImageType.WEBP_HEAD_LENGTH));
+            if (webp.isPresent()) {
+                return webp.filter(size -> size[0] > 0 && size[1] > 0).map(size -> new Dimension(size[0], size[1]));
+            }
+        } catch (IOException e) {
+            return Optional.empty();
+        }
         try (var input = ImageIO.createImageInputStream(path.toFile())) {
             var readers = input == null ? null : ImageIO.getImageReaders(input);
             if (readers == null || !readers.hasNext()) {
