@@ -4,7 +4,7 @@ import com.javaboard.domain.security.AdminRole;
 import com.javaboard.config.SecurityConfig;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.SecurityAuditLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.member.AccountLockService;
@@ -44,7 +44,7 @@ class LoginThrottleTest extends WebIntegrationTest {
     private AdminUserRepository adminUserRepository;
 
     @Autowired
-    private AdminAccessLogRepository auditRepository;
+    private SecurityAuditLogRepository auditRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -58,7 +58,7 @@ class LoginThrottleTest extends WebIntegrationTest {
     @AfterEach
     void reset() {
         limiter.clear();
-        jdbcTemplate.update("DELETE FROM admin_access_logs");  // every row, failures included
+        jdbcTemplate.update("DELETE FROM security_audit_logs");  // every row, failures included
     }
 
     @Test

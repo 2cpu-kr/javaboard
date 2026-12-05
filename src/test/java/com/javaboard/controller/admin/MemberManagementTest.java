@@ -2,11 +2,11 @@ package com.javaboard.controller.admin;
 
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.security.AdminRole;
-import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.audit.AdminAuditLog;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.domain.member.UserGroup;
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.AdminAuditLogRepository;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
@@ -63,7 +63,7 @@ class MemberManagementTest extends WebIntegrationTest {
     private UserGroupMemberRepository membershipRepository;
 
     @Autowired
-    private AdminAccessLogRepository auditRepository;
+    private AdminAuditLogRepository auditRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -283,7 +283,6 @@ class MemberManagementTest extends WebIntegrationTest {
         assertThat(log.getTargetType()).isEqualTo("MEMBER");
         assertThat(log.getHttpMethod()).isEqualTo("DELETE");
         assertThat(log.getPath()).isEqualTo("/api/admin/members/{id}");
-        assertThat(log.getSuccess()).isTrue();
 
         assertThat(page()).doesNotContain(">spam-member</span>");
         String row = row(page(WITHDRAWN_PAGE), "spam-member");
@@ -303,7 +302,7 @@ class MemberManagementTest extends WebIntegrationTest {
                 """, true).statusCode()).isEqualTo(200);
         // An audit row linked to the member must survive the purge with the link cleared.
         Long linkedLogId = auditFor("MEMBER_GROUP_UPDATE", id).getId();
-        jdbcTemplate.update("update admin_access_logs set user_id = ? where id = ?", id, linkedLogId);
+        jdbcTemplate.update("update admin_audit_logs set user_id = ? where id = ?", id, linkedLogId);
 
         assertProblem(delete(WITHDRAWN_API + "/" + id, true), 409, WITHDRAWN_API + "/" + id,
                 "탈퇴 처리된 회원만 완전 삭제할 수 있습니다. 먼저 회원 관리에서 삭제하세요.");
@@ -316,7 +315,7 @@ class MemberManagementTest extends WebIntegrationTest {
         assertThat(userRepository.findById(id)).isEmpty();
         assertThat(profileRepository.findById(id)).isEmpty();
         assertThat(groupCodesInDb(id)).isEmpty();
-        assertThat(jdbcTemplate.queryForObject("select user_id from admin_access_logs where id = ?", Long.class, linkedLogId)).isNull();
+        assertThat(jdbcTemplate.queryForObject("select user_id from admin_audit_logs where id = ?", Long.class, linkedLogId)).isNull();
 
         var log = auditFor("MEMBER_PURGE", id);
         assertThat(log.getTargetType()).isEqualTo("MEMBER");
@@ -727,7 +726,7 @@ class MemberManagementTest extends WebIntegrationTest {
         return matcher.group();
     }
 
-    private AdminAccessLog auditFor(String action, Long memberId) {
+    private AdminAuditLog auditFor(String action, Long memberId) {
         return auditRepository.findAll().stream()
                 .filter(log -> action.equals(log.getAction()) && String.valueOf(memberId).equals(log.getTargetId()))
                 .findFirst().orElseThrow();

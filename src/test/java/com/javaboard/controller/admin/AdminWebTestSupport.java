@@ -5,14 +5,16 @@ import com.javaboard.controller.admin.dashboard.AdminDashboardController;
 import com.javaboard.controller.admin.settings.SiteSettingAdminController;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.security.AdminRole;
-import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.audit.AdminAuditLog;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.domain.settings.SiteSetting;
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.AdminAuditLogRepository;
+import com.javaboard.repository.audit.SecurityAuditLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
-import com.javaboard.service.audit.AuditLogQueryService;
+import com.javaboard.service.audit.AdminAuditLogReader;
+import com.javaboard.service.audit.SecurityAuditLogReader;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.ServiceTimeZone;
 import com.javaboard.service.settings.SiteLanguage;
@@ -61,13 +63,19 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
     protected SiteSettingRepository repository;
 
     @Autowired
-    protected AdminAccessLogRepository auditRepository;
+    protected AdminAuditLogRepository auditRepository;
+
+    @Autowired
+    protected SecurityAuditLogRepository securityLogRepository;
 
     @Autowired
     protected AuditRecorder auditRecorder;
 
     @Autowired
-    protected AuditLogQueryService auditLogs;
+    protected AdminAuditLogReader auditLogs;
+
+    @Autowired
+    protected SecurityAuditLogReader securityLogs;
 
     @Autowired
     protected TransactionTemplate transactionTemplate;
@@ -154,16 +162,14 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
     }
 
     protected void assertSecurityAudit(String action, String path, String reason) {
-        var audit = auditRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).getFirst();
+        var audit = securityLogRepository.findAll(Sort.by(Sort.Direction.DESC, "id")).getFirst();
         assertThat(audit.getAction()).isEqualTo(action);
         assertThat(audit.getPath()).isEqualTo(path);
         assertThat(audit.getDetail()).isEqualTo(reason);
-        assertThat(audit.getSuccess()).isFalse();
+        assertThat(audit.isSuccess()).isFalse();
         assertThat(audit.getIpAddress()).isEqualTo("127.0.0.1");
         assertThat(audit.getUserAgent()).isEqualTo("Javaboard-Integration-Test");
         assertThat(audit.getUser()).isNull();
-        assertThat(audit.getAdminUser()).isNull();
-        assertThat(audit.getTargetId()).isNull();
     }
 
     /** Puts the service time zone setting back (null: the seeded default) and drops the audits of changing it. */
@@ -186,7 +192,7 @@ abstract class AdminWebTestSupport extends WebIntegrationTest {
         auditRepository.deleteAll(auditLogsFor(key));
     }
 
-    protected List<AdminAccessLog> auditLogsFor(String key) {
+    protected List<AdminAuditLog> auditLogsFor(String key) {
         return auditRepository.findAll().stream()
                 .filter(log -> key.equals(log.getTargetId()))
                 .toList();

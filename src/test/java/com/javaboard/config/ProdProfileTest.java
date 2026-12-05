@@ -3,7 +3,7 @@ package com.javaboard.config;
 import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.SecurityAuditLogRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.support.WebIntegrationTest;
@@ -40,7 +40,7 @@ class ProdProfileTest extends WebIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
-    private AdminAccessLogRepository auditRepository;
+    private SecurityAuditLogRepository auditRepository;
 
     @Test
     void apiDocumentationIsOff() throws Exception {

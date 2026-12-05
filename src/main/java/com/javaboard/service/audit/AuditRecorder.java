@@ -1,10 +1,17 @@
 package com.javaboard.service.audit;
 
-import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.audit.AdminAuditLog;
 import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.audit.AuditLogKind;
+import com.javaboard.domain.audit.AuditOrigin;
+import com.javaboard.domain.audit.BoardAuditLog;
+import com.javaboard.domain.audit.MemberAuditLog;
+import com.javaboard.domain.audit.SecurityAuditLog;
 import com.javaboard.domain.member.User;
-import com.javaboard.domain.security.AdminUser;
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.AdminAuditLogRepository;
+import com.javaboard.repository.audit.BoardAuditLogRepository;
+import com.javaboard.repository.audit.MemberAuditLogRepository;
+import com.javaboard.repository.audit.SecurityAuditLogRepository;
 import com.javaboard.security.CurrentAdmin;
 import jakarta.persistence.EntityManager;
 import org.springframework.http.HttpHeaders;
@@ -15,19 +22,28 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
 /**
- * Writes audit rows ({@code admin_access_logs}). Successful admin and member actions join the caller's transaction, so the log
- * and the change commit or roll back together; sign-ins and security failures are written in their own. No
- * credentials, request bodies or query strings are stored. Reading the logs is {@link AuditLogQueryService}.
+ * Writes audit rows, each kind to its own table ({@link AuditLogKind}): administrators' changes, members' account
+ * actions and board writing join the caller's transaction, so the log and the change commit or roll back together;
+ * sign-ins and security failures are written in their own. An action handed to the wrong method fails. No
+ * credentials, request bodies or query strings are stored. Reading the logs is {@link AuditLogReader}.
  */
 @Service
 public class AuditRecorder {
 
-    private final AdminAccessLogRepository repository;
+    private final AdminAuditLogRepository adminLogs;
+    private final MemberAuditLogRepository memberLogs;
+    private final BoardAuditLogRepository boardLogs;
+    private final SecurityAuditLogRepository securityLogs;
     private final CurrentAdmin currentAdmin;
     private final EntityManager entityManager;
 
-    public AuditRecorder(AdminAccessLogRepository repository, CurrentAdmin currentAdmin, EntityManager entityManager) {
-        this.repository = repository;
+    public AuditRecorder(AdminAuditLogRepository adminLogs, MemberAuditLogRepository memberLogs,
+                         BoardAuditLogRepository boardLogs, SecurityAuditLogRepository securityLogs,
+                         CurrentAdmin currentAdmin, EntityManager entityManager) {
+        this.adminLogs = adminLogs;
+        this.memberLogs = memberLogs;
+        this.boardLogs = boardLogs;
+        this.securityLogs = securityLogs;
         this.currentAdmin = currentAdmin;
         this.entityManager = entityManager;
     }
@@ -44,62 +60,73 @@ public class AuditRecorder {
     /** {@link #recordAdminAction(AuditAction, String)} with more detail (never secrets or personal data). */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordAdminAction(AuditAction action, String targetId, String detail) {
+        require(action, AuditLogKind.ADMIN);
         var admin = currentAdmin.require();
-        save(admin.getUser(), admin, action, targetId, detail);
+        adminLogs.save(new AdminAuditLog(admin.getUser(), admin, action, targetId, currentOrigin(),
+                actorDetail(admin.getUser(), detail)));
     }
 
     /**
      * Records a successful action a member took on their own account (sign-up, profile change, withdrawal) in the
-     * caller's transaction. The member is both the actor and the target; there is no administrator.
+     * caller's transaction. The member is the actor; there is no administrator.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordMemberAction(AuditAction action, User member) {
-        save(member, null, action, String.valueOf(member.getId()), null);
+        recordMemberAction(action, member, null);
     }
 
     /** {@link #recordMemberAction(AuditAction, User)} with more detail, e.g. {@code provider=naver} for SNS links. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordMemberAction(AuditAction action, User member, String detail) {
-        save(member, null, action, String.valueOf(member.getId()), detail);
+        require(action, AuditLogKind.MEMBER);
+        memberLogs.save(new MemberAuditLog(member, action, currentOrigin(), actorDetail(member, detail)));
     }
 
     /**
-     * Records what a member did to something they wrote or manage (a board post, a comment) in the caller's
-     * transaction: the member is the actor, {@code targetId} the content; there is no administrator.
+     * Records what a member did on a board (a post, a comment, or moderating someone else's) in the caller's
+     * transaction: the member is the actor, {@code targetId} the post or comment.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void recordContentAction(AuditAction action, User member, Long targetId, String detail) {
-        save(member, null, action, String.valueOf(targetId), detail);
-    }
-
-    private void save(User actor, AdminUser admin, AuditAction action, String targetId, String extraDetail) {
-        var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
-                ? attributes.getRequest() : null;
-        String ipAddress = request != null ? request.getRemoteAddr() : null;
-        String userAgent = request != null ? request.getHeader(HttpHeaders.USER_AGENT) : null;
-        repository.save(new AdminAccessLog(actor, admin, action.name(), action.httpMethod(), action.path(),
-                action.targetType(), targetId, true, ipAddress, userAgent,
-                "username=" + actor.getUsername() + (extraDetail != null ? ", " + extraDetail : "")));
+    public void recordBoardAction(AuditAction action, User member, Long boardId, Long targetId, String detail) {
+        require(action, AuditLogKind.BOARD);
+        boardLogs.save(new BoardAuditLog(member, action, boardId, targetId, currentOrigin(), actorDetail(member, detail)));
     }
 
     /**
      * Records a successful sign-in (who, from where) in its own transaction; there is no business change to join.
-     * {@code action} is LOGIN_SUCCESS or ADMIN_LOGIN_SUCCESS (forms) or SOCIAL_LOGIN_SUCCESS (SNS, {@code detail} names the provider).
-     * {@code adminUserId} is {@code null} for a member.
+     * {@code action} is LOGIN_SUCCESS or ADMIN_LOGIN_SUCCESS (forms) or SOCIAL_LOGIN_SUCCESS (SNS, {@code detail}
+     * names the provider).
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordLoginSuccess(AuditAction action, Long userId, Long adminUserId, String ipAddress, String userAgent,
-                                   String detail) {
-        var user = entityManager.getReference(User.class, userId);
-        var admin = adminUserId != null ? entityManager.getReference(AdminUser.class, adminUserId) : null;
-        repository.save(new AdminAccessLog(user, admin, action.name(), action.httpMethod(), action.path(), null, null,
-                true, ipAddress, userAgent, detail));
+    public void recordLoginSuccess(AuditAction action, Long userId, String ipAddress, String userAgent, String detail) {
+        require(action, AuditLogKind.SECURITY);
+        securityLogs.save(new SecurityAuditLog(entityManager.getReference(User.class, userId), action, action.path(), true,
+                new AuditOrigin(ipAddress, userAgent), detail));
     }
 
     /** Records an authentication or authorization failure in its own transaction, so it stays when the request fails. */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordSecurityFailure(AuditAction action, String path, String reason, String ipAddress, String userAgent) {
-        repository.save(new AdminAccessLog(null, null, action.name(), null,
-                path, null, null, false, ipAddress, userAgent, reason));
+        require(action, AuditLogKind.SECURITY);
+        securityLogs.save(new SecurityAuditLog(null, action, path, false, new AuditOrigin(ipAddress, userAgent), reason));
+    }
+
+    private static void require(AuditAction action, AuditLogKind kind) {
+        if (action.kind() != kind) {
+            throw new IllegalArgumentException(action + " is a " + action.kind() + " audit action, not " + kind);
+        }
+    }
+
+    /** The actor's username first, so the row still says who it was once the member is purged. */
+    private static String actorDetail(User actor, String detail) {
+        return "username=" + actor.getUsername() + (detail != null ? ", " + detail : "");
+    }
+
+    private static AuditOrigin currentOrigin() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            var request = attributes.getRequest();
+            return new AuditOrigin(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT));
+        }
+        return AuditOrigin.NONE;
     }
 }

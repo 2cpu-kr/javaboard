@@ -108,12 +108,21 @@ class PostgresFlywayMigrationTest {
                 + "on n.oid = c.connamespace where n.nspname = ? and conname = 'ck_acl_action'", String.class, SCHEMA))
                 .as("V8 allows REPLY and COMMENT").contains("REPLY", "COMMENT");
         assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
-                + "and table_name like 'board%'", String.class, SCHEMA)).as("V8").containsExactlyInAnyOrder("board_groups", "boards");
+                + "and table_name like 'board%' and table_name not like '%audit_logs'", String.class, SCHEMA)).as("V8").containsExactlyInAnyOrder("board_groups", "boards");
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'articles'",
                 String.class, SCHEMA)).as("V9").contains("idx_articles_list", "idx_articles_notice", "idx_articles_author",
                 "idx_articles_recent");
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
                 + "and tablename = 'article_comments'", String.class, SCHEMA)).as("V10")
                 .contains("idx_article_comments_article", "idx_article_comments_parent", "idx_article_comments_author");
+        assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
+                + "and tablename like '%audit_logs'", String.class, SCHEMA)).as("V11")
+                .contains("idx_admin_audit_logs_user", "idx_admin_audit_logs_created", "idx_member_audit_logs_user",
+                        "idx_board_audit_logs_board", "idx_security_audit_logs_success")
+                // The primary key keeps PostgreSQL's generated name admin_access_logs_pkey (the name differs per database).
+                .doesNotContain("idx_admin_access_logs_user_created", "idx_admin_access_logs_created");
+        assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
+                + "and table_name like '%_logs'", String.class, SCHEMA)).as("V11").contains("admin_audit_logs",
+                "member_audit_logs", "board_audit_logs", "security_audit_logs").doesNotContain("admin_access_logs");
     }
 }

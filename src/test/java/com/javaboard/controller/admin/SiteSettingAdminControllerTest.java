@@ -354,7 +354,6 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
                 assertThat(log.getPath()).isEqualTo(PATH);
                 assertThat(log.getTargetType()).isEqualTo("SITE_SETTING");
                 assertThat(log.getTargetId()).isEqualTo(key);
-                assertThat(log.getSuccess()).isTrue();
                 assertThat(log.getIpAddress()).isNotBlank();
                 var address = InetAddress.getByName(log.getIpAddress());
                 assertThat(address.isLoopbackAddress()).isTrue();

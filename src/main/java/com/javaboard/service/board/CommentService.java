@@ -54,7 +54,7 @@ public class CommentService {
             comment = ArticleComment.replyTo(to, author, form.getContent());
         }
         comment = comments.save(comment);
-        auditRecorder.recordContentAction(AuditAction.COMMENT_CREATE, author, comment.getId(), detail(board, articleId)
+        auditRecorder.recordBoardAction(AuditAction.COMMENT_CREATE, author, board.getId(), comment.getId(), detail(board, articleId)
                 + (comment.getParentId() == null ? "" : ", parent=" + comment.getParentId()));
         return comment.getId();
     }
@@ -65,7 +65,7 @@ public class CommentService {
         var comment = live(articleId, commentId);
         BoardAccess.require(comment.isWrittenBy(editorId), "직접 쓴 댓글만 수정할 수 있습니다.");
         comment.edit(form.getContent());
-        auditRecorder.recordContentAction(AuditAction.COMMENT_UPDATE, member(editorId), commentId, detail(board, articleId));
+        auditRecorder.recordBoardAction(AuditAction.COMMENT_UPDATE, member(editorId), board.getId(), commentId, detail(board, articleId));
     }
 
     @Transactional
@@ -85,7 +85,7 @@ public class CommentService {
                 comments.delete(parent);
             }
         }
-        auditRecorder.recordContentAction(AuditAction.COMMENT_DELETE, member(memberId), commentId, detail(board, articleId)
+        auditRecorder.recordBoardAction(AuditAction.COMMENT_DELETE, member(memberId), board.getId(), commentId, detail(board, articleId)
                 + (kept ? ", kept=replies" : "") + (own ? "" : ", moderated=true"));
     }
 

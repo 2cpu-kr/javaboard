@@ -2,11 +2,11 @@ package com.javaboard.controller.admin;
 
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.security.AdminRole;
-import com.javaboard.domain.audit.AdminAccessLog;
+import com.javaboard.domain.audit.AdminAuditLog;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.exception.BusinessException;
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.AdminAuditLogRepository;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
@@ -56,7 +56,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
     private UserProfileRepository profileRepository;
 
     @Autowired
-    private AdminAccessLogRepository auditRepository;
+    private AdminAuditLogRepository auditRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -113,7 +113,6 @@ class AdminUserManagementTest extends WebIntegrationTest {
         assertThat(audit.getHttpMethod()).isEqualTo("POST");
         assertThat(audit.getPath()).isEqualTo(API);
         assertThat(audit.getTargetType()).isEqualTo("ADMIN_USER");
-        assertThat(audit.getSuccess()).isTrue();
         assertThat(audit.getAdminUser().getId()).isEqualTo(superAdmin.getId());
         assertThat(audit.getDetail()).isEqualTo("username=users-super").doesNotContain("S3cure!pass");
 
@@ -439,7 +438,7 @@ class AdminUserManagementTest extends WebIntegrationTest {
         return id;
     }
 
-    private AdminAccessLog auditFor(String action, Long adminId) {
+    private AdminAuditLog auditFor(String action, Long adminId) {
         return auditRepository.findAll().stream()
                 .filter(log -> action.equals(log.getAction()) && String.valueOf(adminId).equals(log.getTargetId()))
                 .findFirst().orElseThrow();

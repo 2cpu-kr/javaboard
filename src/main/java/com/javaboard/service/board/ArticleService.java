@@ -47,7 +47,7 @@ public class ArticleService {
         var article = articles.saveAndFlush(Article.post(board, author, form.getTitle(), form.getContent(),
                 form.isNotice() && permissions.manage()));
         article.startThread();
-        auditRecorder.recordContentAction(AuditAction.ARTICLE_CREATE, author, article.getId(), detail(board, article));
+        auditRecorder.recordBoardAction(AuditAction.ARTICLE_CREATE, author, board.getId(), article.getId(), detail(board, article));
         return article.getId();
     }
 
@@ -61,7 +61,7 @@ public class ArticleService {
                 .orElseThrow(() -> new BusinessException(HttpStatus.CONFLICT, "더 이상 답글을 달 수 없는 글입니다."));
         var author = member(authorId);
         var reply = articles.save(Article.reply(parent, author, form.getTitle(), form.getContent(), path));
-        auditRecorder.recordContentAction(AuditAction.ARTICLE_REPLY, author, reply.getId(),
+        auditRecorder.recordBoardAction(AuditAction.ARTICLE_REPLY, author, board.getId(), reply.getId(),
                 "board=" + board.getCode() + ", parent=" + parentId);
         return reply.getId();
     }
@@ -75,7 +75,7 @@ public class ArticleService {
         if (permissions.manage()) {
             article.markNotice(form.isNotice());
         }
-        auditRecorder.recordContentAction(AuditAction.ARTICLE_UPDATE, member(editorId), id, detail(board, article));
+        auditRecorder.recordBoardAction(AuditAction.ARTICLE_UPDATE, member(editorId), board.getId(), id, detail(board, article));
     }
 
     /**
@@ -96,7 +96,7 @@ public class ArticleService {
         comments.deleteRepliesOf(id);
         comments.deleteAllOf(id);
         articles.delete(article);
-        auditRecorder.recordContentAction(AuditAction.ARTICLE_DELETE, member(memberId), id,
+        auditRecorder.recordBoardAction(AuditAction.ARTICLE_DELETE, member(memberId), board.getId(), id,
                 "board=" + board.getCode() + (own ? "" : ", moderated=true"));
     }
 
@@ -107,7 +107,7 @@ public class ArticleService {
         var article = query.find(board, id);
         BoardAccess.require(article.isFirstPost(), "답글은 공지로 정할 수 없습니다.");
         article.markNotice(notice);
-        auditRecorder.recordContentAction(AuditAction.ARTICLE_NOTICE, member(managerId), id,
+        auditRecorder.recordBoardAction(AuditAction.ARTICLE_NOTICE, member(managerId), board.getId(), id,
                 "board=" + board.getCode() + ", notice=" + notice);
     }
 

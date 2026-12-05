@@ -1,0 +1,32 @@
+package com.javaboard.service.audit;
+
+import com.javaboard.domain.audit.SecurityAuditLog;
+import com.javaboard.dto.audit.AuditLogView;
+import com.javaboard.repository.audit.SecurityAuditLogRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+
+/** Sign-ins and refused requests ({@code security_audit_logs}), shown with the path and the outcome. */
+@Service
+public class SecurityAuditLogReader extends AuditLogReader<SecurityAuditLog> {
+
+    private final SecurityAuditLogRepository repository;
+
+    public SecurityAuditLogReader(SecurityAuditLogRepository repository, AuditLogPaging paging) {
+        super(repository, paging);
+        this.repository = repository;
+    }
+
+    /** Number of sign-ins ({@code success}) or refused requests since {@code since}. */
+    @Transactional(readOnly = true)
+    public long countSince(Instant since, boolean success) {
+        return repository.countBySuccessAndCreatedAtGreaterThanEqual(success, since);
+    }
+
+    @Override
+    protected AuditLogView toView(SecurityAuditLog log) {
+        return view(log, log.getPath(), log.isSuccess());
+    }
+}

@@ -1,0 +1,71 @@
+package com.javaboard.db.migration;
+
+import com.javaboard.config.StorageTimeZone;
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.audit.AuditLogKind;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * V11 moves each existing audit row to the table of its action's {@link AuditLogKind} (one row per action, so an
+ * action missing from V11's lists stays behind and fails here) and gives administrators who could read the audit log
+ * the same level on the three new log menus.
+ */
+class V11SplitAuditLogsTest {
+
+    private static final Map<AuditLogKind, String> TABLES = Map.of(AuditLogKind.ADMIN, "admin_audit_logs",
+            AuditLogKind.MEMBER, "member_audit_logs", AuditLogKind.BOARD, "board_audit_logs",
+            AuditLogKind.SECURITY, "security_audit_logs");
+
+    @Test
+    void rowsMoveToTheirKindsTableAndAuditLogReadersKeepEveryLog() {
+        var dataSource = new SingleConnectionDataSource(
+                "jdbc:h2:mem:v11-split-test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE", "sa", "", true);
+        var jdbc = new JdbcTemplate(dataSource);
+        var v5 = new V5__Seed_admin_menu_permissions(new StorageTimeZone("Asia/Seoul"));
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").javaMigrations(v5)
+                .target("10").load().migrate();
+        jdbc.update("INSERT INTO users (username, password_hash) VALUES ('v11-member', 'x')");
+        long user = jdbc.queryForObject("SELECT id FROM users WHERE username = 'v11-member'", Long.class);
+        for (var action : AuditAction.values()) {
+            jdbc.update("INSERT INTO admin_access_logs (user_id, action, http_method, path, target_type, target_id, "
+                            + "success, ip_address, user_agent, detail, created_at) "
+                            + "VALUES (?, ?, 'POST', '/somewhere', 'THING', '42', ?, '10.0.0.1', 'agent', ?, "
+                            + "TIMESTAMP '2026-01-02 03:04:05')",
+                    user, action.name(), action != AuditAction.LOGIN_FAILURE, "username=v11-member");
+        }
+        String rule = "INSERT INTO acl_policies (resource_type, resource_key, action, subject_type, subject_key, effect, "
+                + "priority, created_at) VALUES ('ADMIN_MENU', ?, ?, 'ADMIN', ?, 'ALLOW', 100, TIMESTAMP '2026-01-01 00:00:00')";
+        jdbc.update(rule, "audit-logs", "READ", "7");
+        jdbc.update(rule, "audit-logs", "MANAGE", "7");
+        jdbc.update(rule, "settings", "READ", "8");
+
+        Flyway.configure().dataSource(dataSource).locations("classpath:db/migration").javaMigrations(v5).load().migrate();
+
+        for (var action : AuditAction.values()) {
+            for (var table : TABLES.entrySet()) {
+                int rows = jdbc.queryForObject("SELECT count(*) FROM " + table.getValue() + " WHERE action = ?",
+                        Integer.class, action.name());
+                assertThat(rows).as("%s in %s", action, table.getValue()).isEqualTo(table.getKey() == action.kind() ? 1 : 0);
+            }
+        }
+        assertThat(jdbc.queryForMap("SELECT * FROM security_audit_logs WHERE action = 'LOGIN_FAILURE'"))
+                .containsEntry("user_id", user).containsEntry("path", "/somewhere").containsEntry("success", false)
+                .containsEntry("ip_address", "10.0.0.1").containsEntry("detail", "username=v11-member");
+        assertThat(jdbc.queryForMap("SELECT * FROM board_audit_logs WHERE action = 'COMMENT_DELETE'"))
+                .containsEntry("target_type", "THING").containsEntry("target_id", "42").containsEntry("board_id", null);
+        assertThat(String.valueOf(jdbc.queryForObject("SELECT created_at FROM member_audit_logs WHERE action = "
+                + "'MEMBER_REGISTER'", Object.class))).startsWith("2026-01-02 03:04:05");
+
+        assertThat(jdbc.queryForList("SELECT resource_key || ':' || action || ':' || subject_key FROM acl_policies",
+                String.class)).containsExactlyInAnyOrder("audit-logs:READ:7", "audit-logs:MANAGE:7", "settings:READ:8",
+                "member-audit-logs:READ:7", "member-audit-logs:MANAGE:7", "board-audit-logs:READ:7",
+                "board-audit-logs:MANAGE:7", "security-logs:READ:7", "security-logs:MANAGE:7");
+    }
+}

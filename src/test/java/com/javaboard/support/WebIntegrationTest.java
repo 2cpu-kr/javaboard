@@ -1,5 +1,6 @@
 package com.javaboard.support;
 
+import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.security.AclPolicy;
 import com.javaboard.domain.security.AclSubjectType;
 import com.javaboard.domain.security.AdminUser;
@@ -88,7 +89,7 @@ public abstract class WebIntegrationTest {
     /** Each form sign-in records LOGIN_SUCCESS; drop those so audit rows do not build up across tests. */
     @AfterEach
     void deleteLoginAudits() {
-        jdbcTemplate.update("DELETE FROM admin_access_logs WHERE action = 'LOGIN_SUCCESS'");
+        jdbcTemplate.update("DELETE FROM security_audit_logs WHERE action = 'LOGIN_SUCCESS'");
     }
 
     /** A JSON request to this server. */
@@ -204,9 +205,20 @@ public abstract class WebIntegrationTest {
                 + (location.getFragment() != null ? "#" + location.getFragment() : "");
     }
 
-    /** The newest audit row of an action. */
+    /** The newest audit row of an action, from the audit table its kind is written to. */
     protected Map<String, Object> lastAudit(String action) {
-        return jdbcTemplate.queryForMap("SELECT * FROM admin_access_logs WHERE action = ? ORDER BY id DESC LIMIT 1", action);
+        return jdbcTemplate.queryForMap("SELECT * FROM " + auditTable(AuditAction.valueOf(action))
+                + " WHERE action = ? ORDER BY id DESC LIMIT 1", action);
+    }
+
+    /** The table an action's rows are written to. */
+    protected static String auditTable(AuditAction action) {
+        return switch (action.kind()) {
+            case ADMIN -> "admin_audit_logs";
+            case MEMBER -> "member_audit_logs";
+            case BOARD -> "board_audit_logs";
+            case SECURITY -> "security_audit_logs";
+        };
     }
 
     /** Submits the members' login form and returns where it redirects to (path and query). */

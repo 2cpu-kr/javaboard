@@ -2,7 +2,7 @@ package com.javaboard.controller.admin;
 
 import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.AdminAuditLogRepository;
 import com.javaboard.service.settings.SiteSettingService;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,7 +21,7 @@ class SiteSettingErrorHandlingTest extends AdminWebTestSupport {
 
     /** The audit repository bean as a spy, to make audit writes fail. */
     @MockitoSpyBean
-    private AdminAccessLogRepository auditRepositorySpy;
+    private AdminAuditLogRepository auditRepositorySpy;
 
     @MockitoSpyBean
     private SiteSettingService service;

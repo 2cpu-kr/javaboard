@@ -57,7 +57,7 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
             log.warn("Could not record the last login for user id {}", principal.getUserId(), e);
         }
         try {
-            auditRecorder.recordLoginSuccess(action, principal.getUserId(), principal.getAdminUserId(),
+            auditRecorder.recordLoginSuccess(action, principal.getUserId(),
                     request.getRemoteAddr(), SecurityFailureAuditor.userAgent(request), detail);
         } catch (RuntimeException e) {
             log.error("Login success audit could not be saved for user id {}", principal.getUserId(), e);

@@ -139,10 +139,10 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 운영 프로필(`SPRING_PROFILES_ACTIVE=prod`)에서는 Swagger UI와 API 문서를 끕니다.
 
 브라우저에서 [관리자 로그인 화면](http://localhost:8080/admin/login)에 DB 관리자 계정으로 로그인하면
-[대시보드](http://localhost:8080/admin/dashboard)로 이동합니다. 대시보드에서 설정 수, 감사 로그 요약, 최근 감사 로그를 확인할 수 있습니다.
+[대시보드](http://localhost:8080/admin/dashboard)로 이동합니다. 대시보드에서 설정 수, 관리자 감사 로그 건수와 최근 목록, 최근 24시간 로그인 성공·실패 건수를 확인할 수 있습니다.
 [사이트 설정 관리](http://localhost:8080/admin/settings)에서는 설정을 조회·추가·수정하고,
 [약관·방침 관리](http://localhost:8080/admin/policies)에서는 푸터에 링크되는 이용약관·개인정보처리방침 본문(일반 텍스트, 최대 30,000자)을 입력·수정합니다. 공개 화면은 `/policies/terms`, `/policies/privacy`입니다. 회원가입·SNS 가입 화면에서는 두 문서 동의가 필수이며, 각 항목의 "보기"를 누르면 같은 본문이 가입 화면 위 팝업으로 열립니다.
-[감사 로그](http://localhost:8080/admin/audit-logs)에서는 관리자 작업과 인증·인가 실패 이력을 최신순으로 볼 수 있습니다.
+감사 로그는 목적별로 네 화면(각각 메뉴 권한 따로)에서 최신순으로 봅니다: [관리자 감사 로그](http://localhost:8080/admin/audit-logs)(관리자 작업), [회원 감사 로그](http://localhost:8080/admin/member-audit-logs)(회원 가입·정보 수정·탈퇴·SNS 연결), [게시판 감사 로그](http://localhost:8080/admin/board-audit-logs)(글·댓글 작성·수정·삭제), [보안 로그](http://localhost:8080/admin/security-logs)(로그인 성공, 인증·인가 실패).
 화면은 로그인 세션을 사용하고 저장 요청에 CSRF 토큰을 자동으로 붙입니다.
 
 관리자 메뉴는 관리자 계정별 권한(없음·보기·관리)으로 열립니다. 슈퍼 관리자는 항상 모든 메뉴를 쓰고, 일반 관리자는
@@ -166,11 +166,11 @@ HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하�
 직접 HTTP 요청을 보낼 때는 먼저 GET 응답에서 받은 `XSRF-TOKEN` 쿠키를 유지하고,
 PUT 요청의 `X-XSRF-TOKEN` 헤더에도 같은 값을 보내세요. Swagger UI는 이 헤더를 자동으로 보냅니다.
 
-성공한 설정 PUT은 설정과 같은 트랜잭션에서 `admin_access_logs`에 기록됩니다.
+성공한 설정 PUT은 설정과 같은 트랜잭션에서 `admin_audit_logs`에 기록됩니다.
 인증된 계정의 `user_id`와 `admin_user_id`를 저장하고, 관리자 이름은 `detail`에 기록합니다.
 IP는 서버가 관측한 접속 주소를 사용하며, 설정 값은 감사 로그에 남기지 않습니다.
 폼 로그인·Basic 인증 실패와 API·관리자 화면 접근 거부(인증 필요, 권한 부족, CSRF 거부)는
-`success=false`로 별도 트랜잭션에 기록됩니다. 실패 행에는 정해진 작업 유형과 경로, 실패 사유 코드, IP,
+`security_audit_logs`에 `success=false`로 별도 트랜잭션에 기록됩니다. 실패 행에는 정해진 작업 유형과 경로, 실패 사유 코드, IP,
 User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문자열은 기록하지 않습니다.
 설정 유효성 검사 같은 일반 API 처리 실패는 이 감사 범위에 포함되지 않습니다.
 

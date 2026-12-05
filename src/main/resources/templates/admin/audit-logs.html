@@ -1,21 +1,23 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{admin/layout :: layout(~{::title}, ~{}, ~{::main}, 'audit-logs')}">
+      th:replace="~{admin/layout :: layout(~{::title}, ~{}, ~{::main}, ${screen.menu()})}">
 <head>
-    <title>관리자 감사 로그 | Javaboard</title>
+    <!--/* Shared by the four audit log screens (AuditLogScreen): admin changes, member account actions, board
+           writing and security events. The outcome column is shown only where rows have one. */-->
+    <title th:text="${screen.title()} + ' | Javaboard'">관리자 감사 로그 | Javaboard</title>
 </head>
 <body>
 <main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
     <div class="mx-auto max-w-6xl">
         <header class="mb-6">
-            <h1 class="text-2xl font-bold tracking-tight text-slate-900">관리자 감사 로그</h1>
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900" th:text="${screen.title()}">관리자 감사 로그</h1>
             <p id="log-time-zone" class="mt-1 text-sm text-slate-500"
-               th:text="|관리자 작업과 인증·인가 실패 이력을 최신순으로 보여줍니다. 시간은 서비스 시간대(${serviceTimeZone}) 기준입니다.|">관리자 작업과 인증·인가 실패 이력을 최신순으로 보여줍니다. 시간은 서비스 시간대 기준입니다.</p>
+               th:text="|${screen.description()}을 최신순으로 보여줍니다. 시간은 서비스 시간대(${serviceTimeZone}) 기준입니다.|">기록을 최신순으로 보여줍니다. 시간은 서비스 시간대 기준입니다.</p>
         </header>
 
         <section class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="log-title">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-                <h2 id="log-title" class="text-base font-semibold text-slate-900">접근 이력</h2>
+                <h2 id="log-title" class="text-base font-semibold text-slate-900">기록</h2>
                 <p id="log-summary" class="text-sm text-slate-500"
                    th:text="|전체 ${logs.totalElements}건 · ${nav.current} / ${nav.total} 페이지|">전체 0건 · 1 / 1 페이지</p>
             </div>
@@ -27,7 +29,7 @@
                         <th scope="col" class="px-4 py-3">사용자명</th>
                         <th scope="col" class="px-4 py-3">작업 구분</th>
                         <th scope="col" class="px-4 py-3">IP 주소</th>
-                        <th scope="col" class="px-4 py-3">성공 여부</th>
+                        <th th:if="${screen.outcomes()}" scope="col" class="px-4 py-3">성공 여부</th>
                         <th scope="col" class="px-4 py-3">실행 일시</th>
                     </tr>
                     </thead>
@@ -37,14 +39,14 @@
                         <td class="px-4 py-3">
                             <span th:if="${log.username != null}" class="font-medium text-slate-900" th:text="${log.username}">admin</span>
                             <span th:unless="${log.username != null}" class="no-username text-slate-400"
-                                  th:title="${log.success} ? '완전 삭제된 회원이라 계정 정보가 없습니다' : '실패 이력에는 계정을 기록하지 않습니다'">—</span>
+                                  th:title="${log.success == false} ? '실패 이력에는 계정을 기록하지 않습니다' : '완전 삭제된 회원이라 계정 정보가 없습니다'">—</span>
                         </td>
                         <td class="px-4 py-3">
                             <span th:replace="~{admin/badges :: action(${log.action})}"></span>
-                            <div class="mt-1 font-mono text-xs text-slate-400" th:text="${log.path}">/api/admin/settings</div>
+                            <div th:if="${log.target != null}" class="mt-1 font-mono text-xs text-slate-400" th:text="${log.target}">/api/admin/settings</div>
                         </td>
                         <td class="px-4 py-3 font-mono text-xs text-slate-700" th:text="${log.ipAddress ?: '—'}">127.0.0.1</td>
-                        <td class="px-4 py-3">
+                        <td th:if="${screen.outcomes()}" class="px-4 py-3">
                             <th:block th:replace="~{admin/badges :: status(${log.success})}"></th:block>
                             <div th:if="${log.failureReason != null}" class="mt-1 font-mono text-xs text-red-700"
                                  th:text="${log.failureReason}">BAD_CREDENTIALS</div>
@@ -52,14 +54,14 @@
                         <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700" th:text="${log.createdAt}">2026-12-03 12:00:00</td>
                     </tr>
                     <tr th:if="${logs.content.isEmpty()}">
-                        <td colspan="6" class="px-4 py-10 text-center text-slate-500">표시할 감사 로그가 없습니다.</td>
+                        <td th:colspan="${screen.outcomes()} ? 6 : 5" class="px-4 py-10 text-center text-slate-500">표시할 감사 로그가 없습니다.</td>
                     </tr>
                     </tbody>
                 </table>
             </div>
 
             <div class="border-t border-slate-200 px-5 py-3">
-                <nav th:replace="~{admin/pagination :: pagination(${nav}, '/admin/audit-logs')}"></nav>
+                <nav th:replace="~{admin/pagination :: pagination(${nav}, '/admin/' + ${screen.menu()})}"></nav>
             </div>
         </section>
     </div>

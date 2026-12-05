@@ -60,10 +60,10 @@
 
 ## 포인트, 감사 로그, 방문 통계, 설정
 - 포인트 변동은 `point_histories`에 적립/사용/만료/조정/취소 이력과 잔액(`balance_after`)을 남김
-- 관리자 행위 이력은 `admin_access_logs`, 일별 순방문자(UV)는 `visit_logs` 및 `daily_visit_stats`로 집계
-- 폼 로그인 성공은 회원 `LOGIN_SUCCESS`(`/login`)·관리자 `ADMIN_LOGIN_SUCCESS`(`/admin/login`), SNS 로그인 성공은 `SOCIAL_LOGIN_SUCCESS`(상세 `provider=<SNS>`)로 감사 기록(누가·언제·어느 IP·User-Agent). 관리자·회원 모두 기록하며 회원은 `admin_user_id`가 비어 있음. 업무 변경이 없으므로 별도 트랜잭션(`REQUIRES_NEW`)이고, 기록 실패가 로그인을 막지 않음. 비밀번호·요청 내용은 남기지 않음. 요청마다 인증하는 HTTP Basic(API)은 기록하지 않음. 대시보드의 "최근 24시간 성공 작업"에 로그인 성공도 포함
+- 감사 로그는 목적이 달라 테이블을 나눔: 관리자 작업 `admin_audit_logs`, 회원 본인 계정 작업(가입·정보 수정·탈퇴·아이디 변경·SNS 연결) `member_audit_logs`, 게시판 글·댓글 작업 `board_audit_logs`, 로그인 성공과 인증·인가 실패 `security_audit_logs`. 작업 상수마다 어느 테이블인지 정해져 있고(`AuditAction.kind()`) 관리자 화면·메뉴 권한도 테이블별로 따로. 일별 순방문자(UV)는 `visit_logs` 및 `daily_visit_stats`로 집계
+- 폼 로그인 성공은 회원 `LOGIN_SUCCESS`(`/login`)·관리자 `ADMIN_LOGIN_SUCCESS`(`/admin/login`), SNS 로그인 성공은 `SOCIAL_LOGIN_SUCCESS`(상세 `provider=<SNS>`)로 감사 기록(누가·언제·어느 IP·User-Agent). 관리자·회원 모두 `security_audit_logs`에 기록. 업무 변경이 없으므로 별도 트랜잭션(`REQUIRES_NEW`)이고, 기록 실패가 로그인을 막지 않음. 비밀번호·요청 내용은 남기지 않음. 요청마다 인증하는 HTTP Basic(API)은 기록하지 않음. 대시보드의 "최근 24시간 로그인"·"최근 24시간 실패"는 보안 로그 건수(보안 로그 메뉴 권한이 있을 때 표시)
 - 보안 실패(`LOGIN_FAILURE`, `ACCESS_DENIED`) 감사 기록은 IP별로 1분에 30건까지만 저장하고, 넘는 것은 애플리케이션 로그에 한 번 경고만 남김(익명 요청으로 감사 테이블을 채우는 공격 방지, `javaboard.security.audit.max-failures-per-ip-per-minute`)
-- 감사 로그 전체 건수(페이지 번호, 대시보드 "전체 감사 로그")는 30초 동안 재사용하므로 최대 30초 늦게 반영될 수 있음. 목록의 행 자체는 항상 최신(`javaboard.admin.audit-total-cache-ttl`)
+- 감사 로그 테이블별 전체 건수(페이지 번호, 대시보드 "관리자 감사 로그")는 30초 동안 재사용하므로 최대 30초 늦게 반영될 수 있음. 목록의 행 자체는 항상 최신(`javaboard.admin.audit-total-cache-ttl`)
 - 목록 건수 설정(`admin.page_size`)은 60초 동안 메모리에 두고, 설정 화면에서 저장하면 즉시 반영(다른 서버 인스턴스는 최대 60초 뒤, `javaboard.admin.page-size-cache-ttl`)
 - 화면·API에 보이는 시각(`yyyy-MM-dd HH:mm:ss`)은 서버 시간대가 아니라 서비스 시간대(`site.time_zone`, 기본 `Asia/Seoul`) 기준. 저장 시 올바른 시간대 ID(`Asia/Seoul`, `UTC`, `+09:00` 등)만 허용하고, 60초 캐시이지만 설정 화면에서 저장하면 즉시 반영(`javaboard.site.time-zone-cache-ttl`)
 - DB에 저장하는 시각은 화면용 서비스 시간대와 별개인 저장 시간대(환경변수 `JAVABOARD_STORAGE_TIME_ZONE`, 기본 `Asia/Seoul`) 기준. 서버 시간대가 바뀌어도 저장·조회 시각이 어긋나지 않음. 잘못된 시간대 ID면 기동 실패

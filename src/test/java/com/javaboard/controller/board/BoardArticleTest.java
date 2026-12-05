@@ -66,7 +66,7 @@ class BoardArticleTest extends BoardWebTest {
                 .doesNotContain("<script>alert(1)").doesNotContain("class=\"edit-link");
         var audit = lastAudit("ARTICLE_CREATE");
         assertThat(audit).containsEntry("target_id", String.valueOf(id)).containsEntry("target_type", "ARTICLE")
-                .containsEntry("admin_user_id", null);
+                .containsEntry("board_id", free.getId());
         assertThat(audit.get("detail").toString()).contains("username=art-writer", "board=art_free");
 
         var other = member("art-other");

@@ -1,0 +1,15 @@
+package com.javaboard.dto.audit;
+
+/**
+ * One row of an audit log screen (any of the audit tables).
+ *
+ * @param username      acting account, or {@code null} for refused requests (which never record an account) and
+ *                      purged members
+ * @param target        what the action went to, shown under it (an endpoint, a post or comment), or {@code null}
+ * @param success       outcome for sign-ins and refused requests, {@code null} where every row is a done change
+ * @param failureReason reason code for a refused attempt (e.g. BAD_CREDENTIALS), otherwise {@code null}
+ * @param createdAt     creation time formatted as {@code yyyy-MM-dd HH:mm:ss} in the service time zone
+ */
+public record AuditLogView(Long id, String username, String action, String target, String ipAddress, Boolean success,
+                           String failureReason, String createdAt) {
+}

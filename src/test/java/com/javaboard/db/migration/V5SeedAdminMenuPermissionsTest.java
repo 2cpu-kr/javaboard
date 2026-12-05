@@ -34,7 +34,7 @@ class V5SeedAdminMenuPermissionsTest {
 
         Flyway.configure().dataSource(dataSource).locations("classpath:db/migration")
                 .javaMigrations(new V5__Seed_admin_menu_permissions(new StorageTimeZone(STORAGE_ZONE.getId())))
-                .load().migrate();
+                .target("5").load().migrate();
 
         var rules = jdbc.queryForList("SELECT resource_key || ':' || action FROM acl_policies WHERE resource_type = "
                 + "'ADMIN_MENU' AND subject_type = 'ADMIN' AND subject_key = ? AND effect = 'ALLOW'", String.class,

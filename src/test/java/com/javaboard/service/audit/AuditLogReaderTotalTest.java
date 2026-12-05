@@ -1,6 +1,6 @@
 package com.javaboard.service.audit;
 
-import com.javaboard.repository.audit.AdminAccessLogRepository;
+import com.javaboard.repository.audit.AdminAuditLogRepository;
 import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.service.settings.DisplayTime;
 import org.junit.jupiter.api.Test;
@@ -16,12 +16,13 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-class AuditLogQueryServiceTotalTest {
+/** Every audit table's reader reuses its total for a while instead of counting the table on each page. */
+class AuditLogReaderTotalTest {
 
-    private final AdminAccessLogRepository repository = mock(AdminAccessLogRepository.class);
+    private final AdminAuditLogRepository repository = mock(AdminAuditLogRepository.class);
     private final AdminListSettings listSettings = mock(AdminListSettings.class);
-    private final AuditLogQueryService service = new AuditLogQueryService(repository, listSettings,
-            mock(DisplayTime.class), Duration.ofSeconds(30));
+    private final AdminAuditLogReader service = new AdminAuditLogReader(repository,
+            new AuditLogPaging(listSettings, mock(DisplayTime.class), Duration.ofSeconds(30)));
 
     @Test
     void pagesReuseTheTotalInsteadOfCountingTheTableEachTime() {

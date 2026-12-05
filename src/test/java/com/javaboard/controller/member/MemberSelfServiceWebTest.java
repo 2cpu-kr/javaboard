@@ -131,9 +131,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
                 Integer.class, user.getId())).isZero();
 
         var audit = lastAudit("MEMBER_REGISTER");
-        assertThat(audit).containsEntry("USER_ID", user.getId()).containsEntry("TARGET_ID", String.valueOf(user.getId()))
-                .containsEntry("TARGET_TYPE", "MEMBER").containsEntry("SUCCESS", true).containsEntry("PATH", "/register");
-        assertThat(audit.get("ADMIN_USER_ID")).isNull();
+        assertThat(audit).containsEntry("USER_ID", user.getId()).containsEntry("IP_ADDRESS", "127.0.0.1");
         assertThat(String.valueOf(audit.get("DETAIL"))).isEqualTo("username=self-signup").doesNotContain(PASSWORD);
     }
 
@@ -267,7 +265,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
                 user.getId());
         assertThat(profile).containsEntry("NICKNAME", "self-profile-new").containsEntry("EMAIL", "self-profile-new@example.com");
         assertThat(profile.get("NICKNAME_CHANGED_AT")).isNotNull();
-        assertThat(lastAudit("MEMBER_UPDATE")).containsEntry("USER_ID", user.getId()).containsEntry("PATH", "/my/profile");
+        assertThat(lastAudit("MEMBER_UPDATE")).containsEntry("USER_ID", user.getId()).containsEntry("IP_ADDRESS", "127.0.0.1");
     }
 
     @Test
@@ -316,7 +314,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         var withdrawn = userRepository.findById(user.getId()).orElseThrow();
         assertThat(withdrawn.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
         assertThat(withdrawn.getWithdrawnAt()).isNotNull();
-        assertThat(lastAudit("MEMBER_WITHDRAW")).containsEntry("USER_ID", user.getId()).containsEntry("PATH", "/my/withdraw");
+        assertThat(lastAudit("MEMBER_WITHDRAW")).containsEntry("USER_ID", user.getId()).containsEntry("IP_ADDRESS", "127.0.0.1");
         // This session's row is gone; the other session ends on its next request.
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM SPRING_SESSION WHERE PRINCIPAL_NAME = 'self-withdraw'",
                 Integer.class)).isEqualTo(sessionsBefore - 1);

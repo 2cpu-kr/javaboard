@@ -35,7 +35,7 @@ class LastLoginSuccessHandlerTest {
         handler.onAuthenticationSuccess(request, response, authentication);
 
         verify(lastLoginService).record(7L, "198.51.100.23");
-        verify(auditService).recordLoginSuccess(AuditAction.LOGIN_SUCCESS, 7L, 3L, "198.51.100.23", "Mozilla/5.0 test", null);
+        verify(auditService).recordLoginSuccess(AuditAction.LOGIN_SUCCESS, 7L, "198.51.100.23", "Mozilla/5.0 test", null);
         verify(delegate).onAuthenticationSuccess(request, response, authentication);
     }
 
@@ -55,7 +55,7 @@ class LastLoginSuccessHandlerTest {
     @Test
     void aFailedAuditDoesNotBlockTheSignIn() throws Exception {
         doThrow(new IllegalStateException("database unavailable")).when(auditService)
-                .recordLoginSuccess(any(), anyLong(), any(), any(), any(), any());
+                .recordLoginSuccess(any(), anyLong(), any(), any(), any());
         var request = request();
         var response = new MockHttpServletResponse();
         var authentication = authentication();

@@ -93,7 +93,7 @@ class BoardCommentTest extends BoardWebTest {
         long first = comment(writer, shown, article, "<b>첫</b> 댓글\n둘째 줄");
         var audit = lastAudit("COMMENT_CREATE");
         assertThat(audit).containsEntry("target_type", "COMMENT").containsEntry("target_id", String.valueOf(first))
-                .containsEntry("admin_user_id", null);
+                .containsEntry("board_id", shown.getId());
         assertThat(audit.get("detail").toString()).contains("username=cmt-writer", "board=cmt_shown", "article=" + article)
                 .doesNotContain("첫");
         long reply = replyTo(other, shown, article, first, "답글 하나");

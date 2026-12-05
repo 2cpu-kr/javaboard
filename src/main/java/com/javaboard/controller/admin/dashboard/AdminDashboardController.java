@@ -4,7 +4,8 @@ import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.controller.admin.AdminPage;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.security.menu.AdminMenuAccess;
-import com.javaboard.service.audit.AuditLogQueryService;
+import com.javaboard.service.audit.AdminAuditLogReader;
+import com.javaboard.service.audit.SecurityAuditLogReader;
 import com.javaboard.service.settings.SiteSettingService;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -16,7 +17,8 @@ import java.time.Instant;
 
 /**
  * Admin landing page shown after login, open to every administrator: the settings card for those who may open the
- * settings menu, and the audit cards and most recent audit logs for those who may open the audit log menu.
+ * settings menu, the admin audit card and most recent admin audit logs for those who may open that menu, and the
+ * last day's sign-ins and refused requests for those who may open the security log.
  */
 @AdminMenu(value = "dashboard", label = "대시보드", everyAdmin = true)
 @AdminPage
@@ -27,13 +29,15 @@ public class AdminDashboardController {
     static final Duration RECENT_WINDOW = Duration.ofHours(24);
 
     private final SiteSettingService settingService;
-    private final AuditLogQueryService auditLogs;
+    private final AdminAuditLogReader auditLogs;
+    private final SecurityAuditLogReader securityLogs;
     private final AdminMenuAccess menuAccess;
 
-    public AdminDashboardController(SiteSettingService settingService, AuditLogQueryService auditLogs,
-                                    AdminMenuAccess menuAccess) {
+    public AdminDashboardController(SiteSettingService settingService, AdminAuditLogReader auditLogs,
+                                    SecurityAuditLogReader securityLogs, AdminMenuAccess menuAccess) {
         this.settingService = settingService;
         this.auditLogs = auditLogs;
+        this.securityLogs = securityLogs;
         this.menuAccess = menuAccess;
     }
 
@@ -41,17 +45,21 @@ public class AdminDashboardController {
     public String dashboard(Model model) {
         boolean settings = menuAccess.canRead("settings");
         boolean audit = menuAccess.canRead("audit-logs");
+        boolean security = menuAccess.canRead("security-logs");
         model.addAttribute("showSettings", settings);
         model.addAttribute("showAudit", audit);
+        model.addAttribute("showSecurity", security);
         if (settings) {
             model.addAttribute("settingCount", settingService.count());
         }
         if (audit) {
-            var since = Instant.now().minus(RECENT_WINDOW);
             model.addAttribute("auditCount", auditLogs.countAll());
-            model.addAttribute("recentSuccessCount", auditLogs.countSince(since, true));
-            model.addAttribute("recentFailureCount", auditLogs.countSince(since, false));
             model.addAttribute("recentLogs", auditLogs.findRecent(RECENT_LOG_COUNT));
+        }
+        if (security) {
+            var since = Instant.now().minus(RECENT_WINDOW);
+            model.addAttribute("recentSuccessCount", securityLogs.countSince(since, true));
+            model.addAttribute("recentFailureCount", securityLogs.countSince(since, false));
         }
         return "admin/dashboard";
     }
