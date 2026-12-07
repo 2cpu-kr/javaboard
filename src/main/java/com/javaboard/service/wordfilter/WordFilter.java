@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -66,12 +65,10 @@ public class WordFilter implements SiteSettingDefinitions {
         return WordMatcher.of(words(WordFilterList.CONTENT), words(WordFilterList.ALLOWED)).find(text);
     }
 
-    /** The banned word (nickname or content list) in a nickname. */
+    /** The banned word (nickname list only; the content list is not for nicknames) in a nickname. */
     @Transactional(readOnly = true)
     public Optional<String> findInNickname(String nickname) {
-        var banned = new ArrayList<>(words(WordFilterList.NICKNAME));
-        banned.addAll(words(WordFilterList.CONTENT));
-        return WordMatcher.of(banned, words(WordFilterList.ALLOWED)).find(nickname);
+        return WordMatcher.of(words(WordFilterList.NICKNAME), words(WordFilterList.ALLOWED)).find(nickname);
     }
 
     /** Refuses (400 on field {@code nickname}) a nickname with a banned word. */

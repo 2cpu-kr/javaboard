@@ -24,8 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Banned words: administrators keep the lists; posts, comments and messages with a content-list word are sent back
- * with the word named and the text kept; nicknames are also checked against their own list (e.g. "관리자", which posts
- * may use); allowed words are exceptions.
+ * with the word named and the text kept; nicknames are checked against their own list only (e.g. "관리자", which posts
+ * may use; content words are fine in nicknames); allowed words are exceptions.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class WordFilterWebTest extends BoardWebTest {
@@ -154,9 +154,9 @@ class WordFilterWebTest extends BoardWebTest {
     }
 
     @Test
-    void nicknamesAreCheckedAgainstTheirOwnListAndTheContentList() throws Exception {
+    void nicknamesAreCheckedAgainstTheirOwnListOnly() throws Exception {
         lists("병신", "badminton");
-        for (var nickname : List.of("관리자1", "진짜 운영자", "ADMIN_kim", "병신이")) {
+        for (var nickname : List.of("관리자1", "진짜 운영자", "ADMIN_kim")) {
             var fields = new LinkedHashMap<String, Object>();
             fields.put("username", "wf-new");
             fields.put("password", PASSWORD);
@@ -170,6 +170,17 @@ class WordFilterWebTest extends BoardWebTest {
             assertThat(refused.body()).as(nickname).contains("닉네임에 쓸 수 없는 단어가 들어 있습니다:", "id=\"nickname-error\"");
         }
         assertThat(userRepository.findByUsername("wf-new")).isEmpty();
+
+        // A word of the posts, comments and messages list is not checked in nicknames.
+        var contentWord = new LinkedHashMap<String, Object>();
+        contentWord.put("username", "wf-content-nick");
+        contentWord.put("password", PASSWORD);
+        contentWord.put("passwordConfirm", PASSWORD);
+        contentWord.put("nickname", "병신이");
+        contentWord.put("email", "wf-content-nick@example.com");
+        contentWord.put("agreeTerms", "true");
+        contentWord.put("agreeCollection", "true");
+        assertThat(location(submitForm(browser(), "/register", "/register", contentWord))).isEqualTo("/login?registered");
 
         var writer = member("wf-writer");
         assertThat(submitForm(writer, "/my/profile", "/my/profile", profile("운영진 김씨", "금지어작성자@example.com")).body())
