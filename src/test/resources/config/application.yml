@@ -57,9 +57,10 @@ javaboard:
   # The copy and move comment is switched and read at once.
   board:
     settings-cache-ttl: 0s
-  # The nickname change wait is set and read at once.
+  # The nickname change wait and the sign-up limits are set and read at once; tests sign up many members from one address.
   member:
     settings-cache-ttl: 0s
+    default-signup-limits: false
   # Level icon tests keep their files in a throwaway folder.
   member-level:
     icon-dir: ${java.io.tmpdir}/javaboard-test-level-icons-${random.uuid}

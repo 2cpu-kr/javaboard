@@ -28,6 +28,8 @@ public class AccountService {
     public static final String USERNAME_TAKEN = "이미 사용 중인 아이디입니다.";
     public static final String EMAIL_TAKEN = "이미 사용 중인 이메일입니다.";
     public static final String NICKNAME_TAKEN = "이미 사용 중인 닉네임입니다.";
+    /** A member's own sign-up never says whether the username or the email is the one taken. */
+    public static final String SIGNUP_TAKEN = "이미 등록된 회원 정보(아이디 또는 이메일)가 포함되어 있거나, 입력 정보가 유효하지 않습니다.";
     public static final String USERNAME_FIXED = "아이디는 SNS로 가입할 때 정해진 것을 한 번만 바꿀 수 있습니다.";
 
     private static final String USERNAME_CHARACTERS = "abcdefghijklmnopqrstuvwxyz0123456789";
@@ -68,6 +70,20 @@ public class AccountService {
         requireNicknameFree(nickname, nicknameTaken);
         var user = userRepository.save(new User(username, passwordEncoder.encode(rawPassword)));
         return new NewAccount(user, addProfile(user, nickname, email));
+    }
+
+    /**
+     * A member's own sign-up: refuses (409, above the form) when the username or the email is taken, without saying
+     * which, so the page cannot be used to learn whether an account exists. Both are always looked up and the password
+     * is hashed before refusing, so a refusal takes about as long as a sign-up.
+     */
+    public void requireNewSignup(String username, String email, String rawPassword) {
+        boolean usernameTaken = userRepository.existsByUsername(username);
+        boolean emailTaken = profileRepository.existsByEmail(email);
+        if (usernameTaken || emailTaken) {
+            passwordEncoder.encode(rawPassword);
+            throw new BusinessException(HttpStatus.CONFLICT, SIGNUP_TAKEN);
+        }
     }
 
     /**

@@ -4,6 +4,8 @@ import com.javaboard.controller.FormErrors;
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.member.RegisterForm;
 import com.javaboard.exception.BusinessException;
+import com.javaboard.security.SignupLimit;
+import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.MemberSelfService;
 import jakarta.validation.Valid;
 import org.springframework.ui.Model;
@@ -17,9 +19,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 public class RegisterPageController {
 
     private final MemberSelfService memberSelfService;
+    private final SignupLimit signupLimit;
 
-    public RegisterPageController(MemberSelfService memberSelfService) {
+    public RegisterPageController(MemberSelfService memberSelfService, SignupLimit signupLimit) {
         this.memberSelfService = memberSelfService;
+        this.signupLimit = signupLimit;
     }
 
     @GetMapping("/register")
@@ -30,10 +34,12 @@ public class RegisterPageController {
 
     @PostMapping("/register")
     public String register(@Valid @ModelAttribute("form") RegisterForm form, BindingResult result) {
-        if (result.hasErrors()) {
-            return "register";
-        }
         try {
+            // Every submission counts, invalid ones too (SignupLimit).
+            signupLimit.count(AuditRecorder.currentOrigin().ipAddress());
+            if (result.hasErrors()) {
+                return "register";
+            }
             memberSelfService.register(form);
         } catch (BusinessException e) {
             FormErrors.reject(result, e);

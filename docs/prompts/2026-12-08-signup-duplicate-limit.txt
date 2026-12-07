@@ -1,0 +1,61 @@
+아이디, 이메일 중복 확인 대응, 아이디 이메일 중복확인 해주면 해당 아이디 이메일의 존재를 알리는 것이기도 해서 조심스러움
+아이디로 회원가입시 -> 폼 전송할때, 아이디/이메일에 중복이 있습니다. 하고 모호하게 메시지를 출력(예, 이미 등록된 회원 정보(아이디 또는 이메일)가 포함되어 있거나, 입력 정보가 유효하지 않습니다), 회원가입 form 제출을 1분당 몇회로 제한 (관리자가 환경설정에서 제한 시간과 횟수를 지정할 수 있게 함)
+회원정보 수정시 이메일 체크 -> 중복이 있으면 해당 이메일을 가지고 있는 사람에게 중복된 이메일 가입 시도가 있다고 알림을 보냄. 수정하려는 사람에게는 중복된 가입정보가 있습니다 알려주고, 가입시와 같은 기준으로 form 제출을 제한.
+
+내가 생각한 것들인데 어때?
+
+(검토 답변: 지금은 따로 묻는 중복 확인 기능은 없고 가입 폼 제출 때 칸별로 "이미 사용 중인 아이디/이메일" 표시. 모호한 메시지는 이메일에는 효과가 있지만, 공격자가 새 이메일을 붙여 보내면 아이디 존재는 알 수 있으므로 실제 방어는 제출 횟수 제한과 Turnstile. 추천안 1) 가입 때 아이디·이메일 중복을 하나의 모호한 메시지로, 응답 시간도 맞춤 2) IP별 가입 제출 횟수 제한(관리자 설정, '기간 개수') 3) 정보 수정 때 이메일 중복이면 주인에게 알림(이메일마다 하루 한 번, 시도한 사람 밝히지 않음)과 회원별 제한. 4) 확인 메일 방식으로 이메일을 완전히 숨기는 방법도 있음)
+
+2까지만. 3도 복잡하네.
+
+사용자 결정:
+- 회원가입 때 아이디·이메일 중복은 어느 쪽인지 밝히지 않는 모호한 메시지로 표시
+- 회원가입 제출 횟수를 관리자가 환경설정에서 정한 기간·횟수로 제한
+- 회원정보 수정 때 이메일 중복 알림·제한(3)과 확인 메일 방식(4)은 하지 않음
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 모호한 메시지는 회원 본인 가입(`/register`)에만 적용. 관리자의 회원 등록과 회원정보 수정은 지금처럼 칸별 안내
+- 닉네임은 글에 공개되므로 지금처럼 닉네임 칸에 "이미 사용 중인 닉네임입니다." 표시
+- 응답 시간으로 구별되지 않게, 중복이어도 아이디·이메일을 모두 조회하고 비밀번호 암호화를 거친 뒤 거부
+- 제출 제한은 IP마다, 입력이 틀린 제출과 거부된 제출도 셈(중복을 알아보는 것도 제출이므로). 설정 형식은 작성 제한과 같은 '기간 개수'(예: 1분 3), 기본 `1분 3`·`1시간 10`, 비우면 제한 없음
+- 스키마 변경 없음(서버 메모리에서 셈, 로그인 제한과 같은 방식)
+
+## 변경 내용
+- `AccountService.requireNewSignup`·`SIGNUP_TAKEN`("이미 등록된 회원 정보(아이디 또는 이메일)가 포함되어 있거나, 입력 정보가 유효하지 않습니다."), `MemberSelfService.register`에서 먼저 확인
+- `security/SignupLimit`: 사이트 설정 `member.signup_limits`(그룹 "회원"), IP별 제출 수, 넘으면 429 "회원가입 요청이 너무 많습니다. 잠시 후 다시 시도하세요."(폼 위에 표시, 입력값 유지)
+- `RegisterPageController`: 모든 제출을 먼저 셈
+- 테스트 설정 `javaboard.member.default-signup-limits: false`(테스트는 한 IP에서 많이 가입하므로 기본 제한 없이 시작)
+- 문서: FEATURES(Sign-up duplicates and limit), DOMAIN_RULES(회원가입)
+
+## 재사용한 공통 코드
+- `RateRule`('기간 개수' 검사·저장), `WindowedCounter`(로그인 제한의 메모리 카운터, 추적 IP 수 상한), `CachedSetting`·`SiteSettingDefinitions`·`SiteSettingChangedEvent`
+- `FormErrors.reject`(폼 위 오류), `AuditRecorder.currentOrigin`(요청 IP)
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- 새 파일
+  - src/main/java/com/javaboard/security/SignupLimit.java
+- 수정
+  - src/main/java/com/javaboard/service/member/AccountService.java, MemberSelfService.java
+  - src/main/java/com/javaboard/controller/member/RegisterPageController.java
+  - src/test/resources/config/application.yml
+  - src/test/java/com/javaboard/controller/member/MemberSelfServiceWebTest.java(모호한 메시지, 제출 제한 테스트 추가)
+  - src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java(새 설정 키)
+  - docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 테스트
+- MemberSelfServiceWebTest 14 PASS(아이디·이메일 중복이 같은 모호한 메시지·칸 오류 없음, 탈퇴 회원 아이디·이메일, 제출 제한: 틀린 제출도 세고 세 번째는 거부·입력 유지, 제한을 끄면 가입)
+- SiteSettingAdminControllerTest 23 PASS(1차 실행에서 새 설정 키 목록 1 실패 → 키 추가 후 PASS), MemberManagementTest 25·AdminUserManagementTest 17 PASS(관리자 등록은 칸별 안내 유지), TurnstileTest 4 PASS
+- 가입을 쓰는 다른 테스트: SeparateLoginPagesTest 4·PolicyDocumentWebTest 4·PolicyConsentWebTest 3·IpBlockTest 4·HomePageWebTest 10·WordFilterWebTest 4·SocialLoginWebTest 15·TemplateContentSecurityPolicyTest 3 PASS
+- 브라우저: MemberScreensBrowserTest 2 PASS, HomeScreensBrowserTest 2·SocialScreensBrowserTest 3·AdminScreensBrowserTest 20 PASS
+- 전체 `./gradlew test`는 실행하지 않음(가입 화면·회원 서비스 범위의 변경)
+
+## 남은 일·확인하지 못한 것
+- 아이디는 완전히 숨길 수 없음(처음 보는 이메일을 붙여 보내면 아이디 존재를 알 수 있음). 제출 제한과 Turnstile "회원가입"이 방어
+- 회원정보 수정의 이메일 중복은 지금처럼 "이미 사용 중인 이메일입니다." 표시(알림·제한은 하지 않기로 함). SNS 가입 화면(`/register/social`)의 이메일 중복 안내도 그대로
+- 제출 수는 서버 메모리에서 세므로 서버를 다시 시작하면 0부터, 서버를 여러 대 띄우면 서버마다 따로 셈. 같은 IP를 쓰는 회사·학교에서는 제한에 함께 걸릴 수 있음
+- 개발 서버 화면에서 직접 눌러 보지는 않음

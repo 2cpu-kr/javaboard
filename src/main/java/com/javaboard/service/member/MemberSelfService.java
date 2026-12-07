@@ -53,10 +53,12 @@ public class MemberSelfService {
 
     /**
      * Creates an ACTIVE member. Usernames, emails and nicknames of withdrawn accounts stay taken, so a withdrawn
-     * member cannot sign up again with them (409 with the field that is taken).
+     * member cannot sign up again with them: a taken username or email is refused without saying which
+     * ({@link AccountService#requireNewSignup}), a taken nickname (shown on posts anyway) next to its field.
      */
     @Transactional
     public User register(RegisterForm form) {
+        accountService.requireNewSignup(form.getUsername(), form.getEmail(), form.getPassword());
         var account = rules.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail());
         var user = account.user();
         consents.recordSignup(user, form);

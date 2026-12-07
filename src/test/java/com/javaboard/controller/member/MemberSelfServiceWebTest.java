@@ -8,6 +8,8 @@ import com.javaboard.domain.security.AdminUser;
 import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.security.SignupLimit;
+import com.javaboard.service.member.AccountService;
 import com.javaboard.service.member.MemberSelfService;
 import com.javaboard.service.member.NicknameChangeLimit;
 import com.javaboard.service.member.SignupGroups;
@@ -211,11 +213,14 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         var sameUsername = signUp("self-taken");
         sameUsername.put("email", "other-address@example.com");
         sameUsername.put("nickname", "other-nick");
-        assertThat(register(browser(), sameUsername).body()).contains("이미 사용 중인 아이디입니다.", "id=\"username-error\"");
+        // A taken username or email is refused without saying which (the field errors would tell an account exists).
+        assertThat(register(browser(), sameUsername).body()).contains(AccountService.SIGNUP_TAKEN)
+                .doesNotContain("이미 사용 중인 아이디입니다.", "id=\"username-error\"");
 
         var sameEmail = signUp("self-other");
         sameEmail.put("email", "SELF-TAKEN@example.com ");
-        assertThat(register(browser(), sameEmail).body()).contains("이미 사용 중인 이메일입니다.", "id=\"email-error\"");
+        assertThat(register(browser(), sameEmail).body()).contains(AccountService.SIGNUP_TAKEN)
+                .doesNotContain("이미 사용 중인 이메일입니다.", "id=\"email-error\"");
 
         assertThat(userRepository.findByUsername("self-mismatch")).isEmpty();
         assertThat(userRepository.findByUsername("self-other")).isEmpty();
@@ -309,6 +314,25 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
     }
 
     @Test
+    void signUpSubmissionsAreLimitedPerAddress() throws Exception {
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = '1분 2' WHERE setting_key = ?", SignupLimit.KEY);
+        try {
+            // Invalid submissions count too; the third within the minute is refused even when it is valid.
+            var invalid = signUp("self-limit-a");
+            invalid.put("email", "not-an-email");
+            assertThat(register(browser(), invalid).body()).contains("올바른 이메일 형식이 아닙니다.");
+            registered("self-limit-b");
+            var refused = register(browser(), signUp("self-limit-c"));
+            assertThat(refused.statusCode()).isEqualTo(200);
+            assertThat(refused.body()).contains(SignupLimit.TOO_MANY, "value=\"self-limit-c\"");
+            assertThat(userRepository.findByUsername("self-limit-c")).isEmpty();
+        } finally {
+            jdbcTemplate.update("UPDATE site_settings SET setting_value = '' WHERE setting_key = ?", SignupLimit.KEY);
+        }
+        registered("self-limit-c");
+    }
+
+    @Test
     void changingThePasswordKeepsThisSessionAndEndsTheOthers() throws Exception {
         registered("self-password");
         var editor = signedIn("self-password", PASSWORD);
@@ -363,10 +387,10 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
 
         assertThat(loginRedirect(browser(), "self-withdraw", PASSWORD)).isEqualTo("/login?error=true");
         var again = signUp("self-withdraw");
-        assertThat(register(browser(), again).body()).contains("이미 사용 중인 아이디입니다.");
+        assertThat(register(browser(), again).body()).contains(AccountService.SIGNUP_TAKEN);
         var sameEmail = signUp("self-withdraw-2");
         sameEmail.put("email", "self-withdraw@example.com");
-        assertThat(register(browser(), sameEmail).body()).contains("이미 사용 중인 이메일입니다.");
+        assertThat(register(browser(), sameEmail).body()).contains(AccountService.SIGNUP_TAKEN);
     }
 
     @Test
