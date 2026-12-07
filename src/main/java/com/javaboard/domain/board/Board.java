@@ -96,6 +96,10 @@ public class Board {
     @Column(nullable = false, length = 30)
     private String skin = BoardSettings.DEFAULT_SKIN;
 
+    /** The built-in look of its home page widget (V36), e.g. {@code basic} or {@code gallery}. */
+    @Column(name = "latest_skin", nullable = false, length = 30)
+    private String latestSkin = BoardSettings.DEFAULT_SKIN;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -147,10 +151,12 @@ public class Board {
         this.editorImageMaxKb = settings.editor().imageMaxKb();
         this.newMarkHours = settings.newMark().hours();
         this.skin = settings.skin();
+        this.latestSkin = settings.latestSkin();
     }
 
     public Long getId() { return id; }
     public String getSkin() { return skin; }
+    public String getLatestSkin() { return latestSkin; }
     public BoardGroup getGroup() { return group; }
     public String getCode() { return code; }
     public String getName() { return name; }

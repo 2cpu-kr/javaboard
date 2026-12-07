@@ -86,7 +86,10 @@ public record BoardRequest(
         Integer newMarkHours,
         @Pattern(regexp = "^[a-z][a-z0-9_]{1,29}$", message = "스킨을 다시 고르세요.")
         @Schema(description = "목록 스킨: basic(기본) 또는 gallery(갤러리). 없으면 basic.", example = "basic")
-        String skin
+        String skin,
+        @Pattern(regexp = "^[a-z][a-z0-9_]{1,29}$", message = "최신글 스킨을 다시 고르세요.")
+        @Schema(description = "홈 화면 최신글 스킨: basic(기본) 또는 gallery(갤러리). 없으면 basic.", example = "basic")
+        String latestSkin
 ) {
     public static final int MAX_FILE_MB = 100;
 
@@ -113,6 +116,7 @@ public record BoardRequest(
         editorImageMaxMb = editorImageMaxMb == null ? BoardEditor.TEXT.imageMaxKb() / 1024 : editorImageMaxMb;
         newMarkHours = newMarkHours == null ? NewMark.DEFAULT_HOURS : newMarkHours;
         skin = skin == null || skin.isBlank() ? BoardSettings.DEFAULT_SKIN : skin.strip();
+        latestSkin = latestSkin == null || latestSkin.isBlank() ? BoardSettings.DEFAULT_SKIN : latestSkin.strip();
     }
 
     public BoardSettings settings() {
@@ -120,6 +124,6 @@ public record BoardRequest(
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
                         attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
-                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin);
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin);
     }
 }

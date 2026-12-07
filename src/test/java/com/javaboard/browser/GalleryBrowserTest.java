@@ -20,6 +20,7 @@ import com.javaboard.repository.member.UserRepository;
 import com.javaboard.support.BrowserTest;
 import com.javaboard.support.BrowserTestSupport;
 import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Locator;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -72,12 +73,13 @@ class GalleryBrowserTest extends BrowserTestSupport {
                 entityManager.persist(new UserProfile(user, "갤러리" + screen));
             }
         });
-        var group = groupRepository.save(new BoardGroup("brg_group", "갤러리 그룹", 0, true));
+        // First in the menu so the home page widgets (first boards only) include these boards.
+        var group = groupRepository.save(new BoardGroup("brg_group", "갤러리 그룹", -100, true));
         for (var code : new String[]{"brg_mobile", "brg_desktop"}) {
             boardRepository.save(new Board(group, code, new BoardSettings("갤러리 " + code.substring(4), null, 15,
                     DeletedCommentDisplay.SHOW_TEXT, 0, true, BoardVoting.OFF, false, false,
                     new BoardAttachments(true, 2, 100, "", true, ImagePosition.TOP, 800, false), BoardEditor.TEXT,
-                    NewMark.DEFAULT, "gallery")));
+                    NewMark.DEFAULT, "gallery", "gallery")));
         }
         for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ}) {
             aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
@@ -136,5 +138,14 @@ class GalleryBrowserTest extends BrowserTestSupport {
                 .isLessThan(screen.equals("mobile") ? 180 : 320);
         screenshot(screen + "-gallery-list");
         expectNoSidewaysScroll(screen + "-gallery-list");
+
+        // The gallery latest-post skin on the home page.
+        page.navigate("/");
+        var widget = page.locator("article.board-widget").filter(new Locator.FilterOptions().setHasText("갤러리 " + screen));
+        assertThat(widget.locator(".latest-card")).hasCount(2);
+        assertThat(widget.locator(".latest-card").nth(1).locator(".gallery-placeholder")).isVisible();
+        page.waitForFunction("() => document.querySelector('.latest-gallery .gallery-image').naturalWidth > 0");
+        screenshot(screen + "-gallery-latest");
+        expectNoSidewaysScroll(screen + "-gallery-latest");
     }
 }

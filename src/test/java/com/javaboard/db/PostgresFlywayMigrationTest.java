@@ -227,10 +227,12 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
-    void v33GivesEveryBoardTheBasicSkin() {
-        assertThat(jdbcTemplate.queryForObject("select column_default from information_schema.columns "
-                + "where table_schema = current_schema() and table_name = 'boards' and column_name = 'skin'", String.class))
-                .as("V33").contains("'basic'");
+    void v33AndV36GiveEveryBoardTheBasicSkins() {
+        for (var column : new String[]{"skin", "latest_skin"}) {
+            assertThat(jdbcTemplate.queryForObject("select column_default from information_schema.columns "
+                    + "where table_schema = current_schema() and table_name = 'boards' and column_name = ?", String.class,
+                    column)).as(column).contains("'basic'");
+        }
     }
 
     @Test

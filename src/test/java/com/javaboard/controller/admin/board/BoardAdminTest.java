@@ -233,7 +233,7 @@ class BoardAdminTest extends WebIntegrationTest {
     }
 
     @Test
-    void theSkinIsChosenFromTheBuiltInOnes() throws Exception {
+    void theSkinsAreChosenFromTheBuiltInOnes() throws Exception {
         long group = createGroup("skin_group", "스킨");
         long id = createBoard(group, "skin_board");
         assertThat(jdbcTemplate.queryForObject("SELECT skin FROM boards WHERE id = ?", String.class, id))
@@ -253,6 +253,18 @@ class BoardAdminTest extends WebIntegrationTest {
         assertThat(jdbcTemplate.queryForObject("SELECT skin FROM boards WHERE id = ?", String.class, id)).isEqualTo("gallery");
         assertThat(get("/admin/boards")).contains("<option value=\"basic\">기본</option>",
                 "<option value=\"gallery\">갤러리</option>", "data-skin=\"gallery\"");
+
+        var latest = """
+                {"groupId":%d,"name":"스킨 게시판","pageRows":20,"deletedCommentDisplay":"SHOW_TEXT","sortOrder":0,
+                 "active":true,"skin":"gallery","latestSkin":"%s"}
+                """;
+        var latestSaved = call("PUT", BOARDS + "/" + id, latest.formatted(group, "gallery"));
+        assertThat(latestSaved.statusCode()).as(latestSaved.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(latestSaved.body()).read("$.latestSkin", String.class)).isEqualTo("gallery");
+        var refused = call("PUT", BOARDS + "/" + id, latest.formatted(group, "nope"));
+        assertThat(refused.statusCode()).isEqualTo(400);
+        assertThat(refused.body()).contains("최신글 스킨을 다시 고르세요.");
+        assertThat(get("/admin/boards")).contains("name=\"latestSkin\"", "data-latest-skin=\"gallery\"");
     }
 
     @Test

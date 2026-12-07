@@ -3,6 +3,7 @@ package com.javaboard.controller.board;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.board.BoardAttachments;
 import com.javaboard.domain.board.BoardEditor;
+import com.javaboard.domain.board.BoardGroup;
 import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.ContentFormat;
@@ -24,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Board skins: a gallery board lists posts as picture cards (the first image attachment, else the first editor image,
  * else a placeholder), notices stay rows above them, visitors who may list but not read get placeholders only, and a
- * board whose stored skin is unknown shows the basic list. Usernames start with "gal-".
+ * board whose stored skin is unknown shows the basic list; the gallery latest-post skin shows a board's newest posts
+ * as picture cards on the home page, chosen apart from the list skin. Usernames start with "gal-".
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GallerySkinTest extends BoardWebTest {
@@ -92,5 +94,47 @@ class GallerySkinTest extends BoardWebTest {
         write(member("gal-writer"), old, "옛 스킨 글", "내용");
         assertThat(page(browser(), "/boards/gal_old")).contains("<span>번호</span>", "옛 스킨 글")
                 .doesNotContain("gallery-list");
+    }
+
+    @Test
+    void theGalleryLatestSkinShowsPicturesOnTheHomePage() throws Exception {
+        // First in the menu so its widget is among the home page's first boards.
+        var group = groupRepository.save(new BoardGroup("gal_home_group", "갤러리 홈 그룹", -100, true));
+        grantDefaults("BOARD_GROUP", group.getId());
+        var home = boardRepository.save(new Board(group, "gal_home", new BoardSettings("홈 갤러리", null, 10,
+                DeletedCommentDisplay.SHOW_TEXT, 0, true, BoardVoting.OFF, false, false,
+                new BoardAttachments(true, 2, 100, "", true, ImagePosition.TOP, 800, false),
+                BoardEditor.TEXT, new NewMark(24), "basic", "gallery")));
+        allow("BOARD", home.getId(), AclPermission.LIST, AclSubjectType.LEVEL, "1");
+        allow("BOARD", home.getId(), AclPermission.READ, AclSubjectType.LEVEL, "2");
+        allow("BOARD", home.getId(), AclPermission.WRITE, AclSubjectType.LEVEL, "2");
+        var writer = member("gal-writer");
+        var write = "/boards/gal_home/write";
+        long withFile = postId(submitMultipart(writer, write, write, fields("홈 사진 글", "내용", false),
+                List.of(new Part("files", "사진.png", "image/png", png(40, 30)))));
+        long file = jdbcTemplate.queryForObject("SELECT id FROM article_attachments WHERE article_id = ?", Long.class, withFile);
+        for (int i = 1; i <= 4; i++) {
+            write(writer, home, "홈 글 " + i, "내용");
+        }
+
+        var widget = homeWidget(page(writer, "/"));
+        assertThat(widget).contains("latest-gallery", "홈 글 4", "홈 글 1").doesNotContain("홈 사진 글");
+        assertThat(widget.split("class=\"latest-card").length - 1).as("four posts").isEqualTo(4);
+        assertThat(page(writer, "/boards/gal_home")).as("the list keeps its own skin").contains("<span>번호</span>");
+
+        jdbcTemplate.update("DELETE FROM articles WHERE board_id = ? AND title LIKE '홈 글 %'", home.getId());
+        assertThat(homeWidget(page(writer, "/"))).contains("src=\"/boards/gal_home/" + withFile + "/files/" + file + "/image\"");
+        assertThat(homeWidget(page(browser(), "/"))).as("pictures need read permission").contains("gallery-placeholder", "홈 사진 글")
+                .doesNotContain("gallery-image");
+
+        jdbcTemplate.update("UPDATE boards SET latest_skin = 'removed' WHERE id = ?", home.getId());
+        assertThat(homeWidget(page(writer, "/"))).as("an unknown latest skin shows the basic one")
+                .contains("홈 사진 글").doesNotContain("latest-gallery");
+    }
+
+    /** The "홈 갤러리" widget of the home page. */
+    private static String homeWidget(String page) {
+        var widget = page.substring(page.indexOf(">홈 갤러리</a>", page.indexOf("class=\"board-group")));
+        return widget.substring(0, widget.indexOf("</article>"));
     }
 }

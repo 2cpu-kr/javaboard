@@ -9,14 +9,23 @@ package com.javaboard.domain.board;
  * @param editor      plain text or the web editor (웹편집기) for post text
  * @param newMark     how long posts and comments are marked new ("N")
  * @param skin        the built-in look of its list (스킨), {@value #DEFAULT_SKIN} when not given
+ * @param latestSkin  the built-in look of its home page widget (최신글 스킨), {@value #DEFAULT_SKIN} when not given
  */
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
                             BoardAttachments attachments, BoardEditor editor, NewMark newMark,
-                            String skin) {
+                            String skin, String latestSkin) {
 
     /** The skin a board has unless one is chosen. */
     public static final String DEFAULT_SKIN = "basic";
+
+    /** With the basic latest-post skin. */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                         BoardAttachments attachments, BoardEditor editor, NewMark newMark, String skin) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
+                editor, newMark, skin, DEFAULT_SKIN);
+    }
 
     /** With the basic skin. */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
@@ -73,5 +82,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
         editor = editor == null ? BoardEditor.TEXT : editor;
         newMark = newMark == null ? NewMark.DEFAULT : newMark;
         skin = skin == null || skin.isBlank() ? DEFAULT_SKIN : skin;
+        latestSkin = latestSkin == null || latestSkin.isBlank() ? DEFAULT_SKIN : latestSkin;
     }
 }

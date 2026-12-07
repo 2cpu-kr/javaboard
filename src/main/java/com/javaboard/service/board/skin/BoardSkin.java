@@ -11,13 +11,7 @@ import java.util.Map;
  * fragment; a new skin is one of these beans and its fragment, nothing else changes. Skins only change how the list
  * looks: permissions, points and every other rule stay the same. Skins are code, never uploaded.
  */
-public interface BoardSkin {
-
-    /** Stored in {@code boards.skin}: lower case letters, digits and underscores. */
-    String id();
-
-    /** The name administrators choose it by. */
-    String label();
+public interface BoardSkin extends Skin {
 
     /** The fragment that draws the list body inside {@code board/list.html}, e.g. {@code board/skins/basic :: list}. */
     String listFragment();

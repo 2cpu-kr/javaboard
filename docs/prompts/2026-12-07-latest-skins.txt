@@ -1,0 +1,52 @@
+최신글 스킨도 게시판 중심으로 되어 있는데, 갤러리 등의 다양한 스킨을 만들어서 게시판마다 다르게 최신글을 사용할 수 있게도 해줘. 갤러리 최근글 스킨도 1개 만들어줘.
+
+(사이트 검색 작업 중에 받은 요청. 따로 질문하지 않고 게시판 스킨과 같은 방식으로 진행)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 홈 화면 게시판 위젯 모양을 게시판마다 고르는 "최신글 스킨"을 목록 스킨과 따로 둠(목록은 기본, 홈 위젯은 갤러리처럼 섞어 쓸 수 있음)
+- 게시판 스킨과 같은 방식: 코드에 들어 있는 스킨만(업로드 없음), 스킨마다 빈 + 템플릿 조각, 없는 값은 기본
+- 두 스킨 레지스트리가 같은 코드를 갖지 않도록 공통 `Skin`·`SkinRegistry<T>`로 분리하고 `BoardSkins`도 이것을 상속하게 바꿈
+- 갤러리 최신글: 2칸 그림 카드 4개(그림·제목·댓글 수·N), 그림 규칙은 갤러리 목록과 같음(첫 이미지 첨부 → 첫 편집기 이미지 → 빈 그림), 읽기 권한이 없으면 빈 그림
+
+## 변경 내용
+- V36: `boards.latest_skin` VARCHAR(30) NOT NULL DEFAULT 'basic'
+- `Board.latestSkin`, `BoardSettings.latestSkin`(비면 기본, 기존 13개 인자 생성자는 기본), `BoardRequest.latestSkin`(형식 검사), `BoardAdminView.latestSkin`
+- `BoardAdminService`: 의존성 8개 한도라 `BoardSkins` 대신 `BoardSkinChoices`(목록·최신글 스킨 함께 검사, 없는 최신글 스킨 400 "최신글 스킨을 다시 고르세요.")
+- 스킨: `LatestSkin` 인터페이스(위젯 조각, 글 수 `posts`, `widgetExtras`), `BasicLatestSkin`(제목·날짜 5줄), `GalleryLatestSkin`(그림 카드 4개)
+- `BoardHomeService`: 위젯마다 게시판 최신글 스킨의 조각·글 수·추가 데이터, 읽기 권한 게시판 집합(`BoardAccess.readable`)으로 그림 여부 결정. 위젯 12개 제한 로직을 단순하게 정리
+- 템플릿: `index.html`은 위젯 틀(게시판 이름·더보기)만 두고 `~{__${widget.fragment}__}`로 본문을 넣음(조각 이름은 코드에서만), `board/latest/basic.html`(기존 목록 이동), `board/latest/gallery.html`(새)
+- 관리자 게시판 관리: "최신글 스킨" 선택(`latestSkins` 모델), 수정 버튼 `data-latest-skin`, `boards.js` 채우기·저장
+- `site.css`·`admin.css` 다시 빌드
+- 문서: FEATURES(Latest-post skins), DOMAIN_RULES(최신글 스킨, 홈 화면 위젯 글 수), DB_DESIGN(V36), COMMON_CODE(최신글 스킨, picture 조각, SkinRegistry)
+
+## 재사용한 공통 코드
+- `ArticleThumbnails.of`(글 대표 그림), `ArticleQueryService.recent`, `BoardAccess.menu`·`readable`, `fragments/board :: marks(row)`, `BusinessException`, 관리자 `adminDialogs.editor`(boards.js)
+
+## 새로 분리한 공통 코드
+- `service/board/skin/Skin`·`SkinRegistry<T>`(선택 순서·없는 값은 기본·저장 검사 400; `BoardSkins`·`LatestSkins`가 상속)
+- `fragments/board :: picture(src)`(갤러리 목록과 갤러리 최신글이 함께 쓰는 4:3 그림 또는 빈 그림)
+
+## 변경 파일
+- src/main/resources/db/migration/V36__Latest_skins.sql (새)
+- src/main/java/com/javaboard/domain/board/Board.java, BoardSettings.java
+- src/main/java/com/javaboard/dto/board/BoardRequest.java, BoardAdminView.java
+- src/main/java/com/javaboard/service/board/BoardAdminService.java, BoardHomeService.java
+- src/main/java/com/javaboard/service/board/skin/Skin.java, SkinRegistry.java, LatestSkin.java, LatestSkins.java, BasicLatestSkin.java, GalleryLatestSkin.java, BoardSkinChoices.java (새), BoardSkin.java, BoardSkins.java
+- src/main/java/com/javaboard/controller/admin/board/BoardPageController.java
+- src/main/resources/templates/index.html, board/latest/basic.html (새), board/latest/gallery.html (새), board/skins/gallery.html, fragments/board.html, admin/boards.html
+- src/main/resources/static/admin/boards-ui/boards.js, static/site-ui/site.css
+- src/test/java/com/javaboard/controller/board/GallerySkinTest.java, controller/admin/board/BoardAdminTest.java, browser/GalleryBrowserTest.java, db/FlywayMigrationTest.java, db/PostgresFlywayMigrationTest.java
+- docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/DB_DESIGN.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- 관련 테스트: `GallerySkinTest` 3 PASS(홈 갤러리 위젯 4개·그림·읽기 권한 없으면 빈 그림·목록 스킨과 따로·없는 값은 기본 추가), `BoardAdminTest` 8 PASS(최신글 스킨 저장·잘못된 값 400 추가), `FlywayMigrationTest` 5, `BoardArticleTest` 12, `SiteSearchTest` 3, `TemplateContentSecurityPolicyTest` 3 PASS
+- 전체 `./gradlew test`: 511개 중 474개 통과, 37개 SKIP(opt-in PostgreSQL·브라우저), 실패 0
+- 브라우저 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`: 33개 모두 PASS(`GalleryBrowserTest`에 홈 갤러리 위젯 확인 단계 추가, 휴대폰·PC 화면 캡처)
+- PostgreSQL `PostgresFlywayMigrationTest`: 9개 PASS(V36 기본값 확인 추가)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(V36)에서 실제 브라우저로 관리자 최신글 스킨 선택과 홈 화면을 직접 확인하지 않음
+- 홈 화면 위젯은 여전히 메뉴 순서 앞 12개 게시판만(위젯에 보일 게시판·순서 선택은 나중에 검토)
+- 관리자 브라우저 테스트에는 최신글 스킨 선택 단계가 없음(관리자 API 테스트로 확인)
