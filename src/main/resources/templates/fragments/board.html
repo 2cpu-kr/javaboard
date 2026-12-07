@@ -75,6 +75,20 @@
         th:text="${voting.recommend()} ? ${row.disrecommends} : |비추천 ${row.disrecommends}|">0</span>
 </span>
 
+<!--/* Board tabs over a list from several boards (site search, 내 글·내 댓글): 전체 and each board with its count.
+       filter: the list's filter with board() and onBoard(id).link(page); base: the list's address. */-->
+<nav th:fragment="boardTabs(base, filter, total, tabs, label)" th:aria-label="${label}"
+     class="search-tabs flex gap-1 overflow-x-auto border-b border-slate-200 px-4 py-2 sm:px-5">
+    <a th:href="${base + filter.onBoard(null).link(1)}" th:aria-current="${filter.board() == null} ? 'page'"
+       class="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium"
+       th:classappend="${filter.board() == null} ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'">전체 <span th:text="${total}">0</span></a>
+    <a th:each="tab : ${tabs}" th:href="${base + filter.onBoard(tab.boardId()).link(1)}"
+       th:aria-current="${filter.board() == tab.boardId()} ? 'page'"
+       class="search-tab shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium"
+       th:classappend="${filter.board() == tab.boardId()} ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'">
+        <span th:text="${tab.name()}">게시판</span> <span th:text="${tab.count()}">0</span></a>
+</nav>
+
 <!--/* Page links of a board list that keep the search (dto/common/TextSearch.link). base: the board's address. */-->
 <nav th:fragment="pagination(nav, base, search)" th:if="${nav.total > 1}"
      class="board-pagination flex flex-wrap items-center justify-center gap-1 text-sm"

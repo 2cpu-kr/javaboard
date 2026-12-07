@@ -1,6 +1,7 @@
 package com.javaboard.repository.board;
 
 import com.javaboard.domain.board.ArticleComment;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -38,4 +39,14 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
     @Modifying
     @Query("delete from ArticleComment c where c.article.id = :articleId")
     void deleteAllOf(Long articleId);
+
+    /** Per board (of those given), how many comments the member wrote that are not deleted: rows of board id and count. */
+    @Query("select c.boardId, count(c) from ArticleComment c where c.author.id = :authorId and c.deleted = false "
+            + "and c.boardId in :boardIds group by c.boardId")
+    List<Object[]> countByAuthor(Long authorId, Collection<Long> boardIds);
+
+    /** The member's comments that are not deleted on the boards given, with their posts, newest first. */
+    @Query("select c from ArticleComment c join fetch c.article where c.author.id = :authorId and c.deleted = false "
+            + "and c.boardId in :boardIds order by c.createdAt desc, c.id desc")
+    List<ArticleComment> findByAuthor(Long authorId, Collection<Long> boardIds, Pageable page);
 }

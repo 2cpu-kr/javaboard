@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -53,4 +54,14 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
     @Query("update Article a set a.recommendCount = a.recommendCount + :up, "
             + "a.disrecommendCount = a.disrecommendCount + :down where a.id = :id")
     void addVotes(Long id, int up, int down);
+
+    /** Per board (of those given), how many posts the member wrote: rows of board id and count. */
+    @Query("select a.board.id, count(a) from Article a where a.author.id = :authorId and a.board.id in :boardIds "
+            + "group by a.board.id")
+    List<Object[]> countByAuthor(Long authorId, Collection<Long> boardIds);
+
+    /** The member's posts on the boards given, newest first. */
+    @Query("select a from Article a where a.author.id = :authorId and a.board.id in :boardIds "
+            + "order by a.createdAt desc, a.id desc")
+    List<Article> findByAuthor(Long authorId, Collection<Long> boardIds, Pageable page);
 }

@@ -1,0 +1,59 @@
+다음에 해야 하는 작업을 알려줘. 장터게시판과 쇼핑몰 빼고는 다 만든거 같아
+
+(답변: 다음 작업 정리. 아직 없는 회원 기능으로 내 글·댓글 모아보기, 스크랩, 비밀글·1:1 문의, 인기글을 먼저 추천)
+
+내글 내댓글 모아보기 부터 만들자
+
+사용자 결정:
+- 마이페이지에 내 글·내 댓글 모아보기를 먼저 만듦
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 주소 `/my/articles`(내 글), `/my/comments`(내 댓글). `/my/**`라 회원만(관리자 계정은 쓰지 않음)
+- 사이트 검색과 같은 기준: 지금 읽을 수 있는(READ) 열린 게시판의 것만 보여 줌(닫히거나 권한이 없어진 게시판의 글은 빠짐, 글 화면이 다시 권한 확인)
+- 지운 댓글은 빼고, 지운 글은 댓글과 함께 없어지므로 보이지 않음
+- 최신순 20개씩, 게시판별 탭(개수), 댓글은 내용과 글 제목을 보여 주고 그 댓글 위치(`#comment-<id>`)로 이동
+- 스키마 변경 없음: V9·V10의 `author_id` 인덱스(게시판별 파티션에도 있음) 사용
+
+## 변경 내용
+- `MyBoardActivityController`(GET `/my/articles`, `/my/comments`, `?board=&page=`)
+- `service/board/MyBoardActivityService`(읽을 수 있는 게시판, 게시판별 개수, 페이지), `dto/member/MyBoardActivity`(탭·행·페이지 링크)
+- `ArticleRepository.countByAuthor`·`findByAuthor`, `ArticleCommentRepository.countByAuthor`·`findByAuthor`
+- 화면 `templates/my/activity.html`(내 글/내 댓글 전환, 게시판 탭, 목록, 페이지), 마이페이지에 "내 글"·"내 댓글" 링크
+- 사이트 검색 결과 화면의 게시판 탭을 공통 조각 `fragments/board :: boardTabs`로 옮겨 함께 사용
+- `site.css` 다시 빌드
+- 문서: FEATURES(내 글·내 댓글), DOMAIN_RULES(마이페이지), COMMON_CODE(`boardTabs`)
+
+## 재사용한 공통 코드
+- `BoardAccess.readable`(읽을 수 있는 게시판), `CommentQueryService.counts`(댓글 수), `DisplayTime.formatShort`, `PageNavigation`
+- `fragments/board :: pagination`, `layouts/default`, `@SitePage`
+- 테스트 `BoardWebTest`(게시판·회원·글쓰기), 브라우저 `MemberScreensBrowserTest`
+
+## 새로 분리한 공통 코드
+- `fragments/board :: boardTabs`(여러 게시판 목록의 게시판 탭, 사이트 검색과 내 글·내 댓글)
+
+## 변경 파일
+- 새 파일
+  - src/main/java/com/javaboard/controller/member/MyBoardActivityController.java
+  - src/main/java/com/javaboard/service/board/MyBoardActivityService.java
+  - src/main/java/com/javaboard/dto/member/MyBoardActivity.java
+  - src/main/resources/templates/my/activity.html
+  - src/test/java/com/javaboard/controller/member/MyBoardActivityTest.java
+- 수정
+  - src/main/java/com/javaboard/repository/board/ArticleRepository.java, ArticleCommentRepository.java
+  - src/main/resources/templates/my/profile.html, templates/search/results.html, templates/fragments/board.html
+  - src/main/resources/static/site-ui/site.css
+  - src/test/java/com/javaboard/browser/MemberScreensBrowserTest.java(마이페이지에서 내 글·내 댓글 열기)
+  - docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- MyBoardActivityTest 3 PASS(본인 글만 최신순·게시판 탭·게시판 고르기, 닫힌 게시판 제외, 본인 댓글만·지운 댓글 제외·댓글 위치 링크, 비로그인은 로그인 화면, 마이페이지 링크)
+- SiteSearchTest 3 PASS(공통 탭 조각으로 바꾼 뒤), MemberSelfServiceWebTest 14·HomePageWebTest 10·AclQueryCountTest 3·TemplateContentSecurityPolicyTest 3·TemplateLanguageTest 1 PASS
+- 브라우저: MemberScreensBrowserTest 2 PASS(데스크톱·휴대폰, 내 글·내 댓글 단계 추가), HomeScreensBrowserTest 2 PASS
+- 전체 `./gradlew test`는 실행하지 않음(마이페이지·검색 화면 범위의 변경). 마이그레이션 변경 없음
+
+## 남은 일·확인하지 못한 것
+- 실제 PostgreSQL(게시판별 파티션)에서 글이 많을 때의 조회 속도는 확인하지 않음(작성자 인덱스만 사용, 정렬은 작성 시각)
+- 내 글 안에서 검색, 비회원·관리자 계정의 글 모아보기는 없음
+- 개발 서버 화면에서 직접 눌러 보지는 않음

@@ -106,6 +106,16 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         expectFitsTheScreen(screen + "-profile");
         assertThat(page.locator("#nickname")).hasValue(username + "-nick");
 
+        // 내 글·내 댓글 from the my page; a new member has none.
+        page.locator("#my-articles-link").click();
+        page.waitForURL("**/my/articles");
+        assertThat(page.locator(".activity-empty")).hasText("쓴 글이 없습니다.");
+        page.locator("#my-comments-link").click();
+        page.waitForURL("**/my/comments");
+        assertThat(page.locator(".activity-empty")).hasText("쓴 댓글이 없습니다.");
+        expectFitsTheScreen(screen + "-my-comments");
+        page.navigate("/my/profile");
+
         page.locator("#nickname").fill(username + "-new");
         page.locator("#newPassword").fill(NEW_PASSWORD);
         page.locator("#newPasswordConfirm").fill(NEW_PASSWORD);

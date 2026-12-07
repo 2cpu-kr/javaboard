@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/default :: layout(~{::title}, ~{}, ~{::main})}">
+<head>
+    <title th:text="${kind == 'articles'} ? '내 글 | Javaboard' : '내 댓글 | Javaboard'">내 글 | Javaboard</title>
+</head>
+<body>
+<!--/* The member's own posts or comments (MyBoardActivity), newest first, with tabs per board. kind: articles or
+       comments. A comment shows its text (escaped) under its post's title and links to it on the post. */-->
+<main id="content" class="space-y-4" th:with="base=${kind == 'articles'} ? @{/my/articles} : @{/my/comments}">
+    <section class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="activity-title">
+        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 sm:px-5">
+            <h1 id="activity-title" class="text-xl font-bold text-slate-900">
+                <span th:text="${kind == 'articles'} ? '내 글' : '내 댓글'">내 글</span>
+                <span class="activity-total text-base font-medium text-slate-500" th:text="|${activity.total()}건|">0건</span>
+            </h1>
+            <nav class="flex gap-1 text-sm" aria-label="내 활동">
+                <a id="my-articles-link" th:href="@{/my/articles}" th:aria-current="${kind == 'articles'} ? 'page'"
+                   class="rounded-lg px-3 py-2 font-medium"
+                   th:classappend="${kind == 'articles'} ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'">내 글</a>
+                <a id="my-comments-link" th:href="@{/my/comments}" th:aria-current="${kind == 'comments'} ? 'page'"
+                   class="rounded-lg px-3 py-2 font-medium"
+                   th:classappend="${kind == 'comments'} ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'">내 댓글</a>
+            </nav>
+        </header>
+        <th:block th:if="${activity.total() > 0}">
+            <nav th:replace="~{fragments/board :: boardTabs(${base}, ${activity.filter()}, ${activity.total()}, ${activity.tabs()}, '게시판별')}"></nav>
+        </th:block>
+        <ol class="divide-y divide-slate-100" th:aria-label="${kind == 'articles'} ? '내 글 목록' : '내 댓글 목록'">
+            <li th:each="row : ${activity.rows()}" class="activity-row px-4 py-3 sm:px-5">
+                <p class="text-xs font-medium text-indigo-600" th:text="${row.boardName()}">게시판</p>
+                <a th:href="@{${row.path()}}" class="activity-link mt-0.5 block hover:text-indigo-700">
+                    <span th:if="${row.text() != null}" class="activity-text block whitespace-pre-line break-words text-sm leading-6 text-slate-800"
+                          th:text="${#strings.abbreviate(row.text(), 200)}">댓글</span>
+                    <span class="activity-title block break-words"
+                          th:classappend="${row.text() == null} ? 'font-semibold text-slate-900' : 'mt-0.5 text-xs text-slate-500'"
+                          th:text="${row.title()}">제목</span>
+                </a>
+                <p class="mt-1 text-xs tabular-nums text-slate-500">
+                    <span th:text="${row.date()}">2026-01-01</span>
+                    <th:block th:if="${row.text() == null}">
+                        · 조회 <span th:text="${row.views()}">0</span> · 댓글 <span th:text="${row.comments()}">0</span>
+                    </th:block>
+                </p>
+            </li>
+            <li th:if="${activity.rows().isEmpty()}" class="activity-empty px-5 py-14 text-center text-sm text-slate-500"
+                th:text="${kind == 'articles'} ? '쓴 글이 없습니다.' : '쓴 댓글이 없습니다.'">쓴 글이 없습니다.</li>
+        </ol>
+        <div class="border-t border-slate-200 px-4 py-3">
+            <nav th:replace="~{fragments/board :: pagination(${activity.navigation()}, ${base}, ${activity.filter()})}"></nav>
+        </div>
+    </section>
+</main>
+</body>
+</html>

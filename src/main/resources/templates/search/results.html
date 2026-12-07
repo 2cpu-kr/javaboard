@@ -19,16 +19,7 @@
         </header>
 
         <th:block th:if="${search.active() and result.total > 0}">
-            <nav class="search-tabs flex gap-1 overflow-x-auto border-b border-slate-200 px-4 py-2 sm:px-5" aria-label="게시판별 결과">
-                <a th:href="@{/search} + ${search.onBoard(null).link(1)}" th:aria-current="${search.board() == null} ? 'page'"
-                   class="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium"
-                   th:classappend="${search.board() == null} ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'">전체 <span th:text="${result.total}">0</span></a>
-                <a th:each="tab : ${result.tabs}" th:href="@{/search} + ${search.onBoard(tab.boardId()).link(1)}"
-                   th:aria-current="${search.board() == tab.boardId()} ? 'page'"
-                   class="search-tab shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium"
-                   th:classappend="${search.board() == tab.boardId()} ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'">
-                    <span th:text="${tab.name()}">게시판</span> <span th:text="${tab.count()}">0</span></a>
-            </nav>
+            <nav th:replace="~{fragments/board :: boardTabs(@{/search}, ${search}, ${result.total}, ${result.tabs}, '게시판별 결과')}"></nav>
             <div class="flex justify-end gap-3 px-4 pt-3 text-sm sm:px-5" aria-label="정렬">
                 <a th:each="sort : ${search.sorts()}" th:href="@{/search} + ${search.sortedBy(sort).link(1)}" th:text="${sort.label()}"
                    th:aria-current="${sort == search.sort()} ? 'true'"
