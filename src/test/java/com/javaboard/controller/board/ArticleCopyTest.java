@@ -1,0 +1,196 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardAttachments;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.BoardVoting;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.board.ImagePosition;
+import com.javaboard.service.board.ArticleCopyNote;
+import com.javaboard.service.editor.RichDocuments;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Board managers copying and moving posts: only to boards they manage, a copy keeps the author, text, times, counts,
+ * votes, comments, files and poll, a move then deletes the original (never with replies), and the comment saying
+ * where it came from follows the site setting. Usernames start with "copy-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class ArticleCopyTest extends BoardWebTest {
+
+    private Board source;
+    private Board target;
+    private Board other;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("copy-author", "복사쓴이", "copy-commenter", "복사댓글", "copy-manager", "복사지기", "copy-voter", "복사투표"));
+        var group = openGroup("copy_group", "복사 그룹");
+        source = board(group, "copy_src", "복사 원본");
+        target = board(group, "copy_dst", "복사 대상");
+        other = board(group, "copy_other", "남의 게시판");
+        for (var board : List.of(source, target)) {
+            allow("BOARD", board.getId(), AclPermission.DOWNLOAD, AclSubjectType.MEMBERS, "*");
+            allow("BOARD", board.getId(), AclPermission.MANAGE, AclSubjectType.USER, userId("copy-manager"));
+            grantDefaults("BOARD", board.getId());
+        }
+    }
+
+    @AfterEach
+    void noteOn() {
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = 'true' WHERE setting_key = ?", ArticleCopyNote.KEY);
+    }
+
+    private Board board(com.javaboard.domain.board.BoardGroup group, String code, String name) {
+        return boardRepository.save(new Board(group, code, new BoardSettings(name, null, 5, DeletedCommentDisplay.SHOW_TEXT,
+                0, true, BoardVoting.OFF, false, true,
+                new BoardAttachments(true, 3, 100, "", false, ImagePosition.BOTTOM, 200, false))));
+    }
+
+    private static String post(Board board, long id) {
+        return "/boards/" + board.getCode() + "/" + id;
+    }
+
+    private HttpResponse<String> copy(HttpClient client, long id, Board to, boolean move) throws Exception {
+        var path = post(source, id) + "/copy";
+        return submitForm(client, path, path, Map.of("target", to.getCode(), "move", String.valueOf(move)));
+    }
+
+    private long postWithFile(String title) throws Exception {
+        var path = "/boards/" + source.getCode() + "/write";
+        return postId(submitMultipart(member("copy-author"), path, path, fields(title, "복사할 내용", false),
+                List.of(new Part("files", "note.txt", "text/plain", "파일 내용".getBytes(StandardCharsets.UTF_8)))));
+    }
+
+    private List<Map<String, Object>> comments(long article) {
+        return jdbcTemplate.queryForList("SELECT id, parent_id, author_id, content FROM article_comments WHERE article_id = ? "
+                + "ORDER BY id", article);
+    }
+
+    @Test
+    void aCopyKeepsTheAuthorTextCountsCommentsFilesAndPollAndSaysWhereItCameFrom() throws Exception {
+        long article = postWithFile("복사할 글");
+        var author = member("copy-author");
+        var pollPath = post(source, article) + "/poll/new";
+        var poll = new LinkedHashMap<String, Object>();
+        poll.put("title", "복사 투표");
+        poll.put("startsAt", "");
+        poll.put("endsAt", java.time.LocalDateTime.ofInstant(Instant.now().plus(Duration.ofDays(1)),
+                java.time.ZoneId.of("Asia/Seoul")).format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
+        poll.put("options", List.of("가", "나"));
+        poll.put("multiple", false);
+        poll.put("maxChoices", "");
+        poll.put("resultVisibility", "ALWAYS");
+        assertThat(location(submitForm(author, pollPath, pollPath, poll))).endsWith("#poll");
+        var firstOption = jdbcTemplate.queryForObject("SELECT o.id FROM poll_options o JOIN polls p ON p.id = o.poll_id "
+                + "WHERE p.article_id = ? AND o.position = 0", Long.class, article);
+        submitForm(member("copy-voter"), post(source, article), post(source, article) + "/poll/vote",
+                Map.of("option", String.valueOf(firstOption)));
+        var commenter = member("copy-commenter");
+        submitForm(commenter, post(source, article), post(source, article) + "/comments", Map.of("content", "복사 첫 댓글"));
+        var parent = comments(article).getFirst().get("ID");
+        submitForm(author, post(source, article), post(source, article) + "/comments",
+                Map.of("content", "복사 답 댓글", "parentId", String.valueOf(parent)));
+        jdbcTemplate.update("INSERT INTO article_votes (article_id, user_id, board_id, vote_type, created_at) VALUES (?, ?, ?, 'UP', ?)",
+                article, Long.valueOf(userId("copy-voter")), source.getId(), Timestamp.from(Instant.now()));
+
+        var manager = member("copy-manager");
+        assertThat(page(manager, post(source, article))).contains("class=\"copy-link ");
+        assertThat(page(author, post(source, article))).doesNotContain("copy-link");
+        assertThat(page(manager, post(source, article) + "/copy")).contains("value=\"copy_dst\"", "value=\"copy_src\"")
+                .doesNotContain("value=\"copy_other\"");
+        assertThat(get(author, post(source, article) + "/copy").statusCode()).isEqualTo(403);
+
+        jdbcTemplate.update("UPDATE articles SET recommend_count = 1, view_count = 7 WHERE id = ?", article);
+        long copied = postId(copy(manager, article, target, false));
+        var original = jdbcTemplate.queryForMap("SELECT author_id, title, content, created_at, updated_at FROM articles WHERE id = ?", article);
+        var copy = jdbcTemplate.queryForMap("SELECT board_id, author_id, title, content, created_at, updated_at, thread_no, "
+                + "recommend_count, view_count FROM articles WHERE id = ?", copied);
+        assertThat(copy).containsEntry("BOARD_ID", target.getId()).containsEntry("AUTHOR_ID", original.get("AUTHOR_ID"))
+                .containsEntry("TITLE", "복사할 글").containsEntry("CREATED_AT", original.get("CREATED_AT"))
+                .containsEntry("THREAD_NO", -copied).containsEntry("RECOMMEND_COUNT", 1).containsEntry("VIEW_COUNT", 7);
+        assertThat(copy.get("UPDATED_AT")).isEqualTo(original.get("UPDATED_AT"));
+
+        var copiedComments = comments(copied);
+        assertThat(copiedComments).extracting(row -> row.get("CONTENT"))
+                .containsExactly("복사 첫 댓글", "복사 답 댓글", "이 게시물은 복사 원본 게시판에서 복사되었습니다.");
+        assertThat(copiedComments.get(1).get("PARENT_ID")).isEqualTo(copiedComments.getFirst().get("ID"));
+        assertThat(copiedComments.get(2).get("AUTHOR_ID")).isEqualTo(Long.valueOf(userId("copy-manager")));
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_votes WHERE article_id = ?", Integer.class, copied))
+                .isEqualTo(1);
+
+        var files = jdbcTemplate.queryForList("SELECT id, stored_name FROM article_attachments WHERE article_id IN (?, ?) "
+                + "ORDER BY article_id", article, copied);
+        assertThat(files).hasSize(2);
+        assertThat(files.get(0).get("STORED_NAME")).isNotEqualTo(files.get(1).get("STORED_NAME"));
+        var download = get(manager, post(target, copied) + "/files/" + files.get(1).get("ID"));
+        assertThat(download.statusCode()).isEqualTo(200);
+        assertThat(download.body()).isEqualTo("파일 내용");
+
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM poll_votes v JOIN polls p ON p.id = v.poll_id "
+                + "WHERE p.article_id = ?", Integer.class, copied)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForList("SELECT o.label FROM poll_options o JOIN polls p ON p.id = o.poll_id "
+                + "WHERE p.article_id = ? ORDER BY o.position", String.class, copied)).containsExactly("가", "나");
+        assertThat(lastAudit("ARTICLE_COPY")).containsEntry("TARGET_ID", String.valueOf(copied));
+        assertThat(lastAudit("ARTICLE_COPY").get("DETAIL").toString()).contains("from=copy_src/" + article);
+        assertThat(page(manager, post(target, copied))).contains("복사할 글", "복사 첫 댓글");
+        // A copy may stay on the same board.
+        assertThat(location(copy(manager, article, source, false))).contains("/boards/copy_src/");
+    }
+
+    @Test
+    void aMoveDeletesTheOriginalOnlyWithoutRepliesAndOnlyBetweenManagedBoards() throws Exception {
+        var manager = member("copy-manager");
+        long replied = write(member("copy-author"), source, "답글 있는 글", "본문");
+        reply(member("copy-commenter"), source, replied, "답글");
+        assertThat(copy(manager, replied, target, true).body()).contains("답글이 달린 글은 이동할 수 없습니다.");
+        assertThat(copy(manager, replied, other, false).body()).contains("관리하는 게시판으로만 복사·이동할 수 있습니다.");
+        assertThat(copy(manager, replied, source, true).body()).contains("같은 게시판으로는 이동할 수 없습니다.");
+
+        long article = postWithFile("옮길 글");
+        var storedName = jdbcTemplate.queryForObject("SELECT stored_name FROM article_attachments WHERE article_id = ?",
+                String.class, article);
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = 'false' WHERE setting_key = ?", ArticleCopyNote.KEY);
+        long moved = postId(copy(manager, article, target, true));
+
+        assertThat(get(manager, post(source, article)).statusCode()).isEqualTo(404);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_attachments WHERE article_id = ?", Integer.class,
+                article)).isZero();
+        var file = jdbcTemplate.queryForMap("SELECT id, stored_name FROM article_attachments WHERE article_id = ?", moved);
+        assertThat(file.get("STORED_NAME")).isNotEqualTo(storedName);
+        assertThat(get(manager, post(target, moved) + "/files/" + file.get("ID")).body()).isEqualTo("파일 내용");
+        assertThat(comments(moved)).isEmpty();
+        assertThat(lastAudit("ARTICLE_MOVE").get("DETAIL").toString()).contains("board=copy_dst", "from=copy_src/" + article);
+
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = 'true' WHERE setting_key = ?", ArticleCopyNote.KEY);
+        long back = write(member("copy-author"), source, "다시 옮길 글", "본문");
+        long movedAgain = postId(copy(manager, back, target, true));
+        assertThat(comments(movedAgain)).extracting(row -> row.get("CONTENT"))
+                .containsExactly("이 게시물은 복사 원본 게시판에서 이동되었습니다.");
+    }
+
+    @Test
+    void aCopiedDocumentShowsTheCopiesOfItsImages() {
+        var doc = "{\"type\":\"doc\",\"content\":[{\"type\":\"paragraph\",\"content\":[{\"type\":\"image\",\"attrs\":{\"id\":5,\"alt\":\"a\"}}]},"
+                + "{\"type\":\"image\",\"attrs\":{\"id\":6}}]}";
+        assertThat(RichDocuments.renumberImages(doc, Map.of(5L, 50L))).contains("\"id\":50", "\"id\":6")
+                .doesNotContain("\"id\":5,");
+    }
+}

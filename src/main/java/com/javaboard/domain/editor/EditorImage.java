@@ -65,6 +65,18 @@ public class EditorImage {
         this.thumbnailName = file.thumbnailName();
     }
 
+    /** The same image in a copied post on {@code boardId} ({@code file}: its copied files), tied to that post. */
+    public EditorImage copyTo(Long boardId, Long articleId, StoredFile file) {
+        var copy = new EditorImage(boardId, uploaderId, file);
+        copy.articleId = articleId;
+        return copy;
+    }
+
+    /** What is stored for it, to copy it. */
+    public StoredFile storedFile() {
+        return new StoredFile(storedName, "image", fileSize, imageType, imageWidth, imageHeight, thumbnailName);
+    }
+
     @PrePersist
     protected void onCreate() {
         createdAt = Instant.now();

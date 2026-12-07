@@ -66,9 +66,24 @@ public class ArticleComment {
         return new ArticleComment(to.article, to.parent == null ? to : to.parent, author, content);
     }
 
+    /**
+     * A copy of this comment on {@code article} (a copied or moved post), under {@code parent} (the copy of its parent):
+     * the same author, text, deleted state and times.
+     */
+    public ArticleComment copyTo(Article article, ArticleComment parent) {
+        var copy = new ArticleComment(article, parent, author, content);
+        copy.deleted = deleted;
+        copy.createdAt = createdAt;
+        copy.updatedAt = updatedAt;
+        return copy;
+    }
+
+    /** Now, unless it is a copy keeping the original's times. */
     @PrePersist
     protected void onCreate() {
-        createdAt = updatedAt = Instant.now();
+        if (createdAt == null) {
+            createdAt = updatedAt = Instant.now();
+        }
     }
 
     @PreUpdate

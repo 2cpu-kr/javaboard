@@ -1,0 +1,11 @@
+package com.javaboard.service.board;
+
+import com.javaboard.domain.board.Board;
+
+/**
+ * A board manager copied a post ({@code sourceId}) to {@code target} as the new post {@code copyId} (also the first
+ * step of a move), published in the same transaction: each module copies what it keeps for the post (files, editor
+ * images, a poll) onto the copy.
+ */
+public record ArticleCopiedEvent(Long sourceId, Board target, Long copyId, Long managerId) {
+}

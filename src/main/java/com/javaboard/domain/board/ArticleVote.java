@@ -38,9 +38,19 @@ public class ArticleVote {
         this.voteType = voteType;
     }
 
+    /** The same member's vote on a copy of the post, kept with its time. */
+    public ArticleVote copyTo(Long boardId, Long articleId) {
+        var copy = new ArticleVote(boardId, articleId, id.getUserId(), voteType);
+        copy.createdAt = createdAt;
+        return copy;
+    }
+
+    /** Now, unless it is a copy keeping the original's time. */
     @PrePersist
     protected void onCreate() {
-        createdAt = Instant.now();
+        if (createdAt == null) {
+            createdAt = Instant.now();
+        }
     }
 
     /** Turned around: the time becomes the time of the new vote. */

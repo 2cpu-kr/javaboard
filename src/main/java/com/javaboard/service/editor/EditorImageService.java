@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * Images put into posts through the web editor. Uploading needs a signed-in member who may write or reply on a board
@@ -109,6 +110,15 @@ public class EditorImageService {
             return new FileToSend(path, "image-" + image.getId() + "." + type.extension(), type.mediaType());
         } catch (IOException e) {
             throw missing();
+        }
+    }
+
+    /** A copy of a post's image (and its files) tied to the copied post; empty when its file is missing. */
+    Optional<EditorImage> duplicate(EditorImage image, Long boardId, Long articleId) {
+        try {
+            return store.duplicate(image.storedFile()).map(file -> images.save(image.copyTo(boardId, articleId, file)));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not copy an editor image", e);
         }
     }
 

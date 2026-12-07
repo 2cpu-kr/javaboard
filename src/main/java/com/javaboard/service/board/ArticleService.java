@@ -105,19 +105,34 @@ public class ArticleService {
         var article = query.find(board, id);
         boolean own = article.isWrittenBy(memberId);
         BoardAccess.require(own || permissions.manage(), "직접 쓴 글만 삭제할 수 있습니다.");
-        if (articles.existsByThreadNoAndReplyPathStartingWithAndIdNot(article.getThreadNo(), article.getReplyPath(), id)) {
-            throw new BusinessException(HttpStatus.CONFLICT, "답글이 달린 글은 삭제할 수 없습니다.");
-        }
+        requireNoReplies(article, "답글이 달린 글은 삭제할 수 없습니다.");
         if (!permissions.manage() && comments.countLiveByOthers(id, memberId) > 0) {
             throw new BusinessException(HttpStatus.CONFLICT, "다른 회원의 댓글이 달린 글은 삭제할 수 없습니다.");
         }
-        events.publishEvent(new ArticleDeletingEvent(board.getId(), id, memberId, own));
+        remove(board, article, memberId, own);
+        auditRecorder.recordBoardAction(AuditAction.ARTICLE_DELETE, member(memberId), board.getId(), id,
+                "board=" + board.getCode() + (own ? "" : ", moderated=true"));
+    }
+
+    /** Refuses (409) a post that has replies under it. */
+    void requireNoReplies(Article article, String message) {
+        if (articles.existsByThreadNoAndReplyPathStartingWithAndIdNot(article.getThreadNo(), article.getReplyPath(),
+                article.getId())) {
+            throw new BusinessException(HttpStatus.CONFLICT, message);
+        }
+    }
+
+    /**
+     * Deletes a post with its comments and votes; the modules drop their own data on {@link ArticleDeletingEvent}
+     * ({@code byAuthor} false for a board manager, also when a moved post leaves its board).
+     */
+    void remove(Board board, Article article, Long memberId, boolean byAuthor) {
+        var id = article.getId();
+        events.publishEvent(new ArticleDeletingEvent(board.getId(), id, memberId, byAuthor));
         comments.deleteRepliesOf(id);
         comments.deleteAllOf(id);
         votes.deleteAllOf(id);
         articles.delete(article);
-        auditRecorder.recordBoardAction(AuditAction.ARTICLE_DELETE, member(memberId), board.getId(), id,
-                "board=" + board.getCode() + (own ? "" : ", moderated=true"));
     }
 
     /** A board manager marks a first post as a notice, or no longer. */

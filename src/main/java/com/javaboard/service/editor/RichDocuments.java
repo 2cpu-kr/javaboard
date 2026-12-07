@@ -2,6 +2,7 @@ package com.javaboard.service.editor;
 
 import com.javaboard.exception.BusinessException;
 import com.javaboard.service.editor.DocumentNode.Content;
+import com.javaboard.service.editor.parts.ImageNode;
 import com.javaboard.service.editor.parts.Paragraph;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -79,6 +81,22 @@ public class RichDocuments {
         } catch (BusinessException e) {
             return "";
         }
+    }
+
+    /** A stored document with its images renumbered ({@code ids}: old number to new), for a copied post. */
+    public static String renumberImages(String json, Map<Long, Long> ids) {
+        var doc = read(json);
+        renumber(doc, ids);
+        return JSON.writeValueAsString(doc);
+    }
+
+    private static void renumber(JsonNode node, Map<Long, Long> ids) {
+        var attrs = node.get("attrs");
+        if (ImageNode.TYPE.equals(string(node.get("type"))) && attrs instanceof ObjectNode image && attrs.has("id")
+                && ids.containsKey(attrs.get("id").asLong())) {
+            image.put("id", ids.get(attrs.get("id").asLong()));
+        }
+        children(node).forEach(child -> renumber(child, ids));
     }
 
     /** A document holding plain text, one paragraph per line (to edit a text post in the editor). */

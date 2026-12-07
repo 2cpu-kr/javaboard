@@ -5,6 +5,7 @@ import com.javaboard.domain.attachment.StoredFile;
 import com.javaboard.domain.board.BoardAttachments;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.attachment.ArticleAttachmentRepository;
+import com.javaboard.service.board.ArticleCopiedEvent;
 import com.javaboard.service.board.ArticleDeletingEvent;
 import com.javaboard.service.board.ArticleSavedEvent;
 import com.javaboard.service.storage.LocalFiles;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.HashSet;
 import java.util.List;
 
@@ -69,6 +71,19 @@ public class AttachmentService {
         }
         attachments.deleteAll(files);
         attachments.flush();
+    }
+
+    /** A copied post gets copies of the files, in their order. */
+    @EventListener
+    public void onArticleCopied(ArticleCopiedEvent event) {
+        for (var file : attachments.findByArticleIdOrderByPositionAscIdAsc(event.sourceId())) {
+            try {
+                store.duplicate(file.storedFile()).ifPresent(copy -> attachments.save(
+                        new ArticleAttachment(event.target().getId(), event.copyId(), file.getPosition(), copy)));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Could not copy an attachment", e);
+            }
+        }
     }
 
     /** Refuses the new files when the board takes none, too many, too big, of another extension or not images. */

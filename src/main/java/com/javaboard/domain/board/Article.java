@@ -62,6 +62,10 @@ public class Article {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** A copy being made keeps the original's times while the copy is completed (thread number, document). */
+    @Transient
+    private boolean keepTimes;
+
     protected Article() {
     }
 
@@ -81,6 +85,24 @@ public class Article {
         return article;
     }
 
+    /**
+     * A copy of {@code source} on {@code board} as a new first post (a board manager copying or moving it): the same
+     * author, text, times, views and vote counts, never a notice. Its thread number is set by {@link #startThread()}.
+     */
+    public static Article copyOf(Article source, Board board) {
+        var article = new Article(board, source.author, source.title, source.content);
+        article.threadNo = 0L;
+        article.contentFormat = source.contentFormat;
+        article.contentDoc = source.contentDoc;
+        article.viewCount = source.viewCount;
+        article.recommendCount = source.recommendCount;
+        article.disrecommendCount = source.disrecommendCount;
+        article.createdAt = source.createdAt;
+        article.updatedAt = source.updatedAt;
+        article.keepTimes = true;
+        return article;
+    }
+
     private Article(Board board, User author, String title, String content) {
         this.board = board;
         this.author = author;
@@ -93,14 +115,19 @@ public class Article {
         threadNo = -id;
     }
 
+    /** Now, unless it is a copy keeping the original's times. */
     @PrePersist
     protected void onCreate() {
-        createdAt = updatedAt = Instant.now();
+        if (createdAt == null) {
+            createdAt = updatedAt = Instant.now();
+        }
     }
 
     @PreUpdate
     protected void onUpdate() {
-        updatedAt = Instant.now();
+        if (!keepTimes) {
+            updatedAt = Instant.now();
+        }
     }
 
     public void edit(String title, String content) {

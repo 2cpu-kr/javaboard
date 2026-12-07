@@ -6,6 +6,7 @@
   - 상수·enum: `AuditAction`(+ `AuditActionBadges`), `MemberStatus`·`AdminRole`(엔티티에 enum으로 저장), `AdminRoles`(애너테이션용 문자열)
   - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호·닉네임·이메일 규칙과 메시지, 입력값 정규화), 확인 필드 일치는 `@FieldsMatch`, 관리용 코드(게시판·배너 그룹 등 `^[a-z][a-z0-9_]{1,29}$`, 정규화)는 `dto/common/Codes`
   - 페이징: `dto/common/PageNavigation`
+  - 글 복사: 다른 모듈의 글 데이터는 `ArticleCopiedEvent`를 받아 각 모듈이 복사(첨부·편집기 이미지·설문). 저장된 파일 복사는 `AttachmentStore.duplicate`(새 이름, 롤백 시 삭제), 편집기 문서의 이미지 번호 바꾸기는 `RichDocuments.renumberImages`, 관리하는 게시판 목록은 `BoardAccess.managed`, 글 삭제 공통 처리는 `ArticleService.remove`·`requireNoReplies`
   - 작성 제한·기간 설정: 관리자가 입력하는 기간("30분", "1일")은 `service/settings/DurationText`(검사·저장 형식·남은 시간 안내, 기간 설정 정의 `DurationText.setting`, "30일이"·"45초가" 같은 주어 형태 `subject`), "기간 개수" 규칙 목록은 `RateRule.parse`, 쓰기 전 검사는 `PostingLimits.check`. 화면 폼에 다시 보여 줄 업무 오류(409·429)는 `controller/FormErrors.shownOnForm`, 현재 요청의 IP·User-Agent는 `AuditRecorder.currentOrigin()`
   - 포인트: 회원 포인트를 바꾸는 일은 모두 `service/point/PointLedger`(`apply(PointChange)`·`takeBack`·`expire`, 회원 행 잠금·한 번만·잔액 검사·사용 순서·유효기간). 새 적립 사유는 `PointReason` 상수와 이벤트 리스너만 추가
   - 글 열기(글 화면·첨부 파일): `service/board/ArticleReading.open`(READ 확인 후 `ArticleOpeningEvent` 발행 — 읽기에 조건을 거는 모듈은 이 이벤트를 받음)

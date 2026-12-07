@@ -7,6 +7,7 @@ import com.javaboard.dto.editor.EditorFormView;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.editor.EditorImageRepository;
 import com.javaboard.service.attachment.AttachmentNames;
+import com.javaboard.service.board.ArticleCopiedEvent;
 import com.javaboard.service.board.ArticleDeletingEvent;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleSavedEvent;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
 
@@ -74,6 +76,20 @@ public class EditorContentService {
     @EventListener
     public void onArticleDeleting(ArticleDeletingEvent event) {
         imageService.delete(images.findByArticleId(event.articleId()));
+    }
+
+    /** A copied post gets copies of its images, and its document shows them. */
+    @EventListener
+    public void onArticleCopied(ArticleCopiedEvent event) {
+        var renumbered = new HashMap<Long, Long>();
+        for (var image : images.findByArticleId(event.sourceId())) {
+            imageService.duplicate(image, event.target().getId(), event.copyId())
+                    .ifPresent(copy -> renumbered.put(image.getId(), copy.getId()));
+        }
+        var copy = articles.find(event.target(), event.copyId());
+        if (copy.getContentFormat() == ContentFormat.RICH && !renumbered.isEmpty()) {
+            copy.useFormat(ContentFormat.RICH, RichDocuments.renumberImages(copy.getContentDoc(), renumbered));
+        }
     }
 
     /** The form's editor: the document to start from (what was sent back after a refusal, the post's, or its text). */

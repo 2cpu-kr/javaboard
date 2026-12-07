@@ -21,6 +21,7 @@ import java.util.Optional;
 @Order(60)
 public class ImageNode implements DocumentNode {
 
+    public static final String TYPE = "image";
     static final int MAX_ALT = 200;
     private static final EditorFeature FEATURE = new EditorFeature("image", "이미지",
             "이 사이트에 올린 이미지만(PNG·JPEG·GIF·WebP, 내용으로 확인, 크기는 게시판 설정), 다른 사이트 이미지 주소는 불가",
@@ -28,7 +29,7 @@ public class ImageNode implements DocumentNode {
 
     @Override
     public String type() {
-        return "image";
+        return TYPE;
     }
 
     @Override

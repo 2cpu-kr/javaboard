@@ -79,6 +79,8 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.ARTICLE_UPDATE, "bg-blue-50 text-blue-700 ring-blue-200");
         CLASSES.put(AuditAction.ARTICLE_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");
         CLASSES.put(AuditAction.ARTICLE_NOTICE, "bg-amber-50 text-amber-700 ring-amber-200");
+        CLASSES.put(AuditAction.ARTICLE_COPY, "bg-teal-50 text-teal-700 ring-teal-200");
+        CLASSES.put(AuditAction.ARTICLE_MOVE, "bg-violet-50 text-violet-700 ring-violet-200");
         CLASSES.put(AuditAction.COMMENT_CREATE, "bg-green-50 text-green-700 ring-green-200");
         CLASSES.put(AuditAction.COMMENT_UPDATE, "bg-blue-50 text-blue-700 ring-blue-200");
         CLASSES.put(AuditAction.COMMENT_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");

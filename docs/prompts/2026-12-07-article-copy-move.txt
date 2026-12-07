@@ -1,0 +1,48 @@
+그누보드 5처럼 게시글 복사 이동을 게시판 관리자만 가능 하게 해줘. 스팸글이나 게시판 잘못 올린 글 같은거 처리하게
+
+(사용자 결정)
+- 이동 방식: 복사 후 원글 삭제 (그누보드5와 같이, 스키마 변경 없음)
+- 대상 게시판 권한: 대상도 관리 권한(MANAGE)
+- 답글이 달린 글: 복사는 그 글만, 이동은 거부
+- 흔적: "복사 이동한 글에 댓글로 관리자 닉으로 흔적을 남기면 될 것 같아. 물론, 흔적 남길지 여부는 관리자 환경설정에서 지정하고"
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 글 테이블이 PostgreSQL에서 게시판별로 파티션돼 있고 댓글·첨부·추천·설문이 (글 id, 게시판 id)로 연결돼 있어, 게시판만 바꾸는 방식 대신 복사 후 삭제를 제안하고 반영(스키마 변경 없음)
+- 복사본은 원글과 같은 작성자·제목·본문·작성/수정 시각·조회수·추천 수를 유지하고, 추천 기록·댓글(답글 구조, 삭제된 댓글 포함)·첨부파일·편집기 이미지·설문(항목과 참여 기록)까지 복사. 공지 지정은 옮기지 않음
+- 이동은 복사 뒤 원글을 관리자 삭제처럼 지움: 작성자 포인트는 회수하지 않음. 같은 게시판으로는 이동 불가(복사는 가능)
+- 흔적 댓글: 사이트 설정 `board.copy_move_comment`(그룹 "게시판", 기본 true). 켜져 있으면 옮긴 글에 관리자 이름으로 "이 게시물은 ○○ 게시판에서 복사(이동)되었습니다." 댓글
+
+## 변경 내용
+- 글보기에 "복사·이동"(그 게시판 관리자에게만), 복사·이동 화면 `GET/POST /boards/{code}/{id}/copy`(관리하는 게시판 목록, 복사/이동 선택). 거부 사유(답글, 관리하지 않는 게시판, 같은 게시판 이동)는 폼에 표시
+- `ArticleCopyService`: 권한 확인, `Article.copyOf`로 새 원글 저장, 추천 기록·댓글 복사(`ArticleRowsCopier`), `ArticleCopiedEvent` 발행, 흔적 댓글(`ArticleCopyNote`), 감사 기록, 이동이면 원글 삭제
+- 각 모듈이 이벤트로 자기 데이터 복사: 첨부(`AttachmentService.onArticleCopied`, 파일을 새 이름으로 복사), 편집기 이미지(`EditorContentService.onArticleCopied`, 문서의 이미지 번호 바꿈), 설문(`PollCopier`)
+- 복사본은 작성 시각을 유지(`@PrePersist`가 이미 정해진 시각을 덮지 않음, 복사 중에는 수정 시각도 유지해 "수정됨"으로 보이지 않게)
+- 감사 기록 `ARTICLE_COPY`·`ARTICLE_MOVE`(대상 게시판, 상세 `board=대상, from=원래 게시판/글 번호`)와 배지 색
+
+## 재사용한 공통 코드
+- `BoardAccess`(게시판 열기·권한), `ArticleQueryService.find`, `AuditRecorder.recordBoardAction`, `ArticleDeletingEvent`(이동 시 원글 삭제를 각 모듈이 처리), `AttachmentStore`·`LocalFiles.deleteOnRollback`, `CachedSetting`·`SiteSettingDefinitions`, `FormErrors.reject`, `fragments/form`(submit·globalErrors·requiredMark), `layouts/narrow`
+
+## 새로 분리한 공통 코드
+- `ArticleService.remove`·`requireNoReplies`: 글 삭제(댓글·추천·모듈 데이터)와 답글 확인을 삭제와 이동이 함께 사용
+- `BoardAccess.managed`: 읽기 메뉴와 같은 조회를 권한만 바꿔 관리 게시판 목록으로(내부 `menu(authentication, permission)`)
+- `AttachmentStore.duplicate`(저장 파일·작은 이미지를 새 이름으로 복사), `ArticleAttachment.storedFile`·`EditorImage.storedFile`/`copyTo`, `RichDocuments.renumberImages`, `ImageNode.TYPE`
+- `ArticleCopiedEvent`: 글 복사 시 모듈별 복사 연결점
+
+## 변경 파일
+- 새: `service/board/ArticleCopyService`·`ArticleCopyNote`·`ArticleRowsCopier`·`ArticleCopiedEvent`, `service/poll/PollCopier`, `controller/board/ArticleCopyController`, `dto/board/ArticleCopyForm`, `templates/board/copy.html`
+- 수정: `domain/board/Article`·`ArticleComment`·`ArticleVote`, `domain/attachment/ArticleAttachment`, `domain/editor/EditorImage`, `domain/audit/AuditAction`, `controller/admin/audit/AuditActionBadges`, `repository/board/ArticleVoteRepository`, `repository/poll/PollVoteRepository`, `service/board/ArticleService`·`BoardAccess`, `service/attachment/AttachmentService`·`AttachmentStore`, `service/editor/EditorContentService`·`EditorImageService`·`RichDocuments`·`parts/ImageNode`, `templates/board/view.html`, `static/site-ui/site.css`
+- 테스트: `ArticleCopyTest`(새), `SiteSettingAdminControllerTest`(설정 키), `V11SplitAuditLogsTest`(V11 이후 동작), `src/test/resources/config/application.yml`
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `ArticleCopyTest` 3 PASS(복사: 작성자·시각·조회수·추천·댓글 구조·흔적 댓글·첨부 파일 내려받기·설문 참여 유지, 관리자에게만 버튼·화면, 관리 게시판만 목록, 같은 게시판 복사 / 이동: 답글 있으면 거부, 관리하지 않는 게시판·같은 게시판 거부, 원글 404와 원글 첨부 삭제, 흔적 댓글 설정 끄기·켜기 / 편집기 문서 이미지 번호 바꾸기)
+- 전체 `./gradlew test`: 487개 중 455 통과, 31 SKIP, 실패 1(`V11SplitAuditLogsTest`: 새 감사 동작을 V11 이후 목록에 넣지 않았던 것) → 고친 뒤 `V11SplitAuditLogsTest` 1 PASS. 고친 뒤 전체를 다시 돌리지는 않음
+- 관리자 화면은 바꾸지 않아 브라우저 테스트는 실행하지 않음. 마이그레이션 변경이 없어 PostgreSQL 테스트도 실행하지 않음
+
+## 남은 일·확인하지 못한 것
+- 개발 서버 화면에서 직접 확인하지 않음
+- PostgreSQL(파티션 테이블)에서 복사·이동을 실제로 돌려 보지 않음(H2 테스트만). 새 글을 대상 게시판에 넣고 원글을 지우는 일반 INSERT/DELETE라 파티션 키는 바뀌지 않음
+- 이동하면 원글 주소·알림 링크·신고 목록 링크는 없어짐(신고 목록에는 "(삭제됨)"), 원글 기준 열람 포인트를 낸 회원은 새 글에서 다시 낼 수 있음
+- 목록에서 여러 글을 골라 한꺼번에 복사·이동(그누보드 "선택 복사/이동")은 두지 않음. 사용자 결정: "여러개 한번에 옮기는 것은 없어도 됨. 여러번 하면 되니"

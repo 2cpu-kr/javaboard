@@ -48,6 +48,9 @@ javaboard:
   posting:
     default-limits: false
     settings-cache-ttl: 0s
+  # The copy and move comment is switched and read at once.
+  board:
+    settings-cache-ttl: 0s
   # The nickname change wait is set and read at once.
   member:
     settings-cache-ttl: 0s

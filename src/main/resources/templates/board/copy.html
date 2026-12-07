@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/narrow :: layout(~{::title}, ~{}, ~{::main})}">
+<head>
+    <title th:text="'복사·이동 - ' + ${board.name} + ' | Javaboard'">복사·이동 | Javaboard</title>
+</head>
+<body>
+<!--/* A board manager copying or moving a post to a board they manage (ArticleCopyController). */-->
+<main id="content" class="mx-auto w-full max-w-md px-4 py-8 sm:px-6 sm:py-12"
+      th:with="postUrl=@{/boards/{code}/{id}(code=${board.code},id=${article.id})}">
+    <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
+        <a th:href="@{/boards/{code}(code=${board.code})}" class="text-xs font-medium text-indigo-600 hover:underline" th:text="${board.name}">게시판</a>
+        <h1 class="mt-1 text-2xl font-bold text-slate-900">복사·이동</h1>
+        <p class="copy-target mt-3 break-words rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-700" th:text="${article.title}">글 제목</p>
+
+        <form th:action="${postUrl + '/copy'}" th:object="${form}" method="post" novalidate class="mt-6 space-y-5">
+            <div th:replace="~{fragments/form :: globalErrors}"></div>
+            <div class="space-y-1.5" th:with="hasError=${#fields.hasErrors('target')}">
+                <label for="copy-board" class="block text-sm font-medium text-slate-700">게시판<span th:replace="~{fragments/form :: requiredMark}"></span></label>
+                <select id="copy-board" th:field="*{target}" required
+                        th:attr="aria-invalid=${hasError}, aria-describedby=${hasError} ? 'target-error' : null"
+                        class="block w-full rounded-lg border px-3 py-3 text-base text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                        th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+                    <optgroup th:each="group : ${targets}" th:label="${group.groupName()}">
+                        <option th:each="item : ${group.boards()}" th:value="${item.code()}" th:text="${item.name()}">자유게시판</option>
+                    </optgroup>
+                </select>
+                <ul th:if="${hasError}" id="target-error" class="space-y-0.5 text-sm text-rose-700">
+                    <li th:each="message : ${#fields.errors('target')}" th:text="${message}">오류</li>
+                </ul>
+            </div>
+            <fieldset class="copy-mode flex gap-3">
+                <legend class="sr-only">복사 또는 이동</legend>
+                <label class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm text-slate-800 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50">
+                    <input type="radio" th:field="*{move}" value="false" class="h-5 w-5 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span>복사</span>
+                </label>
+                <label class="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm text-slate-800 has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50">
+                    <input type="radio" th:field="*{move}" value="true" class="h-5 w-5 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span>이동</span>
+                </label>
+            </fieldset>
+            <button th:replace="~{fragments/form :: submit('확인')}"></button>
+        </form>
+        <a th:href="${postUrl}" class="copy-back mt-3 block rounded-lg px-4 py-3 text-center text-sm font-medium text-slate-600 hover:bg-slate-50">취소</a>
+    </div>
+</main>
+</body>
+</html>

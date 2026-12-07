@@ -82,6 +82,31 @@ public class AttachmentStore {
         return Files.isRegularFile(path) ? Optional.of(path) : Optional.empty();
     }
 
+    /**
+     * A copy of a stored file and its smaller copy under new names, for a copied post (removed again if the
+     * transaction rolls back); empty when the file is missing.
+     */
+    public Optional<StoredFile> duplicate(StoredFile file) throws IOException {
+        var source = find(file.storedName());
+        if (source.isEmpty()) {
+            log.warn("Not copying missing file {}", file.storedName());
+            return Optional.empty();
+        }
+        var name = copy(source.get());
+        var thumbnail = file.thumbnailName() == null ? Optional.<Path>empty() : find(file.thumbnailName());
+        return Optional.of(new StoredFile(name, file.originalName(), file.size(), file.imageType(), file.width(),
+                file.height(), thumbnail.isEmpty() ? null : copy(thumbnail.get())));
+    }
+
+    private String copy(Path source) throws IOException {
+        var name = LocalFiles.randomName();
+        var target = path(name);
+        Files.createDirectories(target.getParent());
+        Files.copy(source, target);
+        LocalFiles.deleteOnRollback(target);
+        return name;
+    }
+
     /** The paths of a file and its smaller copy, for deleting them. */
     public Path[] paths(String storedName, String thumbnailName) {
         return thumbnailName == null ? new Path[] {path(storedName)} : new Path[] {path(storedName), path(thumbnailName)};

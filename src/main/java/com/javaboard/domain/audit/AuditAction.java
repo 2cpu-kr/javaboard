@@ -100,6 +100,12 @@ public enum AuditAction {
     ARTICLE_DELETE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/delete", "ARTICLE"),
     /** A board manager marking or unmarking a notice (detail {@code notice=true|false}). */
     ARTICLE_NOTICE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/notice", "ARTICLE"),
+    /**
+     * A board manager copying or moving a post (on the target board; target: the new post; detail
+     * {@code board=<target>, from=<source code>/<source id>}).
+     */
+    ARTICLE_COPY(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/copy", "ARTICLE"),
+    ARTICLE_MOVE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/copy", "ARTICLE"),
 
     /** Comments by members (target: the comment; detail: {@code board=<code>, article=<id>}, {@code parent=<id>} for a reply). */
     COMMENT_CREATE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/comments", "COMMENT"),

@@ -89,6 +89,11 @@ public class ArticleAttachment {
         this.position = position;
     }
 
+    /** What is stored for it, to copy it. */
+    public StoredFile storedFile() {
+        return new StoredFile(storedName, originalName, fileSize, imageType, imageWidth, imageHeight, thumbnailName);
+    }
+
     public Long getId() { return id; }
     public Long getArticleId() { return articleId; }
     public int getPosition() { return position; }

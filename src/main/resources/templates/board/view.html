@@ -84,6 +84,8 @@
                     <button type="submit" class="notice-button rounded-lg border border-amber-300 px-4 py-2.5 text-sm font-medium text-amber-800 hover:bg-amber-50"
                             th:text="${article.notice} ? '공지 해제' : '공지로'">공지로</button>
                 </form>
+                <a th:if="${permissions.manage}" th:href="${postUrl + '/copy'}"
+                   class="copy-link rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">복사·이동</a>
                 <a th:if="${article.canReply}" th:href="${postUrl + '/reply'}"
                    class="reply-link rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">답글</a>
                 <a th:if="${board.reports and !article.mine and (visitor or unreadMessages != null)}" th:href="${postUrl + '/report'}"

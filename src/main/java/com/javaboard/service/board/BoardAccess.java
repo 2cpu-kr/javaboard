@@ -59,20 +59,27 @@ public class BoardAccess {
     @Transactional(readOnly = true)
     public List<BoardMenu> menu(Authentication authentication) {
         var who = authentication == null ? "-" : authentication.getName();
-        return RequestMemo.get(BoardAccess.class.getName() + ".menu." + who, () -> readableMenu(authentication));
+        return RequestMemo.get(BoardAccess.class.getName() + ".menu." + who,
+                () -> menu(authentication, AclPermission.READ));
     }
 
-    private List<BoardMenu> readableMenu(Authentication authentication) {
+    /** The open boards the visitor manages, by group in display order (where a manager may copy or move a post). */
+    @Transactional(readOnly = true)
+    public List<BoardMenu> managed(Authentication authentication) {
+        return menu(authentication, AclPermission.MANAGE);
+    }
+
+    private List<BoardMenu> menu(Authentication authentication, AclPermission permission) {
         var open = boards.findAllInOrder().stream()
                 .filter(board -> board.isActive() && board.getGroup().isActive()).toList();
         if (open.isEmpty()) {
             return List.of();
         }
-        var readable = acl.allowedKeys(authentication, BoardAcl.BOARD,
-                open.stream().map(board -> String.valueOf(board.getId())).toList(), AclPermission.READ);
+        var allowed = acl.allowedKeys(authentication, BoardAcl.BOARD,
+                open.stream().map(board -> String.valueOf(board.getId())).toList(), permission);
         var groups = new LinkedHashMap<Long, BoardMenu>();
         for (var board : open) {
-            if (readable.contains(String.valueOf(board.getId()))) {
+            if (allowed.contains(String.valueOf(board.getId()))) {
                 var group = board.getGroup();
                 groups.computeIfAbsent(group.getId(), id -> new BoardMenu(id, group.getName(), new ArrayList<>()))
                         .boards().add(new BoardMenu.Item(board.getId(), board.getCode(), board.getName()));
