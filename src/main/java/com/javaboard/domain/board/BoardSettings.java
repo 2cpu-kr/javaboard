@@ -7,10 +7,19 @@ package com.javaboard.domain.board;
  * @param polls       authors may add a poll (투표) to their posts
  * @param attachments whether and which files posts may carry (첨부 파일)
  * @param editor      plain text or the web editor (웹편집기) for post text
+ * @param newMark     how long posts and comments are marked new ("N")
  */
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
-                            BoardAttachments attachments, BoardEditor editor) {
+                            BoardAttachments attachments, BoardEditor editor, NewMark newMark) {
+
+    /** With the default new mark (24 hours). */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                         BoardAttachments attachments, BoardEditor editor) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
+                editor, NewMark.DEFAULT);
+    }
 
     /** With the plain text editor. */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
@@ -49,5 +58,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
         voting = voting == null ? BoardVoting.OFF : voting;
         attachments = attachments == null ? BoardAttachments.OFF : attachments;
         editor = editor == null ? BoardEditor.TEXT : editor;
+        newMark = newMark == null ? NewMark.DEFAULT : newMark;
     }
 }

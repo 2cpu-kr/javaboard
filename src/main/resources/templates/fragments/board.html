@@ -20,8 +20,11 @@
     <span class="truncate" th:text="${row.title}">제목</span>
     <span th:if="${row.comments > 0}" class="comment-mark shrink-0 text-xs font-semibold text-indigo-600"
           th:title="|댓글 ${row.comments}개|" th:text="|[${row.comments}]|">[1]</span>
-    <span th:if="${row.fresh}" class="fresh-mark shrink-0 rounded bg-rose-500 px-1 text-[0.6rem] font-bold leading-4 text-white" title="새 글">N</span>
+    <th:block th:if="${row.fresh}"><span th:replace="~{fragments/board :: newMark}"></span></th:block>
 </span>
+
+<!--/* The new-post/comment mark, shown while the board's "새 글 표시" hours last (NewMark). */-->
+<span th:fragment="newMark" class="fresh-mark shrink-0 rounded bg-rose-500 px-1 text-[0.6rem] font-bold leading-4 text-white" title="새 글">N</span>
 
 <!--/* One line of a board list (ArticleRow) linking to href: a table row on wide screens, two lines on phones (title,
        then author · date · views). Notices are highlighted and marked "공지" instead of a number. voting (BoardVoting)

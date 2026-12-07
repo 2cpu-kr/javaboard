@@ -119,6 +119,7 @@
                         <span th:if="${comment.reply}" class="sr-only">답글</span>
                         <strong class="comment-author font-semibold text-slate-800" th:text="${comment.author}">글쓴이</strong>
                         <span class="text-xs tabular-nums text-slate-400" th:text="${comment.writtenAt}">10:00</span>
+                        <th:block th:if="${comment.fresh}"><span th:replace="~{fragments/board :: newMark}"></span></th:block>
                         <span th:if="${comment.edited}" class="text-xs text-slate-400">수정됨</span>
                     </div>
                     <div class="comment-content mt-1 whitespace-pre-wrap break-words leading-relaxed text-slate-800"

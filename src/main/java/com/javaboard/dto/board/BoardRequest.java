@@ -6,6 +6,7 @@ import com.javaboard.domain.board.BoardEditor;
 import com.javaboard.domain.board.ContentFormat;
 import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.domain.board.ImagePosition;
+import com.javaboard.domain.board.NewMark;
 import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -79,7 +80,10 @@ public record BoardRequest(
         ContentFormat contentEditor,
         @Min(value = 1, message = "편집기 이미지 크기는 1~100MB여야 합니다.") @Max(value = MAX_FILE_MB, message = "편집기 이미지 크기는 1~100MB여야 합니다.")
         @Schema(description = "웹편집기 이미지 하나의 최대 크기(MB, 1~100; 서버 한도를 넘지 못함). 없으면 5.", example = "5")
-        Integer editorImageMaxMb
+        Integer editorImageMaxMb,
+        @Min(value = 0, message = "새 글 표시는 0~8760시간이어야 합니다.") @Max(value = NewMark.MAX_HOURS, message = "새 글 표시는 0~8760시간이어야 합니다.")
+        @Schema(description = "글·댓글에 새 글 표시(N)를 붙이는 시간(쓴 뒤 몇 시간, 0이면 표시 안 함). 없으면 24.", example = "24")
+        Integer newMarkHours
 ) {
     public static final int MAX_FILE_MB = 100;
 
@@ -104,6 +108,7 @@ public record BoardRequest(
         attachmentOriginalView = Boolean.TRUE.equals(attachmentOriginalView);
         contentEditor = contentEditor == null ? ContentFormat.TEXT : contentEditor;
         editorImageMaxMb = editorImageMaxMb == null ? BoardEditor.TEXT.imageMaxKb() / 1024 : editorImageMaxMb;
+        newMarkHours = newMarkHours == null ? NewMark.DEFAULT_HOURS : newMarkHours;
     }
 
     public BoardSettings settings() {
@@ -111,6 +116,6 @@ public record BoardRequest(
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
                         attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
-                new BoardEditor(contentEditor, editorImageMaxMb * 1024));
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours));
     }
 }

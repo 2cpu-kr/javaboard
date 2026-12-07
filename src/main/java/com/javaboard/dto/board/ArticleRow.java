@@ -5,7 +5,7 @@ package com.javaboard.dto.board;
  *
  * @param number the number shown in the list (newest highest), or {@code null} for a notice
  * @param depth  0 for a first post, then one per reply level (indented)
- * @param fresh  written in the last 24 hours
+ * @param fresh  still marked new ("N") by its board's {@code NewMark}
  * @param comments comments on it that are not deleted
  * @param recommends    its recommendations (추천)
  * @param disrecommends its not-recommendations (비추천)

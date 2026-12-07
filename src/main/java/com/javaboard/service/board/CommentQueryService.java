@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -45,9 +46,10 @@ public class CommentQueryService {
         var authors = names.of(all.stream().map(ArticleComment::getAuthorId).toList());
         boolean hideDeleted = board.getDeletedCommentDisplay() == DeletedCommentDisplay.HIDE;
         var items = new ArrayList<CommentView>();
+        var now = Instant.now();
         for (var comment : inDisplayOrder(all)) {
             if (!(comment.isDeleted() && hideDeleted)) {
-                items.add(view(comment, authors, viewerId, permissions));
+                items.add(view(comment, authors, viewerId, permissions, board.getNewMark().shows(comment.getCreatedAt(), now)));
             }
         }
         return new ArticleComments(List.copyOf(items), (int) all.stream().filter(comment -> !comment.isDeleted()).count());
@@ -82,14 +84,15 @@ public class CommentQueryService {
         return threads.values().stream().flatMap(List::stream).toList();
     }
 
-    private CommentView view(ArticleComment comment, Map<Long, String> authors, Long viewerId, BoardPermissions permissions) {
+    private CommentView view(ArticleComment comment, Map<Long, String> authors, Long viewerId, BoardPermissions permissions,
+                             boolean fresh) {
         boolean mine = viewerId != null && comment.isWrittenBy(viewerId);
         if (comment.isDeleted()) {
-            return new CommentView(comment.getId(), false, true, null, null, false, null, false, false, false);
+            return new CommentView(comment.getId(), false, true, null, null, false, false, null, false, false, false);
         }
         boolean edited = comment.getUpdatedAt().isAfter(comment.getCreatedAt().plusSeconds(1));
         return new CommentView(comment.getId(), comment.getParentId() != null, false,
                 MemberDisplayNames.nameOf(authors, comment.getAuthorId()), displayTime.formatShort(comment.getCreatedAt()),
-                edited, comment.getContent(), mine, permissions.comment(), mine || permissions.manage());
+                fresh, edited, comment.getContent(), mine, permissions.comment(), mine || permissions.manage());
     }
 }

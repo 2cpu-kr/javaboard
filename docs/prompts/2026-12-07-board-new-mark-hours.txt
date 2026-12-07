@@ -1,0 +1,37 @@
+게시판의 게시글, 댓글의 새로운 글 마크를 오늘부터 며칠 또는 몇시간 이내의 글, 댓글에 붙일 수 있을지를 게시판의 설정에서 지정할 수 있게 해줘, 0으로 하면 새글 이미지 출력하지 않고 기본 설정값은 24시간.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 게시판 관리 대화상자에 "새 글 표시(시간)" 입력칸 추가(목록 글 수 아래, 기본 24, 0~8760 = 최대 1년, 안내는 "0이면 표시 안 함" 한 줄). 며칠은 시간으로 입력(예: 3일 = 72)
+- 글: 게시판 글 목록, 홈 "최근 게시글"과 게시판 위젯의 "N"이 각 글의 게시판 설정을 따름(이전에는 모든 게시판 24시간 고정)
+- 댓글: 이전에는 새 댓글 표시가 없었음 → 같은 설정으로 댓글 작성 시각 뒤에 "N" 표시(닉네임 앞에 두지 않음)
+- 0이면 글·댓글 어디에도 "N"을 보이지 않음. 기존 게시판은 이전과 같은 24시간
+
+## 변경 내용
+- V24 마이그레이션: `boards.new_mark_hours` INT NOT NULL DEFAULT 24, CHECK `ck_boards_new_mark_hours`(0~8760)
+- `domain/board/NewMark`(시간·`shows(쓴 시각, 지금)`), `Board.getNewMark`, `BoardSettings.newMark`(기존 생성자는 기본 24시간), `BoardRequest.newMarkHours`(검증 "새 글 표시는 0~8760시간이어야 합니다."), `BoardAdminView.newMark`
+- `ArticleQueryService`: 고정 24시간 대신 게시판 설정(목록은 그 게시판, 최근 글은 글마다 자기 게시판), 한 페이지는 같은 "지금" 기준
+- `CommentQueryService`·`CommentView.fresh`, `board/view.html` 댓글 시각 뒤 "N"
+- 관리자 `admin/boards.html` 입력칸, `boards-ui/boards.js` 채우기·저장
+
+## 재사용한 공통 코드
+- `BoardSettings`·`BoardRequest`·`adminDialogs.editor`(게시판 대화상자), `fragments/form :: requiredMark`, 테스트 `BoardWebTest`(시드·글 쓰기)
+
+## 새로 분리한 공통 코드
+- `domain/board/NewMark`: 새 글 판단(글·댓글 공용)
+- `fragments/board :: newMark`: "N" 표시 — 게시판 목록 제목, 홈 최근 글, 댓글 세 곳에서 같이 씀
+
+## 변경 파일
+- 새 파일: `db/migration/V24__Board_new_mark_hours.sql`, `domain/board/NewMark.java`, 테스트 `controller/board/NewMarkTest.java`
+- 수정: `Board`, `BoardSettings`, `BoardRequest`, `BoardAdminView`, `ArticleRow`(설명), `CommentView`, `BoardAdminService`, `ArticleQueryService`, `CommentQueryService`, `templates/admin/boards.html`, `fragments/board.html`, `board/view.html`, `index.html`, `boards-ui/boards.js`, `admin.css`·`site.css`
+- 테스트 수정: `BoardAdminTest`(기본 24·저장·0·범위 밖 400), `FlywayMigrationTest`(V24), `PostgresFlywayMigrationTest`(V24 제약)
+- 문서: `README.md`, `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `NewMarkTest` 1(기본 24시간 글·댓글·홈 표시, 쓴 지 3시간 글은 2시간 설정에서 숨김·5시간 설정에서 표시, 0이면 어디에도 없음), `BoardAdminTest` 7, `BoardArticleTest` 12, `BoardCommentTest` 7, `HomePageWebTest` 10, `FlywayMigrationTest` 5, `AclQueryCountTest` 3, `TemplateContentSecurityPolicyTest` 3, `RequiredFieldMarkTest` 1, `AdminScreensBrowserTest` 14: 모두 PASS
+- 실제 PostgreSQL 마이그레이션 테스트(`PostgresFlywayMigrationTest`, V24 포함): 3개 PASS
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(실제 PostgreSQL, V24)에서 게시판 관리 입력칸과 댓글 "N" 실제 화면 확인
+- 관리자 게시판 목록에는 이 설정을 따로 보여 주지 않음(수정 창에서 확인)

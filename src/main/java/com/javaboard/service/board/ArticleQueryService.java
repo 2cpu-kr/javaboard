@@ -2,6 +2,7 @@ package com.javaboard.service.board;
 
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.NewMark;
 import com.javaboard.domain.board.ReplyPath;
 import com.javaboard.dto.board.ArticleListView;
 import com.javaboard.dto.board.ArticleRow;
@@ -39,7 +40,6 @@ import java.util.stream.Stream;
 public class ArticleQueryService {
 
     private static final Sort LIST_ORDER = Sort.by("threadNo", "replyPath");
-    private static final Duration FRESH = Duration.ofHours(24);
 
     private final ArticleRepository articles;
     private final ArticleBodyRenderer bodyRenderer;
@@ -74,9 +74,9 @@ public class ArticleQueryService {
         long first = result.getTotalElements() - result.getPageable().getOffset();
         var rows = new ArrayList<ArticleRow>();
         for (int i = 0; i < result.getContent().size(); i++) {
-            rows.add(row(result.getContent().get(i), first - i, shown));
+            rows.add(row(result.getContent().get(i), first - i, shown, board.getNewMark()));
         }
-        return new ArticleListView(notices.stream().map(article -> row(article, null, shown)).toList(), List.copyOf(rows),
+        return new ArticleListView(notices.stream().map(article -> row(article, null, shown, board.getNewMark())).toList(), List.copyOf(rows),
                 result.getTotalElements(), PageNavigation.of(result.getNumber() + 1, result.getTotalPages()), search);
     }
 
@@ -111,7 +111,7 @@ public class ArticleQueryService {
         var found = articles.findRecent(boardIds, PageRequest.of(0, limit));
         var shown = new Shown(found);
         return found.stream().map(article -> new RecentArticle(article.getBoard().getId(), article.getBoard().getCode(),
-                article.getBoard().getName(), row(article, null, shown))).toList();
+                article.getBoard().getName(), row(article, null, shown, article.getBoard().getNewMark()))).toList();
     }
 
     /** A post of {@link #recent} with its board. */
@@ -137,6 +137,7 @@ public class ArticleQueryService {
     private final class Shown {
         private final Map<Long, String> authors;
         private final Map<Long, Integer> commentCounts;
+        private final Instant now = Instant.now();
 
         Shown(List<Article> posts) {
             authors = names.of(posts.stream().map(ArticleQueryService::authorId).toList());
@@ -144,11 +145,11 @@ public class ArticleQueryService {
         }
     }
 
-    private ArticleRow row(Article article, Long number, Shown shown) {
+    private ArticleRow row(Article article, Long number, Shown shown, NewMark newMark) {
         return new ArticleRow(article.getId(), number, article.getTitle(),
                 MemberDisplayNames.nameOf(shown.authors, authorId(article)), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
-                article.getCreatedAt().isAfter(Instant.now().minus(FRESH)), shown.commentCounts.getOrDefault(article.getId(), 0),
+                newMark.shows(article.getCreatedAt(), shown.now), shown.commentCounts.getOrDefault(article.getId(), 0),
                 article.getRecommendCount(), article.getDisrecommendCount());
     }
 

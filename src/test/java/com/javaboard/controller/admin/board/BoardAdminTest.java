@@ -211,6 +211,28 @@ class BoardAdminTest extends WebIntegrationTest {
     }
 
     @Test
+    void theNewMarkHoursAreSetPerBoard() throws Exception {
+        long group = createGroup("mark_group", "새 글");
+        long id = createBoard(group, "mark_board");
+        assertThat(jdbcTemplate.queryForObject("SELECT new_mark_hours FROM boards WHERE id = ?", Integer.class, id))
+                .as("24 hours by default").isEqualTo(24);
+        var body = """
+                {"groupId":%d,"name":"새 글 게시판","pageRows":20,"deletedCommentDisplay":"SHOW_TEXT","sortOrder":0,
+                 "active":true,"newMarkHours":%d}
+                """;
+        var saved = call("PUT", BOARDS + "/" + id, body.formatted(group, 72));
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(saved.body()).read("$.newMark.hours", Integer.class)).isEqualTo(72);
+        assertThat(call("PUT", BOARDS + "/" + id, body.formatted(group, 0)).statusCode()).as("0 = no mark").isEqualTo(200);
+        assertThat(jdbcTemplate.queryForObject("SELECT new_mark_hours FROM boards WHERE id = ?", Integer.class, id)).isZero();
+        for (int wrong : new int[]{-1, 8761}) {
+            var refused = call("PUT", BOARDS + "/" + id, body.formatted(group, wrong));
+            assertThat(refused.statusCode()).as(String.valueOf(wrong)).isEqualTo(400);
+            assertThat(refused.body()).contains("새 글 표시는 0~8760시간이어야 합니다.");
+        }
+    }
+
+    @Test
     void aBoardFollowsItsGroupUntilItHasPermissionsOfItsOwn() throws Exception {
         long group = createGroup("acl_group", "권한 그룹");
         long id = createBoard(group, "vip_only");

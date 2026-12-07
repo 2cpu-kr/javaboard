@@ -19,7 +19,7 @@
                     <!--/* "N" right after the title, not before the author's name. */-->
                     <span class="flex min-w-0 flex-1 items-center gap-1">
                         <span class="truncate text-slate-800" th:text="${recent.article.title}">제목</span>
-                        <span th:if="${recent.article.fresh}" class="fresh-mark shrink-0 rounded bg-rose-500 px-1 text-[0.6rem] font-bold leading-4 text-white" title="새 글">N</span>
+                        <th:block th:if="${recent.article.fresh}"><span th:replace="~{fragments/board :: newMark}"></span></th:block>
                     </span>
                     <span class="hidden shrink-0 text-sm text-slate-500 sm:inline" th:text="${recent.article.author}">글쓴이</span>
                     <span class="shrink-0 text-xs tabular-nums text-slate-400" th:text="${recent.article.date}">날짜</span>

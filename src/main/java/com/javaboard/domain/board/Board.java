@@ -89,6 +89,9 @@ public class Board {
     @Column(name = "editor_image_max_kb", nullable = false)
     private Integer editorImageMaxKb = 5120;
 
+    @Column(name = "new_mark_hours", nullable = false)
+    private Integer newMarkHours = NewMark.DEFAULT_HOURS;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -138,6 +141,7 @@ public class Board {
         this.attachmentOriginalView = attachments.originalView();
         this.contentEditor = settings.editor().format();
         this.editorImageMaxKb = settings.editor().imageMaxKb();
+        this.newMarkHours = settings.newMark().hours();
     }
 
     public Long getId() { return id; }
@@ -166,6 +170,10 @@ public class Board {
     /** Plain text or the web editor for post text. */
     public BoardEditor getEditor() {
         return new BoardEditor(contentEditor, editorImageMaxKb);
+    }
+    /** How long its posts and comments are marked new. */
+    public NewMark getNewMark() {
+        return new NewMark(newMarkHours);
     }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

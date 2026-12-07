@@ -123,6 +123,8 @@ class PostgresFlywayMigrationTest {
                 + "'ck_articles_content_format', 'fk_editor_images_board', 'fk_editor_images_article', "
                 + "'fk_editor_images_uploader', 'uk_editor_images_stored', 'ck_editor_images_type')", String.class, SCHEMA))
                 .as("V23").hasSize(8);
+        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+                + "where n.nspname = ? and conname = 'ck_boards_new_mark_hours'", String.class, SCHEMA)).as("V24").hasSize(1);
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'articles'",
                 String.class, SCHEMA)).as("V9").contains("idx_articles_list", "idx_articles_notice", "idx_articles_author",
                 "idx_articles_recent");
