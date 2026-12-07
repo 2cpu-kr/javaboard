@@ -21,6 +21,10 @@ public class ArticleComment {
     @JoinColumn(name = "article_id", nullable = false)
     private Article article;
 
+    /** The post's board (V25): the tables of posts are partitioned by board on PostgreSQL. */
+    @Column(name = "board_id", nullable = false, updatable = false)
+    private Long boardId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id")
     private ArticleComment parent;
@@ -46,6 +50,7 @@ public class ArticleComment {
 
     private ArticleComment(Article article, ArticleComment parent, User author, String content) {
         this.article = article;
+        this.boardId = article.getBoard().getId();
         this.parent = parent;
         this.author = author;
         this.content = content;

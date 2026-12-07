@@ -68,6 +68,7 @@ public class BoardAdminService {
             throw new BusinessException(HttpStatus.CONFLICT, "code", "이미 사용 중인 게시판 코드입니다.");
         }
         var board = boards.save(new Board(group(request), request.code(), request.settings()));
+        events.publishEvent(new BoardCreatedEvent(board.getId()));
         auditRecorder.recordAdminAction(AuditAction.BOARD_CREATE, String.valueOf(board.getId()));
         return toView(board, Set.of());
     }

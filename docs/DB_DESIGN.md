@@ -17,6 +17,7 @@
 - 첨부 파일(V22): `article_attachments`, `attachment_downloads`, `boards.use_attachment`·`attachment_*`
 - 웹편집기(V23): `editor_images`, `boards.content_editor`·`editor_image_max_kb`, `articles.content_format`·`content_doc`
 - 새 글 표시(V24): `boards.new_mark_hours`
+- 파티셔닝(V25 공통, V26 PostgreSQL 전용): 글에 딸린 행의 `board_id`(댓글·추천·첨부·투표), 게시판별·월별 파티션 — 아래 "DB 생성 규칙: 파티셔닝"
 - 신고(V17): `board_reports`, `boards.use_report`
 - 추천·비추천(V16): `article_votes`, `boards.use_recommend`·`use_disrecommend`·`show_votes_in_list`, `articles.recommend_count`·`disrecommend_count`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
@@ -46,8 +47,24 @@
 - V22: 첨부 파일. `boards`에 `use_attachment`(기본 FALSE), `attachment_max_count`(5), `attachment_max_kb`(5120), `attachment_extensions` VARCHAR(500)(소문자 쉼표 목록, '' = 모두), `attachment_images_only`, `attachment_image_position` VARCHAR(10)(TOP/BOTTOM, CHECK `ck_boards_attachment_position`), `attachment_image_width`(800), `attachment_original_view`, CHECK `ck_boards_attachment_limits`(개수·크기 1 이상, 너비 100 이상). `article_attachments`(id, `article_id` FK `fk_article_attachments_article`, `position`, `stored_name` VARCHAR(64) UNIQUE(무작위 32자 16진수), `original_name` 255, `file_size`, `image_type`(PNG/JPEG/GIF/WEBP 또는 NULL, CHECK), `image_width`·`image_height`, `thumbnail_name`, `download_count`, `created_at`; 인덱스 (article_id, position)). `attachment_downloads`(id, `attachment_id`·`article_id`·`board_id`(FK 없음 — 글·파일을 지워도 기록 유지), `file_name` 255, `access_type` DOWNLOAD/ORIGINAL(CHECK), `user_id` FK(비회원·완전 삭제 회원 NULL), `ip_address` 45, `user_agent` 300, `created_at`; 인덱스 4개). 사이트 설정 `attachment.download_log_retention_days`(기본 365일)보다 오래된 기록은 삭제. 기존 게시판·그룹의 READ 규칙마다 같은 DOWNLOAD 규칙을 추가(받기 권한 분리 후에도 이전처럼 동작)
 - V23: 웹편집기. `boards`에 `content_editor` VARCHAR(10)(TEXT/RICH, 기본 TEXT, CHECK `ck_boards_content_editor`), `editor_image_max_kb` INT(기본 5120, CHECK `ck_boards_editor_image_size` 1 이상). `articles`에 `content_format` VARCHAR(10)(TEXT/RICH, 기본 TEXT, CHECK `ck_articles_content_format`), `content_doc` TEXT(웹편집기 문서 JSON, 서버가 검사·정리한 것만; 화면 HTML은 저장하지 않음). `editor_images`(id, `board_id` FK `fk_editor_images_board`, `article_id` FK `fk_editor_images_article`(글에 넣기 전 NULL), `uploader_id` FK `fk_editor_images_uploader`(완전 삭제 회원 NULL), `stored_name` VARCHAR(64) UNIQUE `uk_editor_images_stored`, `image_type`(PNG/JPEG/GIF/WEBP, CHECK `ck_editor_images_type`), `file_size`, `image_width`·`image_height` NOT NULL, `thumbnail_name`, `created_at`; 인덱스 `idx_editor_images_article`, `idx_editor_images_uploader`(uploader_id, created_at), `idx_editor_images_created_at`). 글에 넣지 않은 이미지는 하루 뒤 삭제
 - V24: 새 글 표시. `boards`에 `new_mark_hours` INT NOT NULL DEFAULT 24(글·댓글에 "N"을 붙이는 시간, 0이면 표시 안 함), CHECK `ck_boards_new_mark_hours`(0~8760). 기존 게시판은 이전과 같은 24시간
+- V25: 파티셔닝 준비(H2·PostgreSQL 공통). `article_comments`·`article_votes`·`article_attachments`·`polls`에 `board_id BIGINT NOT NULL`(기존 행은 글의 게시판으로 채움), `articles`·`article_comments`에 UNIQUE `(id, board_id)`, 글을 가리키는 외래 키는 `(article_id, board_id)`, 댓글 부모는 `(parent_id, board_id)`(편집기 이미지도 `(article_id, board_id)`). 비어 있는 값(부모 없는 댓글, 글에 묶이기 전 이미지)은 지금처럼 검사하지 않음
+- V26(`db/vendor/postgresql`, PostgreSQL만): 아래 파티션 구조로 바꿈. 기존 행·번호(identity)는 그대로 옮기고 키·인덱스·외래 키를 다시 만듦(임시 함수 `pg_temp.partition_table`). H2는 건너뜀(Flyway 위치 `classpath:db/migration,classpath:db/vendor/{vendor}`)
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
+
+## DB 생성 규칙: 파티셔닝 (PostgreSQL)
+처음 만드는 DB도 V1부터 차례로 적용되므로 V26까지 가면 이 구조가 됩니다. 테스트용 H2에는 파티션이 없습니다(실제 확인은 `PostgresFlywayMigrationTest`).
+- 게시판별(LIST `board_id`): `articles`, `article_comments`, `article_votes`, `article_attachments`
+  - 게시판마다 테이블별 파티션 `<테이블>_b<게시판 id>`, 빠진 게시판의 행은 `<테이블>_default`
+  - 게시판을 만들 때 같은 트랜잭션에서 만들고(`BoardCreatedEvent`), 지울 때 떼어 내고 삭제(`BoardDeletingEvent`, 글이 있는 게시판은 지울 수 없어 비어 있음). 서버 시작 때 기존 게시판 파티션 확인(`service/partition/BoardPartitions`)
+  - 월별로 더 나누지 않음: 글 주소에 작성 월이 없어 글 보기·최신순 목록이 여러 파티션을 읽게 되고 파티션 수만 늘어남
+- 월별(RANGE `created_at`, `visit_logs`는 `visit_date`): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`, `visit_logs`, `search_logs`, `attachment_downloads`
+  - 달마다 `<테이블>_pYYYYMM`. 서버가 시작할 때와 매일 03시(저장 시간대)에 이번 달부터 12개월 뒤까지 없는 달만 만듦(`service/partition/MonthlyPartitions`). 기록하는 코드는 파티션을 모름
+  - 기본 파티션은 두지 않음(기본 파티션에 그달 행이 들어가면 그달 파티션을 만들 수 없음)
+- 파티션 대상은 코드 목록이 아니라 DB 카탈로그(`pg_partitioned_table`)에서 읽음(`service/partition/PartitionedTables`): 새 테이블을 마이그레이션에서 파티션으로 만들면 서버가 그대로 관리
+- 키 규칙: 파티션 테이블의 기본 키·유일 키에는 파티션 기준 칸이 들어감(`(id, board_id)`, `(id, created_at)`, 첨부 `(stored_name, board_id)`), 글·댓글을 가리키는 테이블은 `board_id`를 함께 가짐(V25). 엔티티의 `@Id`·IDENTITY는 그대로
+- 앱 DB 계정은 파티션을 만들고 지울 권한(테이블 소유자)이 있어야 함
+- MySQL/MariaDB는 파티션 테이블에 외래 키를 지원하지 않으므로, 이관할 때는 파티션을 빼거나 외래 키를 빼야 함(DB 이관 원칙의 합의된 예외)
 
 ## ACL(`acl_policies`) 사용 방식
 - 한 행 = 한 규칙: 대상(`resource_type`+`resource_key`, 예: `BOARD`+`12`, `ADMIN_MENU`+`members`)에 대해 누가(`subject_type`+`subject_key`) 무엇을(`action`) 허용/거부(`effect`)하는지와 우선순위(`priority`, 작을수록 먼저, 기본 100). 새 테이블 없이 V1 테이블을 그대로 사용
@@ -69,4 +86,5 @@
 - 인덱스 구문: 최상위 `CREATE INDEX IF NOT EXISTS` 문법 차이 확인. 인덱스 삭제는 PostgreSQL `DROP INDEX 이름`(V6), MySQL/MariaDB `DROP INDEX 이름 ON 테이블`
 - CHECK 제약 바꾸기(V8 `DROP CONSTRAINT`): MySQL 8.0.19+는 같은 문법, MariaDB는 `DROP CONSTRAINT`(10.2.1+)
 - CHECK 제약(V7): MySQL 8.0.16+·MariaDB 10.2+에서 동작. V7의 `CAST(a.id AS VARCHAR(100))`은 MySQL에서 `CAST(a.id AS CHAR)`로 바꿔야 함
+- 파티셔닝(V26)은 PostgreSQL 전용(`db/vendor/postgresql`). MySQL/MariaDB용은 파티션 없이(또는 외래 키 없이) 따로 써야 함
 - DB 고유 문법(`ON CONFLICT`, 트리거 등) 사용 지양

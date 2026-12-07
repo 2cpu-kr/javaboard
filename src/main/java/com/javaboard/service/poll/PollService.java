@@ -58,7 +58,7 @@ public class PollService {
             throw new BusinessException(HttpStatus.CONFLICT, "이 글에는 이미 투표가 있습니다.");
         }
         var options = options(form);
-        var poll = new Poll(articleId, settings(form, Instant.now()));
+        var poll = new Poll(board.getId(), articleId, settings(form, Instant.now()));
         poll.addOptions(options);
         polls.saveAndFlush(poll);
     }

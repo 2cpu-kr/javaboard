@@ -34,6 +34,10 @@ public class Poll {
     @Column(name = "article_id", nullable = false, updatable = false)
     private Long articleId;
 
+    /** The post's board (V25), part of the reference to the post, whose table is partitioned by board on PostgreSQL. */
+    @Column(name = "board_id", nullable = false, updatable = false)
+    private Long boardId;
+
     @Column(nullable = false, length = 100)
     private String title;
 
@@ -63,7 +67,8 @@ public class Poll {
     protected Poll() {
     }
 
-    public Poll(Long articleId, PollSettings settings) {
+    public Poll(Long boardId, Long articleId, PollSettings settings) {
+        this.boardId = boardId;
         this.articleId = articleId;
         change(settings);
     }

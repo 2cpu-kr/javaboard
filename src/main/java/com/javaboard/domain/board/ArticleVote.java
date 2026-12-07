@@ -18,6 +18,10 @@ public class ArticleVote {
     @EmbeddedId
     private ArticleVoteId id;
 
+    /** The post's board (V25): the tables of posts are partitioned by board on PostgreSQL. */
+    @Column(name = "board_id", nullable = false, updatable = false)
+    private Long boardId;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "vote_type", nullable = false, length = 10)
     private VoteType voteType;
@@ -28,8 +32,9 @@ public class ArticleVote {
     protected ArticleVote() {
     }
 
-    public ArticleVote(Long articleId, Long userId, VoteType voteType) {
+    public ArticleVote(Long boardId, Long articleId, Long userId, VoteType voteType) {
         this.id = new ArticleVoteId(articleId, userId);
+        this.boardId = boardId;
         this.voteType = voteType;
     }
 

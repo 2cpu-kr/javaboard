@@ -1,0 +1,64 @@
+DB 파티셔닝
+log audit table과 같이 기록후 다시 보는 것이 작은 테이블은 월별로 DB를 파티셔닝
+게시판 테이블처럼 변동성이 큰 테이블은 게시글 댓글 구분 -> 게시판 이름별 구분 -> 월별로 계층으로 파티셔닝
+이것은 DB를 처음 생성할때부터 적용되도록 해줘. DB 생성 규칙으로
+
+(협의하며 정한 것)
+- 범위: "요청대로 둘 다"(로그 월별, 게시판 테이블 파티션)
+- 외래 키: 유지. 파티션 테이블의 키에 파티션 기준 칸이 들어가므로 참조 테이블에 board_id를 더해 묶음 외래 키로 검
+- 게시글·댓글: 월별로 더 나누지 않고 게시판별로만(글 주소에 작성 월이 없어 여러 파티션을 읽게 되고 파티션 수만 늘어남). 게시글·댓글은 이미 따로 있는 테이블(articles, article_comments)을 각각 게시판별로 나눔
+- 글을 가리키는 테이블: 추천·첨부는 게시판별 파티션, 투표·편집기 이미지는 파티션 없이 board_id 외래 키만(투표는 하위 테이블 3개, 편집기 이미지는 주소에 게시판이 없음)
+- 월 파티션: 기록할 때 만들지 않고 미리 만들어 둠. 12개월 치(시작할 때 + 매일)
+- 파티션 기준은 게시판 이름이 아니라 게시판 번호
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- PostgreSQL 12+는 파티션 테이블을 가리키는 외래 키를 허용하지만 기본 키에 파티션 기준 칸이 들어가야 해서, 글에 딸린 행에 board_id를 두고 (article_id, board_id) 외래 키로 무결성을 유지함
+- 파티션 목록을 코드에 두지 않고 DB 카탈로그(pg_partitioned_table)에서 읽어, 새 파티션 테이블은 마이그레이션만 추가하면 서버가 관리
+- 월 파티션에 기본(DEFAULT) 파티션은 두지 않음(그달 행이 들어가면 그달 파티션을 만들 수 없음). 게시판 파티션에는 기본 파티션을 둠(빠진 게시판의 행을 받음, 새 게시판 파티션을 만들 때 비어 있음)
+
+## 변경 내용
+- V25(공통, H2·PostgreSQL): 댓글·추천·첨부·투표에 board_id NOT NULL(기존 행은 글의 게시판으로 채움), articles·article_comments에 UNIQUE (id, board_id), 글 외래 키 (article_id, board_id), 댓글 부모 (parent_id, board_id), 편집기 이미지 외래 키도 (article_id, board_id)
+- V26(db/vendor/postgresql, PostgreSQL만): 임시 함수 pg_temp.partition_table로 테이블을 파티션 테이블로 다시 만들고 행·번호(identity)·키·인덱스·양방향 외래 키를 옮김
+  - 게시판별(LIST board_id): articles, article_comments, article_votes, article_attachments → <테이블>_b<게시판 id>, <테이블>_default
+  - 월별(RANGE created_at, visit_logs는 visit_date): 감사 로그 4개, visit_logs, search_logs, attachment_downloads → <테이블>_pYYYYMM(가장 오래된 행의 달부터 12개월 뒤까지)
+  - 기본 키·유일 키에 파티션 기준 칸 추가((id, board_id), (id, created_at), 첨부 (stored_name, board_id))
+- Flyway 위치: classpath:db/migration,classpath:db/vendor/{vendor}
+- 서버(service/partition): PartitionedTables(카탈로그 조회·DDL, H2에서는 아무것도 안 함), BoardPartitions(게시판을 만들 때 같은 트랜잭션에서 파티션 생성, 지울 때 떼어 내고 삭제, 시작 때 기존 게시판 확인), MonthlyPartitions(시작할 때·매일 03시 저장 시간대 기준 이번 달~12개월 뒤 생성)
+- 게시판 생성 이벤트 BoardCreatedEvent 추가(BoardAdminService.create에서 발행)
+- 엔티티: ArticleComment·ArticleVote·ArticleAttachment·Poll에 board_id(글의 게시판), 생성자·호출부(PollService, ArticleVoteService, AttachmentService) 수정. @Id·IDENTITY는 그대로
+- 문서: docs/DB_DESIGN.md "DB 생성 규칙: 파티셔닝"·V25·V26 이력·MySQL 이관 주의, docs/FEATURES.md "Database partitions", docs/COMMON_CODE.md
+- NewMarkTest: 전체 실행에서 다른 테스트의 글이 많으면 홈 최근 글에서 밀려나 실패하던 마지막 확인을 고침(확인 전에 글 시각을 되돌리고, 그 글 한 줄만 확인)
+
+## 재사용한 공통 코드
+- config/StorageTimeZone(월 경계), 기존 BoardDeletingEvent(게시판 삭제 시 파티션 삭제), SchedulingConfig의 @Scheduled
+
+## 새로 분리한 공통 코드
+- service/partition/PartitionedTables·PartitionedTable(파티션 테이블 목록·이름 규칙·DDL 실행), BoardPartitions, MonthlyPartitions
+- service/board/BoardCreatedEvent
+
+## 변경 파일
+- src/main/resources/db/migration/V25__Board_keys_for_partitioning.sql (새 파일)
+- src/main/resources/db/vendor/postgresql/V26__Partition_tables.sql (새 파일)
+- src/main/resources/application.yml
+- src/main/java/com/javaboard/service/partition/PartitionedTable.java, PartitionedTables.java, BoardPartitions.java, MonthlyPartitions.java (새 파일)
+- src/main/java/com/javaboard/service/board/BoardCreatedEvent.java (새 파일), BoardAdminService.java, ArticleVoteService.java
+- src/main/java/com/javaboard/service/poll/PollService.java, service/attachment/AttachmentService.java
+- src/main/java/com/javaboard/domain/board/ArticleComment.java, ArticleVote.java, domain/attachment/ArticleAttachment.java, domain/poll/Poll.java
+- src/test/java/com/javaboard/db/FlywayMigrationTest.java, PostgresFlywayMigrationTest.java, controller/board/NewMarkTest.java
+- docs/DB_DESIGN.md, docs/FEATURES.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- 개발 서버 재시작: Flyway V25·V26 적용 성공, 주요 화면 200
+- FlywayMigrationTest(H2, V25 포함) PASS
+- PostgresFlywayMigrationTest(실제 PostgreSQL, 임시 스키마) 5 PASS: 파티션 11개 구조·키·외래 키, 월 파티션 12개월 뒤까지, 게시판을 만들면 파티션 생성·글과 댓글이 그 파티션에 저장·게시판 삭제 시 파티션 삭제
+- 전체 테스트(./gradlew test) 1차: 451개 중 422 통과, 28 SKIP(opt-in PostgreSQL 5·브라우저 23), 1 실패(NewMarkTest, 위 수정 후 단독 1 PASS)
+- 전체 테스트 2차: 451개 중 422 통과, 28 SKIP, 1 실패(NewMarkTest: 글은 홈에 있었지만 확인 범위에 다른 게시판 글의 N이 섞임 → 그 글 한 줄만 보도록 고침)
+- 수정 후 NewMarkTest와 게시판·댓글·추천·첨부·투표·게시판 관리 관련 테스트 33 PASS(전체 3차 실행은 하지 않음)
+
+## 남은 일·확인하지 못한 것
+- 개발 DB(데이터 있음)에 서버 재시작으로 V25·V26 적용됨(0.2초, 오류 없음). 홈·로그인·게시판 목록(free, cart) 200 확인. 글 보기·댓글·추천·첨부·관리자 게시판 만들기/삭제는 실제 브라우저로 확인하지 않음. 적용 전 백업(pg_dump)은 하지 않았음
+- AGENTS.md 3번(DB 이관 호환)에 파티셔닝 예외를 적을지 결정(지금은 docs/DB_DESIGN.md에만 적음)
+- 오래된 로그를 월 파티션째 지우기(보관 기간 정리)는 이번 범위 밖. 지금은 기존처럼 DELETE로 정리
+- 운영 DB 계정이 테이블 소유자인지(파티션 생성 권한) 배포 때 확인

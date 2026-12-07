@@ -60,8 +60,11 @@ class NewMarkTest extends BoardWebTest {
         markHours(0);
         assertThat(marks(page(browser(), "/boards/nm_board"))).isZero();
         assertThat(marks(page(browser(), post))).isZero();
+        // Brought back to now, so the home page's recent posts still list it beside other tests' posts.
+        jdbcTemplate.update("UPDATE articles SET created_at = DATEADD('HOUR', 3, created_at) WHERE id = ?", id);
         var home = page(browser(), "/");
-        assertThat(home.substring(home.indexOf("새 글 표시 글"))).doesNotContain("class=\"fresh-mark");
+        var line = home.substring(home.indexOf("새 글 표시 글"));
+        assertThat(line.substring(0, line.indexOf("</li>"))).doesNotContain("class=\"fresh-mark");
         markHours(24);
     }
 }

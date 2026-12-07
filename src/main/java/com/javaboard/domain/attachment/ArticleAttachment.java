@@ -29,6 +29,10 @@ public class ArticleAttachment {
     @Column(name = "article_id", nullable = false, updatable = false)
     private Long articleId;
 
+    /** The post's board (V25): the tables of posts are partitioned by board on PostgreSQL. */
+    @Column(name = "board_id", nullable = false, updatable = false)
+    private Long boardId;
+
     @Column(nullable = false)
     private Integer position;
 
@@ -63,7 +67,8 @@ public class ArticleAttachment {
     protected ArticleAttachment() {
     }
 
-    public ArticleAttachment(Long articleId, int position, StoredFile file) {
+    public ArticleAttachment(Long boardId, Long articleId, int position, StoredFile file) {
+        this.boardId = boardId;
         this.articleId = articleId;
         this.position = position;
         this.storedName = file.storedName();

@@ -60,7 +60,7 @@ public class ArticleVoteService {
         var id = new ArticleVoteId(articleId, memberId);
         var existing = votes.findById(id);
         if (existing.isEmpty()) {
-            votes.saveAndFlush(new ArticleVote(articleId, memberId, type));
+            votes.saveAndFlush(new ArticleVote(board.getId(), articleId, memberId, type));
             count(articleId, type, 1);
             return type.label() + "했습니다.";
         }

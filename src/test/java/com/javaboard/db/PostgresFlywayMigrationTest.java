@@ -1,6 +1,12 @@
 package com.javaboard.db;
 
+import com.javaboard.config.StorageTimeZone;
 import com.javaboard.repository.member.UserRepository;
+import com.javaboard.service.board.BoardCreatedEvent;
+import com.javaboard.service.board.BoardDeletingEvent;
+import com.javaboard.service.partition.BoardPartitions;
+import com.javaboard.service.partition.MonthlyPartitions;
+import com.javaboard.service.partition.PartitionedTable;
 import com.javaboard.support.SessionStoreCheck;
 import com.javaboard.support.StoredTimeCheck;
 import org.flywaydb.core.Flyway;
@@ -15,6 +21,7 @@ import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.UUID;
 
@@ -53,6 +60,15 @@ class PostgresFlywayMigrationTest {
 
     @Autowired
     private UserRepository users;
+
+    @Autowired
+    private BoardPartitions boardPartitions;
+
+    @Autowired
+    private MonthlyPartitions monthlyPartitions;
+
+    @Autowired
+    private StorageTimeZone storageTimeZone;
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -101,29 +117,29 @@ class PostgresFlywayMigrationTest {
         var aclIndexes = jdbcTemplate.queryForList(
                 "select indexname from pg_indexes where schemaname = ? and tablename = 'acl_policies'", String.class, SCHEMA);
         assertThat(aclIndexes).as("V6").contains("idx_acl_subject").doesNotContain("idx_acl_lookup");
-        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+        assertThat(jdbcTemplate.queryForList("select distinct conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
                 + "where n.nspname = ? and conname like 'ck_acl_%'", String.class, SCHEMA))
                 .as("V7").containsExactlyInAnyOrder("ck_acl_subject_type", "ck_acl_action", "ck_acl_effect");
         assertThat(jdbcTemplate.queryForObject("select pg_get_constraintdef(c.oid) from pg_constraint c join pg_namespace n "
                 + "on n.oid = c.connamespace where n.nspname = ? and conname = 'ck_acl_action'", String.class, SCHEMA))
                 .as("V8 allows REPLY and COMMENT").contains("REPLY", "COMMENT");
         assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
-                + "and table_name like 'board%' and table_name not like '%audit_logs'", String.class, SCHEMA)).as("V8, V17").containsExactlyInAnyOrder("board_groups", "boards", "board_reports");
+                + "and table_name like 'board%' and table_name not like '%audit_logs%'", String.class, SCHEMA)).as("V8, V17").containsExactlyInAnyOrder("board_groups", "boards", "board_reports");
         assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
                 + "and table_name like 'poll%'", String.class, SCHEMA)).as("V20")
                 .containsExactlyInAnyOrder("polls", "poll_options", "poll_votes", "poll_vote_options");
-        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+        assertThat(jdbcTemplate.queryForList("select distinct conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
                 + "where n.nspname = ? and conname = 'uk_user_agent_daily_stats'", String.class, SCHEMA)).as("V21").hasSize(1);
-        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+        assertThat(jdbcTemplate.queryForList("select distinct conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
                 + "where n.nspname = ? and conname in ('ck_boards_attachment_position', 'ck_boards_attachment_limits', "
                 + "'uk_article_attachments_stored', 'ck_article_attachments_image', 'ck_attachment_downloads_type', "
                 + "'fk_attachment_downloads_user')", String.class, SCHEMA)).as("V22").hasSize(6);
-        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+        assertThat(jdbcTemplate.queryForList("select distinct conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
                 + "where n.nspname = ? and conname in ('ck_boards_content_editor', 'ck_boards_editor_image_size', "
                 + "'ck_articles_content_format', 'fk_editor_images_board', 'fk_editor_images_article', "
                 + "'fk_editor_images_uploader', 'uk_editor_images_stored', 'ck_editor_images_type')", String.class, SCHEMA))
                 .as("V23").hasSize(8);
-        assertThat(jdbcTemplate.queryForList("select conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
+        assertThat(jdbcTemplate.queryForList("select distinct conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace "
                 + "where n.nspname = ? and conname = 'ck_boards_new_mark_hours'", String.class, SCHEMA)).as("V24").hasSize(1);
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'articles'",
                 String.class, SCHEMA)).as("V9").contains("idx_articles_list", "idx_articles_notice", "idx_articles_author",
@@ -158,5 +174,66 @@ class PostgresFlywayMigrationTest {
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
                 + "and tablename = 'current_visitors'", String.class, SCHEMA)).as("V14")
                 .contains("pk_current_visitors", "idx_current_visitors_last_seen");
+    }
+
+    @Test
+    void v26PartitionsPostsByBoardAndLogsByMonth() {
+        assertThat(jdbcTemplate.queryForList("select c.relname || ':' || p.partstrat::text from pg_partitioned_table p "
+                + "join pg_class c on c.oid = p.partrelid join pg_namespace n on n.oid = c.relnamespace "
+                + "where n.nspname = ? and not c.relispartition", String.class, SCHEMA)).containsExactlyInAnyOrder(
+                "articles:l", "article_comments:l", "article_votes:l", "article_attachments:l",
+                "admin_audit_logs:r", "member_audit_logs:r", "board_audit_logs:r", "security_audit_logs:r",
+                "visit_logs:r", "search_logs:r", "attachment_downloads:r");
+        assertThat(constraint("articles_pkey")).isEqualTo("PRIMARY KEY (id, board_id)");
+        assertThat(constraint("uk_article_attachments_stored")).isEqualTo("UNIQUE (stored_name, board_id)");
+        assertThat(constraint("fk_article_comments_parent"))
+                .isEqualTo("FOREIGN KEY (parent_id, board_id) REFERENCES article_comments(id, board_id)");
+        assertThat(constraint("fk_polls_article")).isEqualTo("FOREIGN KEY (article_id, board_id) REFERENCES articles(id, board_id)");
+        assertThat(constraint("uq_visit_logs_date_visitor")).isEqualTo("UNIQUE (visit_date, visitor_key)");
+        var month = YearMonth.now(storageTimeZone.zone());
+        for (var ahead : new int[]{0, MonthlyPartitions.MONTHS_AHEAD}) {
+            assertThat(exists(MonthlyPartitions.partition(new PartitionedTable("security_audit_logs", "created_at", false),
+                    month.plusMonths(ahead)))).as("month +" + ahead).isTrue();
+        }
+        monthlyPartitions.ensure();
+        assertThat(jdbcTemplate.queryForObject("select count(*) from pg_inherits i join pg_class c on c.oid = i.inhparent "
+                + "join pg_namespace n on n.oid = c.relnamespace where n.nspname = ? and c.relname = 'visit_logs'",
+                Integer.class, SCHEMA)).as("run again").isGreaterThanOrEqualTo(MonthlyPartitions.MONTHS_AHEAD + 1);
+    }
+
+    @Test
+    void aBoardGetsItsPartitionsWhenMadeAndLosesThemWhenDeleted() {
+        var group = jdbcTemplate.queryForObject("insert into board_groups (code, name, created_at, updated_at) "
+                + "values ('pg_part', 'pg', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class);
+        var board = jdbcTemplate.queryForObject("insert into boards (board_group_id, code, name, created_at, updated_at) "
+                + "values (?, 'pg_part', 'pg', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class, group);
+        boardPartitions.onBoardCreated(new BoardCreatedEvent(board));
+        var article = jdbcTemplate.queryForObject("insert into articles (board_id, thread_no, title, content, created_at, "
+                + "updated_at) values (?, 0, 't', 'c', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class, board);
+        jdbcTemplate.update("insert into article_comments (article_id, board_id, content, created_at, updated_at) "
+                + "values (?, ?, 'c', LOCALTIMESTAMP, LOCALTIMESTAMP)", article, board);
+        assertThat(jdbcTemplate.queryForObject("select tableoid::regclass::text from articles where id = ?", String.class, article))
+                .isEqualTo("articles_b" + board);
+        assertThat(jdbcTemplate.queryForObject("select tableoid::regclass::text from article_comments where article_id = ?",
+                String.class, article)).isEqualTo("article_comments_b" + board);
+
+        jdbcTemplate.update("delete from article_comments where article_id = ?", article);
+        jdbcTemplate.update("delete from articles where id = ?", article);
+        boardPartitions.onBoardDeleting(new BoardDeletingEvent(board));
+        jdbcTemplate.update("delete from boards where id = ?", board);
+        jdbcTemplate.update("delete from board_groups where id = ?", group);
+        for (var table : new String[]{"articles", "article_comments", "article_votes", "article_attachments"}) {
+            assertThat(exists(table + "_b" + board)).as(table).isFalse();
+        }
+    }
+
+    private String constraint(String name) {
+        return jdbcTemplate.queryForObject("select pg_get_constraintdef(c.oid) from pg_constraint c join pg_namespace n "
+                + "on n.oid = c.connamespace join pg_class t on t.oid = c.conrelid where n.nspname = ? and c.conname = ? "
+                + "and not t.relispartition and c.conparentid = 0", String.class, SCHEMA, name);
+    }
+
+    private boolean exists(String table) {
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("select to_regclass(?) is not null", Boolean.class, table));
     }
 }

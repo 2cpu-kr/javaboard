@@ -57,7 +57,7 @@ public class AttachmentService {
             file.moveTo(position++);
         }
         for (var file : added) {
-            attachments.save(new ArticleAttachment(event.articleId(), position++, write(file, rules)));
+            attachments.save(new ArticleAttachment(event.board().getId(), event.articleId(), position++, write(file, rules)));
         }
     }
 
