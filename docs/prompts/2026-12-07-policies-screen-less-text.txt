@@ -1,0 +1,31 @@
+- 관리자, 약관 방침의 "본문" 과 같은 알림 text는 필요 없습니다. 그것이 없어도 본문이라고 다 인식하고 있습니다. 본문 제목과 같은 불필요한 알림 text는 최소로 하는 것이 좋습니다.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리자 "약관·방침" 화면에서 보지 않아도 아는 안내 문구를 뺌
+  - 제목 아래 머리말 설명(4줄) 삭제
+  - 입력칸 위 "본문" 라벨 삭제 — 화면 낭독기용 이름은 문서 제목으로 연결(`aria-labelledby`)
+  - 입력칸 아래 "일반 텍스트로 입력합니다…" 도움말 삭제, 글자 수(0 / 30,000자)만 남김
+  - 선택 동의의 "사용" 체크 아래 설명 2줄 삭제
+  - 저장 버튼 "이용약관 저장" → "저장"(이미 그 문서 칸 안에 있음)
+- 남긴 것: 문서 제목·동의 구분 뱃지·최종 수정 날짜·공개 화면 보기·글자 수·오류 표시
+- 다른 화면에도 같은 원칙(뻔한 라벨·설명 문구 최소화)을 적용하도록 기억해 둠
+
+## 변경 내용
+- `templates/admin/policies.html` 문구 정리, CSS 다시 빌드
+
+## 재사용한 공통 코드
+- 해당 없음
+
+## 새로 분리한 공통 코드
+- 해당 없음
+
+## 변경 파일
+- `src/main/resources/templates/admin/policies.html`, `static/admin/common-ui/admin.css`, `docs/prompts/README.md`
+
+## 테스트
+- `PolicyDocumentWebTest` 4, `PolicyConsentWebTest` 3, `TemplateContentSecurityPolicyTest` 3, `RequiredFieldMarkTest` 1, `AdminScreensBrowserTest` 14: 모두 PASS
+
+## 남은 일·확인하지 못한 것
+- 다른 관리자·공개 화면의 비슷한 안내 문구는 이번에 손대지 않음(필요하면 화면별로 정리)
