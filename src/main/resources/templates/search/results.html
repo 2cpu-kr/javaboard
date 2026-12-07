@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/default :: layout(~{::title}, ~{}, ~{::main})}">
+<head>
+    <title th:text="${result.search.active()} ? ${result.search.query()} + ' 검색 | Javaboard' : '검색 | Javaboard'">검색 | Javaboard</title>
+</head>
+<body>
+<!--/* Site search results (SiteSearchView): one list from every readable board, tabs per board with their counts, the
+       order (정확도순/최신순), each post's board, title and a snippet with the words marked (always escaped). */-->
+<main id="content" class="space-y-4" th:with="search=${result.search}">
+    <section class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="search-title">
+        <header class="space-y-3 border-b border-slate-200 px-4 py-4 sm:px-5">
+            <h1 id="search-title" class="text-xl font-bold text-slate-900">
+                <th:block th:if="${search.active()}">'<span th:text="${search.query()}">검색어</span>' 검색 결과
+                    <span class="search-total text-base font-medium text-slate-500" th:text="|${result.total}건|">0건</span></th:block>
+                <th:block th:unless="${search.active()}">검색</th:block>
+            </h1>
+            <form th:replace="~{fragments/site-search :: form('page-search-query', ${search.query()}, 'flex gap-2')}"></form>
+        </header>
+
+        <th:block th:if="${search.active() and result.total > 0}">
+            <nav class="search-tabs flex gap-1 overflow-x-auto border-b border-slate-200 px-4 py-2 sm:px-5" aria-label="게시판별 결과">
+                <a th:href="@{/search} + ${search.onBoard(null).link(1)}" th:aria-current="${search.board() == null} ? 'page'"
+                   class="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium"
+                   th:classappend="${search.board() == null} ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'">전체 <span th:text="${result.total}">0</span></a>
+                <a th:each="tab : ${result.tabs}" th:href="@{/search} + ${search.onBoard(tab.boardId()).link(1)}"
+                   th:aria-current="${search.board() == tab.boardId()} ? 'page'"
+                   class="search-tab shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium"
+                   th:classappend="${search.board() == tab.boardId()} ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'">
+                    <span th:text="${tab.name()}">게시판</span> <span th:text="${tab.count()}">0</span></a>
+            </nav>
+            <div class="flex justify-end gap-3 px-4 pt-3 text-sm sm:px-5" aria-label="정렬">
+                <a th:each="sort : ${search.sorts()}" th:href="@{/search} + ${search.sortedBy(sort).link(1)}" th:text="${sort.label()}"
+                   th:aria-current="${sort == search.sort()} ? 'true'"
+                   class="search-sort" th:classappend="${sort == search.sort()} ? 'font-semibold text-slate-900' : 'text-slate-500 hover:text-slate-800'">정확도순</a>
+            </div>
+            <ol class="search-results divide-y divide-slate-100" aria-label="검색 결과">
+                <li th:each="item : ${result.results}" class="search-result px-4 py-4 sm:px-5">
+                    <p class="text-xs font-medium text-indigo-600" th:text="${item.boardName()}">게시판</p>
+                    <a th:href="@{/boards/{code}/{id}(code=${item.boardCode()},id=${item.id()})}"
+                       class="mt-0.5 block break-words font-semibold text-slate-900 hover:text-indigo-700 hover:underline">
+                        <th:block th:each="part : ${item.title()}"><mark th:if="${part.match()}" class="search-mark rounded bg-amber-100 px-0.5 text-inherit" th:text="${part.text()}">단어</mark><th:block th:unless="${part.match()}" th:text="${part.text()}">제목</th:block></th:block>
+                        <span th:if="${item.comments() > 0}" class="comment-mark text-xs font-semibold text-indigo-600" th:text="|[${item.comments()}]|">[1]</span>
+                    </a>
+                    <p class="search-snippet mt-1 break-words text-sm leading-6 text-slate-600"><th:block th:each="part : ${item.snippet()}"><mark th:if="${part.match()}" class="search-mark rounded bg-amber-100 px-0.5 text-inherit" th:text="${part.text()}">단어</mark><th:block th:unless="${part.match()}" th:text="${part.text()}">본문</th:block></th:block></p>
+                    <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-slate-500">
+                        <span th:if="${item.inComments()}" class="in-comments rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-600">댓글에서 찾음</span>
+                        <span th:replace="~{fragments/level :: mark(${item.authorLevel()})}"></span>
+                        <span class="article-author" th:text="${item.author()}">글쓴이</span> · <span th:text="${item.date()}">날짜</span>
+                    </p>
+                </li>
+            </ol>
+            <div class="border-t border-slate-200 px-4 py-4 sm:px-5">
+                <nav th:replace="~{fragments/board :: pagination(${result.navigation}, @{/search}, ${search})}"></nav>
+            </div>
+        </th:block>
+        <p th:if="${search.active() and result.total == 0}" class="search-empty px-5 py-14 text-center text-slate-500">검색된 글이 없습니다.</p>
+    </section>
+</main>
+</body>
+</html>

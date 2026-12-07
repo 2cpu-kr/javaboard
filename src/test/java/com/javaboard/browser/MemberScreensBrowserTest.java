@@ -69,20 +69,20 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("#agreeAll")).not().isChecked();
         page.locator("#agreeCollection").check();
         assertThat(page.locator("#agreeAll")).isChecked();
-        page.locator("button[type=submit]").click();
+        page.locator("#content button[type=submit]").click();
         assertThat(page.locator("#passwordConfirm-error")).hasText("비밀번호 확인이 일치하지 않습니다.");
         screenshot(screen + "-register-error");
 
         // Password fields are not filled back in after an error.
         page.locator("#password").fill(PASSWORD);
         page.locator("#passwordConfirm").fill(PASSWORD);
-        page.locator("button[type=submit]").click();
+        page.locator("#content button[type=submit]").click();
         page.waitForURL("**/login?registered");
         assertThat(page.locator(".login-notice")).containsText("회원가입이 완료되었습니다.");
 
         page.locator("#username").fill(username);
         page.locator("#password").fill(PASSWORD);
-        page.locator("button[type=submit]").click();
+        page.locator("#content button[type=submit]").click();
         // Members land on the home page, whose sidebar card leads to their own page.
         page.waitForURL(url -> url.endsWith(":" + port + "/"));
         assertThat(page.locator("#profile-card .profile-nickname")).hasText(username + "-nick");
@@ -141,7 +141,7 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         page.waitForURL("**/login");
         page.locator("#username").fill(username);
         page.locator("#password").fill(NEW_PASSWORD);
-        page.locator("button[type=submit]").click();
+        page.locator("#content button[type=submit]").click();
         page.waitForURL("**/login?error=true");
         assertThat(page.locator(".login-error")).isVisible();
     }

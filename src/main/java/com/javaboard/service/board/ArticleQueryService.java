@@ -7,7 +7,7 @@ import com.javaboard.domain.board.ReplyPath;
 import com.javaboard.dto.board.ArticleListView;
 import com.javaboard.dto.board.ArticleRow;
 import com.javaboard.dto.board.ArticleSearch;
-import com.javaboard.repository.common.TextMatch;
+import com.javaboard.repository.board.ArticleTextMatch;
 import com.javaboard.dto.board.ArticleView;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.dto.common.PageNavigation;
@@ -94,7 +94,7 @@ public class ArticleQueryService {
         var previous = articles.findBefore(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
         var next = articles.findAfter(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
         var edited = Duration.between(article.getCreatedAt(), article.getUpdatedAt()).toSeconds() > 0;
-        var author = MemberDisplayNames.Author.of(names.authors(Collections.singleton(authorId(article))), authorId(article));
+        var author = MemberDisplayNames.Author.of(names.authors(Collections.singleton(article.getAuthorId())), article.getAuthorId());
         return new ArticleView(article.getId(), article.getTitle(), article.getContent(), bodyRenderer.html(board, article),
                 author.name(), author.level(),
                 displayTime.format(article.getCreatedAt()), edited ? displayTime.format(article.getUpdatedAt()) : null,
@@ -124,14 +124,12 @@ public class ArticleQueryService {
     }
 
     private Specification<Article> matching(ArticleSearch search) {
-        return switch (search.field()) {
-            case TITLE -> TextMatch.contains("title", search);
-            case CONTENT -> TextMatch.contains("content", search);
-            case TITLE_CONTENT -> TextMatch.eitherContains("title", "content", search);
-            case AUTHOR -> names.idOf(search.query())
-                    .<Specification<Article>>map(id -> (root, query, cb) -> cb.equal(root.get("author").get("id"), id))
-                    .orElse((root, query, cb) -> cb.disjunction());
-        };
+        if (search.field() != ArticleSearch.Field.AUTHOR) {
+            return ArticleTextMatch.of(search.field(), search.words());
+        }
+        return names.idOf(search.query())
+                .<Specification<Article>>map(id -> (root, query, cb) -> cb.equal(root.get("author").get("id"), id))
+                .orElse((root, query, cb) -> cb.disjunction());
     }
 
     /** What the rows of one page need besides the posts: authors' names and comment counts, one query each. */
@@ -141,13 +139,13 @@ public class ArticleQueryService {
         private final Instant now = Instant.now();
 
         Shown(List<Article> posts) {
-            authors = names.authors(posts.stream().map(ArticleQueryService::authorId).toList());
+            authors = names.authors(posts.stream().map(Article::getAuthorId).toList());
             commentCounts = comments.counts(posts.stream().map(Article::getId).toList());
         }
     }
 
     private ArticleRow row(Article article, Long number, Shown shown, NewMark newMark) {
-        var author = MemberDisplayNames.Author.of(shown.authors, authorId(article));
+        var author = MemberDisplayNames.Author.of(shown.authors, article.getAuthorId());
         return new ArticleRow(article.getId(), number, article.getTitle(), author.name(), author.level(), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
                 newMark.shows(article.getCreatedAt(), shown.now), shown.commentCounts.getOrDefault(article.getId(), 0),
@@ -156,9 +154,5 @@ public class ArticleQueryService {
 
     private static ArticleView.Neighbour neighbour(Article article) {
         return new ArticleView.Neighbour(article.getId(), article.getTitle());
-    }
-
-    private static Long authorId(Article article) {
-        return article.getAuthor() == null ? null : article.getAuthor().getId();
     }
 }

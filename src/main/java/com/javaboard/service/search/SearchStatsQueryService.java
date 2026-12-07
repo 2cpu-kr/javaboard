@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -27,6 +28,7 @@ public class SearchStatsQueryService {
     static final int TOP = 50;
     static final int RECENT = 50;
     private static final String DELETED_BOARD = "(삭제된 게시판)";
+    private static final String SITE_SEARCH = "사이트 전체";
 
     private final DailySearchStatRepository stats;
     private final SearchLogRepository logs;
@@ -50,8 +52,9 @@ public class SearchStatsQueryService {
     public SearchStatsView stats(LocalDate from, LocalDate to, Long boardId) {
         var zone = storageTimeZone.zone();
         var range = DateRange.of(from, to, LocalDate.now(zone), DEFAULT_DAYS, MAX_DAYS);
-        var choices = boards.findAll().stream()
-                .map(board -> new SearchStatsView.Board(board.id(), board.name(), board.groupName())).toList();
+        var choices = new ArrayList<SearchStatsView.Board>();
+        choices.add(new SearchStatsView.Board(BoardSearchLogs.SITE_BOARD_ID, SITE_SEARCH, "검색"));
+        boards.findAll().forEach(board -> choices.add(new SearchStatsView.Board(board.id(), board.name(), board.groupName())));
         Map<Long, String> names = choices.stream()
                 .collect(Collectors.toMap(SearchStatsView.Board::id, SearchStatsView.Board::name));
 
@@ -61,8 +64,9 @@ public class SearchStatsQueryService {
         }
         var start = range.from().atStartOfDay(zone).toInstant();
         var end = range.to().plusDays(1).atStartOfDay(zone).toInstant();
-        Map<String, String> fieldLabels = ArticleSearch.NONE.fields().stream()
-                .collect(Collectors.toMap(Enum::name, ArticleSearch.Field::label));
+        Map<String, String> fieldLabels = new HashMap<>(ArticleSearch.NONE.fields().stream()
+                .collect(Collectors.toMap(Enum::name, ArticleSearch.Field::label)));
+        fieldLabels.put(BoardSearchLogs.SITE_FIELD, SITE_SEARCH);
         var recent = logs.recent(start, end, boardId, PageRequest.of(0, RECENT)).stream()
                 .map(search -> new SearchStatsView.Search(displayTime.format(search.getCreatedAt()),
                         names.getOrDefault(search.getBoardId(), DELETED_BOARD),

@@ -165,6 +165,8 @@ public class Article {
     public boolean isNotice() { return Boolean.TRUE.equals(notice); }
     public String getTitle() { return title; }
     public String getContent() { return content; }
+    /** The author's user id, {@code null} once the author is purged. */
+    public Long getAuthorId() { return author == null ? null : author.getId(); }
     public ContentFormat getContentFormat() { return contentFormat; }
     /** The web editor's document (JSON) of a {@link ContentFormat#RICH} post, otherwise {@code null}. */
     public String getContentDoc() { return contentDoc; }

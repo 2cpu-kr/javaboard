@@ -107,7 +107,7 @@ class GalleryBrowserTest extends BrowserTestSupport {
         page.navigate("/login");
         page.locator("#username").fill("browser-gallery-" + screen);
         page.locator("#password").fill(PASSWORD);
-        page.locator("button[type=submit]").click();
+        page.locator("#content button[type=submit]").click();
         page.waitForURL(url -> url.endsWith(":" + port + "/"));
 
         var board = "/boards/brg_" + screen;

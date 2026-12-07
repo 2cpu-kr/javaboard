@@ -1,0 +1,62 @@
+게시판마다 게시판 검색 기능을 만들어주고, 사이트 전체 검색기능도 만들어줘. 검색의 경우 text match를 하는 방법 말고 더 좋은 방법은 없어? 검색엔진처럼 하는 방법 같은거.
+
+(질문과 답)
+- 검색 방식(내장 Lucene+Nori / OpenSearch / DB 인덱스만): "벡터나 하이브리드 검색은 없어?"
+- 검색 범위: 글 + 댓글 (추천)
+- 결과 화면: 한 목록 + 게시판 필터 (추천)
+- 하이브리드 진행 방식: "RRF는 뭐야?" / 임베딩: "postgres 자체에 벡터 db잇다고 들었어"
+- 검색 엔진 선택: pgvector
+- 임베딩: "이거 하려면 LLM이 필요해?" / 키워드 쪽: PostgreSQL pg_trgm (추천) / 작업 범위: 두 번에 나눠서 (추천)
+
+사용자 결정:
+- 벡터 저장은 pgvector, 키워드는 PostgreSQL pg_trgm, 하이브리드는 RRF로 합침
+- 두 번에 나눔: 이번에는 키워드 검색과 사이트·게시판 검색 화면, 다음에 pgvector 임베딩과 RRF
+- 검색 범위 글 + 댓글, 사이트 검색 결과는 한 목록 + 게시판 탭
+- 임베딩 방식(로컬 모델 / 외부 API)은 2단계 전에 정함
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 검색 SQL은 표준 LIKE(lower)로 두고 PostgreSQL에서만 pg_trgm GIN 인덱스로 빠르게 함(vendor 마이그레이션) — 다른 DB로 옮겨도 검색은 동작하고 인덱스만 다시 만들면 됨(AGENTS.md DB 이관 규칙)
+- 검색어를 띄어쓰기로 나눠 모든 단어가 있어야 찾음(최대 5개), 정확도순은 제목에 있는 단어 3점·내용 1점 후 최신순(표준 CASE 식)
+- 사이트 검색은 본문 일부를 보여 주므로 목록 권한이 아니라 읽기 권한(READ)이 있는 게시판만
+- 검색어 표시는 서버가 조각으로 나눠 th:text로만 출력(utext 없음, 글 속 HTML은 글자 그대로)
+- 사이트 검색 기록은 기존 검색어 통계에 board_id 0·대상 SITE로 넣어 스키마 추가 없이 "사이트 전체"로 보이게 함(검색 대상 CHECK만 V34로 확장)
+
+## 변경 내용
+- 공통 검색 조건: `SearchWords`(단어 나누기), `TextMatch.everyWord`/`attribute`(단어마다 찾을 곳 중 하나), `ArticleTextMatch`(제목·내용·삭제 안 된 댓글 EXISTS), `ArticleSearch.Field`에 ALL(제목+내용+댓글, 기본)·COMMENT 추가. 쪽지함 검색도 여러 단어를 각각 찾게 됨
+- 사이트 검색: `SiteSearch`(검색어·게시판·정렬·링크), `SiteSearchView`, `Highlight`, `SiteSearchService`, `SearchHighlighter`, `ArticleSearchRepository`(정확도·최신 정렬, 게시판별 건수), `BoardAccess.readable`, `SiteSearchController` GET /search(모두에게 열림, SecurityConfig), 템플릿 `search/results.html`, 검색창 조각 `fragments/site-search.html`, 헤더에 검색창(휴대폰에서는 로고 글자 숨김)
+- 검색 기록: `BoardSearchLogs.recordSite`, 통계 화면에 "사이트 전체" 선택과 "사이트 검색" 대상 이름
+- `Article.getAuthorId()`로 글쓴이 id 꺼내기를 모으고 4곳(ArticleQueryService·CommentService·ArticleService·BoardReport) 교체
+- V34(공통): `ck_search_logs_field` 확장, V35(PostgreSQL): pg_trgm 확장과 GIN 인덱스 3개
+- 브라우저 테스트의 로그인 버튼 찾기를 `#content button[type=submit]`로(헤더 검색 버튼과 구분)
+- site.css 다시 빌드, 문서: FEATURES(Search), DOMAIN_RULES(검색, 검색어 통계), DB_DESIGN(V34·V35), COMMON_CODE, INSTALL(PostgreSQL 13+, pg_trgm, UTF-8 LC_CTYPE), README
+
+## 재사용한 공통 코드
+- `TextSearch`·`fragments/search :: form`(게시판 검색 대상 선택), `fragments/board :: pagination`(사이트 검색 페이지 링크), `PageNavigation`, `MemberDisplayNames.authors`, `CommentQueryService.counts`, `DisplayTime.formatShort`, `fragments/level :: mark`, `BoardSearchLogs`의 기록·집계
+
+## 새로 분리한 공통 코드
+- `dto/common/SearchWords`, `TextMatch.everyWord`·`Place`, `repository/board/ArticleTextMatch`, `fragments/site-search :: form`, `Article.getAuthorId()`
+
+## 변경 파일
+- src/main/java/com/javaboard/dto/common/SearchWords.java (새), TextSearch.java
+- src/main/java/com/javaboard/repository/common/TextMatch.java, repository/board/ArticleTextMatch.java (새), ArticleSearchRepository.java (새)
+- src/main/java/com/javaboard/dto/board/ArticleSearch.java, dto/search/SiteSearch.java·SiteSearchView.java·Highlight.java (새)
+- src/main/java/com/javaboard/service/search/SiteSearchService.java·SearchHighlighter.java (새), BoardSearchLogs.java, SearchStatsQueryService.java
+- src/main/java/com/javaboard/service/board/ArticleQueryService.java, BoardAccess.java, ArticleService.java, CommentService.java, domain/board/Article.java, BoardReport.java
+- src/main/java/com/javaboard/controller/search/SiteSearchController.java (새), config/SecurityConfig.java
+- src/main/resources/db/migration/V34__Search_fields.sql (새), db/vendor/postgresql/V35__Search_trigram_indexes.sql (새)
+- src/main/resources/templates/search/results.html (새), fragments/site-search.html (새), fragments/header.html, static/site-ui/site.css
+- src/test/java/com/javaboard/controller/search/SiteSearchTest.java (새), service/search/SearchHighlighterTest.java (새), db/FlywayMigrationTest.java, db/PostgresFlywayMigrationTest.java, browser/*BrowserTest.java(5개 로그인 버튼 찾기)
+- INSTALL.md, README.md, docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/DB_DESIGN.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- `SiteSearchTest` 3 PASS, `SearchHighlighterTest` 3 PASS, `BoardArticleTest` 12, `SearchStatsTest` 4, `TemplateContentSecurityPolicyTest` 3 PASS
+- 전체 `./gradlew test`: 510개 중 473개 통과, 37개 SKIP, 실패 0 (첫 실행에서 `FlywayMigrationTest`가 검색 대상 CHECK 위반을 찾아 V34를 추가)
+- 브라우저: 33개 PASS (첫 실행에서 헤더 검색 버튼 때문에 로그인 버튼 찾기 10개 실패 → 찾는 범위를 본문으로 좁혀 해결)
+- PostgreSQL `PostgresFlywayMigrationTest`: 9개 PASS (V34 CHECK, V35 인덱스, 새 게시판 파티션에서 LIKE가 Bitmap Index Scan, 한글 삼중자 생성 확인)
+
+## 남은 일·확인하지 못한 것
+- 검색 2단계(pgvector + RRF 하이브리드): 임베딩 방식 결정, PostgreSQL 서버에 pgvector 설치 필요
+- 개발 서버에서 실제 브라우저로 사이트 검색 화면 확인하지 않음
+- pg_trgm은 2글자 이하 단어에는 인덱스 효과가 적음(결과는 정확)

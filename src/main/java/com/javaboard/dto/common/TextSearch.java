@@ -4,7 +4,6 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * A list search from a {@code fragments/search :: form} ({@code field}, {@code q}): where to look and the words. An
@@ -26,9 +25,9 @@ public interface TextSearch {
         return !query().isEmpty();
     }
 
-    /** The {@code LIKE} pattern (lower case, wildcards escaped with {@code \}) that finds the query anywhere. */
-    default String likePattern() {
-        return "%" + query().toLowerCase(Locale.ROOT).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+    /** The query's words, each looked for on its own. */
+    default SearchWords words() {
+        return SearchWords.of(query());
     }
 
     /**

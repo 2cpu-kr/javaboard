@@ -259,6 +259,54 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
+    void v35SearchesPostsAndCommentsThroughTrigramIndexes() {
+        assertThat(constraint("ck_search_logs_field")).as("V34").contains("'ALL'", "'COMMENT'", "'SITE'");
+        for (var index : new String[]{"idx_articles_title_trgm", "idx_articles_content_trgm", "idx_article_comments_content_trgm"}) {
+            assertThat(jdbcTemplate.queryForObject("select indexdef from pg_indexes where schemaname = ? and indexname = ?",
+                    String.class, SCHEMA, index)).as(index).contains("USING gin", "lower(", "gin_trgm_ops");
+        }
+        var group = jdbcTemplate.queryForObject("insert into board_groups (code, name, created_at, updated_at) "
+                + "values ('pg_trgm', 'pg', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class);
+        var board = jdbcTemplate.queryForObject("insert into boards (board_group_id, code, name, created_at, updated_at) "
+                + "values (?, 'pg_trgm', 'pg', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class, group);
+        boardPartitions.onBoardCreated(new BoardCreatedEvent(board));
+        jdbcTemplate.update("insert into articles (board_id, thread_no, title, content, created_at, updated_at) "
+                + "values (?, 0, 'Searchable Postgres 게시판', 'c', LOCALTIMESTAMP, LOCALTIMESTAMP)", board);
+        // The query shape Hibernate sends for a search word (TextMatch): a new board partition has the index too.
+        var plan = jdbcTemplate.execute((org.springframework.jdbc.core.ConnectionCallback<String>) connection -> {
+            try (var statement = connection.createStatement()) {
+                statement.execute("SET enable_seqscan = off");
+            }
+            try (var explain = connection.prepareStatement("EXPLAIN select id from articles where lower(title) like ? escape '\\'")) {
+                explain.setString(1, "%postgres%");
+                var lines = new StringBuilder();
+                try (var rows = explain.executeQuery()) {
+                    while (rows.next()) {
+                        lines.append(rows.getString(1)).append('\n');
+                    }
+                }
+                return lines.toString();
+            } finally {
+                try (var statement = connection.createStatement()) {
+                    statement.execute("RESET enable_seqscan");
+                }
+            }
+        });
+        assertThat(plan).contains("Bitmap Index Scan").contains("articles_b" + board).contains("lower");
+        assertThat(jdbcTemplate.queryForObject("select count(*) from articles where lower(title) like ? escape '\\'",
+                Integer.class, "%게시판%")).isEqualTo(1);
+        var trgm = jdbcTemplate.queryForObject("select quote_ident(n.nspname) from pg_extension e join pg_namespace n "
+                + "on n.oid = e.extnamespace where e.extname = 'pg_trgm'", String.class);
+        assertThat(jdbcTemplate.queryForObject("select array_length(" + trgm + ".show_trgm('게시판'), 1)", Integer.class))
+                .as("Korean letters make trigrams only when the database's LC_CTYPE is a UTF-8 locale (INSTALL.md)")
+                .isPositive();
+        jdbcTemplate.update("delete from articles where board_id = ?", board);
+        boardPartitions.onBoardDeleting(new BoardDeletingEvent(board));
+        jdbcTemplate.update("delete from boards where id = ?", board);
+        jdbcTemplate.update("delete from board_groups where id = ?", group);
+    }
+
+    @Test
     void aBoardGetsItsPartitionsWhenMadeAndLosesThemWhenDeleted() {
         var group = jdbcTemplate.queryForObject("insert into board_groups (code, name, created_at, updated_at) "
                 + "values ('pg_part', 'pg', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class);

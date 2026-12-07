@@ -11,7 +11,7 @@ GitHub에서 소스를 받아 javaboard를 설치하고 운영하는 방법입�
 | 항목 | 버전·내용 | 비고 |
 |---|---|---|
 | Java (JDK) | 25 | 빌드와 실행에 필요합니다. Gradle은 저장소의 `gradlew`가 받아 오므로 따로 설치하지 않습니다 |
-| PostgreSQL | 16 이상 권장 | 데이터베이스 하나와 계정 하나가 필요합니다 |
+| PostgreSQL | 16 이상 권장(13 이상 필수) | 데이터베이스 하나와 계정 하나가 필요합니다. 검색용 `pg_trgm` 확장(contrib, 보통 함께 설치됨)을 씁니다 |
 | git | | 소스 받기 |
 | 리버스 프록시 (nginx 등) | | 운영 서버만. HTTPS를 맡습니다 |
 | Redis | | 선택. 서버 여러 대로 현재 접속자를 셀 때만 씁니다 |
@@ -49,12 +49,14 @@ psql에서 실행합니다(비밀번호 자리는 직접 정한 값으로 바꾸
 
 ```sql
 CREATE USER app_user WITH PASSWORD '여기에_DB_비밀번호';
-CREATE DATABASE app_db OWNER app_user ENCODING 'UTF8';
+CREATE DATABASE app_db OWNER app_user ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0;
 \q
 ```
 
 - 이름은 바꿔도 됩니다. 아래 `.env`의 주소·계정과 맞추기만 하면 됩니다.
 - 게시판 글과 로그 테이블은 PostgreSQL 파티션을 씁니다. 그래서 계정이 그 데이터베이스의 테이블을 만들 수 있어야 합니다(위처럼 OWNER면 됩니다).
+- 검색 속도를 위해 마이그레이션(V35)이 `pg_trgm` 확장을 직접 만듭니다. PostgreSQL 13 이상에서는 데이터베이스 소유자가 만들 수 있으므로 따로 할 일은 없습니다. 확장이 없다는 오류가 나면 contrib 패키지를 설치합니다(배포판에 따라 `postgresql-contrib`).
+- `LC_CTYPE`은 UTF-8 로캘(`C.UTF-8`, `ko_KR.UTF-8` 등)이어야 합니다. `C`이면 한글 검색에 인덱스를 쓰지 못해 느려집니다(결과는 같음). `C.UTF-8`이 없는 시스템이면 `locale -a`로 보이는 UTF-8 로캘을 씁니다.
 
 ## 4. 환경 설정 (`.env`)
 

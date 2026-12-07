@@ -44,7 +44,7 @@ class FlywayMigrationTest {
         // Every migration on the classpath applied and none failed; later versions need no change here.
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(flyway.info().applied()).allMatch(migration -> migration.getState().isApplied() && !migration.getState().isFailed());
-        assertThat(versions).containsSubsequence("1", "2", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "27", "28", "29", "31", "32", "33");
+        assertThat(versions).containsSubsequence("1", "2", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "27", "28", "29", "31", "32", "33", "34");
     }
 
     /** Every board search field can be logged (a new ArticleSearch.Field needs a migration widening the check). */
@@ -56,6 +56,7 @@ class FlywayMigrationTest {
             for (var field : ArticleSearch.Field.values()) {
                 jdbcTemplate.update(insert, field.name());
             }
+            jdbcTemplate.update(insert, com.javaboard.service.search.BoardSearchLogs.SITE_FIELD);
             assertThatThrownBy(() -> jdbcTemplate.update(insert, "SENDER"))
                     .isInstanceOf(DataIntegrityViolationException.class);
         } finally {

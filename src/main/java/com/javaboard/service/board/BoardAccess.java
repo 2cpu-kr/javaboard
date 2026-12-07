@@ -63,6 +63,12 @@ public class BoardAccess {
                 () -> menu(authentication, AclPermission.LIST));
     }
 
+    /** The open boards whose posts the visitor may read (READ), by group in display order (site search). */
+    @Transactional(readOnly = true)
+    public List<BoardMenu> readable(Authentication authentication) {
+        return menu(authentication, AclPermission.READ);
+    }
+
     /** The open boards the visitor manages, by group in display order (where a manager may copy or move a post). */
     @Transactional(readOnly = true)
     public List<BoardMenu> managed(Authentication authentication) {

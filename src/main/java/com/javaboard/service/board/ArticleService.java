@@ -79,7 +79,7 @@ public class ArticleService {
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_REPLY, author, board.getId(), reply.getId(),
                 "board=" + board.getCode() + ", parent=" + parentId);
         events.publishEvent(new ArticleRepliedEvent(reply.getId(), board.getCode(),
-                parent.getAuthor() == null ? null : parent.getAuthor().getId(), authorId, form.getTitle()));
+                parent.getAuthorId(), authorId, form.getTitle()));
         return reply.getId();
     }
 

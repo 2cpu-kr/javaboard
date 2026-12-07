@@ -67,7 +67,7 @@ public class CommentService {
         auditRecorder.recordBoardAction(AuditAction.COMMENT_CREATE, author, board.getId(), comment.getId(), detail(board, articleId)
                 + (comment.getParentId() == null ? "" : ", parent=" + comment.getParentId()));
         events.publishEvent(new CommentWrittenEvent(board.getId(), comment.getId(), board.getCode(), articleId,
-                article.getAuthor() == null ? null : article.getAuthor().getId(), to != null,
+                article.getAuthorId(), to != null,
                 to == null ? null : to.getAuthorId(), authorId, form.getContent()));
         return comment.getId();
     }

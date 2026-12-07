@@ -4,6 +4,7 @@ import com.javaboard.config.StorageTimeZone;
 import com.javaboard.domain.search.DailySearchStat;
 import com.javaboard.domain.search.SearchLog;
 import com.javaboard.dto.board.ArticleSearch;
+import com.javaboard.dto.search.SiteSearch;
 import com.javaboard.repository.common.UpdateOrInsert;
 import com.javaboard.repository.search.DailySearchStatRepository;
 import com.javaboard.repository.search.SearchLogRepository;
@@ -42,6 +43,9 @@ import java.util.Optional;
 public class BoardSearchLogs implements SiteSettingDefinitions {
 
     public static final String RETENTION_KEY = "search.log_retention_days";
+    /** The board id and field kept for a site search ({@code /search}); no board has id 0. */
+    public static final long SITE_BOARD_ID = 0L;
+    public static final String SITE_FIELD = "SITE";
     static final int DEFAULT_RETENTION_DAYS = 90;
     static final int MIN_RETENTION_DAYS = 1;
     static final int MAX_RETENTION_DAYS = 3650;
@@ -93,12 +97,28 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
         if (!search.active() || page > 1) {
             return;
         }
+        save(boardId, search.field().name(), search.query(), search.field() != ArticleSearch.Field.AUTHOR, request,
+                authentication);
+    }
+
+    /**
+     * Records a site search once: its first page in the default order over all boards (not the board tabs, other
+     * pages or orders of the same search), as board {@value #SITE_BOARD_ID}.
+     */
+    public void recordSite(SiteSearch search, int page, HttpServletRequest request, Authentication authentication) {
+        if (!search.active() || page > 1 || search.board() != null || search.sort() != SiteSearch.Sort.RELEVANCE) {
+            return;
+        }
+        save(SITE_BOARD_ID, SITE_FIELD, search.query(), true, request, authentication);
+    }
+
+    private void save(Long boardId, String field, String query, boolean countKeyword, HttpServletRequest request,
+                      Authentication authentication) {
         VisitorIdentity.of(request, authentication).ifPresent(visitor -> {
             try {
-                transaction.executeWithoutResult(status ->
-                        logs.save(new SearchLog(boardId, search.field().name(), search.query(), visitor.member())));
-                if (search.field() != ArticleSearch.Field.AUTHOR) {
-                    count(boardId, SearchKeywords.statKey(search.query()), visitor);
+                transaction.executeWithoutResult(status -> logs.save(new SearchLog(boardId, field, query, visitor.member())));
+                if (countKeyword) {
+                    count(boardId, SearchKeywords.statKey(query), visitor);
                 }
             } catch (RuntimeException e) {
                 log.warn("Could not record a board search: {}", e.toString());

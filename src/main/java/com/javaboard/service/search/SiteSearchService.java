@@ -1,0 +1,90 @@
+package com.javaboard.service.search;
+
+import com.javaboard.domain.board.Article;
+import com.javaboard.dto.board.ArticleSearch;
+import com.javaboard.dto.board.BoardMenu;
+import com.javaboard.dto.common.PageNavigation;
+import com.javaboard.dto.search.SiteSearch;
+import com.javaboard.dto.search.SiteSearchView;
+import com.javaboard.repository.board.ArticleSearchRepository;
+import com.javaboard.repository.board.ArticleTextMatch;
+import com.javaboard.service.board.BoardAccess;
+import com.javaboard.service.board.CommentQueryService;
+import com.javaboard.service.member.MemberDisplayNames;
+import com.javaboard.service.settings.DisplayTime;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+
+/**
+ * Site search ({@code /search}): posts of every open board the visitor may read (READ, since results show the text),
+ * found by title, content or comments (every word), in relevance or newest order, with result counts per board.
+ * Pictures, files and hidden data are never shown; the post page itself checks the permission again.
+ */
+@Service
+public class SiteSearchService {
+
+    public static final int PAGE_SIZE = 20;
+
+    private final BoardAccess boards;
+    private final ArticleSearchRepository articles;
+    private final MemberDisplayNames names;
+    private final CommentQueryService comments;
+    private final DisplayTime displayTime;
+
+    public SiteSearchService(BoardAccess boards, ArticleSearchRepository articles, MemberDisplayNames names,
+                             CommentQueryService comments, DisplayTime displayTime) {
+        this.boards = boards;
+        this.articles = articles;
+        this.names = names;
+        this.comments = comments;
+        this.displayTime = displayTime;
+    }
+
+    @Transactional(readOnly = true)
+    public SiteSearchView search(Authentication authentication, SiteSearch search, int page) {
+        var readable = new LinkedHashMap<Long, BoardMenu.Item>();
+        boards.readable(authentication).forEach(group -> group.boards().forEach(item -> readable.put(item.id(), item)));
+        if (!search.active() || readable.isEmpty()) {
+            return SiteSearchView.empty(search);
+        }
+        var words = search.words();
+        Specification<Article> onReadable = (root, query, cb) -> root.get("board").get("id").in(readable.keySet());
+        var where = onReadable.and(ArticleTextMatch.of(ArticleSearch.Field.ALL, words));
+        var counts = articles.countByBoard(where);
+        var tabs = readable.values().stream().filter(item -> counts.containsKey(item.id()))
+                .map(item -> new SiteSearchView.Tab(item.id(), item.name(), counts.get(item.id()))).toList();
+        long total = counts.values().stream().mapToLong(Long::longValue).sum();
+
+        var board = search.board() != null && counts.containsKey(search.board()) ? search.board() : null;
+        var shown = board == null ? search.onBoard(null) : search;
+        if (board != null) {
+            where = where.and((root, query, cb) -> cb.equal(root.get("board").get("id"), board));
+        }
+        long matching = board == null ? total : counts.get(board);
+        int pages = (int) ((matching + PAGE_SIZE - 1) / PAGE_SIZE);
+        int current = Math.max(1, Math.min(page, Math.max(pages, 1)));
+        var found = matching == 0 ? List.<Article>of() : articles.find(where, words,
+                search.sort() == SiteSearch.Sort.RELEVANCE, (current - 1) * PAGE_SIZE, PAGE_SIZE);
+
+        var authors = names.authors(found.stream().map(Article::getAuthorId).toList());
+        var commentCounts = comments.counts(found.stream().map(Article::getId).toList());
+        var results = new ArrayList<SiteSearchView.Result>();
+        for (var article : found) {
+            var item = readable.get(article.getBoard().getId());
+            var author = MemberDisplayNames.Author.of(authors, article.getAuthorId());
+            boolean inText = SearchHighlighter.contains(article.getTitle(), words)
+                    || SearchHighlighter.contains(article.getContent(), words);
+            results.add(new SiteSearchView.Result(article.getId(), item.code(), item.name(),
+                    SearchHighlighter.parts(article.getTitle(), words), SearchHighlighter.snippet(article.getContent(), words),
+                    author.name(), author.level(), displayTime.formatShort(article.getCreatedAt()),
+                    commentCounts.getOrDefault(article.getId(), 0), !inText));
+        }
+        return new SiteSearchView(shown, total, tabs, List.copyOf(results), PageNavigation.of(current, pages));
+    }
+}

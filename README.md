@@ -225,6 +225,8 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 `GET`/`PUT /api/admin/users/{id}/menu-permissions` (본문 예: `{"menus":{"members":"MANAGE","audit-logs":"READ"}}`, 빠진 메뉴는 없음).
 게시판 등 회원 대상 권한 표는 `GET`/`PUT /api/admin/acl/{대상 종류}/{대상 키}`로 조회·저장합니다(게시판 그룹·게시판 관리 화면의 "권한" 대화상자가 사용).
 
+헤더의 검색창(`/search`)으로 읽을 수 있는 모든 게시판의 글을 한 번에 찾습니다. 띄어쓰기로 나눈 단어를 모두 포함하는 글을 제목·내용·댓글에서 찾아 정확도순(제목 우선)·최신순으로 보여 주고, 게시판별 결과 수 탭으로 좁힙니다. 게시판 목록 검색도 제목+내용+댓글(기본)·댓글만을 고를 수 있습니다. PostgreSQL에서는 `pg_trgm` 인덱스로 빠르게 찾습니다(벡터·하이브리드 검색은 다음 단계).
+
 [게시판 그룹](http://localhost:8080/admin/board-groups)·[게시판 관리](http://localhost:8080/admin/boards)에서 게시판을 만들고 권한을 정하면, 홈 화면과 `/boards/<코드>`에서 회원이 글을 읽고 쓰고 답글을 달 수 있습니다(그누보드 기본 스킨처럼 목록·글 보기·이전/다음 글·검색·페이지·댓글과 대댓글).
 
 [배너 그룹](http://localhost:8080/admin/banner-groups)에서 표시 위치(홈 상단·사이드바 하단·게시판 상단)를 정하고, [배너 관리](http://localhost:8080/admin/banners)에서 이미지(업로드) 또는 구글 애드센스(게시자 ID·광고 단위 ID) 배너를 게시 기간·기기·순서와 함께 등록합니다. [배너 통계](http://localhost:8080/admin/banner-stats)에서 배너별·일별 노출·클릭 수와 클릭률을 보고, 통계 반영 주기(초)는 배너 관리 화면에서 정합니다.

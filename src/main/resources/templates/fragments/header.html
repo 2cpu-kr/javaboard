@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<!--/* The site's global navigation bar (layouts/default.html, layouts/narrow.html): the logo, which leads home, and
-       the account links once signed in. On small screens those fold behind a hamburger button (site-ui/header.js);
+<!--/* The site's global navigation bar (layouts/default.html, layouts/narrow.html): the logo, which leads home, the
+       site search box and the account links once signed in. On small screens those fold behind a hamburger button (site-ui/header.js);
        visitors have neither. siteMember is null when nobody is signed in (SiteLayoutAdvice). */-->
 <header th:fragment="header" id="site-header" class="border-b border-slate-200 bg-white">
     <div class="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
         <a th:href="@{/}" class="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight text-slate-900">
             <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-extrabold text-white">J</span>
-            <span>javaboard</span>
+            <span class="hidden sm:inline">javaboard</span>
         </a>
+        <form th:replace="~{fragments/site-search :: form('header-search-query', '', 'flex min-w-0 max-w-sm flex-1 gap-1.5')}"></form>
         <nav th:if="${siteMember != null}" aria-label="계정 메뉴" class="hidden items-center md:flex">
             <div th:replace="~{fragments/header :: account('flex items-center gap-2', 'rounded-md px-3 py-2 text-sm font-medium')}"></div>
         </nav>

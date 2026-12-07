@@ -204,6 +204,8 @@ public class SecurityConfig {
                         // need the SNS account waiting in the session, see SocialSignupController.
                         .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
+                        // Site search: everyone, results only from boards the visitor may read (SiteSearchService).
+                        .requestMatchers(HttpMethod.GET, "/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/policies/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/robots.txt").permitAll()
                         .requestMatchers(swaggerUi).permitAll()

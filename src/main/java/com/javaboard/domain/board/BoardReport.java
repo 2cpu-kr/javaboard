@@ -66,7 +66,7 @@ public class BoardReport {
     /** A report of a post. */
     public static BoardReport of(Article article, Long reporterId, String reason, String detail) {
         return new BoardReport(article.getBoard().getId(), article.getId(), ReportTarget.ARTICLE, article.getId(),
-                article.getAuthor() == null ? null : article.getAuthor().getId(), article.getTitle(), reporterId, reason, detail);
+                article.getAuthorId(), article.getTitle(), reporterId, reason, detail);
     }
 
     /** A report of a comment. */
