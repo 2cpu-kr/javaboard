@@ -2,6 +2,7 @@
 
 ## 테이블 구성 (37개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`, `member_levels`(V32)
+  - `email_verifications.purpose`: `FIND_USERNAME`(아이디 안내 메일 발송 기록, 1분 뒤 만료), `PASSWORD_RESET`(재설정 링크, 토큰의 SHA-256만 저장, 1시간, `verified_at` = 사용한 때)
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
 - 포인트/감사/통계/설정: `point_histories`, `point_once`(V29), `board_point_settings`(V29), `visit_logs`, `daily_visit_stats`, `site_settings`, `site_setting_groups`(V27)
 - 관리자 메뉴 배치(V28): `admin_menu_groups`, `admin_menu_positions`

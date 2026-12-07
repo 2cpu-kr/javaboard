@@ -1,5 +1,8 @@
 package com.javaboard.config;
 
+import com.javaboard.security.turnstile.TurnstileGate;
+import com.javaboard.service.member.recovery.AccountRecoveryService;
+import com.javaboard.security.turnstile.TurnstilePlace;
 import com.javaboard.service.acl.AclPermissionEvaluator;
 import com.javaboard.security.AccountKind;
 import com.javaboard.security.SessionAccountGuard;
@@ -28,6 +31,7 @@ import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequest
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizedClientRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -129,7 +133,7 @@ public class SecurityConfig {
     @Order(2)
     SecurityFilterChain adminSecurityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
                                                  SecurityFailureAuditor auditor, SessionAccountGuard sessionAccountGuard,
-                                                 SignInForms signInForms) throws Exception {
+                                                 SignInForms signInForms, TurnstileGate turnstile) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         // Served from src/main/resources/static, also under their content-hashed names (admin-<md5>.css).
         RequestMatcher adminAssets = paths.matcher(HttpMethod.GET, "/admin/*-ui/**");
@@ -154,6 +158,9 @@ public class SecurityConfig {
                         .defaultAuthenticationEntryPointFor(signInForms.loginPage(AccountKind.ADMINISTRATOR), htmlRequests())
                         .defaultAuthenticationEntryPointFor(auditedBasic, AnyRequestMatcher.INSTANCE)
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
+                // Cloudflare Turnstile on the admin sign-in form, when administrators chose it.
+                .addFilterBefore(turnstile.loginFilter(TurnstilePlace.ADMIN_LOGIN, AccountKind.ADMINISTRATOR.loginPage()),
+                        UsernamePasswordAuthenticationFilter.class)
                 .formLogin(signInForms.form(AccountKind.ADMINISTRATOR))
                 .logout(signInForms.logout(AccountKind.ADMINISTRATOR))
                 .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
@@ -168,8 +175,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityFailureAuditor auditor,
                                             SessionAccountGuard sessionAccountGuard,
                                             MemberAuthorizationManager memberAuthorization, SocialProviders socialProviders,
-                                            SocialLoginHandler socialLoginHandler, SignInForms signInForms)
-            throws Exception {
+                                            SocialLoginHandler socialLoginHandler, SignInForms signInForms,
+                                            TurnstileGate turnstile) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         // The member's own page and messages (opened in a popup window): signed-in members only.
         RequestMatcher memberPages = new OrRequestMatcher(paths.matcher("/my/**"), paths.matcher("/messages/**"),
@@ -200,6 +207,7 @@ public class SecurityConfig {
                         .requestMatchers(bannerImages).permitAll()
                         .requestMatchers(HttpMethod.GET, "/banners/*/click").permitAll()
                         .requestMatchers("/register").permitAll()
+                        .requestMatchers("/find-id", "/find-password", AccountRecoveryService.RESET_PATH).permitAll()
                         // Finishing an SNS sign-in (sign-up details, link to the account with the same email): they
                         // need the SNS account waiting in the session, see SocialSignupController.
                         .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()
@@ -208,6 +216,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/policies/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/robots.txt").permitAll()
+                        // The Cloudflare Turnstile check (TurnstileGate), before anything else.
+                        .requestMatchers(TurnstileGate.CHALLENGE).permitAll()
                         .requestMatchers(swaggerUi).permitAll()
                         // Members only: administrators manage their account in the admin area.
                         .requestMatchers(memberPages).access(memberAuthorization)
@@ -221,6 +231,9 @@ public class SecurityConfig {
                         .defaultAuthenticationEntryPointFor(signInForms.loginPage(AccountKind.MEMBER),
                                 new AndRequestMatcher(signInFirst, htmlRequests()))
                         .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
+                // Cloudflare Turnstile on the member sign-in form, when administrators chose it.
+                .addFilterBefore(turnstile.loginFilter(TurnstilePlace.LOGIN, AccountKind.MEMBER.loginPage()),
+                        UsernamePasswordAuthenticationFilter.class)
                 .formLogin(signInForms.form(AccountKind.MEMBER))
                 .logout(signInForms.logout(AccountKind.MEMBER))
                 // SNS sign-in: /oauth2/authorization/<id> sends the browser to the provider, which sends it back to

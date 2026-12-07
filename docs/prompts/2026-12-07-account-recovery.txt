@@ -1,0 +1,89 @@
+아이디 비밀번호 찾기에도 넣어줘
+
+(Cloudflare Turnstile 작업 직후의 요청. 아이디·비밀번호 찾기 화면이 아직 없음을 알리고 질문)
+질문: 아이디·비밀번호 찾기 화면이 아직 없습니다(사이드바에 '준비 중'으로만 표시, 메일 발송 기능도 없음). 어떻게 할까요?
+답: 찾기 기능부터 만들기 (추천)
+
+질문: 메일을 어떻게 보낼까요? / 아이디 찾기는 어떻게 알려줄까요? / 비밀번호 찾기는 어떻게 할까요?
+답: SMTP 환경변수 (추천)
+답: 메일로만 보내기 (추천)
+답: 재설정 링크를 보내고, 시간은 1시간으로 해줘. 30분은 너무 짧아
+
+사용자 결정:
+- 아이디·비밀번호 찾기 기능을 새로 만들고, Cloudflare Turnstile 확인할 곳에 "아이디·비밀번호 찾기"를 넣음
+- 메일은 SMTP 서버 정보를 환경변수(.env)로 설정
+- 아이디 찾기는 가입한 이메일로 아이디를 보냄(화면에는 표시하지 않음)
+- 비밀번호 찾기는 재설정 링크를 메일로 보내고, 링크는 1시간 동안 유효
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 스키마 변경 없음: V1부터 있던 `email_verifications`에 purpose `FIND_USERNAME`(발송 기록)·`PASSWORD_RESET`(재설정 링크)으로 저장
+- 가입 여부가 드러나지 않게: 두 찾기 화면은 무엇을 넣든 같은 "보냈습니다" 안내, 메일은 백그라운드로 보내 응답 시간도 같음
+- 메일 안 링크는 환경변수 `JAVABOARD_SITE_URL` 기준(요청의 Host 헤더를 쓰면 다른 사람이 링크 주소를 바꿀 수 있음)
+- 재설정 링크: 무작위 32바이트 토큰, DB에는 SHA-256만 저장, 1시간·한 번만, 새로 받으면 이전 링크 무효, 계정이 정지·탈퇴되거나 이메일이 바뀌면 무효. 재설정 화면은 `Referrer-Policy: no-referrer`·`noindex`
+- 새 비밀번호를 정하면 기존 비밀번호 변경과 같이 다른 로그인 세션 종료, 로그인 잠김 해제, `MEMBER_PASSWORD_RESET` 감사 기록
+- 찾기 메일은 활동 중인 회원에게만(관리자·차단·탈퇴 제외), 계정마다 종류별로 1분에 한 번
+- 메일이 설정되지 않으면 찾기 화면은 404이고 사이드바는 지금처럼 "준비 중"; 설정되면 사이드바·로그인 화면에 링크
+- Turnstile 확인할 곳 `FIND_ACCOUNT`("아이디·비밀번호 찾기", `/find-id`·`/find-password`), 새 설치의 기본 확인할 곳에도 추가(회원가입·회원 로그인·아이디·비밀번호 찾기)
+
+## 변경 내용
+- 메일: `spring-boot-starter-mail`, `service/mail/MailSettings`(호스트·보내는 주소·사이트 주소가 모두 올바를 때만 켜짐, 잘못되면 어느 설정인지만 경고), `MailService`(일반 텍스트, 백그라운드 발송, 실패는 주소·내용 없이 기록)
+- `application.yml`: `spring.mail.*`(`JAVABOARD_MAIL_HOST`·`_PORT`·`_USERNAME`·`_PASSWORD`·`_STARTTLS`·`_SSL`·`_SMTP_AUTH`, 연결 5초·응답 10초), `javaboard.site-url`(`JAVABOARD_SITE_URL`), `javaboard.mail.from`(`JAVABOARD_MAIL_FROM`)
+- 찾기: `service/member/recovery/AccountRecoveryService`(빈 이름 `accountRecovery`, 아이디 메일·재설정 링크 메일), `PasswordResetService`(링크 확인·새 비밀번호), `repository/member/EmailVerificationRepository`
+- 화면: `AccountRecoveryController`(`/find-id`, `/find-password`, `/reset-password`), 템플릿 `find-id.html`·`find-password.html`·`reset-password.html`, `fragments/recovery`(제목과 아이디 찾기·비밀번호 찾기 탭, 사이드바 링크/준비 중)
+- 폼: `FindUsernameForm`, `FindPasswordForm`, `ResetPasswordForm`; 비밀번호 규칙 `@PasswordField`를 분리하고 `RegisterForm`도 사용
+- 로그인 화면: "아이디·비밀번호 찾기" 링크(메일 설정 시), 재설정 후 "비밀번호를 바꿨습니다" 안내
+- `SecurityConfig`: 세 경로 공개
+- 감사 동작 `MEMBER_PASSWORD_RESET`(회원 감사 로그)과 배지 색
+- `TurnstilePlace.FIND_ACCOUNT`, 기본 확인할 곳에 추가
+- 테스트 환경: 전체 테스트에서 컨텍스트가 늘어 테스트 JVM 힙(Gradle 기본 512MB)이 부족해 멈춤 → `build.gradle` 테스트 힙 1GB, `src/test/resources/spring.properties`에서 테스트 컨텍스트 캐시 16개로 제한
+- `site.css` 다시 빌드
+- 문서: FEATURES(Account recovery, Turnstile 확인할 곳), DOMAIN_RULES(찾기 규칙), DB_DESIGN(`email_verifications.purpose`), COMMON_CODE(메일, `@PasswordField`), INSTALL.md(메일 환경변수 표, 설치 후 첫 설정 7번, 문제 해결 2줄)
+
+## 재사용한 공통 코드
+- `email_verifications`·`EmailVerification` 엔티티(V1), `AccountService.changePassword`(다른 세션 종료 포함), `AccountLockService.recordSuccess`, `AuditRecorder.recordMemberAction`, `Sha256.hex`
+- `@UsernameField`·`@EmailField`·`@FieldsMatch`·`AccountRules`, `fragments/form :: field`·`submit`·`globalErrors`, `layouts/narrow`, `@SitePage`
+- Turnstile `TurnstilePlace`(항목 추가만)
+- 테스트: `BoardWebTest`·`WebIntegrationTest`(`submitForm`, `loginRedirect`, `lastAudit`)
+
+## 새로 분리한 공통 코드
+- `service/mail/MailService`·`MailSettings`(다른 기능도 메일을 보낼 때 사용)
+- `@PasswordField`(가입·재설정 폼 공통)
+- `fragments/recovery :: link`(사이드바의 찾기 링크/준비 중)
+
+## 변경 파일
+- 새 파일
+  - src/main/java/com/javaboard/service/mail/MailSettings.java, MailService.java
+  - src/main/java/com/javaboard/service/member/recovery/AccountRecoveryService.java, PasswordResetService.java
+  - src/main/java/com/javaboard/repository/member/EmailVerificationRepository.java
+  - src/main/java/com/javaboard/controller/member/AccountRecoveryController.java
+  - src/main/java/com/javaboard/dto/common/PasswordField.java
+  - src/main/java/com/javaboard/dto/member/FindUsernameForm.java, FindPasswordForm.java, ResetPasswordForm.java
+  - src/main/resources/templates/find-id.html, find-password.html, reset-password.html, fragments/recovery.html
+  - src/test/java/com/javaboard/controller/member/AccountRecoveryTest.java, AccountRecoveryOffTest.java
+  - src/test/java/com/javaboard/service/mail/MailSettingsTest.java
+  - src/test/resources/spring.properties
+- 수정
+  - build.gradle(메일 스타터, 테스트 힙 1GB), src/main/resources/application.yml
+  - src/main/java/com/javaboard/config/SecurityConfig.java
+  - src/main/java/com/javaboard/domain/audit/AuditAction.java, src/main/java/com/javaboard/controller/admin/audit/AuditActionBadges.java
+  - src/main/java/com/javaboard/dto/member/RegisterForm.java
+  - src/main/java/com/javaboard/security/turnstile/TurnstilePlace.java, TurnstileSettings.java
+  - src/main/resources/templates/login.html, fragments/sidebar.html
+  - src/main/resources/static/site-ui/site.css
+  - src/test/java/com/javaboard/security/turnstile/TurnstileTest.java, src/test/java/com/javaboard/db/migration/V11SplitAuditLogsTest.java
+  - INSTALL.md, docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/DB_DESIGN.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- AccountRecoveryTest 3 PASS(아이디 메일·가입 여부 안 드러남·1분 1회, 재설정 링크 한 번·다른 세션 종료·감사 기록, 최신 링크만·만료), AccountRecoveryOffTest 1 PASS(메일 설정 전 404·준비 중), MailSettingsTest 2 PASS, TurnstileTest 4·TurnstilePassTest 3 PASS(찾기 화면 확인 추가)
+- 전체 `./gradlew test` 1차: 실행기 메모리 부족(OutOfMemoryError)으로 중단(504개까지 실행, 실패 아닌 중단). 컨텍스트 캐시 16개 제한만으로는 다시 부족 → 테스트 JVM 힙 1GB(`build.gradle`) 추가 후 2차: 528개 중 490 통과·38 SKIP·실패 0
+- 브라우저: HomeScreensBrowserTest 2·MemberScreensBrowserTest 2·SocialScreensBrowserTest 3 PASS
+
+## 남은 일·확인하지 못한 것
+- 실제 SMTP 서버로는 보내 보지 않음(테스트는 메일을 기록하는 가짜 발송기). 개발 서버(`bootRunFakeSns`)에는 가짜 메일 서버가 없어서, 직접 확인하려면 `.env`에 실제 SMTP를 넣어야 함
+- IP별 발송 제한은 없음(계정별 1분 1회 + Turnstile로 막음). 여러 이메일을 번갈아 넣는 대량 요청은 Turnstile "아이디·비밀번호 찾기"를 켜야 막힘
+- 메일은 서버 메모리의 대기열로 보내므로, 보내기 전에 서버가 꺼지면 그 메일은 보내지지 않음
+- 메일 제목·본문에 사이트 제목(`site.title`)을 넣지 않음(고정 문구)
+- 관리자 계정은 찾기로 복구할 수 없음(다른 관리자나 INSTALL.md의 방법으로)
+- 테스트 컨텍스트 캐시를 16개로 줄여 전체 테스트 시간이 늘 수 있음. 메모리 3GB 장비에서 테스트 힙 1GB는 개발 서버와 동시에 돌리면 빠듯함(전체 테스트 때는 개발 서버를 끄는 규칙 유지)

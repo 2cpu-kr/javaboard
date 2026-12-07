@@ -16,6 +16,25 @@ public record SiteSettingDefinition(String key, String valueType, String default
         return new SiteSettingDefinition(key, "STRING", defaultValue, description, Optional::ofNullable, null);
     }
 
+    /** The value type of a setting whose value never leaves the server (e.g. an API secret key). */
+    public static final String SECRET = "SECRET";
+
+    /** What screens show for a saved {@link #SECRET} value; saving it back (or nothing) keeps the stored value. */
+    public static final String SECRET_MASK = "********";
+
+    /**
+     * A secret (an API key): shown only as {@link #SECRET_MASK}, never in audits or responses; saving the mask or an
+     * empty value keeps what is stored ({@link SiteSettingService}).
+     */
+    public static SiteSettingDefinition secret(String key, String description,
+                                               Function<String, Optional<String>> normalizer, String invalidMessage) {
+        return new SiteSettingDefinition(key, SECRET, "", description, normalizer, invalidMessage);
+    }
+
+    public boolean isSecret() {
+        return SECRET.equals(valueType);
+    }
+
     /** {@code true} or {@code false}, in any case; stored in lower case. */
     public static SiteSettingDefinition bool(String key, boolean defaultValue, String description) {
         return new SiteSettingDefinition(key, "BOOLEAN", String.valueOf(defaultValue), description,

@@ -1,0 +1,249 @@
+package com.javaboard.security.turnstile;
+
+import com.javaboard.controller.board.BoardWebTest;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.jayway.jsonpath.JsonPath;
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Cloudflare Turnstile: off until switched on with both keys; then the chosen places (the whole site on a first visit,
+ * sign-in, writing) send an IP and browser without a pass to /challenge, which asks Cloudflare (here a stand-in
+ * server), gives a pass cookie and goes back; refused tokens are asked again, an unreachable Cloudflare lets the
+ * visitor through, both recorded; search engines go through the site-wide check; the secret key never leaves the
+ * server. Usernames start with "tsl-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class TurnstileTest extends BoardWebTest {
+
+    private static final String ADMIN = "tsl-admin";
+    private static final String SECRET = "test-secret-key";
+    private static final HttpServer CLOUDFLARE = cloudflare();
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    private Board board;
+
+    /** Answers like siteverify: token "good" passes, "down" is a server error, anything else is refused. */
+    private static HttpServer cloudflare() {
+        try {
+            var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            server.createContext("/siteverify", exchange -> {
+                var body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                int status = body.contains("response=down") ? 500 : 200;
+                var answer = body.contains("secret=" + SECRET) && body.contains("response=good")
+                        ? "{\"success\":true}" : "{\"success\":false,\"error-codes\":[\"invalid-input-response\"]}";
+                var bytes = answer.getBytes(StandardCharsets.UTF_8);
+                exchange.sendResponseHeaders(status, bytes.length);
+                exchange.getResponseBody().write(bytes);
+                exchange.close();
+            });
+            server.start();
+            return server;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void verifyUrl(DynamicPropertyRegistry registry) {
+        registry.add("javaboard.turnstile.verify-url",
+                () -> "http://127.0.0.1:" + CLOUDFLARE.getAddress().getPort() + "/siteverify");
+    }
+
+    @AfterAll
+    void stopCloudflare() {
+        CLOUDFLARE.stop(0);
+    }
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("tsl-writer", "확인쓴이"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(
+                new User(ADMIN, passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        board = board(openGroup("tsl_group", "확인 그룹"), "tsl_board", "확인 게시판", true);
+        set(TurnstileSettings.SITE_KEY_KEY, "test-site-key");
+        set(TurnstileSettings.SECRET_KEY_KEY, SECRET);
+    }
+
+    private void set(String key, String value) {
+        assertThat(jdbcTemplate.update("UPDATE site_settings SET setting_value = ? WHERE setting_key = ?", value, key))
+                .as(key).isEqualTo(1);
+    }
+
+    private void on(String places) {
+        set(TurnstileSettings.PLACES_KEY, places);
+        set(TurnstileSettings.ENABLED_KEY, "true");
+    }
+
+    private void off() {
+        set(TurnstileSettings.ENABLED_KEY, "false");
+    }
+
+    private HttpResponse<String> getAs(HttpClient client, String path, String agent) throws Exception {
+        return client.send(htmlRequest(path).setHeader(HttpHeaders.USER_AGENT, agent).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Passes the check on the challenge page with the given token; returns the answer to the post. */
+    private HttpResponse<String> challenge(HttpClient client, String next, String token) throws Exception {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("next", next);
+        fields.put("cf-turnstile-response", token);
+        return submitForm(client, "/challenge?next=" + next, "/challenge", fields);
+    }
+
+    @Test
+    void theWholeSiteIsCheckedOnTheFirstVisitOnly() throws Exception {
+        try {
+            off();
+            assertThat(get(browser(), "/").statusCode()).as("off").isEqualTo(200);
+            on("SITE");
+            var visitor = browser();
+            assertThat(location(get(visitor, "/search?q=x"))).isEqualTo("/challenge?next=/search?q=x");
+            var check = get(visitor, "/challenge?next=/");
+            assertThat(check.body()).contains("class=\"cf-turnstile\"", "data-sitekey=\"test-site-key\"",
+                    "src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\"", "site-ui/challenge-");
+            assertThat(check.headers().firstValue("Content-Security-Policy").orElseThrow())
+                    .contains("script-src 'self' https://challenges.cloudflare.com", "frame-src 'self' https://challenges.cloudflare.com");
+            assertThat(check.body()).doesNotContain(SECRET);
+
+            var refused = challenge(visitor, "/", "wrong");
+            assertThat(refused.statusCode()).isEqualTo(200);
+            assertThat(refused.body()).contains("challenge-failed");
+            assertThat(lastAudit("TURNSTILE_FAILURE")).isNotNull();
+
+            var passed = challenge(visitor, "/", "good");
+            assertThat(location(passed)).isEqualTo("/");
+            assertThat(passed.headers().allValues(HttpHeaders.SET_COOKIE)).anyMatch(cookie -> cookie.startsWith("JB_HUMAN="));
+            assertThat(get(visitor, "/").statusCode()).isEqualTo(200);
+            assertThat(get(visitor, "/boards/tsl_board").statusCode()).isEqualTo(200);
+            assertThat(location(getAs(visitor, "/", "Another-Browser"))).as("another browser").startsWith("/challenge");
+
+            assertThat(getAs(browser(), "/", "Mozilla/5.0 (compatible; Googlebot/2.1)").statusCode()).as("search engine").isEqualTo(200);
+            assertThat(location(challenge(browser(), "https://evil.example/", "good"))).isEqualTo("/");
+            assertThat(get(browser(), "/robots.txt").statusCode()).isEqualTo(200);
+        } finally {
+            off();
+        }
+    }
+
+    @Test
+    void anUnreachableCloudflareLetsTheVisitorThrough() throws Exception {
+        try {
+            on("SITE");
+            var visitor = browser();
+            assertThat(location(challenge(visitor, "/", "down"))).isEqualTo("/");
+            assertThat(lastAudit("TURNSTILE_UNAVAILABLE")).isNotNull();
+            assertThat(get(visitor, "/").statusCode()).isEqualTo(200);
+        } finally {
+            off();
+        }
+    }
+
+    @Test
+    void signInAndWritingAreCheckedWhenChosen() throws Exception {
+        try {
+            on("LOGIN,ADMIN_LOGIN,FIND_ACCOUNT");
+            var visitor = browser();
+            assertThat(get(visitor, "/").statusCode()).as("the site itself is not chosen").isEqualTo(200);
+            assertThat(location(get(visitor, "/login"))).isEqualTo("/challenge?next=/login");
+            assertThat(location(get(visitor, "/find-id"))).isEqualTo("/challenge?next=/find-id");
+            assertThat(location(get(visitor, "/find-password"))).isEqualTo("/challenge?next=/find-password");
+            // The CSRF token comes from the check page's form (the sign-in pages themselves send to the check).
+            assertThat(location(submitForm(visitor, "/challenge?next=/login", "/login",
+                    Map.of("username", "tsl-writer", "password", PASSWORD)))).isEqualTo("/challenge?next=/login");
+            var admin = browser();
+            assertThat(location(submitForm(admin, "/challenge?next=/admin/login", "/admin/login",
+                    Map.of("username", ADMIN, "password", PASSWORD)))).isEqualTo("/challenge?next=/admin/login");
+            assertThat(location(challenge(visitor, "/login", "good"))).isEqualTo("/login");
+            assertThat(location(submitLogin(visitor, "tsl-writer", PASSWORD))).isEqualTo("/");
+
+            off();
+            long post = write(member("tsl-writer"), board, "확인 전 글", "내용");
+            on("WRITE");
+            var fresh = member("tsl-writer");
+            assertThat(location(get(fresh, "/boards/tsl_board/write"))).isEqualTo("/challenge?next=/boards/tsl_board/write");
+            assertThat(page(fresh, "/boards/tsl_board/" + post)).contains("comment-check", "/challenge?next=/boards/tsl_board/" + post)
+                    .doesNotContain("id=\"comment-form\"");
+            assertThat(location(challenge(fresh, "/boards/tsl_board/write", "good"))).isEqualTo("/boards/tsl_board/write");
+            assertThat(page(fresh, "/boards/tsl_board/" + post)).contains("id=\"comment-form\"");
+        } finally {
+            off();
+        }
+    }
+
+    @Test
+    void administratorsSetItUpOnTheBotBlockScreenWithoutTheSecretKeyComingBack() throws Exception {
+        try {
+            assertThat(page(adminClient(), "/admin/bot-block")).contains("id=\"turnstile-form\"", "저장됨")
+                    .doesNotContain(SECRET);
+            var body = """
+                    {"enabled":true,"siteKey":"new-site-key","secretKey":"%s","places":["SITE","WRITE"],"passHours":12,
+                     "exemptAgents":"Googlebot"}
+                    """;
+            var saved = sendJson("PUT", "/api/admin/bot-block/turnstile", ADMIN, PASSWORD, body.formatted(""));
+            assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+            assertThat(saved.body()).doesNotContain(SECRET);
+            assertThat(JsonPath.<Boolean>read(saved.body(), "$.hasSecretKey")).isTrue();
+            assertThat(JsonPath.<Boolean>read(saved.body(), "$.active")).isTrue();
+            assertThat(jdbcTemplate.queryForObject("SELECT setting_value FROM site_settings WHERE setting_key = ?", String.class,
+                    TurnstileSettings.SECRET_KEY_KEY)).as("an empty box keeps the key").isEqualTo(SECRET);
+            assertThat(jdbcTemplate.queryForObject("SELECT setting_value FROM site_settings WHERE setting_key = ?", String.class,
+                    TurnstileSettings.PLACES_KEY)).isEqualTo("SITE,WRITE");
+
+            var settings = sendJson("GET", "/api/admin/settings", ADMIN, PASSWORD, "");
+            assertThat(settings.body()).doesNotContain(SECRET).contains("\"settingKey\":\"turnstile.secret_key\",\"settingValue\":\"********\"");
+            var masked = sendJson("PUT", "/api/admin/settings", ADMIN, PASSWORD,
+                    "{\"settingKey\":\"turnstile.secret_key\",\"settingValue\":\"********\",\"valueType\":\"STRING\"}");
+            assertThat(masked.statusCode()).as(masked.body()).isEqualTo(200);
+            assertThat(jdbcTemplate.queryForObject("SELECT setting_value FROM site_settings WHERE setting_key = ?", String.class,
+                    TurnstileSettings.SECRET_KEY_KEY)).as("saving the mask keeps the key").isEqualTo(SECRET);
+            assertThat(String.valueOf(lastAudit("SITE_SETTING_UPDATE"))).doesNotContain(SECRET);
+
+            var noKey = sendJson("PUT", "/api/admin/bot-block/turnstile", ADMIN, PASSWORD,
+                    body.formatted("").replace("new-site-key", ""));
+            assertThat(noKey.statusCode()).isEqualTo(400);
+            assertThat(noKey.body()).contains("사이트 키와 비밀 키");
+            var badPlace = sendJson("PUT", "/api/admin/bot-block/turnstile", ADMIN, PASSWORD,
+                    body.formatted("").replace("\"WRITE\"", "\"NOWHERE\""));
+            assertThat(badPlace.statusCode()).isEqualTo(400);
+            var badHours = sendJson("PUT", "/api/admin/bot-block/turnstile", ADMIN, PASSWORD,
+                    body.formatted("").replace("12", "0"));
+            assertThat(badHours.statusCode()).isEqualTo(400);
+        } finally {
+            off();
+            set(TurnstileSettings.SITE_KEY_KEY, "test-site-key");
+            set(TurnstileSettings.SECRET_KEY_KEY, SECRET);
+        }
+    }
+
+    private HttpClient adminClient() throws Exception {
+        var admin = browser();
+        login(admin, ADMIN, PASSWORD);
+        return admin;
+    }
+
+}

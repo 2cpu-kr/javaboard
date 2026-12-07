@@ -4,9 +4,8 @@ import com.javaboard.dto.common.AccountRules;
 import com.javaboard.dto.common.FieldsMatch;
 import com.javaboard.dto.common.EmailField;
 import com.javaboard.dto.common.NicknameField;
+import com.javaboard.dto.common.PasswordField;
 import com.javaboard.dto.common.UsernameField;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Pattern;
 
 /**
  * The sign-up form ({@code POST /register}), with the required agreements. Bound by Spring MVC, so it has setters;
@@ -18,8 +17,7 @@ public class RegisterForm extends PolicyConsentForm {
     @UsernameField
     private String username;
 
-    @NotNull(message = "비밀번호를 입력하세요.")
-    @Pattern(regexp = AccountRules.PASSWORD_PATTERN, message = AccountRules.PASSWORD_MESSAGE)
+    @PasswordField
     private String password;
 
     private String passwordConfirm;

@@ -32,7 +32,8 @@ class V11SplitAuditLogsTest {
             AuditAction.BANNER_GROUP_UPDATE, AuditAction.BANNER_GROUP_DELETE, AuditAction.BANNER_CREATE,
             AuditAction.BANNER_UPDATE, AuditAction.BANNER_DELETE, AuditAction.MESSAGE_SEND, AuditAction.MESSAGE_BLOCK,
             AuditAction.MESSAGE_UNBLOCK, AuditAction.MEMBER_CONSENT_UPDATE, AuditAction.ARTICLE_COPY,
-            AuditAction.ARTICLE_MOVE);
+            AuditAction.ARTICLE_MOVE, AuditAction.TURNSTILE_FAILURE, AuditAction.MEMBER_PASSWORD_RESET,
+            AuditAction.TURNSTILE_UNAVAILABLE);
 
     private static List<AuditAction> v11Actions() {
         return Arrays.stream(AuditAction.values()).filter(action -> !AFTER_V11.contains(action)).toList();

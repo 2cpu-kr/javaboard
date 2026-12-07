@@ -61,12 +61,17 @@ public class SiteSettingService {
     @Transactional
     public SiteSettingResponse updateSetting(SiteSettingUpdateRequest request) {
         var definition = registry.find(request.settingKey());
+        var existing = repository.findById(request.settingKey());
+        if (definition.filter(SiteSettingDefinition::isSecret).isPresent() && keepsSecret(request.settingValue())
+                && existing.isPresent()) {
+            // The screen only ever had the mask: keep the stored secret.
+            return toResponse(existing.get());
+        }
         String value = definition.map(known -> known.normalize(request.settingValue()).orElseThrow(() ->
                 new BusinessException(HttpStatus.BAD_REQUEST, known.invalidMessage())))
                 .orElse(request.settingValue());
         // A known setting keeps its own type, whatever the client sent.
         String valueType = definition.map(SiteSettingDefinition::valueType).orElse(request.valueType());
-        var existing = repository.findById(request.settingKey());
         SiteSetting setting = existing.orElseGet(() ->
                 new SiteSetting(request.settingKey(), value, valueType, request.description()));
         setting.setSettingValue(value);
@@ -96,8 +101,17 @@ public class SiteSettingService {
         events.publishEvent(new SiteSettingChangedEvent(key));
     }
 
+    /** A saved secret when the screen sends back the mask or nothing (keep it). */
+    private static boolean keepsSecret(String value) {
+        return value == null || value.isBlank() || value.equals(SiteSettingDefinition.SECRET_MASK);
+    }
+
+    /** A {@link SiteSettingDefinition#SECRET} value goes out as the mask (or empty when none is saved), never as itself. */
     public SiteSettingResponse toResponse(SiteSetting setting) {
-        return new SiteSettingResponse(setting.getSettingKey(), setting.getSettingValue(),
+        var value = SiteSettingDefinition.SECRET.equals(setting.getValueType())
+                ? (setting.getSettingValue() == null || setting.getSettingValue().isEmpty() ? "" : SiteSettingDefinition.SECRET_MASK)
+                : setting.getSettingValue();
+        return new SiteSettingResponse(setting.getSettingKey(), value,
                 setting.getValueType(), setting.getDescription(), setting.getUpdatedAt(), setting.getGroupId(),
                 setting.getSortOrder(), registry.isSystem(setting.getSettingKey()));
     }

@@ -18,6 +18,10 @@ public enum AuditAction {
     LOGIN_FAILURE(AuditLogKind.SECURITY, null, null, null),
     /** A request refused for missing sign-in or rights. */
     ACCESS_DENIED(AuditLogKind.SECURITY, null, null, null),
+    /** A Cloudflare Turnstile check that Cloudflare refused (the visitor is asked again). */
+    TURNSTILE_FAILURE(AuditLogKind.SECURITY, "POST", "/challenge", null),
+    /** A Cloudflare Turnstile check Cloudflare could not answer; the visitor was let through. */
+    TURNSTILE_UNAVAILABLE(AuditLogKind.SECURITY, "POST", "/challenge", null),
 
     SITE_SETTING_UPDATE("PUT", "/api/admin/settings", "SITE_SETTING"),
     SITE_SETTING_DELETE("DELETE", "/api/admin/settings/{key}", "SITE_SETTING"),
@@ -58,6 +62,8 @@ public enum AuditAction {
     MEMBER_WITHDRAW(AuditLogKind.MEMBER, "POST", "/my/withdraw", "MEMBER"),
     /** The generated username of an SNS sign-up replaced by the member (allowed once). */
     MEMBER_USERNAME_CHANGE(AuditLogKind.MEMBER, "POST", "/my/username", "MEMBER"),
+    /** A new password set through the link mailed by the password recovery page. */
+    MEMBER_PASSWORD_RESET(AuditLogKind.MEMBER, "POST", "/reset-password", "MEMBER"),
     /**
      * SNS sign-up and links (detail: {@code provider=<id>}). Both finish where the provider sends the browser back, or
      * on the page that asks what was missing (sign-up details, or the existing account's password).

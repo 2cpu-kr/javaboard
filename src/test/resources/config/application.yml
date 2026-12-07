@@ -35,6 +35,9 @@ javaboard:
   # User-Agent tests read the rules every time and write the statistics themselves (UserAgentCounter.flush).
   bot-block:
     cache-ttl: 0s
+  # Turnstile tests switch it on in the database and check the effect at once.
+  turnstile:
+    cache-ttl: 0s
   agent-stats:
     settings-cache-ttl: 0s
     scheduled-flush: false

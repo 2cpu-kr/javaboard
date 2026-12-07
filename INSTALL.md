@@ -98,6 +98,12 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 | `JAVABOARD_PRESENCE_STORE` | `db` | 현재 접속자 저장소: `db` 또는 `redis` |
 | `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | `127.0.0.1` / `6379` / | `redis`일 때만 |
 | `JAVABOARD_OAUTH_*` | | SNS 로그인 키. 넣은 SNS만 버튼이 나옵니다(README "SNS 로그인 설정") |
+| `JAVABOARD_MAIL_HOST` / `_PORT` | / `587` | 메일(SMTP) 서버. 아이디·비밀번호 찾기 메일을 보냅니다. 비워 두면 찾기 화면은 "준비 중"입니다 |
+| `JAVABOARD_MAIL_USERNAME` / `_PASSWORD` | | SMTP 계정. Gmail은 계정 비밀번호가 아니라 앱 비밀번호를 씁니다 |
+| `JAVABOARD_MAIL_FROM` | | 보내는 주소(예: `Javaboard <no-reply@example.com>`). SMTP 계정이 보낼 수 있는 주소여야 합니다 |
+| `JAVABOARD_MAIL_STARTTLS` / `_SSL` / `_SMTP_AUTH` | `true` / `false` / `true` | 587 포트는 STARTTLS(기본), 465 포트는 `JAVABOARD_MAIL_SSL=true`·`JAVABOARD_MAIL_STARTTLS=false` |
+| `JAVABOARD_SITE_URL` | | 사이트 주소(예: `https://example.com`, 경로 없이). 메일 안의 링크에 씁니다. 메일을 쓰려면 꼭 넣습니다 |
+| `JAVABOARD_TURNSTILE_DISABLED` | `false` | `true`면 Cloudflare Turnstile 확인을 서버에서 끕니다. 잘못된 키로 관리자도 들어가지 못할 때 비상용입니다 |
 
 - 업로드 폴더는 상대 경로면 앱을 실행한 폴더 기준입니다. 운영에서는 절대 경로를 권장합니다.
 - 업로드 폴더는 백업 대상입니다. 서버가 여러 대면 공유 저장소를 씁니다.
@@ -159,6 +165,8 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 3. **게시판 그룹 → 게시판 관리**: 게시판을 만들고 "권한"에서 목록·읽기·글쓰기 등을 정합니다. 공지는 게시판 행의 "공지"에서 정할 수 있습니다
 4. **회원 레벨**: 레벨 이름·아이콘, 최고 레벨
 5. 필요하면 SNS 로그인 키(`.env`), 배너, 금지어, 작성 제한, 포인트
+6. 필요하면 **봇 차단** (`/admin/bot-block`)의 Cloudflare Turnstile: Cloudflare 대시보드(Turnstile)에서 사이트를 추가해 받은 사이트 키·비밀 키를 넣고, 확인할 곳(사이트 첫 방문·회원가입·로그인·아이디·비밀번호 찾기·관리자 로그인·쓰기)과 다시 확인할 시간을 고른 뒤 "사용"을 켭니다. 서버가 `https://challenges.cloudflare.com`으로 나가는 HTTPS 연결이 필요합니다(막혀 있으면 확인 없이 통과시키고 보안 로그에 남깁니다)
+7. 아이디·비밀번호 찾기를 쓰려면 `.env`에 `JAVABOARD_MAIL_HOST`·`JAVABOARD_MAIL_USERNAME`·`JAVABOARD_MAIL_PASSWORD`·`JAVABOARD_MAIL_FROM`·`JAVABOARD_SITE_URL`을 넣고 재시작합니다(4장 표). 서버가 SMTP 서버로 나가는 연결(587 또는 465 포트)이 필요합니다. 사이드바의 "아이디·비밀번호 찾기"가 링크로 바뀌면 동작하는 것입니다
 
 ## 8. 운영 서버 배포
 
@@ -289,4 +297,7 @@ sudo cp build/libs/javaboard-0.0.1-SNAPSHOT.jar /opt/javaboard/javaboard.jar && 
 | 관리자 로그인이 안 됨 | `/admin/login`으로 들어갔는지, `users.status='ACTIVE'`, `admin_users.is_active=TRUE`, 해시를 그대로 넣었는지. 여러 번 틀리면 잠시 차단됩니다(기본 15분) |
 | 운영에서 로그인이 바로 풀림 | HTTPS로 접속했는지, 프록시가 `X-Forwarded-Proto`를 보내는지 |
 | 큰 파일 업로드 실패 | nginx `client_max_body_size`, `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE`, 게시판의 첨부 크기 |
+| Turnstile 키를 잘못 넣어 로그인할 수 없음 | `.env`에 `JAVABOARD_TURNSTILE_DISABLED=true`를 넣고 재시작 → 관리자 로그인 → 봇 차단에서 키를 고치거나 "사용"을 끈 뒤 그 줄을 지우고 다시 재시작 |
+| 아이디·비밀번호 찾기가 "준비 중" | `JAVABOARD_MAIL_HOST`·`JAVABOARD_MAIL_FROM`·`JAVABOARD_SITE_URL`이 모두 있고 올바른지(기동 로그의 "Mail is off" 경고), 재시작했는지 |
+| 찾기 메일이 오지 않음 | 서버 로그의 "Sending a mail failed", SMTP 계정·앱 비밀번호, 포트·STARTTLS/SSL 설정, 스팸함. 같은 계정에는 종류별로 1분에 한 번만 보냅니다 |
 | SNS 버튼이 안 보임 | `.env`에 그 SNS 키가 있는지, 재시작했는지, 사이트 설정 `social.<SNS>.enabled` |

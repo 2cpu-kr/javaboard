@@ -14,6 +14,7 @@
         <div class="mt-4 space-y-2 empty:hidden">
             <p th:if="${param.registered != null}" class="login-notice rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800" role="status">회원가입이 완료되었습니다. 로그인하세요.</p>
             <p th:if="${param.logout != null}" class="login-notice rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800" role="status">로그아웃되었습니다.</p>
+            <p th:if="${param.reset != null}" class="login-notice rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800" role="status">비밀번호를 바꿨습니다. 새 비밀번호로 로그인하세요.</p>
             <p th:if="${param.withdrawn != null}" class="login-notice rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800" role="status">회원 탈퇴가 처리되었습니다. 이용해 주셔서 감사합니다.</p>
             <th:block th:if="${param.error != null}" th:switch="${param.error[0]}">
                 <th:block th:case="'locked'"><p th:replace="~{fragments/form :: loginLocked}"></p></th:block>
@@ -31,6 +32,9 @@
 
         <div th:replace="~{fragments/social :: buttons('로그인')}"></div>
 
+        <p th:if="${@accountRecovery.available()}" class="mt-4 text-center text-sm">
+            <a th:href="@{/find-id}" class="text-slate-600 hover:text-indigo-600">아이디·비밀번호 찾기</a>
+        </p>
         <p class="login-links mt-6 text-center text-sm text-slate-600">
             아직 회원이 아니신가요? <a th:href="@{/register}" class="font-semibold text-indigo-600 hover:text-indigo-500">회원가입</a>
         </p>

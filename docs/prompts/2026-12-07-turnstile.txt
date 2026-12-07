@@ -1,0 +1,94 @@
+봇 차단을 위해서 Cloudflare Turnstile을 사용할 수 있게 하려고 해. 관리자가 Cloudflare Turnstile 사용을 체크하고, 관리자가 Cloudflare Turnstile이 key를 입력하면 동작하게 하고 싶어.
+
+(질문 1차: 확인할 곳 / 키 입력 위치 / Cloudflare 장애 때)
+처음 방문한 신규 ip+브라우저에게만 Cloudflare Turnstile을 하게 하고, 한번 인증된 ip+브라우져는 정해진 시간(관리자가 설정)마다 체크를 하게 하는 것이 가능해?, 회원가입 (추천), 회원 로그인 (추천), 관리자 로그인, 글·댓글·쪽지 쓰기
+제안처럼 봇 차단 화면에서 입력하고, 해당 화면에 Cloudflare Turnstile의 사용여부를 체크하는 것도 넣어줘. 그리고 어느화면에 적용할지 체크하는 기능도.
+통과시키고 기록 (추천)
+
+(질문 2차: 처음 방문 확인 범위 / 통과 기록 방식)
+사이트 첫 방문 때 전체 확인
+서명 쿠키
+
+사용자 결정:
+- 봇 차단 화면에 사용 여부, 사이트 키·비밀 키, 확인할 곳(사이트 첫 방문·회원가입·회원 로그인·관리자 로그인·글·댓글·쪽지 쓰기) 체크, 다시 확인할 시간을 둠
+- 한 번 통과한 IP+브라우저는 관리자가 정한 시간 동안 다시 묻지 않음
+- "사이트 첫 방문"을 켜면 모든 사이트 화면에서 확인(검색 엔진 User-Agent는 예외)
+- 통과 기록은 서버 테이블 없이 서명 쿠키
+- Cloudflare가 응답하지 않으면 통과시키고 보안 로그에 기록
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 스키마 변경 없음: 통과 기록은 서명 쿠키 `JB_HUMAN`(만료 시각 + 비밀 키로 만든 HMAC-SHA256, 서명 대상은 만료 시각과 IP+User-Agent의 SHA-256). IP 원문은 쿠키에 없고, IP·브라우저가 바뀌거나 비밀 키를 바꾸면 다시 확인
+- 확인은 한 화면(`/challenge?next=…`)에서 하고 원래 화면으로 돌아감. 다른 화면은 CSP를 그대로 두고 확인 화면만 `https://challenges.cloudflare.com` 스크립트·프레임을 허용
+- 관리자 잠김 대비: Cloudflare 장애·비밀 키 거부(missing/invalid-input-secret, internal-error)는 통과시키고 `TURNSTILE_UNAVAILABLE` 기록, 서버 환경변수 `JAVABOARD_TURNSTILE_DISABLED=true`로 비상 끄기
+- 비밀 키는 새 설정 유형 `SECRET`: 응답·환경설정 화면에는 `********`, 그 값이나 빈 값을 저장하면 기존 값 유지, 감사 기록에는 키 이름만
+- 켜려면 두 키가 모두 있어야 함(없으면 저장 거부)
+
+## 변경 내용
+- `security/turnstile`
+  - `TurnstilePlace`(확인할 곳과 요청 판단)
+  - `TurnstileSettings`(설정 `turnstile.enabled`·`site_key`·`secret_key`·`places`·`pass_hours`·`exempt_agents`, 그룹 "봇 차단", 캐시)
+  - `TurnstileVerifier`(Cloudflare `siteverify`, 연결 3초·응답 5초)
+  - `TurnstilePass`(서명 쿠키 발급·검사)
+  - `TurnstileGate`(빈 이름 `humanCheck`, 확인 필요 여부·통과·되돌아갈 주소, 로그인 POST 필터)
+  - `TurnstileInterceptor`·`TurnstileWebConfig`(화면·폼 요청 확인)
+- 확인 화면: `ChallengeController`(GET/POST `/challenge`), `templates/challenge.html`, `site-ui/challenge.js`(위젯 통과 시 자동 제출)
+- 관리자 봇 차단 화면에 "Cloudflare Turnstile" 영역
+  - 상태(동작 중·꺼짐·서버에서 꺼짐), 사용, 사이트 키, 비밀 키(저장 후 "저장됨"만 표시), 다시 확인(시간, 1~720), 확인할 곳, 첫 방문 확인 없이 통과할 User-Agent
+  - `TurnstileAdminService`, `TurnstileApiController`(GET/PUT `/api/admin/bot-block/turnstile`), `bot-block-ui/turnstile.js`, `TurnstileRequest`·`TurnstileView`
+- `SecurityConfig`: 두 체인의 폼 로그인 필터 앞에 Turnstile 로그인 필터, `/challenge` 허용
+- `PageContentSecurityPolicy.allowTurnstile`·`TURNSTILE_PAGE_POLICY`
+- `SiteSettingDefinition.secret`·`isSecret`, `SiteSettingService` 비밀 값 가림·유지
+- 감사 동작 `TURNSTILE_FAILURE`·`TURNSTILE_UNAVAILABLE`(보안 로그)과 배지 색
+- 글보기: 쓰기 확인이 켜져 있고 통과 기록이 없으면 댓글 입력란 대신 "댓글 쓰기"(확인 화면) 링크
+- `admin.css` 다시 빌드
+- 문서: FEATURES(Cloudflare Turnstile), DOMAIN_RULES(Cloudflare Turnstile), COMMON_CODE(비밀 설정, 사람 확인, CSP), CLAUDE.md(CSP 예외)
+- INSTALL.md: 환경변수 `JAVABOARD_TURNSTILE_DISABLED`, 설치 후 첫 설정 6번(키 입력, challenges.cloudflare.com으로 나가는 HTTPS 필요), 문제 해결(키를 잘못 넣어 로그인할 수 없을 때)
+
+## 재사용한 공통 코드
+- `SiteSettingDefinitions`·`SiteSettingDefinition.number`·`CachedSetting`·`SiteSettingChangedEvent`·`SettingLines.parse`(설정 선언·검증·캐시)
+- `SiteSettingService.updateSetting`(저장·감사), `AuditRecorder`(보안 로그), `Sha256`
+- `@AdminMenu(BotBlockAdminService.MENU)`, `adminApi.client`·`adminApi.showErrors`·`adminNotice.reloadWith`, `admin/dialogs :: errors`, `fragments/form :: requiredMark`·`requiredNote`
+- `PageContentSecurityPolicy`(광고 정책과 같은 방식의 요청 표시)
+- 테스트: `BoardWebTest`·`WebIntegrationTest`(`submitForm`, 로그인, CSRF), `BrowserTestSupport.expectNotice`
+
+## 새로 분리한 공통 코드
+- `SiteSettingDefinition.secret`(화면·응답에 값을 보이지 않는 설정)
+- `TurnstileGate`(`@humanCheck.required('…')`, 확인 화면 주소 `challengeUrl`, 안전한 되돌아갈 주소 `safeNext`)
+- `PageContentSecurityPolicy.allowTurnstile`
+
+## 변경 파일
+- 새 파일
+  - src/main/java/com/javaboard/security/turnstile/TurnstilePlace.java, TurnstileSettings.java, TurnstileVerifier.java, TurnstilePass.java, TurnstileGate.java, TurnstileInterceptor.java, TurnstileWebConfig.java
+  - src/main/java/com/javaboard/controller/turnstile/ChallengeController.java
+  - src/main/java/com/javaboard/controller/admin/block/TurnstileApiController.java
+  - src/main/java/com/javaboard/service/block/TurnstileAdminService.java
+  - src/main/java/com/javaboard/dto/block/TurnstileRequest.java, TurnstileView.java
+  - src/main/resources/templates/challenge.html
+  - src/main/resources/static/site-ui/challenge.js, src/main/resources/static/admin/bot-block-ui/turnstile.js
+  - src/test/java/com/javaboard/security/turnstile/TurnstileTest.java, TurnstilePassTest.java
+- 수정
+  - src/main/java/com/javaboard/config/PageContentSecurityPolicy.java, SecurityConfig.java
+  - src/main/java/com/javaboard/service/settings/SiteSettingDefinition.java, SiteSettingService.java
+  - src/main/java/com/javaboard/domain/audit/AuditAction.java, src/main/java/com/javaboard/controller/admin/audit/AuditActionBadges.java
+  - src/main/java/com/javaboard/controller/admin/block/BotBlockPageAdminController.java
+  - src/main/resources/templates/admin/bot-block.html, src/main/resources/templates/board/view.html
+  - src/main/resources/static/admin/common-ui/admin.css
+  - src/test/resources/config/application.yml(설정 캐시 0초)
+  - src/test/java/com/javaboard/browser/AdminScreensBrowserTest.java(Turnstile 저장 단계)
+  - src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java, src/test/java/com/javaboard/controller/site/HomePageWebTest.java, src/test/java/com/javaboard/db/migration/V11SplitAuditLogsTest.java(새 설정·확인 화면·새 감사 동작 반영)
+  - CLAUDE.md, INSTALL.md, docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- TurnstileTest 4 PASS, TurnstilePassTest 3 PASS(가짜 siteverify 서버로 사이트 첫 방문·장애 시 통과·로그인·관리자 로그인·쓰기·관리자 API와 비밀 키 가림)
+- 전체 `./gradlew test` 1차: 521개 중 480 통과·37 SKIP·4 실패(SiteSettingAdminController 설정 목록, HomePageWeb 사이트 화면 표시, RequiredFieldMark 필수 표시, V11SplitAuditLogs 새 감사 동작) → 수정 후 관련 테스트 PASS(SiteSettingAdminController 23·HomePageWeb 10·RequiredFieldMark 1·V11SplitAuditLogs 1·BotBlock 5·CSP 3)
+- 전체 `./gradlew test` 2차: 521개 중 484 통과·37 SKIP·실패 0
+- 브라우저: AdminScreensBrowserTest 19 PASS(Turnstile 저장 단계 추가), BoardScreensBrowserTest 2 PASS
+- 마이그레이션 변경 없음(PostgreSQL 테스트 실행하지 않음)
+
+## 남은 일·확인하지 못한 것
+- 실제 Cloudflare 키·위젯으로는 확인하지 않음(테스트는 가짜 siteverify 서버). 개발 서버에서는 Cloudflare 테스트 키(사이트 키 `1x00000000000000000000AA`, 항상 통과)로 확인 가능
+- 쓰는 도중 통과 기록이 만료되면 POST가 확인 화면으로 보내져 쓴 내용을 잃음(통과 시간을 짧게 잡으면 생길 수 있음)
+- 첫 방문 예외 User-Agent는 위조할 수 있음(회원가입·로그인·쓰기 확인에는 예외 없음)
+- 기존 관리자·메뉴 권한은 바뀌지 않음(봇 차단 메뉴 권한으로 관리)

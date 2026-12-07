@@ -143,7 +143,7 @@
                     <th:block th:if="${comment.mine}"><form th:replace="~{fragments/board :: commentForm('edit-form-' + ${comment.id},
                             ${postUrl + '/comments/' + comment.id + '/edit'}, null,
                             ${commentEditing == comment.id} ? ${commentDraft} : ${comment.content}, '수정', ${commentEditing != comment.id})}"></form></th:block>
-                    <th:block th:if="${comment.canReply}"><form th:replace="~{fragments/board :: commentForm('reply-form-' + ${comment.id},
+                    <th:block th:if="${comment.canReply and !@humanCheck.required('WRITE')}"><form th:replace="~{fragments/board :: commentForm('reply-form-' + ${comment.id},
                             ${postUrl + '/comments'}, ${comment.id}, ${commentParent == comment.id} ? ${commentDraft} : '',
                             '답글 등록', ${commentParent != comment.id})}"></form></th:block>
                 </th:block>
@@ -151,8 +151,11 @@
         </ol>
         <p th:if="${#lists.isEmpty(comments.items)}" class="px-4 py-6 text-center text-sm text-slate-400 sm:px-6">아직 댓글이 없습니다.</p>
         <div class="border-t border-slate-200 px-4 py-4 sm:px-6">
-            <th:block th:if="${permissions.comment}"><form th:replace="~{fragments/board :: commentForm('comment-form', ${postUrl + '/comments'}, null,
+            <!--/* With the Turnstile check on writing and no pass yet, the check comes first (back to this post). */-->
+            <th:block th:if="${permissions.comment and !@humanCheck.required('WRITE')}"><form th:replace="~{fragments/board :: commentForm('comment-form', ${postUrl + '/comments'}, null,
                     ${commentParent == null and commentEditing == null} ? ${commentDraft} : '', '댓글 등록', false)}"></form></th:block>
+            <p th:if="${permissions.comment and @humanCheck.required('WRITE')}" class="comment-check text-center text-sm">
+                <a th:href="@{/challenge(next=${postUrl})}" class="font-medium text-indigo-600 hover:underline">댓글 쓰기</a></p>
             <p th:if="${!permissions.comment and visitor}" class="comment-sign-in text-center text-sm text-slate-500">
                 댓글을 쓰려면 <a th:href="@{/login}" class="font-medium text-indigo-600 hover:underline">로그인</a>하세요.</p>
             <p th:if="${!permissions.comment and !visitor}" class="text-center text-sm text-slate-400">이 게시판에 댓글을 쓸 권한이 없습니다.</p>

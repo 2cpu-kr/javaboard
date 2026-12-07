@@ -59,6 +59,8 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-flyway'
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    // Account recovery mail (username reminder, password reset link) over SMTP; off until JAVABOARD_MAIL_HOST is set.
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
     // Sessions live in the SPRING_SESSION tables (created by the V1 migration), so they survive restarts.
     implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
     // Current visitors may be kept in Redis instead of the database (javaboard.presence.store=redis); unused otherwise.
@@ -81,6 +83,9 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // Each cached Spring test context keeps an in-memory database and a web server; Gradle's default 512MB test heap
+    // ran out with the contexts of the whole suite (see also src/test/resources/spring.properties).
+    maxHeapSize = '1g'
     // The opt-in tests depend on these variables, so a change must not reuse an earlier, cached result.
     inputs.property('browserTests', System.getenv('JAVABOARD_BROWSER_TESTS') ?: '')
     inputs.property('postgresTests', System.getenv('JAVABOARD_PG_TEST_URL') ? 'on' : '')

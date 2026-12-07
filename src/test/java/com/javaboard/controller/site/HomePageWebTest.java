@@ -1,5 +1,6 @@
 package com.javaboard.controller.site;
 
+import com.javaboard.controller.turnstile.ChallengeController;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.member.UserGroup;
 import com.javaboard.domain.member.UserGroupMember;
@@ -177,6 +178,8 @@ class HomePageWebTest extends WebIntegrationTest {
                 .filter(type -> type.getPackageName().startsWith("com.javaboard.controller"))
                 .filter(type -> !type.getPackageName().startsWith("com.javaboard.controller.admin"))
                 .filter(type -> !type.isAnnotationPresent(RestController.class))
+                // The Turnstile check page stands alone: no layout, visitor count or site-wide check of its own.
+                .filter(type -> type != ChallengeController.class)
                 .toList();
         assertThat(pages).hasSizeGreaterThanOrEqualTo(3)
                 .allSatisfy(type -> assertThat(type.isAnnotationPresent(SitePage.class)).as(type.getName()).isTrue());

@@ -302,6 +302,27 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
+    void cloudflareTurnstileKeysAreSavedAndTheSecretIsNeverShown() {
+        page.navigate("/admin/bot-block");
+        var form = page.locator("#turnstile-form");
+        form.locator("#turnstile-enabled").check();
+        form.locator("button[type=submit]").click();
+        assertThat(page.locator("#turnstile-errors")).containsText("사용하려면 사이트 키와 비밀 키를 입력하세요.");
+        form.locator("#turnstile-enabled").uncheck();
+        form.locator("#turnstile-site-key").fill("1x00000000000000000000AA");
+        form.locator("#turnstile-secret-key").fill("browser-turnstile-secret");
+        form.locator("#turnstile-pass-hours").fill("12");
+        screenshot("admin-turnstile");
+        form.locator("button[type=submit]").click();
+        expectNotice("Cloudflare Turnstile 설정을 저장했습니다.");
+        assertThat(page.locator("#turnstile-secret-key")).hasValue("");
+        assertThat(page.locator("#turnstile-secret-key")).hasAttribute("placeholder", "저장됨");
+        assertThat(page.locator("#turnstile-pass-hours")).hasValue("12");
+        assertThat(page.locator(".turnstile-state")).hasText("꺼짐");
+        org.assertj.core.api.Assertions.assertThat(page.content()).doesNotContain("browser-turnstile-secret");
+    }
+
+    @Test
     void administratorsGivePointsToOneMemberAndSeeTheHistory() {
         if (userRepository.findByUsername("browser-points").isEmpty()) {
             userRepository.save(new User("browser-points", passwordEncoder.encode(PASSWORD)));

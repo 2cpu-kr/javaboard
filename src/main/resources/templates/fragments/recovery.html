@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The heading of the username and password recovery pages, with a tab to each (current: 'id' or 'password'). */-->
+<nav th:fragment="tabs(current)" aria-labelledby="recovery-title">
+    <h1 id="recovery-title" class="text-2xl font-bold text-slate-900">아이디·비밀번호 찾기</h1>
+    <div class="mt-4 grid grid-cols-2 rounded-lg bg-slate-100 p-1 text-center text-sm font-semibold">
+        <a th:href="@{/find-id}" th:aria-current="${current == 'id'} ? 'page' : null"
+           class="recovery-tab rounded-md px-3 py-2"
+           th:classappend="${current == 'id'} ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'">아이디 찾기</a>
+        <a th:href="@{/find-password}" th:aria-current="${current == 'password'} ? 'page' : null"
+           class="recovery-tab rounded-md px-3 py-2"
+           th:classappend="${current == 'password'} ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'">비밀번호 찾기</a>
+    </div>
+</nav>
+
+<!--/* "아이디·비밀번호 찾기": a link while mail is set up (@accountRecovery), otherwise marked as not ready. */-->
+<th:block th:fragment="link(classes)">
+    <a th:if="${@accountRecovery.available()}" th:href="@{/find-id}" th:class="${classes}">아이디·비밀번호 찾기</a>
+    <span th:unless="${@accountRecovery.available()}" class="text-slate-400" aria-disabled="true">아이디·비밀번호 찾기 <span class="text-xs">(준비 중)</span></span>
+</th:block>
+</body>
+</html>
