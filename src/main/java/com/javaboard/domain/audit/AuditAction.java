@@ -64,6 +64,10 @@ public enum AuditAction {
     MEMBER_USERNAME_CHANGE(AuditLogKind.MEMBER, "POST", "/my/username", "MEMBER"),
     /** A new password set through the link mailed by the password recovery page. */
     MEMBER_PASSWORD_RESET(AuditLogKind.MEMBER, "POST", "/reset-password", "MEMBER"),
+    /** A member deleted their own attendance greeting (its points are taken back). */
+    ATTENDANCE_DELETE(AuditLogKind.MEMBER, "POST", "/attendance/{id}/delete", "ATTENDANCE"),
+    /** An administrator deleted someone's attendance greeting (the points stay). */
+    ATTENDANCE_ADMIN_DELETE("DELETE", "/api/admin/attendance/{id}", "ATTENDANCE"),
     /**
      * SNS sign-up and links (detail: {@code provider=<id>}). Both finish where the provider sends the browser back, or
      * on the page that asks what was missing (sign-up details, or the existing account's password).

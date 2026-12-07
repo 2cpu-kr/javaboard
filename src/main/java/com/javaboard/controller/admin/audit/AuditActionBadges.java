@@ -54,6 +54,8 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.MEMBER_WITHDRAW, "bg-stone-100 text-stone-700 ring-stone-300");
         CLASSES.put(AuditAction.MEMBER_USERNAME_CHANGE, "bg-blue-50 text-blue-700 ring-blue-200");
         CLASSES.put(AuditAction.MEMBER_PASSWORD_RESET, "bg-amber-50 text-amber-800 ring-amber-200");
+        CLASSES.put(AuditAction.ATTENDANCE_DELETE, "bg-stone-100 text-stone-700 ring-stone-300");
+        CLASSES.put(AuditAction.ATTENDANCE_ADMIN_DELETE, "bg-rose-50 text-rose-700 ring-rose-200");
         CLASSES.put(AuditAction.MEMBER_SOCIAL_REGISTER, "bg-emerald-50 text-emerald-800 ring-emerald-300");
         CLASSES.put(AuditAction.MEMBER_SOCIAL_LINK, "bg-yellow-50 text-yellow-800 ring-yellow-300");
         CLASSES.put(AuditAction.MEMBER_SOCIAL_UNLINK, "bg-stone-100 text-stone-700 ring-stone-300");

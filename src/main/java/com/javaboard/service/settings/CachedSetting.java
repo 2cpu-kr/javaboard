@@ -47,6 +47,10 @@ public final class CachedSetting<T> {
         return value;
     }
 
+    public String key() {
+        return key;
+    }
+
     /** Drops the remembered value, so the next call reads the database again. */
     public void evict() {
         cached = null;

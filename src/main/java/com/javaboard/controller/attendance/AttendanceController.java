@@ -1,0 +1,78 @@
+package com.javaboard.controller.attendance;
+
+import com.javaboard.controller.FormErrors;
+import com.javaboard.controller.site.SitePage;
+import com.javaboard.dto.attendance.AttendanceForm;
+import com.javaboard.dto.board.ArticleSearch;
+import com.javaboard.dto.common.PageNavigation;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.attendance.AttendanceQueryService;
+import com.javaboard.service.attendance.AttendanceService;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * The attendance page ({@code templates/attendance.html}): everyone sees the calendar, the greetings and the week's
+ * ranking; members attend once a day with a greeting and may delete their own greetings (losing their points).
+ */
+@SitePage
+public class AttendanceController {
+
+    private final AttendanceQueryService query;
+    private final AttendanceService attendance;
+
+    public AttendanceController(AttendanceQueryService query, AttendanceService attendance) {
+        this.query = query;
+        this.attendance = attendance;
+    }
+
+    @GetMapping("/attendance")
+    public String page(@RequestParam(required = false) String month, @RequestParam(defaultValue = "1") int page,
+                       @AuthenticationPrincipal DatabaseUserPrincipal principal, Model model) {
+        if (!query.enabled()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        if (!model.containsAttribute("form")) {
+            model.addAttribute("form", new AttendanceForm());
+        }
+        var view = query.page(principal == null ? null : principal.getUserId(),
+                principal != null && principal.getAdminUserId() != null, month, page);
+        model.addAttribute("attendance", view);
+        model.addAttribute("nav", PageNavigation.of(view.greetings().getNumber() + 1, view.greetings().getTotalPages()));
+        model.addAttribute("noSearch", ArticleSearch.NONE);
+        return "attendance";
+    }
+
+    @PostMapping("/attendance")
+    public String attend(@Valid @ModelAttribute("form") AttendanceForm form, BindingResult result,
+                         @AuthenticationPrincipal DatabaseUserPrincipal principal, Model model) {
+        if (!result.hasErrors()) {
+            try {
+                attendance.attend(principal.getUserId(), principal.getAdminUserId() != null, form.getGreeting());
+                return "redirect:/attendance?attended";
+            } catch (BusinessException e) {
+                if (e.getStatus() == HttpStatus.NOT_FOUND || e.getStatus() == HttpStatus.FORBIDDEN) {
+                    throw e;
+                }
+                FormErrors.reject(result, e);
+            }
+        }
+        return page(null, 1, principal, model);
+    }
+
+    @PostMapping("/attendance/{id}/delete")
+    public String delete(@PathVariable Long id, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        attendance.deleteOwn(principal.getUserId(), id);
+        return "redirect:/attendance?deleted";
+    }
+}

@@ -2,10 +2,10 @@ package com.javaboard.service.block;
 
 import com.javaboard.dto.block.BotBlockRequest;
 import com.javaboard.dto.block.BotBlockView;
-import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.service.settings.DisplayTime;
 import com.javaboard.service.settings.SettingLines;
+import com.javaboard.service.settings.SettingChanges;
 import com.javaboard.service.settings.SiteSettingService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,15 +27,15 @@ public class BotBlockAdminService {
     private final UserAgentRules rules;
     private final RobotsTxt robotsTxt;
     private final BlockedAgentCounts counts;
-    private final SiteSettingService settings;
+    private final SettingChanges changes;
     private final DisplayTime displayTime;
 
     public BotBlockAdminService(UserAgentRules rules, RobotsTxt robotsTxt, BlockedAgentCounts counts,
-                                SiteSettingService settings, DisplayTime displayTime) {
+                                SettingChanges changes, DisplayTime displayTime) {
         this.rules = rules;
         this.robotsTxt = robotsTxt;
         this.counts = counts;
-        this.settings = settings;
+        this.changes = changes;
         this.displayTime = displayTime;
     }
 
@@ -51,20 +51,12 @@ public class BotBlockAdminService {
                 new BusinessException(HttpStatus.BAD_REQUEST, "userAgents", UserAgentRules.INVALID));
         var newRobots = RobotsTxt.normalize(request.robotsTxt()).orElseThrow(() ->
                 new BusinessException(HttpStatus.BAD_REQUEST, "robotsTxt", RobotsTxt.INVALID));
-        if (!newRules.equals(rules.rules())) {
-            save(UserAgentRules.RULES_KEY, SettingLines.join(newRules), "STRING");
-        }
-        if (request.blockEmpty() != rules.blocksEmpty()) {
-            save(UserAgentRules.BLOCK_EMPTY_KEY, String.valueOf(request.blockEmpty()), "BOOLEAN");
-        }
-        if (!newRobots.equals(robotsTxt.text())) {
-            save(RobotsTxt.KEY, newRobots, "STRING");
-        }
+        changes.saveIfChanged(UserAgentRules.RULES_KEY, SettingLines.join(rules.rules()), SettingLines.join(newRules),
+                "STRING");
+        changes.saveIfChanged(UserAgentRules.BLOCK_EMPTY_KEY, String.valueOf(rules.blocksEmpty()),
+                String.valueOf(request.blockEmpty()), "BOOLEAN");
+        changes.saveIfChanged(RobotsTxt.KEY, robotsTxt.text(), newRobots, "STRING");
         return view(newRules, request.blockEmpty(), newRobots);
-    }
-
-    private void save(String key, String value, String type) {
-        settings.updateSetting(new SiteSettingUpdateRequest(key, value, type, null));
     }
 
     private BotBlockView view(List<String> ruleList, boolean blockEmpty, String robots) {

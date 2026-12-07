@@ -1,0 +1,104 @@
+출석체크 - 그누보드의 출석체크 프로그램 플러그인처럼 달력에서 출석체크를 클릭하면, 매일 1회, 지정된 범위 안에서 포인트를 랜덤하게 지급 (범위는 관리자가 설정) 지정된 글자수(관리자가 지정), 예로 20이면 20자 이내의 덕담을 입력하면, 사용자가 입력한 글자수와 컴퓨터가 랜덤하게 생성한 예상 글자수가 같으면, 랜덤하게 지급할 포인트를 관리자가 설정한 배수만큼 추가로 지급한다. 런덤 포인트가 1-10중에 2인데, 글자수를 맞추고 관리자가 지정한 배수가 5배이면 10이 지급되고, 글자수를 못 맞추면 2만 지급. 입력한 덕담은 목록으로 보여주고, 등록자는 수정은 할 수 없고 삭제는 할 수 있지만, 삭제시 지급된 포인트를 회수함. 덕담의 목록수도 출석체크 관리자에서 설정함 / 개발 전에 검토해줘
+
+(개발 전 검토 답변: 지운 날 다시 출석하면 포인트를 다시 뽑을 수 있는 문제, 회수로 잔액이 음수가 되는 문제, 예상 글자수를 언제 뽑는지, 글자수 세는 법, 연속 출석·선착순·랭킹 같은 그누보드 플러그인의 다른 기능 여부를 짚음)
+
+연속출석 보너스와 선착순 10명까지 보너스 넣어줘. 회수로 마이너스 되는건 어쩔수 없어. 지우는 사람이 감내 해야지. 주간 출석 랭킹은 보여줘. 월간은 너무 기간이 길어
+
+질문: 연속 출석 보너스는 어떻게 줄까요?
+답: N일마다 보너스 (추천)
+질문: 선착순 보너스는 어떻게 줄까요? (인원은 관리자가 정하고 기본 10명)
+답: 등수별 포인트 (추천)
+질문: 주간 출석 랭킹은 무엇으로 순위를 매길까요? (월요일~일요일)
+답: 출석 포인트 합계 (추천)
+질문: 덕담을 지운 출석은 연속 출석·주간 랭킹에 어떻게 칠까요? (그날 다시 출석은 못 하고, 그 출석의 모든 포인트는 회수)
+답: 출석 아닌 것으로 (추천)
+
+사용자 결정:
+- 연속 출석 보너스: 연속 출석일이 N일(관리자 설정, 기본 7)의 배수가 될 때마다 보너스
+- 선착순 보너스: 그날 1등·2등… 등수별 포인트(관리자가 쉼표로 입력, 기본 100,50,30,10×7 = 10명)
+- 주간 랭킹(월~일): 출석으로 받은 포인트 합계 순. 월간 랭킹은 두지 않음
+- 덕담을 지우면 그 출석은 없는 것으로(연속 출석이 끊기고 랭킹에서 빠짐). 회수로 잔액이 음수가 되는 것은 지운 사람 몫
+- 검토 때 제안을 그대로 반영: 지운 날은 다시 출석 불가, 예상 글자수는 제출 때 서버가 1~제한 중에서 뽑음, 글자수는 앞뒤 공백을 뺀 문자 수(이모지 1자), 관리자가 지운 덕담은 포인트를 회수하지 않음, 날짜는 저장 시간대 기준, 관리자 계정은 출석 불가, 목록은 누구나 봄, 포인트 기능이 꺼져 있으면 0포인트로 출석만 기록
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 다시 뽑기 방지: 지운 덕담도 행을 남기고(`deleted_at`) 하루 한 번 유일 키를 유지해, 지우고 다시 출석해 포인트를 다시 뽑을 수 없음
+- 예상 글자수는 화면에 미리 두지 않고 제출할 때 서버가 뽑음(화면 소스로 미리 알 수 없음)
+- 선착순 순번은 그날 행 수(지운 것 포함)+1, `(check_date, arrival_rank)` 유일 키로 동시에 출석해도 같은 순번이 나오지 않음(충돌하면 최대 5번 다시 시도). 지운 사람의 순번은 다음 사람에게 넘어가지 않음
+- 포인트는 출석 한 건을 한 번의 `ATTENDANCE` 포인트 항목(무작위×배수 + 선착순 + 연속)으로 주고, 지우면 그 항목을 회수
+- 주간 랭킹 동점: 포인트 합계 → 출석일 수 → 그 주에 먼저 출석한 사람 순, 10명
+- Turnstile "글·댓글·쪽지 쓰기" 확인을 덕담 쓰기에도 적용("글·댓글·쪽지·덕담 쓰기")
+- 스키마 변경: 새 테이블 `attendance_checks`(V37)
+
+## 변경 내용
+- 스키마 V37 `attendance_checks`(아래 DB_DESIGN 참고)
+- 회원 화면 `/attendance`(사이드바 "출석체크" 링크, 끄면 404)
+  - 달력(그 달, 일요일부터, 출석한 날·오늘 표시, 이전·다음 달)
+  - 오늘 출석 폼(덕담), 출석 결과(무작위 포인트·뽑힌 글자 수·맞춤 여부·선착순·연속 보너스·합계)
+  - 규칙 안내, 이번 주 랭킹, 덕담 목록(최신순, 페이지 나눔, 본인 덕담 "삭제")
+  - 비회원에게는 로그인 안내
+- 관리자 "출석체크" 메뉴(회원 그룹): 사용, 포인트 범위, 덕담 글자 수, 배수, 선착순 포인트, 연속 출석 일수·보너스, 목록 수 설정과 날짜별 출석 목록(지운 것 포함), 덕담 삭제(포인트 유지)
+- 설정 그룹 "출석체크"(`attendance.*` 9개, 캐시 `javaboard.attendance.cache-ttl`)
+- 포인트 사유 `ATTENDANCE`("출석체크"), 감사 동작 `ATTENDANCE_DELETE`(회원 감사 로그)·`ATTENDANCE_ADMIN_DELETE`(관리자 감사 로그)와 배지 색
+- 회원 완전 삭제 때 출석 기록도 삭제(`AttendanceMemberCleaner`)
+- `SecurityConfig`: `GET /attendance` 공개
+- `TurnstileAdminService`·`BotBlockAdminService`: 설정 저장 코드를 새 공통 `SettingChanges`로 정리
+- `admin.css`·`site.css` 다시 빌드
+- 문서: FEATURES(Attendance, Turnstile 쓰기 확인 범위), DOMAIN_RULES(출석체크, Turnstile 항목 이름), DB_DESIGN(V37), COMMON_CODE(`SettingChanges`)
+- INSTALL.md는 바뀌지 않음(새 환경변수·설치 절차 없음)
+
+## 재사용한 공통 코드
+- `PointLedger.apply`·`takeBack`, `PointChange.once`, `PointSettings`(포인트 지급·회수)
+- `SiteSettingDefinitions`·`SiteSettingDefinition.number`·`CachedSetting`·`SiteSettingChangedEvent`(설정 선언·검증·캐시)
+- `AuditRecorder.recordMemberAction`·`recordAdminAction`, `MemberDataCleaner`, `MemberDisplayNames.authors`
+- `StorageTimeZone`(날짜), `DisplayTime`, `@PlainText`·`@NoBannedWords`, `@SitePage`, `@AdminMenu`
+- 템플릿 `fragments/form :: globalErrors`·`requiredMark`·`requiredNote`, `fragments/pagination`, `admin/dialogs :: errors`
+- 스크립트 `adminApi.client`·`adminApi.showErrors`·`adminNotice.reloadWith`·`adminDialogs.confirmEach`
+- Turnstile `TurnstilePlace`(경로 추가만)
+- 테스트 `BoardWebTest`·`WebIntegrationTest`, `BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `service/settings/SettingChanges`(관리자 화면에서 여러 설정을 저장할 때 바뀐 값만 `SiteSettingService.updateSetting`으로 저장·감사). 출석체크·Turnstile·봇 차단 설정 저장에서 사용
+- `CachedSetting.key()`
+
+## 변경 파일
+- 새 파일
+  - src/main/resources/db/migration/V37__Attendance.sql
+  - src/main/java/com/javaboard/domain/attendance/AttendanceCheck.java, AttendancePoints.java
+  - src/main/java/com/javaboard/repository/attendance/AttendanceCheckRepository.java
+  - src/main/java/com/javaboard/service/attendance/AttendanceSettings.java, AttendanceRules.java, AttendanceService.java, AttendanceQueryService.java, AttendanceAdminService.java, AttendanceMemberCleaner.java
+  - src/main/java/com/javaboard/service/settings/SettingChanges.java
+  - src/main/java/com/javaboard/dto/attendance/AttendancePage.java, AttendanceForm.java, AttendanceSettingsRequest.java, AttendanceAdminView.java
+  - src/main/java/com/javaboard/controller/attendance/AttendanceController.java
+  - src/main/java/com/javaboard/controller/admin/attendance/AttendancePageController.java, AttendanceApiController.java
+  - src/main/resources/templates/attendance.html, templates/admin/attendance.html
+  - src/main/resources/static/admin/attendance-ui/attendance.js
+  - src/test/java/com/javaboard/controller/attendance/AttendanceTest.java
+  - src/test/java/com/javaboard/service/attendance/AttendanceRulesTest.java
+- 수정
+  - src/main/java/com/javaboard/config/SecurityConfig.java
+  - src/main/java/com/javaboard/domain/audit/AuditAction.java, src/main/java/com/javaboard/controller/admin/audit/AuditActionBadges.java
+  - src/main/java/com/javaboard/domain/point/PointReason.java
+  - src/main/java/com/javaboard/security/turnstile/TurnstilePlace.java
+  - src/main/java/com/javaboard/service/block/BotBlockAdminService.java, TurnstileAdminService.java
+  - src/main/java/com/javaboard/service/settings/CachedSetting.java
+  - src/main/resources/templates/fragments/sidebar.html
+  - src/main/resources/static/admin/common-ui/admin.css, src/main/resources/static/site-ui/site.css
+  - src/test/resources/config/application.yml(출석체크 설정 캐시 0초)
+  - src/test/java/com/javaboard/browser/AdminScreensBrowserTest.java(출석체크 설정 저장 단계)
+  - src/test/java/com/javaboard/controller/admin/AdminMenuLayoutTest.java, SiteSettingAdminControllerTest.java, src/test/java/com/javaboard/db/migration/V11SplitAuditLogsTest.java(새 메뉴·설정·감사 동작 반영)
+  - docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/DB_DESIGN.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- AttendanceTest 3 PASS(출석·글자 수 맞춤 배수·선착순·연속 출석과 끊김·주간 랭킹·비회원 거부·하루 한 번, 본인 삭제와 포인트 회수·다시 출석 불가, 관리자 설정 저장·삭제(포인트 유지)·끄면 404), AttendanceRulesTest 4 PASS(고정 난수로 뽑기·글자 수·범위)
+- 전체 `./gradlew test` 1차: 532개 중 492 통과·39 SKIP·1 실패(AttachmentTest가 같은 테스트 컨텍스트의 AttendanceTest와 아이디 접두어 "att-"가 겹쳐 `att-admin` 중복) → AttendanceTest 아이디를 "attend-"로 바꾼 뒤 AttendanceTest 3·AttendanceRulesTest 4·AttachmentTest 5 PASS
+- 전체 `./gradlew test` 2차: 536개 중 497 통과·39 SKIP·실패 0
+- PostgresFlywayMigrationTest 9 PASS(V37 포함, 실제 PostgreSQL)
+- 브라우저: AdminScreensBrowserTest 20 PASS(출석체크 설정 저장 단계 추가), HomeScreensBrowserTest 2·MemberScreensBrowserTest 2 PASS(사이드바 링크)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버 화면에서 직접 눌러 보지는 않음(테스트·브라우저 테스트로만 확인)
+- 선착순 순번 충돌 후 다시 시도는 실제 동시 요청으로 시험하지 않음(유일 키로 막히는 것만 확인)
+- 출석 통계(일별 출석자 수 등) 화면은 없음
+- 주간 랭킹은 요청마다 그 주를 집계(출석이 매우 많아지면 캐시 검토)

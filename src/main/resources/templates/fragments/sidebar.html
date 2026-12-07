@@ -47,6 +47,9 @@
         </div>
     </section>
 
+    <a th:if="${@attendanceSettings.enabled()}" id="attendance-link" th:href="@{/attendance}"
+       class="flex items-center justify-between rounded-2xl bg-white px-5 py-4 text-sm font-semibold text-slate-800 shadow-sm ring-1 ring-slate-200 hover:text-indigo-700">출석체크<span aria-hidden="true" class="text-slate-400">›</span></a>
+
     <nav th:if="${!#lists.isEmpty(siteBoards)}" id="board-menu" aria-label="게시판"
          class="hidden rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 lg:block">
         <div th:each="group, state : ${siteBoards}" th:classappend="${!state.first} ? 'mt-4'">

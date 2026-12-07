@@ -214,6 +214,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
                         // Site search: everyone, results only from boards the visitor may read (SiteSearchService).
                         .requestMatchers(HttpMethod.GET, "/search").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/attendance").permitAll()
                         .requestMatchers(HttpMethod.GET, "/policies/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/robots.txt").permitAll()
                         // The Cloudflare Turnstile check (TurnstileGate), before anything else.

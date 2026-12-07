@@ -19,11 +19,12 @@ public enum TurnstilePlace {
     LOGIN("회원 로그인", any("/login")),
     FIND_ACCOUNT("아이디·비밀번호 찾기", any("/find-id", "/find-password")),
     ADMIN_LOGIN("관리자 로그인", any("/admin/login")),
-    WRITE("글·댓글·쪽지 쓰기", new OrRequestMatcher(
+    WRITE("글·댓글·쪽지·덕담 쓰기", new OrRequestMatcher(
             path(HttpMethod.GET, "/boards/*/write"), path(HttpMethod.POST, "/boards/*/write"),
             path(HttpMethod.GET, "/boards/*/*/reply"), path(HttpMethod.POST, "/boards/*/*/reply"),
             path(HttpMethod.POST, "/boards/*/*/comments"),
-            path(HttpMethod.GET, "/messages/write"), path(HttpMethod.POST, "/messages/write")));
+            path(HttpMethod.GET, "/messages/write"), path(HttpMethod.POST, "/messages/write"),
+            path(HttpMethod.POST, "/attendance")));
 
     private final String label;
     private final RequestMatcher matcher;

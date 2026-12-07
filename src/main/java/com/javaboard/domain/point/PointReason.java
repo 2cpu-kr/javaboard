@@ -8,6 +8,7 @@ package com.javaboard.domain.point;
 public enum PointReason {
     LOGIN("로그인", "MEMBER"),
     MESSAGE_SEND("쪽지 보내기", "MESSAGE"),
+    ATTENDANCE("출석체크", "ATTENDANCE"),
     ARTICLE_WRITE("글쓰기", "ARTICLE"),
     ARTICLE_READ("글 읽기", "ARTICLE"),
     COMMENT_WRITE("댓글 쓰기", "COMMENT"),

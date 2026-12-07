@@ -2,12 +2,12 @@ package com.javaboard.service.block;
 
 import com.javaboard.dto.block.TurnstileRequest;
 import com.javaboard.dto.block.TurnstileView;
-import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.turnstile.TurnstilePlace;
 import com.javaboard.security.turnstile.TurnstileSettings;
 import com.javaboard.service.settings.SettingLines;
 import com.javaboard.service.settings.SiteSettingDefinition;
+import com.javaboard.service.settings.SettingChanges;
 import com.javaboard.service.settings.SiteSettingService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,11 +30,11 @@ public class TurnstileAdminService {
     public static final String UNKNOWN_PLACE = "확인할 곳을 다시 고르세요.";
 
     private final TurnstileSettings settings;
-    private final SiteSettingService siteSettings;
+    private final SettingChanges changes;
 
-    public TurnstileAdminService(TurnstileSettings settings, SiteSettingService siteSettings) {
+    public TurnstileAdminService(TurnstileSettings settings, SettingChanges changes) {
         this.settings = settings;
-        this.siteSettings = siteSettings;
+        this.changes = changes;
     }
 
     @Transactional(readOnly = true)
@@ -61,17 +61,17 @@ public class TurnstileAdminService {
         if (request.enabled() && (siteKey.isEmpty() || !hasSecret)) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "enabled", KEYS_NEEDED);
         }
-        saveIfChanged(TurnstileSettings.SITE_KEY_KEY, settings.siteKey(), siteKey, "STRING");
+        changes.saveIfChanged(TurnstileSettings.SITE_KEY_KEY, settings.siteKey(), siteKey, "STRING");
         if (!newSecret.isEmpty()) {
-            save(TurnstileSettings.SECRET_KEY_KEY, newSecret, SiteSettingDefinition.SECRET);
+            changes.save(TurnstileSettings.SECRET_KEY_KEY, newSecret, SiteSettingDefinition.SECRET);
         }
-        saveIfChanged(TurnstileSettings.PLACES_KEY, TurnstileSettings.joinPlaces(settings.places()),
+        changes.saveIfChanged(TurnstileSettings.PLACES_KEY, TurnstileSettings.joinPlaces(settings.places()),
                 TurnstileSettings.joinPlaces(places), "STRING");
-        saveIfChanged(TurnstileSettings.PASS_HOURS_KEY, String.valueOf(settings.passHours()),
+        changes.saveIfChanged(TurnstileSettings.PASS_HOURS_KEY, String.valueOf(settings.passHours()),
                 String.valueOf(request.passHours()), "NUMBER");
-        saveIfChanged(TurnstileSettings.EXEMPT_AGENTS_KEY, SettingLines.join(settings.exemptAgents()),
+        changes.saveIfChanged(TurnstileSettings.EXEMPT_AGENTS_KEY, SettingLines.join(settings.exemptAgents()),
                 SettingLines.join(agents), "STRING");
-        saveIfChanged(TurnstileSettings.ENABLED_KEY, String.valueOf(settings.enabled()),
+        changes.saveIfChanged(TurnstileSettings.ENABLED_KEY, String.valueOf(settings.enabled()),
                 String.valueOf(request.enabled()), "BOOLEAN");
         return view(request.enabled(), siteKey, hasSecret, places, request.passHours(), SettingLines.join(agents));
     }
@@ -85,16 +85,6 @@ public class TurnstileAdminService {
             places.add(place);
         }
         return places;
-    }
-
-    private void saveIfChanged(String key, String current, String value, String type) {
-        if (!value.equals(current)) {
-            save(key, value, type);
-        }
-    }
-
-    private void save(String key, String value, String type) {
-        siteSettings.updateSetting(new SiteSettingUpdateRequest(key, value, type, null));
     }
 
     private TurnstileView view(boolean enabled, String siteKey, boolean hasSecret, Set<TurnstilePlace> places, int hours,

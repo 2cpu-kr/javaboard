@@ -1,0 +1,177 @@
+package com.javaboard.controller.attendance;
+
+import com.javaboard.controller.board.BoardWebTest;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.attendance.AttendanceSettings;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.net.http.HttpClient;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Attendance: once a day with a greeting, random points times the multiplier on a matched length (a 1-character
+ * limit makes the drawn length always 1), arrival and streak bonuses, the week's ranking, members deleting their own
+ * greeting (points taken back, the day stays used) and administrators deleting one (points stay). Usernames start
+ * with "attend-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class AttendanceTest extends BoardWebTest {
+
+    private static final String ADMIN = "attend-admin";
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("attend-first", "출석일등", "attend-second", "출석이등", "attend-third", "출석삼등", "attend-streak", "출석연속",
+                "attend-broken", "출석끊김", "attend-delete", "출석삭제", "attend-other", "출석다른", "attend-admin-deleted", "출석관리삭제"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(
+                new User(ADMIN, passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        set("point.enabled", "true");
+        set("point.login", "0");
+        set(AttendanceSettings.MIN_POINTS_KEY, "3");
+        set(AttendanceSettings.MAX_POINTS_KEY, "3");
+        set(AttendanceSettings.GREETING_LENGTH_KEY, "1");
+        set(AttendanceSettings.MULTIPLIER_KEY, "5");
+        set(AttendanceSettings.ARRIVAL_BONUSES_KEY, "100,50");
+        set(AttendanceSettings.STREAK_DAYS_KEY, "2");
+        set(AttendanceSettings.STREAK_BONUS_KEY, "7");
+    }
+
+    @AfterEach
+    void on() {
+        set(AttendanceSettings.ENABLED_KEY, "true");
+    }
+
+    private void set(String key, String value) {
+        assertThat(jdbcTemplate.update("UPDATE site_settings SET setting_value = ? WHERE setting_key = ?", value, key))
+                .as(key).isEqualTo(1);
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Asia/Seoul"));
+    }
+
+    private long points(String username) {
+        return jdbcTemplate.queryForObject("SELECT points FROM users WHERE username = ?", Long.class, username);
+    }
+
+    private long checkId(String username) {
+        return jdbcTemplate.queryForObject("SELECT c.id FROM attendance_checks c JOIN users u ON u.id = c.user_id "
+                + "WHERE u.username = ? AND c.check_date = ?", Long.class, username, today());
+    }
+
+    private String attend(HttpClient client, String greeting) throws Exception {
+        var answer = submitForm(client, "/attendance", "/attendance", Map.of("greeting", greeting));
+        return answer.statusCode() == 302 ? location(answer) : answer.body();
+    }
+
+    private void yesterday(String username, boolean deleted) {
+        jdbcTemplate.update("INSERT INTO attendance_checks (user_id, check_date, greeting, typed_length, drawn_length, "
+                        + "random_points, multiplier, arrival_rank, arrival_bonus, streak_days, streak_bonus, points, "
+                        + "created_at, deleted_at) VALUES (?, ?, '어제', 2, 1, 0, 1, ?, 0, 1, 0, 0, CURRENT_TIMESTAMP, ?)",
+                Long.valueOf(userId(username)), today().minusDays(1), 900 + (int) (Long.parseLong(userId(username)) % 50),
+                deleted ? java.sql.Timestamp.valueOf("2026-01-01 00:00:00") : null);
+    }
+
+    @Test
+    void membersAttendOnceADayWithBonuses() throws Exception {
+        var first = member("attend-first");
+        assertThat(page(first, "/attendance")).contains("attendance-form", "랜덤 3~3점", "선착순 2명 보너스: 100, 50점",
+                "2일 연속 출석마다 +7점");
+        assertThat(attend(first, "복")).isEqualTo("/attendance?attended");
+        assertThat(points("attend-first")).as("3 × 5 + first arrival 100").isEqualTo(115);
+        assertThat(attend(first, "복")).contains("오늘은 이미 출석했습니다.");
+        assertThat(page(first, "/attendance")).contains("attendance-result", "입력 1 / 예상 1 맞춤!", "1등 +100점")
+                .doesNotContain("attendance-form").containsPattern("calendar-day[^\"]*attended[^\"]*today");
+
+        assertThat(attend(member("attend-second"), "운")).isEqualTo("/attendance?attended");
+        assertThat(points("attend-second")).isEqualTo(65);
+        assertThat(attend(member("attend-third"), "  행  ")).isEqualTo("/attendance?attended");
+        assertThat(points("attend-third")).as("past the arrival bonuses").isEqualTo(15);
+        assertThat(attend(member("attend-other"), "길어요")).contains("덕담은 1자 이내로 입력하세요.");
+        assertThat(attend(member("attend-other"), " ")).contains("덕담을 입력하세요.");
+
+        yesterday("attend-streak", false);
+        assertThat(attend(member("attend-streak"), "연")).isEqualTo("/attendance?attended");
+        assertThat(jdbcTemplate.queryForObject("SELECT streak_days FROM attendance_checks WHERE id = ?", Integer.class,
+                checkId("attend-streak"))).isEqualTo(2);
+        assertThat(points("attend-streak")).as("15 + every 2nd day 7").isEqualTo(22);
+        yesterday("attend-broken", true);
+        assertThat(attend(member("attend-broken"), "끊")).isEqualTo("/attendance?attended");
+        assertThat(points("attend-broken")).as("a deleted day breaks the streak").isEqualTo(15);
+
+        var visitor = page(browser(), "/attendance");
+        assertThat(visitor).contains("attendance-login", "주간 출석 랭킹", "출석일등", "운").doesNotContain("attendance-form", "greeting-delete");
+        assertThat(visitor).containsSubsequence("ranking-row", "출석일등", "115점", "ranking-row", "출석이등", "65점");
+        assertThat(postForm(browser(), "/attendance", Map.of("greeting", "복")).statusCode()).as("visitors cannot attend")
+                .isEqualTo(403);
+        assertThat(page(browser(), "/")).contains("id=\"attendance-link\"");
+    }
+
+    @Test
+    void aDeletedGreetingGivesBackItsPointsAndTheDayStaysUsed() throws Exception {
+        var member = member("attend-delete");
+        assertThat(attend(member, "삭")).isEqualTo("/attendance?attended");
+        long id = checkId("attend-delete");
+        long earned = points("attend-delete");
+        assertThat(earned).isPositive();
+        var other = member("attend-other");
+        assertThat(postForm(other, "/attendance/" + id + "/delete", Map.of("_csrf", "x")).statusCode()).isEqualTo(403);
+        assertThat(submitForm(other, "/attendance", "/attendance/" + id + "/delete", Map.of()).statusCode())
+                .as("someone else's greeting").isEqualTo(404);
+
+        assertThat(location(submitForm(member, "/attendance", "/attendance/" + id + "/delete", Map.of())))
+                .isEqualTo("/attendance?deleted");
+        assertThat(points("attend-delete")).isZero();
+        assertThat(lastAudit("ATTENDANCE_DELETE")).isNotNull();
+        var page = page(member, "/attendance");
+        assertThat(page).contains("오늘 덕담은 지웠습니다.").doesNotContain("attendance-form", "삭</p>")
+                .doesNotContainPattern("calendar-day[^\"]*attended");
+        assertThat(attend(member, "다")).contains("오늘은 이미 출석했습니다.");
+    }
+
+    @Test
+    void administratorsSetItUpAndDeleteGreetingsWithoutTakingPoints() throws Exception {
+        var admin = browser();
+        login(admin, ADMIN, PASSWORD);
+        assertThat(page(admin, "/admin/attendance")).contains("attendance-settings", "선착순 보너스");
+        var bad = sendJson("PUT", "/api/admin/attendance/settings", ADMIN, PASSWORD, """
+                {"enabled":true,"minPoints":9,"maxPoints":3,"greetingLength":1,"multiplier":5,"arrivalBonuses":"100,50",
+                 "streakDays":2,"streakBonus":7,"pageSize":20}""");
+        assertProblem(bad, 400, "/api/admin/attendance/settings", AttendanceSettings.INVALID_RANGE);
+        var badBonuses = sendJson("PUT", "/api/admin/attendance/settings", ADMIN, PASSWORD, """
+                {"enabled":true,"minPoints":3,"maxPoints":3,"greetingLength":1,"multiplier":5,"arrivalBonuses":"100,x",
+                 "streakDays":2,"streakBonus":7,"pageSize":20}""");
+        assertThat(badBonuses.statusCode()).isEqualTo(400);
+        var saved = sendJson("PUT", "/api/admin/attendance/settings", ADMIN, PASSWORD, """
+                {"enabled":true,"minPoints":3,"maxPoints":3,"greetingLength":1,"multiplier":5,"arrivalBonuses":" 100, 50 ",
+                 "streakDays":2,"streakBonus":7,"pageSize":15}""");
+        assertThat(saved.statusCode()).isEqualTo(200);
+        assertThat(saved.body()).contains("\"arrivalBonuses\":\"100,50\"", "\"pageSize\":15");
+
+        assertThat(attend(member("attend-admin-deleted"), "관")).isEqualTo("/attendance?attended");
+        long id = checkId("attend-admin-deleted");
+        long earned = points("attend-admin-deleted");
+        assertThat(sendJson("DELETE", "/api/admin/attendance/" + id, ADMIN, PASSWORD, "").statusCode()).isEqualTo(204);
+        assertThat(points("attend-admin-deleted")).isEqualTo(earned);
+        assertThat(lastAudit("ATTENDANCE_ADMIN_DELETE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(page(admin, "/admin/attendance")).contains("(삭제됨)");
+
+        set(AttendanceSettings.ENABLED_KEY, "false");
+        assertThat(get(browser(), "/attendance").statusCode()).isEqualTo(404);
+        assertThat(page(browser(), "/")).doesNotContain("id=\"attendance-link\"");
+    }
+}

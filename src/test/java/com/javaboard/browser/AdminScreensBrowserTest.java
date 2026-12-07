@@ -323,6 +323,22 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
+    void attendanceSettingsAreSavedFromTheirScreen() {
+        page.navigate("/admin/attendance");
+        var form = page.locator("#attendance-settings");
+        form.locator("#attendance-min-points").fill("20");
+        form.locator("#attendance-max-points").fill("10");
+        form.locator("button[type=submit]").click();
+        assertThat(page.locator("#attendance-errors")).containsText("최소 포인트가 최대 포인트보다 클 수 없습니다.");
+        form.locator("#attendance-min-points").fill("1");
+        form.locator("#attendance-arrival-bonuses").fill("30, 20, 10");
+        screenshot("admin-attendance");
+        form.locator("button[type=submit]").click();
+        expectNotice("출석체크 설정을 저장했습니다.");
+        assertThat(page.locator("#attendance-arrival-bonuses")).hasValue("30,20,10");
+    }
+
+    @Test
     void administratorsGivePointsToOneMemberAndSeeTheHistory() {
         if (userRepository.findByUsername("browser-points").isEmpty()) {
             userRepository.save(new User("browser-points", passwordEncoder.encode(PASSWORD)));
