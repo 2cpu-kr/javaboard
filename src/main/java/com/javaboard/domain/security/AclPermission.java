@@ -8,12 +8,23 @@ package com.javaboard.domain.security;
  */
 public enum AclPermission {
     /** Seeing a board's list (and searching it), apart from reading its posts. */
-    LIST,
-    READ,
-    WRITE,
-    REPLY,
-    COMMENT,
-    DELETE,
-    DOWNLOAD,
-    MANAGE
+    LIST("목록"),
+    READ("읽기"),
+    WRITE("글쓰기"),
+    REPLY("답글"),
+    COMMENT("댓글"),
+    DELETE("삭제"),
+    DOWNLOAD("다운로드"),
+    MANAGE("관리");
+
+    private final String label;
+
+    AclPermission(String label) {
+        this.label = label;
+    }
+
+    /** The name admin screens show (the same as the permission table's column). */
+    public String label() {
+        return label;
+    }
 }

@@ -155,9 +155,17 @@ public class MemberAclService {
             return subjects.subjectsOf(null);
         }
         var userId = principal.getUserId();
-        return RequestMemo.get(MemberAclService.class.getName() + ".subjects." + userId, () -> subjects.subjectsOf(
-                users.findById(userId).filter(user -> user.getStatus() == MemberStatus.ACTIVE
-                        && user.getMemberLevel() > MemberLevels.VISITOR).isPresent() ? userId : null));
+        return RequestMemo.get(MemberAclService.class.getName() + ".subjects." + userId, () -> subjectsOfMember(userId));
+    }
+
+    /**
+     * Who a member counts as when signed in: their own subjects while ACTIVE at level 2 or above, otherwise a
+     * visitor's (level 1 only). Also for the permission overview's "대상별 보기".
+     */
+    @Transactional(readOnly = true)
+    public Set<AclSubject> subjectsOfMember(Long userId) {
+        return subjects.subjectsOf(users.findById(userId).filter(user -> user.getStatus() == MemberStatus.ACTIVE
+                && user.getMemberLevel() > MemberLevels.VISITOR).isPresent() ? userId : null);
     }
 
     /** Every rule on the resources, by resource; one query per kind. */

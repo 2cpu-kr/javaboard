@@ -218,6 +218,23 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         expectNotice("'브라우저 자유'이(가) 이제 '브라우저 그룹'의 권한을 따릅니다.");
         assertThat(page.locator("tr.board-row:has-text('browser_free') .acl-state")).hasText("그룹 따름");
 
+        // The permission overview lists the board under its group and opens the same permission table.
+        page.navigate("/admin/acl");
+        var overviewRow = page.locator("tr.acl-row:has-text('브라우저 자유')");
+        assertThat(overviewRow.locator(".acl-state")).hasText("브라우저 그룹 따름");
+        overviewRow.locator(".edit-acl").click();
+        assertThat(acl.locator("#acl-status")).containsText("'브라우저 그룹'의 권한을 따릅니다");
+        acl.locator("select.acl-level[data-permission=READ]").selectOption("2");
+        page.locator("#acl-save").click();
+        expectNotice("'브라우저 자유' 권한을 저장했습니다.");
+        assertThat(overviewRow.locator(".acl-state")).hasText("자체");
+        page.locator("#acl-subject").selectOption("LEVEL:1");
+        page.locator("#acl-subject-form button[type=submit]").click();
+        assertThat(overviewRow.locator("td.acl-cell").nth(0)).containsText("허용");
+        assertThat(overviewRow.locator("td.acl-cell").nth(1)).containsText("거부");
+        screenshot("admin-acl-overview");
+        page.navigate("/admin/boards");
+
         page.locator("tr.board-row:has-text('browser_free') .edit-board").click();
         assertThat(board.locator("input[name=code]")).hasAttribute("readonly", "");
         assertThat(board.locator("input[name=deletedCommentDisplay][value=HIDE]")).isChecked();

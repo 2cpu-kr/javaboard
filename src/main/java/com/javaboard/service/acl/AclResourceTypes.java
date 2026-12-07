@@ -26,10 +26,12 @@ public class AclResourceTypes {
 
     public static final String NOT_FOUND = "권한을 설정할 수 있는 대상이 아닙니다.";
 
+    private final List<AclResourceType> ordered;
     private final Map<String, AclResourceType> types;
     private final AdminMenuRegistry menus;
 
     public AclResourceTypes(List<AclResourceType> types, AdminMenuRegistry menus) {
+        this.ordered = List.copyOf(types);
         this.types = types.stream().collect(Collectors.toUnmodifiableMap(AclResourceType::type, Function.identity()));
         if (this.types.containsKey(AdminMenuAccess.RESOURCE_TYPE)) {
             throw new IllegalStateException(AdminMenuAccess.RESOURCE_TYPE + " is reserved for admin menu rules");
@@ -41,6 +43,11 @@ public class AclResourceTypes {
     @EventListener(ContextRefreshedEvent.class)
     public void checkAdminMenus() {
         types.values().forEach(type -> menus.require(type.adminMenu()));
+    }
+
+    /** Every kind, in bean order. */
+    public List<AclResourceType> all() {
+        return ordered;
     }
 
     public Optional<AclResourceType> find(String type) {

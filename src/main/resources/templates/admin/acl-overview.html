@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'acl')}">
+<head>
+    <title>권한 관리 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/common-ui/acl.js}"></script>
+        <script defer th:src="@{/admin/acl-ui/acl-overview.js}"></script>
+    </th:block>
+</head>
+<body>
+<!--/* Every member resource the administrator may see with who may do what (AclOverviewService); with a subject chosen,
+       whether it may and the deciding rule. Rows that follow their parent are dimmed. */-->
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+      th:with="subject=${overview.subject}, checking=${overview.subject != null and overview.subject.found()}">
+    <div class="mx-auto max-w-7xl">
+        <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">권한 관리</h1>
+            <form id="acl-subject-form" method="get" th:action="@{/admin/acl}" role="search" class="flex flex-wrap items-center gap-2">
+                <label for="acl-subject" class="sr-only">레벨·회원그룹</label>
+                <select id="acl-subject" name="subject"
+                        class="rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <option value="">–</option>
+                    <optgroup label="레벨">
+                        <option th:each="choice : ${overview.levels}" th:value="${choice.value()}" th:text="${choice.label()}"
+                                th:selected="${subject != null and subject.choice() == choice.value()}">1</option>
+                    </optgroup>
+                    <optgroup th:unless="${#lists.isEmpty(overview.groups)}" label="회원그룹">
+                        <option th:each="choice : ${overview.groups}" th:value="${choice.value()}" th:text="${choice.label()}"
+                                th:selected="${subject != null and subject.choice() == choice.value()}">그룹</option>
+                    </optgroup>
+                </select>
+                <label for="acl-member" class="sr-only">회원 아이디</label>
+                <input id="acl-member" name="member" maxlength="50" autocomplete="off" placeholder="회원 아이디"
+                       th:value="${subject != null} ? ${subject.member()} : ''"
+                       class="w-40 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                <button type="submit"
+                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">보기</button>
+                <a th:if="${subject != null}" th:href="@{/admin/acl}" class="acl-clear text-sm text-slate-500 hover:text-indigo-700">전체</a>
+            </form>
+        </header>
+        <p th:if="${subject != null and !subject.found()}" class="acl-subject-error mb-4 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700"
+           role="alert" th:text="${subject.error()}">회원을 찾을 수 없습니다.</p>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="acl-list-title">
+            <h2 id="acl-list-title" class="border-b border-slate-200 px-5 py-4 text-base font-semibold text-slate-900"
+                th:text="${checking} ? ${subject.label()} : '권한'">권한</h2>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="권한 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">대상</th>
+                        <th scope="col" class="px-4 py-3">적용</th>
+                        <th scope="col" th:each="permission : ${overview.permissions}" class="px-3 py-3 text-center"
+                            th:text="${permission.label()}">읽기</th>
+                        <th scope="col" class="px-4 py-3 text-right"><span class="sr-only">관리</span></th>
+                    </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                    <tr th:each="row : ${overview.rows}" class="acl-row" th:attr="data-type=${row.type()},data-key=${row.key()}"
+                        th:classappend="${row.own()} ? '' : 'acl-inherited'">
+                        <th scope="row" class="px-4 py-3 text-left font-medium text-slate-900 whitespace-nowrap"
+                            th:classappend="${row.depth() > 0} ? 'pl-10'">
+                            <span class="mr-1 rounded bg-slate-100 px-1.5 py-0.5 text-[0.65rem] font-semibold text-slate-500" th:text="${row.typeLabel()}">게시판</span>
+                            <span th:text="${row.name()}">자유게시판</span>
+                        </th>
+                        <td class="acl-state px-4 py-3 whitespace-nowrap text-xs">
+                            <span th:if="${row.own()}" class="rounded-full bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">자체</span>
+                            <span th:if="${!row.own() and row.parentName() != null}" class="rounded-full bg-slate-50 px-2 py-0.5 font-semibold text-slate-600 ring-1 ring-inset ring-slate-200"
+                                  th:text="|${row.parentName()} 따름|">그룹 따름</span>
+                            <span th:if="${!row.own() and row.parentName() == null}" class="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-700 ring-1 ring-inset ring-amber-200">규칙 없음</span>
+                        </td>
+                        <td th:each="cell : ${row.cells()}" class="acl-cell px-3 py-3 text-center text-xs"
+                            th:classappend="${row.own()} ? 'text-slate-700' : 'text-slate-400'">
+                            <th:block th:if="${cell.applies() and cell.allowed() == null}">
+                                <span th:text="${cell.who()} ?: '–'">2 일반 이상</span>
+                            </th:block>
+                            <th:block th:if="${cell.applies() and cell.allowed() != null}">
+                                <span th:if="${cell.allowed()}" class="acl-allow block font-semibold text-emerald-700">허용</span>
+                                <span th:unless="${cell.allowed()}" class="acl-deny block font-semibold text-rose-600">거부</span>
+                                <span class="block text-[0.65rem] text-slate-500" th:text="${cell.reason()}">규칙 없음</span>
+                            </th:block>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button type="button"
+                                    class="edit-acl inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    th:attr="data-type=${row.type()},data-key=${row.key()},data-name=${row.name()},data-parent-type=${row.parentType()},data-parent-key=${row.parentKey()},data-parent-name=${row.parentName()}"
+                                    th:aria-label="|${row.name()} 권한|">권한</button>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p th:if="${#lists.isEmpty(overview.rows)}" class="px-5 py-10 text-center text-sm text-slate-500">권한을 볼 수 있는 대상이 없습니다.</p>
+        </section>
+    </div>
+    <dialog th:replace="~{admin/acl :: dialog}"></dialog>
+</main>
+</body>
+</html>

@@ -2,6 +2,7 @@ package com.javaboard.service.board;
 
 import com.javaboard.domain.security.AclPermission;
 import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.service.acl.AclResourceEntry;
 import com.javaboard.service.acl.AclResourceRef;
 import com.javaboard.service.acl.AclResourceType;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,18 @@ class BoardAclType implements AclResourceType {
     @Override
     public String type() {
         return BoardAcl.BOARD;
+    }
+
+    @Override
+    public String label() {
+        return "게시판";
+    }
+
+    /** Boards in display order (by group, then their own order), each under its group. */
+    @Override
+    public List<AclResourceEntry> entries() {
+        return boards.findAllInOrder().stream().map(board -> new AclResourceEntry(String.valueOf(board.getId()),
+                board.getName(), BoardAcl.group(board.getGroup().getId()))).toList();
     }
 
     @Override

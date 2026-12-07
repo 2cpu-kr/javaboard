@@ -17,6 +17,19 @@ public interface AclResourceType {
     /** The {@code acl_policies.resource_type} value, e.g. {@code BOARD}. */
     String type();
 
+    /** The name of these resources on the permission overview (권한 관리), e.g. {@code 게시판}. */
+    default String label() {
+        return type();
+    }
+
+    /**
+     * Every resource of this kind in display order with its parent, for the permission overview; empty when these
+     * resources are not listed there. One query for all.
+     */
+    default List<AclResourceEntry> entries() {
+        return List.of();
+    }
+
     /** The admin menu whose MANAGE permission allows changing the rules of these resources. */
     String adminMenu();
 

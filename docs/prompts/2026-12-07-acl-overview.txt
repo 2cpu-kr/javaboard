@@ -1,0 +1,60 @@
+ACL이 파편화 되어 있는데, ACL을 모아서 볼 수 있는 ACL 관리 메뉴가 필요하지 않을까?
+
+(질문: 범위 / 관리자 메뉴 권한도 모을지 / 대상별 보기)
+모아 보기 + 창으로 수정 (추천)
+회원 쪽 권한만 (추천)
+넣기 (추천)
+
+사용자 결정:
+- 새 "권한 관리" 메뉴에서 회원 대상 권한(게시판 그룹·게시판)을 한 표로 모아 보고, 수정은 행마다 기존 권한 표 창을 열어서 함
+- 관리자 메뉴 권한은 관리자 관리에 그대로 둠
+- 레벨·회원그룹·회원을 골라 대상별로 허용·거부와 그 이유를 보는 "대상별 보기" 포함
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 권한 규칙은 그대로 `acl_policies` 하나에 있고 화면만 흩어져 있었으므로, 스키마 변경 없이 보기 화면을 추가
+- 화면은 보기 전용이고 수정은 기존 권한 표 창(`adminAcl.attach`, `AclRuleService`)을 그대로 열어 메뉴 권한 검사·`ACL_UPDATE` 감사가 그대로 적용됨
+- 새 대상 종류가 생기면 `AclResourceType`에 `label()`·`entries()`만 구현하면 이 화면에 나옴(중앙 분기 없음)
+- 관리자는 대상 종류를 관리하는 메뉴(게시판 그룹·게시판 관리)의 보기 권한이 있는 대상만 봄(권한 표 API와 같은 기준)
+- 회원그룹은 "그 그룹의 레벨 2 회원"으로 계산, 회원 아이디는 실제로 로그인했을 때처럼 계산(차단·레벨 1이면 비회원과 같음)
+
+## 변경 내용
+- 새 관리자 메뉴 "권한 관리"(`/admin/acl`, 메뉴 키 `acl`, 회원 그룹 순서 35): `AclPageController`, `AclOverviewService`, `dto/acl/AclOverview`, 템플릿 `admin/acl-overview.html`, 스크립트 `admin/acl-ui/acl-overview.js`
+  - 그룹 → 게시판 순서 표, 칸마다 권한을 가진 주체(가장 낮은 레벨 "n 이름 이상", 그룹, 회원; 거부·다른 우선순위 규칙은 "예외 n")
+  - 자기 규칙이 없으면 흐리게 "<그룹> 따름"으로 상위 규칙을 보이고, 맨 위인데 규칙이 없으면 "규칙 없음"
+  - 대상(레벨·회원그룹 선택 또는 회원 아이디)을 고르면 칸마다 허용·거부와 결정한 규칙("거부: …", "규칙 없음")
+- `AclResourceType.label()`·`entries()`(기본은 목록에 안 나옴), `AclResourceEntry`, `AclResourceTypes.all()`; `BoardGroupAclType`·`BoardAclType`이 구현
+- `AclDecision.deciding`(결정한 규칙)을 분리하고 `allows`가 이를 사용
+- `MemberAclService.subjectsOfMember`를 분리하고 `subjectsOf`가 이를 사용
+- `AclPermission`에 한국어 이름 `label()`
+- `admin.css` 다시 빌드
+- 문서: FEATURES(Permission overview), DOMAIN_RULES(권한 관리), COMMON_CODE(ACL 항목)
+
+## 재사용한 공통 코드
+- `admin/acl :: dialog`·`common-ui/acl.js`(`adminAcl.attach`), `AclRuleService`(저장·감사), `AclSubjectSources`(주체 이름·레벨·그룹 목록), `AdminMenuAccess.canRead`, `AclPolicyRepository.findByResourceTypeAndResourceKeyIn`(종류마다 쿼리 1번)
+
+## 새로 분리한 공통 코드
+- `AclDecision.deciding`(요청 판정과 권한 관리 화면이 함께 씀)
+- `MemberAclService.subjectsOfMember`(요청 판정과 대상별 보기가 함께 씀)
+- `AclResourceType.label()`·`entries()`, `AclResourceEntry`, `AclPermission.label()`
+
+## 변경 파일
+- src/main/java/com/javaboard/controller/admin/acl/AclPageController.java (새)
+- src/main/java/com/javaboard/service/acl/AclOverviewService.java, AclResourceEntry.java (새), AclResourceType.java, AclResourceTypes.java, MemberAclService.java
+- src/main/java/com/javaboard/dto/acl/AclOverview.java (새)
+- src/main/java/com/javaboard/security/acl/AclDecision.java, domain/security/AclPermission.java
+- src/main/java/com/javaboard/service/board/BoardAclType.java, BoardGroupAclType.java
+- src/main/resources/templates/admin/acl-overview.html (새), static/admin/acl-ui/acl-overview.js (새), static/admin/common-ui/admin.css
+- src/test/java/com/javaboard/controller/admin/acl/AclOverviewTest.java (새), controller/admin/AdminMenuLayoutTest.java, browser/AdminScreensBrowserTest.java
+- docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- 관련 테스트: `AclOverviewTest` 3 PASS(표·상속·예외, 레벨·그룹·회원별 허용·거부와 이유, 없는 회원·레벨, 메뉴 권한별 대상·403), `AdminMenuLayoutTest` 4, `AdminMenuPermissionTest` 7, `MemberAclTest` 12, `AclQueryCountTest` 3, `BoardAdminTest` 8, `V5SeedAdminMenuPermissionsTest` 1, `TemplateContentSecurityPolicyTest` 3, `TemplateLanguageTest` 1 PASS
+- 전체 `./gradlew test`: 514개 중 477개 통과, 37개 SKIP(opt-in PostgreSQL·브라우저), 실패 0
+- 브라우저 `AdminScreensBrowserTest` 18 PASS(권한 관리에서 게시판 행 상태 확인 → 권한 표 저장 → 레벨 1 기준 허용·거부 확인 단계 추가)
+
+## 남은 일·확인하지 못한 것
+- 슈퍼 관리자가 아닌 기존 관리자에게는 새 메뉴 "권한 관리" 권한이 없음(관리자 관리 → 메뉴 권한에서 부여)
+- 대상이 많아지면(게시판 수백 개) 한 페이지에 모두 나옴 — 페이지 나누기·검색은 나중에 검토
+- 개발 서버에서 실제 브라우저로 직접 확인하지 않음
