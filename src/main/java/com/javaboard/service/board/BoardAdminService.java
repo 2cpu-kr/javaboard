@@ -1,5 +1,6 @@
 package com.javaboard.service.board;
 
+import com.javaboard.service.board.skin.BoardSkins;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.board.BoardGroup;
@@ -37,10 +38,12 @@ public class BoardAdminService {
     private final AclRuleService aclRules;
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
+    private final BoardSkins skins;
 
     public BoardAdminService(BoardRepository boards, BoardGroupRepository groups, ArticleRepository articles,
                              AclRuleService aclRules, AuditRecorder auditRecorder, DisplayTime displayTime,
-                             ApplicationEventPublisher events) {
+                             ApplicationEventPublisher events, BoardSkins skins) {
+        this.skins = skins;
         this.events = events;
         this.boards = boards;
         this.groups = groups;
@@ -67,6 +70,7 @@ public class BoardAdminService {
         if (boards.existsByCode(request.code())) {
             throw new BusinessException(HttpStatus.CONFLICT, "code", "이미 사용 중인 게시판 코드입니다.");
         }
+        skins.require(request.skin());
         var board = boards.save(new Board(group(request), request.code(), request.settings()));
         events.publishEvent(new BoardCreatedEvent(board.getId()));
         auditRecorder.recordAdminAction(AuditAction.BOARD_CREATE, String.valueOf(board.getId()));
@@ -76,6 +80,7 @@ public class BoardAdminService {
     @Transactional
     public BoardAdminView update(Long id, BoardRequest request) {
         var board = find(id);
+        skins.require(request.skin());
         board.change(group(request), request.settings());
         auditRecorder.recordAdminAction(AuditAction.BOARD_UPDATE, String.valueOf(id));
         return toView(board, aclRules.keysWithOwnRules(BoardAcl.BOARD, List.of(String.valueOf(id))));
@@ -115,7 +120,8 @@ public class BoardAdminService {
         return new BoardAdminView(board.getId(), group.getId(), group.getName(), board.getCode(), board.getName(),
                 board.getDescription(), board.getPageRows(), board.getDeletedCommentDisplay(), board.getSortOrder(),
                 board.isActive(), board.getVoting().recommend(), board.getVoting().disrecommend(),
-                board.getVoting().showInList(), board.isReportable(), board.allowsPolls(), board.getAttachments(), board.getEditor(), board.getNewMark(), withOwnRules.contains(String.valueOf(board.getId())),
+                board.getVoting().showInList(), board.isReportable(), board.allowsPolls(), board.getAttachments(), board.getEditor(), board.getNewMark(),
+                board.getSkin(), withOwnRules.contains(String.valueOf(board.getId())),
                 displayTime.format(board.getCreatedAt()));
     }
 }

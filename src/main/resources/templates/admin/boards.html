@@ -84,7 +84,7 @@
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 포인트|">포인트</button>
                             <button type="button"
                                     class="edit-board mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                                    th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()}">수정</button>
+                                    th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()},data-skin=${board.skin}">수정</button>
                             <button type="button"
                                     class="delete-board inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}">삭제</button>
@@ -131,6 +131,13 @@
                     <input name="description" autocomplete="off" maxlength="255"
                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                     <span class="mt-1 block text-xs text-slate-500">게시판 목록 위에 보입니다.</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">스킨</span>
+                    <select name="skin"
+                            class="mt-1 block w-40 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option th:each="skin : ${skins}" th:value="${skin.id()}" th:text="${skin.label()}">기본</option>
+                    </select>
                 </label>
                 <label class="block">
                     <span class="text-sm font-medium text-slate-700">목록 글 수<span th:replace="~{fragments/form :: requiredMark}"></span></span>

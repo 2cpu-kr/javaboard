@@ -18,6 +18,7 @@
 - 첨부 파일(V22): `article_attachments`, `attachment_downloads`, `boards.use_attachment`·`attachment_*`
 - 웹편집기(V23): `editor_images`, `boards.content_editor`·`editor_image_max_kb`, `articles.content_format`·`content_doc`
 - 새 글 표시(V24): `boards.new_mark_hours`
+- 게시판 스킨(V33): `boards.skin`
 - 파티셔닝(V25 공통, V26 PostgreSQL 전용): 글에 딸린 행의 `board_id`(댓글·추천·첨부·투표), 게시판별·월별 파티션 — 아래 "DB 생성 규칙: 파티셔닝"
 - 신고(V17): `board_reports`, `boards.use_report`
 - 추천·비추천(V16): `article_votes`, `boards.use_recommend`·`use_disrecommend`·`show_votes_in_list`, `articles.recommend_count`·`disrecommend_count`
@@ -56,6 +57,7 @@
 - V30(`db/vendor/postgresql`, PostgreSQL만): `point_histories`를 월별(RANGE `created_at`) 파티션으로 바꿈. 가장 오래된 행의 달(없으면 지난달)부터 12개월 뒤까지 `point_histories_pYYYYMM`을 만들고 행·번호를 옮김, 기본 키 `(id, created_at)`, 외래 키·인덱스 다시 만듦. 이후 달은 `MonthlyPartitions`가 만듦
 - V31: 작성 제한(시간 창마다 최근 글·댓글 수 세기)용 `board_audit_logs` 인덱스 `idx_board_audit_logs_user_action (user_id, action, created_at)`, `idx_board_audit_logs_ip_action (ip_address, action, created_at)`. PostgreSQL에서는 부모(월별 파티션 테이블)에 만들어 모든 파티션에 적용
 - V32: 회원 레벨. `member_levels`(`level_no` INT PK `pk_member_levels`, `name` VARCHAR(30) NOT NULL, `icon_file` VARCHAR(64) NULL, `created_at`, `updated_at`, CHECK `ck_member_levels_level` 1~100; 행 수 = 최고 레벨, 비어 있으면 앱이 1~10을 넣음). 기존 회원 `users.member_level`을 모두 2로, 기본값 2, CHECK `ck_users_member_level` 1~100. `acl_policies`: `ck_acl_subject_type`을 USER·GROUP·LEVEL·ADMIN으로(EVERYONE → LEVEL `1`, MEMBERS → LEVEL `2`로 바꿈), `ck_acl_action`에 LIST 추가, `BOARD_GROUP`·`BOARD`의 READ 규칙마다 같은 LIST 규칙 추가
+- V33: 게시판 스킨. `boards.skin` VARCHAR(30) NOT NULL DEFAULT 'basic'(코드의 `BoardSkin` id, 기존 게시판은 모두 basic; 없는 값은 앱이 기본 스킨으로 보임)
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 

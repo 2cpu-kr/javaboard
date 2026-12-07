@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The gallery skin's list body (GalleryBoardSkin): notices as rows, then cards of 2/3/4 columns with the post's
+       first picture (thumbnails: post id -> image address, only for readers), title, author and date. Uses list,
+       board and base from board/list.html. */-->
+<th:block th:fragment="list">
+    <ul th:unless="${#lists.isEmpty(list.notices)}" class="board-list divide-y divide-slate-100 border-b border-slate-200" aria-label="공지">
+        <th:block th:each="row : ${list.notices}">
+            <li th:replace="~{fragments/board :: row(${row}, @{/boards/{code}/{id}(code=${board.code},id=${row.id})}, ${board.voting})}"></li>
+        </th:block>
+    </ul>
+    <ul th:unless="${#lists.isEmpty(list.rows)}" class="gallery-list grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 sm:p-5 lg:grid-cols-4" aria-label="글 목록">
+        <li th:each="row : ${list.rows}" class="gallery-card article-row min-w-0">
+            <a th:href="@{/boards/{code}/{id}(code=${board.code},id=${row.id})} + ${list.search.link(list.navigation.current)}"
+               class="group block rounded-xl hover:bg-slate-50">
+                <img th:if="${thumbnails[row.id] != null}" th:src="@{${thumbnails[row.id]}}" alt="" loading="lazy"
+                     class="gallery-image aspect-[4/3] w-full rounded-lg bg-slate-100 object-cover ring-1 ring-slate-200">
+                <span th:if="${thumbnails[row.id] == null}" aria-hidden="true"
+                      class="gallery-placeholder flex aspect-[4/3] w-full items-center justify-center rounded-lg bg-slate-100 text-slate-300 ring-1 ring-slate-200">
+                    <svg class="h-10 w-10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m21 16-5-5-9 9"/></svg>
+                </span>
+                <span class="mt-2 flex min-w-0 items-baseline gap-1 px-1 text-sm font-medium text-slate-900 group-hover:text-indigo-700">
+                    <span th:if="${row.depth > 0}" class="reply-mark shrink-0 rounded bg-slate-100 px-1 text-[0.65rem] font-semibold text-slate-500">답글</span>
+                    <span class="truncate" th:text="${row.title}">제목</span>
+                    <th:block th:replace="~{fragments/board :: marks(${row})}"></th:block>
+                </span>
+                <span class="block truncate px-1 pb-1 text-xs text-slate-500"><span th:replace="~{fragments/level :: mark(${row.authorLevel})}"></span> <span class="article-author" th:text="${row.author}">글쓴이</span> · <span th:text="${row.date}">날짜</span></span>
+            </a>
+        </li>
+    </ul>
+    <p th:if="${#lists.isEmpty(list.rows) and #lists.isEmpty(list.notices)}" class="board-list px-5 py-14 text-center text-slate-500"
+       th:text="${list.search.active()} ? '검색된 글이 없습니다.' : '게시물이 없습니다.'">게시물이 없습니다.</p>
+</th:block>
+</body>
+</html>

@@ -14,6 +14,9 @@ public interface EditorImageRepository extends JpaRepository<EditorImage, Long> 
 
     List<EditorImage> findByArticleId(Long articleId);
 
+    /** The images of these posts of one board, oldest first (for picture lists). */
+    List<EditorImage> findByBoardIdAndArticleIdInOrderByIdAsc(Long boardId, Collection<Long> articleIds);
+
     /** Ties the uploader's loose images of the board to a post. */
     @Modifying(flushAutomatically = true)
     @Query("UPDATE EditorImage i SET i.articleId = :articleId WHERE i.id IN :ids AND i.articleId IS NULL "

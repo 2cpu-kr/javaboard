@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin.board;
 
+import com.javaboard.service.board.skin.BoardSkins;
 import com.javaboard.controller.admin.AdminPage;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import com.javaboard.service.attachment.AttachmentLimits;
@@ -22,8 +23,11 @@ public class BoardPageController {
     private final BoardAdminService boards;
     private final BoardGroupAdminService groups;
     private final AttachmentLimits attachmentLimits;
+    private final BoardSkins skins;
 
-    public BoardPageController(BoardAdminService boards, BoardGroupAdminService groups, AttachmentLimits attachmentLimits) {
+    public BoardPageController(BoardAdminService boards, BoardGroupAdminService groups, AttachmentLimits attachmentLimits,
+                               BoardSkins skins) {
+        this.skins = skins;
         this.boards = boards;
         this.groups = groups;
         this.attachmentLimits = attachmentLimits;
@@ -35,6 +39,7 @@ public class BoardPageController {
         model.addAttribute("groups", groups.findAll());
         model.addAttribute("commentDisplays", DeletedCommentDisplay.values());
         model.addAttribute("attachmentServerMax", AttachmentNames.size(attachmentLimits.serverMaxBytes()));
+        model.addAttribute("skins", skins.all());
         return "admin/boards";
     }
 }

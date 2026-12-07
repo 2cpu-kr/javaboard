@@ -1,5 +1,6 @@
 package com.javaboard.controller.board;
 
+import com.javaboard.service.board.skin.BoardSkins;
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardSummary;
@@ -43,12 +44,14 @@ public class BoardReadController {
     private final PollQueryService polls;
     private final AttachmentQueryService attachments;
     private final ArticleReading reading;
+    private final BoardSkins skins;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
                                CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes,
                                PollQueryService polls, AttachmentQueryService attachments,
-                               ArticleReading reading) {
+                               ArticleReading reading, BoardSkins skins) {
         this.reading = reading;
+        this.skins = skins;
         this.attachments = attachments;
         this.votes = votes;
         this.polls = polls;
@@ -69,7 +72,11 @@ public class BoardReadController {
         var search = new ArticleSearch(field, q);
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);
-        model.addAttribute("list", articles.list(board, page, search));
+        var list = articles.list(board, page, search);
+        model.addAttribute("list", list);
+        var skin = skins.of(board.getSkin());
+        model.addAttribute("skinList", skin.listFragment());
+        model.addAllAttributes(skin.listExtras(board, list, permissions));
         searchLogs.record(board.getId(), search, page, request, authentication);
         model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
         return "board/list";

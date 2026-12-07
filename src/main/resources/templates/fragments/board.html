@@ -18,10 +18,15 @@
           class="inline-block w-3 shrink-0" aria-hidden="true"></span>
     <span th:if="${row.depth > 0}" class="reply-mark shrink-0 rounded bg-slate-100 px-1 text-[0.65rem] font-semibold text-slate-500">답글</span>
     <span class="truncate" th:text="${row.title}">제목</span>
+    <th:block th:replace="~{fragments/board :: marks(${row})}"></th:block>
+</span>
+
+<!--/* After a post's title in a list or gallery card: its comment count and "N" for a fresh post. */-->
+<th:block th:fragment="marks(row)">
     <span th:if="${row.comments > 0}" class="comment-mark shrink-0 text-xs font-semibold text-indigo-600"
           th:title="|댓글 ${row.comments}개|" th:text="|[${row.comments}]|">[1]</span>
     <th:block th:if="${row.fresh}"><span th:replace="~{fragments/board :: newMark}"></span></th:block>
-</span>
+</th:block>
 
 <!--/* The new-post/comment mark, shown while the board's "새 글 표시" hours last (NewMark). */-->
 <span th:fragment="newMark" class="fresh-mark shrink-0 rounded bg-rose-500 px-1 text-[0.6rem] font-bold leading-4 text-white" title="새 글">N</span>

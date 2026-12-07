@@ -83,7 +83,10 @@ public record BoardRequest(
         Integer editorImageMaxMb,
         @Min(value = 0, message = "새 글 표시는 0~8760시간이어야 합니다.") @Max(value = NewMark.MAX_HOURS, message = "새 글 표시는 0~8760시간이어야 합니다.")
         @Schema(description = "글·댓글에 새 글 표시(N)를 붙이는 시간(쓴 뒤 몇 시간, 0이면 표시 안 함). 없으면 24.", example = "24")
-        Integer newMarkHours
+        Integer newMarkHours,
+        @Pattern(regexp = "^[a-z][a-z0-9_]{1,29}$", message = "스킨을 다시 고르세요.")
+        @Schema(description = "목록 스킨: basic(기본) 또는 gallery(갤러리). 없으면 basic.", example = "basic")
+        String skin
 ) {
     public static final int MAX_FILE_MB = 100;
 
@@ -109,6 +112,7 @@ public record BoardRequest(
         contentEditor = contentEditor == null ? ContentFormat.TEXT : contentEditor;
         editorImageMaxMb = editorImageMaxMb == null ? BoardEditor.TEXT.imageMaxKb() / 1024 : editorImageMaxMb;
         newMarkHours = newMarkHours == null ? NewMark.DEFAULT_HOURS : newMarkHours;
+        skin = skin == null || skin.isBlank() ? BoardSettings.DEFAULT_SKIN : skin.strip();
     }
 
     public BoardSettings settings() {
@@ -116,6 +120,6 @@ public record BoardRequest(
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
                         attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
-                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours));
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin);
     }
 }

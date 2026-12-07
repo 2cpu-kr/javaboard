@@ -16,7 +16,7 @@ public record BoardAdminView(Long id, Long groupId, String groupName, String cod
                              int pageRows, DeletedCommentDisplay deletedCommentDisplay, int sortOrder, boolean active,
                              boolean useRecommend, boolean useDisrecommend, boolean showVotesInList, boolean useReport,
                              boolean usePoll, BoardAttachments attachments, BoardEditor editor, NewMark newMark,
-                             boolean ownRules, String createdAt) {
+                             String skin, boolean ownRules, String createdAt) {
 
     /** The per-file limit in whole MB, as the dialog asks for it. */
     public int attachmentMaxMb() {

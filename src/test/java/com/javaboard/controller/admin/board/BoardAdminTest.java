@@ -233,6 +233,29 @@ class BoardAdminTest extends WebIntegrationTest {
     }
 
     @Test
+    void theSkinIsChosenFromTheBuiltInOnes() throws Exception {
+        long group = createGroup("skin_group", "스킨");
+        long id = createBoard(group, "skin_board");
+        assertThat(jdbcTemplate.queryForObject("SELECT skin FROM boards WHERE id = ?", String.class, id))
+                .as("basic by default").isEqualTo("basic");
+        var body = """
+                {"groupId":%d,"name":"스킨 게시판","pageRows":20,"deletedCommentDisplay":"SHOW_TEXT","sortOrder":0,
+                 "active":true,"skin":"%s"}
+                """;
+        var saved = call("PUT", BOARDS + "/" + id, body.formatted(group, "gallery"));
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(saved.body()).read("$.skin", String.class)).isEqualTo("gallery");
+        for (var wrong : new String[]{"nope", "../x"}) {
+            var refused = call("PUT", BOARDS + "/" + id, body.formatted(group, wrong));
+            assertThat(refused.statusCode()).as(wrong).isEqualTo(400);
+            assertThat(refused.body()).contains("스킨을 다시 고르세요.");
+        }
+        assertThat(jdbcTemplate.queryForObject("SELECT skin FROM boards WHERE id = ?", String.class, id)).isEqualTo("gallery");
+        assertThat(get("/admin/boards")).contains("<option value=\"basic\">기본</option>",
+                "<option value=\"gallery\">갤러리</option>", "data-skin=\"gallery\"");
+    }
+
+    @Test
     void aBoardFollowsItsGroupUntilItHasPermissionsOfItsOwn() throws Exception {
         long group = createGroup("acl_group", "권한 그룹");
         long id = createBoard(group, "vip_only");

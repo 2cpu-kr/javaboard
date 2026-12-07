@@ -16,6 +16,11 @@ public interface ArticleAttachmentRepository extends JpaRepository<ArticleAttach
 
     List<ArticleAttachment> findByArticleIdOrderByPositionAscIdAsc(Long articleId);
 
+    /** The image attachments of these posts of one board, in file order (for picture lists). */
+    @Query("select a from ArticleAttachment a where a.boardId = :boardId and a.articleId in :articleIds "
+            + "and a.imageType is not null order by a.articleId, a.position, a.id")
+    List<ArticleAttachment> findImagesOf(@Param("boardId") Long boardId, @Param("articleIds") Collection<Long> articleIds);
+
     Optional<ArticleAttachment> findByIdAndArticleId(Long id, Long articleId);
 
     /** Counts a download without loading or touching the row otherwise. */

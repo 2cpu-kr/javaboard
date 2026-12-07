@@ -1,0 +1,73 @@
+1개의 게시판 프로그램으로 여러가지를 할 수가 있어. 갤러리도 만들 수 있고, 그냥 게시판도 만들 수 있고, 1:1 게시판도 만들 수 있어. 그래서 그누보드 5처럼 여러가지 스킨을 사용할 수 있고, 어떤 스킨을 사용할지를 관리자가 지정할 수 있게 만들어줘
+지금 스킨은 게시판 스킨인데, 갤러리 스킨을 하나 만들어줘
+의견이 있거나 결정할 것이 있으면 알려줘
+
+(추천안에 대한 답)
+추천대로 진행
+
+사용자 결정(추천대로):
+- 스킨은 코드에 들어 있는 것만(관리자 업로드 없음 — 보안·CSP), 스킨마다 빈 + 템플릿, 지금 모양은 "기본"
+- 스킨은 모양만 바꾸고 규칙은 모두 같음. V33 `boards.skin`(기본 'basic'), 없는 값은 기본 스킨, 관리자 게시판 설정에 스킨 선택
+- 스킨은 글 목록만 바꿈(글보기·글쓰기는 공통)
+- 갤러리 그림: 첫 이미지 첨부의 이미지 → 없으면 첫 편집기 이미지 → 없으면 빈 그림
+- 카드 내용: 그림, 제목, 댓글 수, 레벨 표시와 닉네임, 날짜
+- 칸 수 고정: 휴대폰 2, 태블릿 3, PC 4
+- 공지는 카드 위에 줄로
+- 갤러리에 그림 강제 없음(기존 "이미지만" 첨부 설정 사용)
+- 1:1 게시판("내 글만 보기", 권한 기능)은 나중에 별도 작업
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 스킨 레지스트리: `BoardSkin` 인터페이스 빈을 `BoardSkins`가 `@Order` 순서로 모음(관리자 선택 목록 순서). 새 스킨은 빈 하나 + `templates/board/skins/<id>.html`의 `list` 조각만 추가하면 관리자 선택·저장 검사·목록 화면에 연결됨(중앙 분기 없음)
+- 목록 페이지 틀(머리글·검색 결과·페이지 링크·검색 폼)은 `board/list.html` 하나로 두고 스킨의 목록 본문 조각만 바꿔 끼움(`th:replace="~{__${skinList}__}"`, 조각 이름은 코드에서만 옴 — 사용자 값이 템플릿 이름이 되지 않음)
+- 대표 그림은 게시판 모듈이 첨부·편집기 내부를 모르도록 `ArticleThumbnailSource` 빈(첨부 `@Order(10)`, 편집기 `@Order(20)`)을 `ArticleThumbnails`가 차례로 물어 글마다 첫 그림을 정함(페이지당 소스별 쿼리 1번, 파티션 위해 board_id 조건)
+- 그림 주소는 읽기 권한이 필요하므로 읽기 권한이 없는 방문자(목록 권한만)에게는 깨진 그림 대신 빈 그림을 보임
+
+## 변경 내용
+- V33: `boards.skin` VARCHAR(30) NOT NULL DEFAULT 'basic'
+- `Board.skin`, `BoardSettings.skin`(비면 기본, 기존 생성자는 기본 스킨), `BoardRequest.skin`(형식 검사), `BoardAdminView.skin`, `BoardAdminService` 등록·수정 때 `BoardSkins.require`(없는 스킨 400 "스킨을 다시 고르세요.")
+- 스킨: `BasicBoardSkin`(기본), `GalleryBoardSkin`(갤러리, 읽기 권한이 있으면 `thumbnails` 모델 제공)
+- `BoardReadController.list`: 게시판 스킨의 조각 이름·추가 데이터를 모델에 넣음, 저장된 값이 없는 스킨이면 기본 스킨
+- 템플릿: `board/list.html`(틀), `board/skins/basic.html`(기존 표 목록 이동), `board/skins/gallery.html`(공지 줄 + `grid-cols-2 sm:grid-cols-3 lg:grid-cols-4` 카드, 4:3 그림 또는 빈 그림, 답글·댓글 수·N, 레벨 표시·닉네임·날짜), `fragments/board :: marks(row)` 분리
+- 관리자 게시판 관리: 스킨 선택(`skins` 모델), 수정 버튼 `data-skin`, `boards.js` 채우기·저장
+- 저장소: `ArticleAttachmentRepository.findImagesOf`, `EditorImageRepository.findByBoardIdAndArticleIdInOrderByIdAsc`
+- `site.css` 다시 빌드
+- 문서: FEATURES(Skins), DOMAIN_RULES(게시판 스킨), DB_DESIGN(V33), COMMON_CODE(게시판 스킨·대표 그림·marks 조각)
+
+## 재사용한 공통 코드
+- `fragments/board :: row`(갤러리 공지 줄), `fragments/level :: mark`, `fragments/board :: newMark`, `TextSearch.link`, `BoardAccess`·`BoardPermissions`, `EditorImageService.url`, `BusinessException`, 관리자 `adminDialogs.editor`(boards.js)
+
+## 새로 분리한 공통 코드
+- `service/board/skin/BoardSkin`·`BoardSkins`(스킨 레지스트리)
+- `service/board/ArticleThumbnailSource`·`ArticleThumbnails`(글 대표 그림, 첨부 `AttachmentThumbnails`·편집기 `EditorThumbnails`)
+- `fragments/board :: marks(row)`(목록 제목과 갤러리 카드가 함께 쓰는 댓글 수·N 표시)
+
+## 변경 파일
+- src/main/resources/db/migration/V33__Board_skins.sql (새)
+- src/main/java/com/javaboard/domain/board/Board.java, BoardSettings.java
+- src/main/java/com/javaboard/dto/board/BoardRequest.java, BoardAdminView.java
+- src/main/java/com/javaboard/service/board/BoardAdminService.java
+- src/main/java/com/javaboard/service/board/skin/BoardSkin.java, BoardSkins.java, BasicBoardSkin.java, GalleryBoardSkin.java (새)
+- src/main/java/com/javaboard/service/board/ArticleThumbnailSource.java, ArticleThumbnails.java (새)
+- src/main/java/com/javaboard/service/attachment/AttachmentThumbnails.java, service/editor/EditorThumbnails.java (새)
+- src/main/java/com/javaboard/repository/attachment/ArticleAttachmentRepository.java, repository/editor/EditorImageRepository.java
+- src/main/java/com/javaboard/controller/board/BoardReadController.java, controller/admin/board/BoardPageController.java
+- src/main/resources/templates/board/list.html, board/skins/basic.html (새), board/skins/gallery.html (새), fragments/board.html, admin/boards.html
+- src/main/resources/static/admin/boards-ui/boards.js, static/site-ui/site.css
+- src/test/java/com/javaboard/controller/board/GallerySkinTest.java (새), browser/GalleryBrowserTest.java (새)
+- src/test/java/com/javaboard/controller/admin/board/BoardAdminTest.java, db/FlywayMigrationTest.java, db/PostgresFlywayMigrationTest.java
+- docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/DB_DESIGN.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- 관련 테스트: `GallerySkinTest` 2 PASS, `BoardAdminTest` 8 PASS(스킨 선택·잘못된 값 400 포함), `FlywayMigrationTest` 5 PASS, `BoardArticleTest` 12 PASS, `NewMarkTest` 1 PASS
+- 전체 `./gradlew test`: 500개 중 466개 통과, 34개 SKIP(opt-in PostgreSQL·브라우저), 실패 0
+- 브라우저 `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`: 32개 PASS(`GalleryBrowserTest` 2개 새로, `AdminScreensBrowserTest` 17개 포함)
+- PostgreSQL `PostgresFlywayMigrationTest`: 8개 PASS(V33 기본값 확인 추가)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버(V33)에서 실제 브라우저로 관리자 스킨 선택과 갤러리 목록을 직접 확인하지 않음
+- 1:1 게시판("내 글만 보기" 권한 기능)은 별도 작업
+- 갤러리 그림은 게시판 너비 이미지(작은 사본이 있으면 그것)를 줄여 보임 — 카드용 작은 썸네일은 나중에 검토
+- 편집기 이미지의 "첫 그림"은 문서 안 순서가 아니라 먼저 올린 이미지
+- 관리자 브라우저 테스트에는 스킨 선택 단계가 없음(관리자 API 테스트로 확인)

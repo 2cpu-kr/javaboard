@@ -8,10 +8,23 @@ package com.javaboard.domain.board;
  * @param attachments whether and which files posts may carry (첨부 파일)
  * @param editor      plain text or the web editor (웹편집기) for post text
  * @param newMark     how long posts and comments are marked new ("N")
+ * @param skin        the built-in look of its list (스킨), {@value #DEFAULT_SKIN} when not given
  */
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
-                            BoardAttachments attachments, BoardEditor editor, NewMark newMark) {
+                            BoardAttachments attachments, BoardEditor editor, NewMark newMark,
+                            String skin) {
+
+    /** The skin a board has unless one is chosen. */
+    public static final String DEFAULT_SKIN = "basic";
+
+    /** With the basic skin. */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                         BoardAttachments attachments, BoardEditor editor, NewMark newMark) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
+                editor, newMark, DEFAULT_SKIN);
+    }
 
     /** With the default new mark (24 hours). */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
@@ -59,5 +72,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
         attachments = attachments == null ? BoardAttachments.OFF : attachments;
         editor = editor == null ? BoardEditor.TEXT : editor;
         newMark = newMark == null ? NewMark.DEFAULT : newMark;
+        skin = skin == null || skin.isBlank() ? DEFAULT_SKIN : skin;
     }
 }

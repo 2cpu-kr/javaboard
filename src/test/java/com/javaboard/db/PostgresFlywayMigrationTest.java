@@ -227,6 +227,13 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
+    void v33GivesEveryBoardTheBasicSkin() {
+        assertThat(jdbcTemplate.queryForObject("select column_default from information_schema.columns "
+                + "where table_schema = current_schema() and table_name = 'boards' and column_name = 'skin'", String.class))
+                .as("V33").contains("'basic'");
+    }
+
+    @Test
     void v26PartitionsPostsByBoardAndLogsByMonth() {
         assertThat(jdbcTemplate.queryForList("select c.relname || ':' || p.partstrat::text from pg_partitioned_table p "
                 + "join pg_class c on c.oid = p.partrelid join pg_namespace n on n.oid = c.relnamespace "
