@@ -40,8 +40,14 @@
 6. 협의가 필요한 정리: 엔티티·패키지 이동, 스키마 변경, 공개 API(URL·JSON 형식) 변경이 필요한 리팩터링은 먼저 협의합니다.
 7. 결과 기록: 작업 결과 요약(`docs/prompts/*.txt`)에 재사용한 공통 코드와 새로 분리한 공통 코드를 적습니다.
 
+## 설치 매뉴얼
+- `INSTALL.md`는 git에서 소스를 받아 설치하는 사람을 위한 매뉴얼입니다.
+- 설치 관련 사항(환경변수, 필요 프로그램·버전, DB 준비, 빌드·실행 방법, 업로드 폴더, 운영 프로필·프록시, 첫 관리자 만들기, 업데이트 절차)이 바뀌면 같은 작업에서 `INSTALL.md`를 고칩니다.
+- README.md "설치" 절은 `INSTALL.md`를 가리키게 둡니다.
+
 ## 참고 문서
 - README.md
+- INSTALL.md (설치·배포·업데이트)
 - docs/ARCHITECTURE.md
 - docs/DB_DESIGN.md
 - docs/DOMAIN_RULES.md

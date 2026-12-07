@@ -8,7 +8,29 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 - Spring Session JDBC (세션은 PostgreSQL `SPRING_SESSION` 테이블에 저장)
 - Database: PostgreSQL (1차), MariaDB / MySQL (이관 대상)
 
+## 설치
+
+소스를 받아 설치하는 방법은 **[INSTALL.md](INSTALL.md)**에 순서대로 있습니다.
+
+1. 준비물: JDK 25, PostgreSQL. Node.js는 필요 없습니다.
+2. DB와 `.env`를 준비합니다.
+3. `./gradlew bootRun`으로 실행합니다.
+4. 첫 슈퍼 관리자를 DB에 넣습니다.
+5. 운영 배포(jar, systemd, HTTPS 프록시), 백업, 업데이트
+
+빠른 시작(개발용, DB와 `.env`가 준비된 상태):
+
+```bash
+git clone https://github.com/2cpu-kr/javaboard.git
+```
+
+```bash
+cd javaboard && ./gradlew bootRun
+```
+
 ## 환경변수 및 실행
+
+환경변수 전체와 운영 설정은 [INSTALL.md](INSTALL.md) "4. 환경 설정"과 "8. 운영 서버 배포"에도 정리되어 있습니다.
 
 `src/main/resources/application.yml`은 아래 환경변수를 사용합니다.
 값은 프로젝트 루트의 `.env`나 서버 환경변수로 넣습니다.
@@ -234,7 +256,7 @@ DB를 준비한 뒤 웹 모드(`./gradlew bootRun`)로 기동하면 [Swagger UI]
 `GET /api/admin/settings`는 `ROLE_ADMIN` 또는 `ROLE_SUPER_ADMIN`이 있는 계정에만 저장된 사이트 설정을 반환합니다.
 HTTP Basic 인증에는 `users.username`과 `users.password_hash`에 대응하는 비밀번호를 사용합니다.
 운영 DB에 `ACTIVE` 상태의 사용자(접두사 없는 BCrypt 해시)와, 해당 사용자를 참조하는 활성 `admin_users` 행을 등록하세요.
-기본 관리자 계정은 자동 생성하지 않습니다. 활성 일반 사용자나 관리자 등록이 비활성화된 사용자가 관리자 API에 접근하면 `403`을 반환합니다.
+기본 관리자 계정은 자동 생성하지 않습니다(첫 슈퍼 관리자 만들기는 [INSTALL.md](INSTALL.md) "6. 첫 관리자 만들기"). 활성 일반 사용자나 관리자 등록이 비활성화된 사용자가 관리자 API에 접근하면 `403`을 반환합니다.
 
 `PUT /api/admin/settings`는 같은 관리자 권한으로 설정 하나를 수정하거나 등록합니다. JSON 본문에
 `settingKey`, `settingValue`, `valueType`과 선택 항목인 `description`을 보냅니다.
@@ -259,6 +281,7 @@ User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문�
 
 ## 문서 안내
 - README.md: 프로젝트 소개, 기술 스택, 환경변수·실행 방법, SNS 로그인 설정, API·관리자 화면 안내(이 문서)
+- INSTALL.md: git에서 받아 설치하는 사람을 위한 설치·배포·업데이트 매뉴얼. 설치 관련 사항(환경변수, 필요 프로그램, DB 준비, 빌드·실행, 업로드 폴더, 첫 관리자)이 바뀌면 함께 고침
 - AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드(매 요청에 읽히므로 늘 지킬 규칙만)
 - docs/FEATURES.md: 기능별 규칙(테이블·주소·클래스). 해당 기능을 작업할 때만 읽고, 기능이 바뀌면 여기를 고침
 - docs/COMMON_CODE.md: 새 코드를 쓰기 전에 먼저 찾아볼 공통 코드 목록. 공통 코드를 새로 분리하면 여기에 추가

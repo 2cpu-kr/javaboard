@@ -1,0 +1,32 @@
+git에서 소스를 다운로드 해서 설치하는 사람을 위한 매뉴얼을 만들어주고  INSTALL.md, 설치관련 사항이 바뀔때 업데이트를 해주고, README.md에 설치 관련해서 반영을 해줘.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 설치하는 사람 기준으로 순서대로: 준비물 → 소스 받기 → DB 준비 → `.env` → 실행 → 첫 관리자 → 첫 설정 → 운영 배포 → 업데이트 → 문제 해결
+- 기본 관리자를 자동으로 만들지 않으므로, 첫 슈퍼 관리자는 `htpasswd`로 BCrypt 해시를 만든 뒤(비밀번호는 명령줄이 아니라 입력 요청에 넣음) SQL로 `users`·`admin_users`에 넣는 방법을 안내
+- jar 실행은 `.env`를 자동으로 읽지 않으므로 systemd `EnvironmentFile`로 넣는 예, `prod` 프로필의 Secure 쿠키와 내부 프록시 헤더 신뢰 조건에 맞춘 nginx HTTPS 예
+- "설치 사항이 바뀌면 INSTALL.md를 고친다"는 규칙을 매 작업에 읽히는 CLAUDE.md와 AGENTS.md에 넣음
+- 비밀번호·키 값은 문서에 넣지 않고 자리 표시만 둠
+
+## 변경 내용
+- INSTALL.md(새): 준비물(JDK 25, PostgreSQL, 선택 Redis·nginx, Node 불필요), DB·계정 만들기, `.env` 작성 규칙과 환경변수 표, `bootRun`, 첫 슈퍼 관리자, 설치 후 첫 설정 순서, `bootJar`·systemd·nginx·방화벽, 백업 대상, 업데이트(마이그레이션 자동 적용, 백업 먼저), 문제 해결 표
+- README.md: 맨 앞쪽에 "설치" 절(INSTALL.md 안내와 빠른 시작), 환경변수 절과 관리자 계정 안내에서 INSTALL.md로 연결, 문서 안내에 INSTALL.md 추가
+- CLAUDE.md "Install manual", AGENTS.md "설치 매뉴얼": 설치 관련 변경 때 INSTALL.md를 같은 작업에서 고침
+
+## 재사용한 공통 코드
+- 없음(문서 작업)
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- INSTALL.md (새)
+- README.md, CLAUDE.md, AGENTS.md, docs/prompts/README.md
+
+## 테스트
+- 실행하지 않음(문서만 변경). 문서의 환경변수·기본값은 application.yml·application-prod.yml, 테이블 컬럼은 V1 마이그레이션, 메뉴·설정 이름은 코드에서 확인
+
+## 남은 일·확인하지 못한 것
+- 새 서버에서 INSTALL.md 순서대로 실제로 설치해 보지 않음(systemd·nginx 예시 포함)
+- 첫 관리자를 SQL 대신 명령(예: 기동 옵션)으로 만드는 방법은 검토 대상

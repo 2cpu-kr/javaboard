@@ -23,6 +23,9 @@
 - Real PostgreSQL migration check (opt-in, skipped otherwise): set `JAVABOARD_PG_TEST_URL`, `JAVABOARD_PG_TEST_USERNAME`, `JAVABOARD_PG_TEST_PASSWORD` and run `./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest`. It migrates a throwaway `javaboard_migration_test_*` schema and drops it. Run it after changing a migration.
 - Browser tests of the admin page scripts (opt-in, skipped otherwise): once per machine `./gradlew playwrightInstall` (headless Chromium into `~/.cache/ms-playwright`), then `JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*BrowserTest'`. They run on the H2 test server and also fail on browser console errors (script errors, CSP violations). Run them after changing admin templates or scripts.
 
+## Install manual
+`INSTALL.md` is the manual for people who download the source from git and install it. When a change touches installation (a new or changed environment variable, required software or versions, database preparation, build or run commands, upload folders, production profile or proxy needs, first-administrator setup, update steps), update `INSTALL.md` in the same change, keep the README "설치" section pointing to it, and mention it in the prompt log.
+
 ## Feature details
 Per-feature rules (sign-in and SNS, sign-up consent, policies, banners, messages, notifications, word filter, visitors and statistics, IP and bot blocks, ACL, boards, posts, comments, reports, polls, attachments, web editor, admin menus) are in `docs/FEATURES.md`; read the section of the feature you change and keep it up to date there. Common code to reuse first is in `docs/COMMON_CODE.md`.
 

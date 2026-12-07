@@ -1,0 +1,290 @@
+# javaboard 설치 매뉴얼
+
+GitHub에서 소스를 받아 javaboard를 설치하고 운영하는 방법입니다.
+설치 방법이 바뀌면 이 문서도 함께 고칩니다. 바뀌는 예는 환경변수, 필요한 프로그램과 버전, DB 준비, 빌드·실행 방법, 업로드 폴더, 첫 관리자 만들기 등입니다.
+
+- 기능 안내는 [README.md](README.md)에 있습니다.
+- 개발 작업 규칙은 [AGENTS.md](AGENTS.md)와 [CLAUDE.md](CLAUDE.md)에 있습니다.
+
+## 1. 준비물
+
+| 항목 | 버전·내용 | 비고 |
+|---|---|---|
+| Java (JDK) | 25 | 빌드와 실행에 필요합니다. Gradle은 저장소의 `gradlew`가 받아 오므로 따로 설치하지 않습니다 |
+| PostgreSQL | 16 이상 권장 | 데이터베이스 하나와 계정 하나가 필요합니다 |
+| git | | 소스 받기 |
+| 리버스 프록시 (nginx 등) | | 운영 서버만. HTTPS를 맡습니다 |
+| Redis | | 선택. 서버 여러 대로 현재 접속자를 셀 때만 씁니다 |
+| `htpasswd` (apache2-utils) | | 첫 관리자 비밀번호 해시 만들 때 씁니다(다른 BCrypt 도구도 됩니다) |
+
+Node.js와 Tailwind CLI는 설치에 필요 없습니다. 빌드한 CSS와 편집기 스크립트가 저장소에 들어 있습니다. 화면 소스를 고치는 개발자만 필요합니다(README "웹편집기" 참고).
+
+Ubuntu 예:
+
+```bash
+sudo apt install -y git postgresql apache2-utils
+```
+
+JDK 25는 배포판 패키지나 [Adoptium](https://adoptium.net) 등에서 설치하고 `java -version`으로 25인지 확인합니다.
+
+## 2. 소스 받기
+
+```bash
+git clone https://github.com/2cpu-kr/javaboard.git
+```
+
+```bash
+cd javaboard
+```
+
+## 3. 데이터베이스 준비
+
+빈 데이터베이스와 계정만 만들면 됩니다. 테이블은 앱이 처음 기동할 때 Flyway 마이그레이션(`src/main/resources/db/migration`)으로 만듭니다.
+
+```bash
+sudo -u postgres psql
+```
+
+psql에서 실행합니다(비밀번호 자리는 직접 정한 값으로 바꾸고 어디에도 기록하지 마세요):
+
+```sql
+CREATE USER app_user WITH PASSWORD '여기에_DB_비밀번호';
+CREATE DATABASE app_db OWNER app_user ENCODING 'UTF8';
+\q
+```
+
+- 이름은 바꿔도 됩니다. 아래 `.env`의 주소·계정과 맞추기만 하면 됩니다.
+- 게시판 글과 로그 테이블은 PostgreSQL 파티션을 씁니다. 그래서 계정이 그 데이터베이스의 테이블을 만들 수 있어야 합니다(위처럼 OWNER면 됩니다).
+
+## 4. 환경 설정 (`.env`)
+
+프로젝트 루트에 `.env` 파일을 만듭니다. git에 올라가지 않는 파일입니다. 권한은 좁혀 둡니다.
+
+```bash
+touch .env
+```
+
+```bash
+chmod 600 .env
+```
+
+최소 내용:
+
+```sh
+SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/app_db
+SPRING_DATASOURCE_USERNAME=app_user
+SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
+```
+
+작성 규칙:
+
+- 한 줄에 `이름=값` 하나씩 씁니다.
+- 따옴표와 `export`는 쓰지 않습니다. 따옴표도 값에 들어갑니다.
+- 주석은 줄 맨 앞의 `#`로만 씁니다.
+
+자주 쓰는 선택 항목:
+
+| 환경변수 | 기본값 | 설명 |
+|---|---|---|
+| `SPRING_PROFILES_ACTIVE` | | 운영 서버는 `prod`. 세션 쿠키를 Secure로 두고, 프록시의 `X-Forwarded-*`를 믿고, Swagger를 끕니다 |
+| `JAVABOARD_STORAGE_TIME_ZONE` | `Asia/Seoul` | DB에 저장하는 시각의 시간대입니다. 서버 시간대와 무관합니다. **데이터가 생긴 뒤에는 바꾸지 마세요**(기존 행 변환 필요) |
+| `JAVABOARD_ATTACHMENT_UPLOAD_DIR` | `./data/attachments` | 첨부 파일·편집기 이미지 폴더 |
+| `JAVABOARD_BANNER_UPLOAD_DIR` | `./data/banners` | 배너 이미지 폴더 |
+| `JAVABOARD_LEVEL_ICON_DIR` | `./data/level-icons` | 회원 레벨 아이콘 폴더 |
+| `JAVABOARD_ATTACHMENT_MAX_FILE_SIZE` | `20MB` | 첨부 파일 하나의 서버 한도 |
+| `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE` | `100MB` | 한 번에 올리는 전체 크기 한도 |
+| `JAVABOARD_PRESENCE_STORE` | `db` | 현재 접속자 저장소: `db` 또는 `redis` |
+| `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | `127.0.0.1` / `6379` / | `redis`일 때만 |
+| `JAVABOARD_OAUTH_*` | | SNS 로그인 키. 넣은 SNS만 버튼이 나옵니다(README "SNS 로그인 설정") |
+
+- 업로드 폴더는 상대 경로면 앱을 실행한 폴더 기준입니다. 운영에서는 절대 경로를 권장합니다.
+- 업로드 폴더는 백업 대상입니다. 서버가 여러 대면 공유 저장소를 씁니다.
+- 서비스 화면에 보이는 시간대는 설치 후 관리자 화면의 사이트 설정 `site.time_zone`(기본 `Asia/Seoul`)에서 정합니다.
+
+## 5. 실행해 보기 (개발·확인용)
+
+```bash
+./gradlew bootRun
+```
+
+- `bootRun`은 `.env`를 자동으로 읽습니다.
+- 처음 기동할 때 마이그레이션을 모두 적용하고 기본 설정, 관리자 메뉴, 회원 레벨 1~10을 넣습니다.
+- `Started JavaboardApplication`이 보이면 [http://localhost:8080](http://localhost:8080)에서 사이트가 열립니다.
+- 서버는 IPv4로만 동작합니다(감사 로그의 IP를 IPv4로 남기기 위해).
+
+`.env`를 읽어 들인 셸에서는 `./gradlew test`를 실행하지 마세요. 테스트가 실제 DB를 지울 수 있습니다. 테스트는 DB 없이 돌아갑니다.
+
+## 6. 첫 관리자 만들기
+
+기본 관리자 계정은 자동으로 만들지 않습니다. 앱을 한 번 기동해 테이블을 만든 뒤, DB에 슈퍼 관리자를 직접 넣습니다.
+
+1. 비밀번호의 BCrypt 해시를 만듭니다. 비밀번호는 명령줄에 쓰지 말고 물어볼 때 입력합니다(셸 기록에 남지 않게).
+
+   ```bash
+   htpasswd -nBC 12 admin
+   ```
+
+   출력 `admin:$2y$12$...`에서 `admin:` 뒤의 `$2y$12$...` 전체가 해시입니다.
+
+2. psql로 넣습니다. `admin`은 원하는 관리자 아이디로, 해시 자리는 1번 값으로 바꿉니다.
+
+   ```bash
+   psql -h 127.0.0.1 -U app_user app_db
+   ```
+
+   ```sql
+   BEGIN;
+   INSERT INTO users (username, password_hash, status) VALUES ('admin', '여기에_해시', 'ACTIVE');
+   INSERT INTO admin_users (user_id, admin_role, is_active)
+       SELECT id, 'SUPER_ADMIN', TRUE FROM users WHERE username = 'admin';
+   COMMIT;
+   ```
+
+3. [관리자 로그인 화면](http://localhost:8080/admin/login)에서 로그인하면 대시보드로 갑니다.
+
+참고:
+
+- 관리자는 `/admin/login`에서만 로그인합니다. 회원 로그인 화면(`/login`)은 관리자 계정을 받지 않습니다.
+- 슈퍼 관리자는 모든 메뉴를 쓸 수 있습니다. 다른 관리자는 관리자 화면 "관리자 관리"에서 추가하고 메뉴 권한을 줍니다.
+- 해시와 비밀번호는 문서, 채팅, 커밋 어디에도 남기지 마세요.
+
+## 7. 설치 후 첫 설정
+
+관리자 화면에서 아래 순서로 설정하면 사이트를 쓸 수 있습니다.
+
+1. **사이트 설정** (`/admin/settings`): 사이트 제목(`site.title`)·설명(`site.description`), 서비스 시간대(`site.time_zone`), 언어(`site.language`)
+2. **약관·방침** (`/admin/policies`): 이용약관·개인정보처리방침·개인정보 수집·이용 동의 본문. 회원가입에 필요합니다
+3. **게시판 그룹 → 게시판 관리**: 게시판을 만들고 "권한"에서 목록·읽기·글쓰기 등을 정합니다. 공지는 게시판 행의 "공지"에서 정할 수 있습니다
+4. **회원 레벨**: 레벨 이름·아이콘, 최고 레벨
+5. 필요하면 SNS 로그인 키(`.env`), 배너, 금지어, 작성 제한, 포인트
+
+## 8. 운영 서버 배포
+
+### 8.1 jar 만들기
+
+```bash
+./gradlew bootJar
+```
+
+- 결과물은 `build/libs/javaboard-0.0.1-SNAPSHOT.jar`입니다.
+- `-plain.jar`는 쓰지 않습니다.
+- jar로 실행할 때는 `.env`를 자동으로 읽지 않습니다. 환경변수는 아래 systemd 설정으로 넣습니다.
+
+### 8.2 systemd 서비스 예
+
+예: 앱 폴더 `/opt/javaboard`, 실행 계정 `javaboard`.
+
+```bash
+sudo useradd --system --home /opt/javaboard --shell /usr/sbin/nologin javaboard
+```
+
+```bash
+sudo mkdir -p /opt/javaboard/data
+```
+
+```bash
+sudo cp build/libs/javaboard-0.0.1-SNAPSHOT.jar /opt/javaboard/javaboard.jar
+```
+
+```bash
+sudo cp .env /opt/javaboard/.env
+```
+
+```bash
+sudo chown -R javaboard:javaboard /opt/javaboard && sudo chmod 600 /opt/javaboard/.env
+```
+
+`/opt/javaboard/.env`에 `SPRING_PROFILES_ACTIVE=prod`를 넣고, 업로드 폴더를 절대 경로로 지정합니다(예: `JAVABOARD_ATTACHMENT_UPLOAD_DIR=/opt/javaboard/data/attachments`).
+
+`/etc/systemd/system/javaboard.service`:
+
+```ini
+[Unit]
+Description=javaboard
+After=network.target postgresql.service
+
+[Service]
+User=javaboard
+WorkingDirectory=/opt/javaboard
+EnvironmentFile=/opt/javaboard/.env
+ExecStart=/usr/bin/java -jar /opt/javaboard/javaboard.jar
+SuccessExitStatus=143
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now javaboard
+```
+
+```bash
+journalctl -u javaboard -f
+```
+
+### 8.3 HTTPS 리버스 프록시 (nginx 예)
+
+`prod` 프로필은 HTTPS 뒤에서 동작한다고 가정합니다.
+
+- 세션 쿠키는 Secure이므로 HTTP로 열면 로그인이 유지되지 않습니다.
+- 앱은 내부 주소(127.0.0.1, 10/8, 172.16/12, 192.168/16)에서 온 `X-Forwarded-*`만 믿습니다. 그래서 프록시는 같은 서버나 내부망에 둡니다.
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name example.com;
+    # ssl_certificate / ssl_certificate_key 설정 (Let's Encrypt 등)
+
+    client_max_body_size 100m;   # JAVABOARD_UPLOAD_MAX_REQUEST_SIZE 이상
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+- 8080 포트는 외부에 열지 않습니다(방화벽).
+- SNS 로그인을 쓰면 각 SNS 콘솔에 `https://<도메인>/login/oauth2/code/<SNS>` 콜백을 등록합니다.
+
+### 8.4 백업
+
+- PostgreSQL 데이터베이스: 예) `pg_dump -Fc app_db`를 매일 받습니다.
+- 업로드 폴더: 첨부·편집기 이미지, 배너, 레벨 아이콘
+- `.env`와 애플 `.p8` 키 파일: 안전한 곳에 따로 보관합니다
+
+## 9. 업데이트
+
+```bash
+git pull
+```
+
+```bash
+./gradlew bootJar
+```
+
+이후 jar를 바꿔 넣고 서비스를 재시작합니다.
+
+```bash
+sudo cp build/libs/javaboard-0.0.1-SNAPSHOT.jar /opt/javaboard/javaboard.jar && sudo systemctl restart javaboard
+```
+
+- 기동할 때 새 마이그레이션이 자동으로 적용됩니다. **업데이트 전에 DB를 백업하세요.**
+- 이미 적용된 마이그레이션 파일은 고치지 않습니다. 고치면 기동이 실패합니다.
+- 새 환경변수나 설치 변경이 있으면 이 문서에 반영되어 있습니다. 업데이트 전에 이 문서의 변경 내역(`git log -p INSTALL.md`)을 확인하세요.
+- 새 관리자 메뉴가 생기면 슈퍼 관리자는 바로 쓸 수 있습니다. 일반 관리자에게는 메뉴 권한을 따로 줍니다.
+
+## 10. 문제 해결
+
+| 증상 | 확인할 것 |
+|---|---|
+| 기동 중 DB 연결 오류 | `.env`의 주소·계정·비밀번호, PostgreSQL 실행 여부, `pg_hba.conf` 접속 허용 |
+| `Validate failed` / 마이그레이션 오류 | 적용된 마이그레이션 파일이 바뀌지 않았는지, 다른 버전의 DB를 쓰고 있지 않은지 |
+| 시간대 오류로 기동 실패 | `JAVABOARD_STORAGE_TIME_ZONE`이 올바른 ID(예: `Asia/Seoul`)인지 |
+| 관리자 로그인이 안 됨 | `/admin/login`으로 들어갔는지, `users.status='ACTIVE'`, `admin_users.is_active=TRUE`, 해시를 그대로 넣었는지. 여러 번 틀리면 잠시 차단됩니다(기본 15분) |
+| 운영에서 로그인이 바로 풀림 | HTTPS로 접속했는지, 프록시가 `X-Forwarded-Proto`를 보내는지 |
+| 큰 파일 업로드 실패 | nginx `client_max_body_size`, `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE`, 게시판의 첨부 크기 |
+| SNS 버튼이 안 보임 | `.env`에 그 SNS 키가 있는지, 재시작했는지, 사이트 설정 `social.<SNS>.enabled` |
