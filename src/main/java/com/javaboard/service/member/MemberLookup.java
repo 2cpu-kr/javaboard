@@ -53,6 +53,15 @@ public class MemberLookup {
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
     }
 
+    /** A member an administrator may change: 404 for none or an administrator, 409 once withdrawn. */
+    public User requireChangeable(Long memberId) {
+        var user = require(memberId);
+        if (user.getStatus() == MemberStatus.WITHDRAWN) {
+            throw new BusinessException(HttpStatus.CONFLICT, "탈퇴한 회원은 변경할 수 없습니다.");
+        }
+        return user;
+    }
+
     /** The signed-in member acting on their own account; administrators (404) and accounts no longer active (403) are refused. */
     public User requireActive(Long memberId) {
         var user = require(memberId);

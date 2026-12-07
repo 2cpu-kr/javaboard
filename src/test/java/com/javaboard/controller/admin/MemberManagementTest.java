@@ -30,6 +30,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.service.wordfilter.WordFilter;
+import com.javaboard.service.wordfilter.WordFilterList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -67,6 +70,9 @@ class MemberManagementTest extends WebIntegrationTest {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private WordFilter wordFilter;
 
     private AdminUser admin;
 
@@ -171,6 +177,66 @@ class MemberManagementTest extends WebIntegrationTest {
                     """.formatted(weak), true), 400, API);
             assertThat(weakProblem.read("$.errors", Map.class)).as(weak).containsOnlyKeys("password");
         }
+    }
+
+    @Test
+    void createChecksTheNicknameBannedWordsLikeSignUp() throws Exception {
+        withBannedNickname("금칙", () -> assertProblemAt(post("""
+                {"username":"banned-nick","password":"S3cure!pass","email":"banned-nick@example.com","nickname":"금칙회원"}
+                """, true), 400, API));
+        assertThat(userRepository.findByUsername("banned-nick")).isEmpty();
+    }
+
+    @Test
+    void administratorsEditEverythingButTheUsernameWithTheSignUpRules() throws Exception {
+        Long id = createMember("info-member");
+        createMember("info-other");
+
+        var response = put(id, """
+                {"username":"renamed","nickname":" 새닉네임 ","email":" New-Info@Example.com ","password":"N3w!password"}
+                """);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        assertThat(JsonPath.parse(response.body()).read("$.username", String.class)).isEqualTo("info-member");
+        var user = userRepository.findById(id).orElseThrow();
+        assertThat(user.getUsername()).isEqualTo("info-member");
+        assertThat(passwordEncoder.matches("N3w!password", user.getPasswordHash())).isTrue();
+        var profile = profileRepository.findById(id).orElseThrow();
+        assertThat(profile.getNickname()).isEqualTo("새닉네임");
+        assertThat(profile.getEmail()).isEqualTo("new-info@example.com");
+        var audit = auditFor("MEMBER_INFO_UPDATE", id);
+        assertThat(audit.getHttpMethod()).isEqualTo("PUT");
+        assertThat(audit.getPath()).isEqualTo(API + "/{id}");
+        assertThat(audit.getDetail()).endsWith("changed=nickname,email,password").doesNotContain("new-info");
+
+        // A blank password keeps the current one; nothing changed, nothing audited.
+        long audits = auditRepository.count();
+        assertThat(put(id, """
+                {"nickname":"새닉네임","email":"new-info@example.com","password":""}
+                """).statusCode()).isEqualTo(200);
+        assertThat(auditRepository.count()).isEqualTo(audits);
+        assertThat(passwordEncoder.matches("N3w!password", userRepository.findById(id).orElseThrow().getPasswordHash())).isTrue();
+
+        assertProblem(put(id, """
+                {"nickname":"새닉네임","email":"INFO-OTHER@example.com"}
+                """), 409, API + "/" + id, "이미 사용 중인 이메일입니다.");
+        assertProblem(put(id, """
+                {"nickname":"info-other","email":"new-info@example.com"}
+                """), 409, API + "/" + id, "이미 사용 중인 닉네임입니다.");
+        var invalid = assertProblemAt(put(id, """
+                {"nickname":"a","email":"bad","password":"short"}
+                """), 400, API + "/" + id);
+        assertThat(invalid.read("$.errors", Map.class)).containsOnlyKeys("nickname", "email", "password");
+        withBannedNickname("금칙", () -> assertProblemAt(put(id, """
+                {"nickname":"금칙닉","email":"new-info@example.com"}
+                """), 400, API + "/" + id));
+        assertThat(profileRepository.findById(id).orElseThrow().getNickname()).isEqualTo("새닉네임");
+
+        assertThat(row(page(), "info-member")).contains("class=\"edit-info ", "data-nickname=\"새닉네임\"",
+                "data-email=\"new-info@example.com\"");
+        assertThat(delete(API + "/" + id, true).statusCode()).isEqualTo(204);
+        assertProblem(put(id, """
+                {"nickname":"탈퇴후","email":"after@example.com"}
+                """), 409, API + "/" + id, "탈퇴한 회원은 변경할 수 없습니다.");
     }
 
     @Test
@@ -737,6 +803,31 @@ class MemberManagementTest extends WebIntegrationTest {
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .POST(HttpRequest.BodyPublishers.ofString(body));
         return send(csrf ? withCsrf(request, "members-admin") : request);
+    }
+
+    private HttpResponse<String> put(Long id, String body) throws Exception {
+        var request = request(API + "/" + id, "members-admin", PASSWORD)
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
+                .PUT(HttpRequest.BodyPublishers.ofString(body));
+        return send(withCsrf(request, "members-admin"));
+    }
+
+    /** Sets the nickname banned words for the duration of {@code check}. */
+    private void withBannedNickname(String words, ThrowingRunnable check) throws Exception {
+        var key = WordFilterList.NICKNAME.settingKey();
+        jdbcTemplate.update("update site_settings set setting_value = ? where setting_key = ?", words, key);
+        wordFilter.onSaved(new SiteSettingChangedEvent(key));
+        try {
+            check.run();
+        } finally {
+            jdbcTemplate.update("update site_settings set setting_value = ? where setting_key = ?",
+                    WordFilterList.NICKNAME.defaultWords(), key);
+            wordFilter.onSaved(new SiteSettingChangedEvent(key));
+        }
+    }
+
+    private interface ThrowingRunnable {
+        void run() throws Exception;
     }
 
     private HttpResponse<String> patch(Long id, String part, String body, boolean csrf) throws Exception {

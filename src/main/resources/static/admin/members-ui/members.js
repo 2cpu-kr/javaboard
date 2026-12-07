@@ -5,6 +5,11 @@ const createDialog = document.querySelector("#create-dialog");
 const createForm = document.querySelector("#create-form");
 const createErrors = document.querySelector("#create-errors");
 const createSubmit = document.querySelector("#create-submit");
+const infoDialog = document.querySelector("#info-dialog");
+const infoForm = document.querySelector("#info-form");
+const infoErrors = document.querySelector("#info-errors");
+const infoSubmit = document.querySelector("#info-submit");
+const infoUsername = document.querySelector("#info-username");
 const groupsDialog = document.querySelector("#groups-dialog");
 const groupsForm = document.querySelector("#groups-form");
 const groupsErrors = document.querySelector("#groups-errors");
@@ -12,6 +17,7 @@ const groupsSubmit = document.querySelector("#groups-submit");
 const groupsUsername = document.querySelector("#groups-username");
 const fieldLabels = { username: "아이디", nickname: "닉네임", email: "이메일", password: "비밀번호", groupCodes: "회원그룹", status: "상태" };
 let groupsTargetId = null;
+let infoTargetId = null;
 
 function showErrors(box, error) {
     window.adminApi.showErrors(box, error, fieldLabels);
@@ -52,6 +58,42 @@ createForm.addEventListener("submit", async event => {
         showErrors(createErrors, error);
     } finally {
         createSubmit.disabled = false;
+    }
+});
+
+for (const button of document.querySelectorAll(".edit-info")) {
+    button.addEventListener("click", () => {
+        if (button.disabled) {
+            return;
+        }
+        infoTargetId = button.dataset.id;
+        infoUsername.textContent = button.dataset.username;
+        infoForm.reset();
+        infoForm.elements.nickname.value = button.dataset.nickname ?? "";
+        infoForm.elements.email.value = button.dataset.email ?? "";
+        infoErrors.hidden = true;
+        infoDialog.showModal();
+    });
+}
+
+infoForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!infoTargetId) {
+        return;
+    }
+    const fields = infoForm.elements;
+    infoSubmit.disabled = true;
+    try {
+        await request(encodeURIComponent(infoTargetId), {
+            method: "PUT",
+            json: { nickname: fields.nickname.value, email: fields.email.value, password: fields.password.value }
+        });
+        fields.password.value = "";
+        reloadWith(`회원 '${infoUsername.textContent}'의 정보를 수정했습니다.`);
+    } catch (error) {
+        showErrors(infoErrors, error);
+    } finally {
+        infoSubmit.disabled = false;
     }
 });
 

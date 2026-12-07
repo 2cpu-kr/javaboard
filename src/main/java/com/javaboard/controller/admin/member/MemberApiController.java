@@ -5,8 +5,10 @@ import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.member.MemberCreateRequest;
 import com.javaboard.dto.member.MemberGroupsUpdateRequest;
 import com.javaboard.dto.member.MemberStatusUpdateRequest;
+import com.javaboard.dto.member.MemberUpdateRequest;
 import com.javaboard.dto.member.MemberView;
 import com.javaboard.service.member.MemberAdminService;
+import com.javaboard.service.member.MemberInfoAdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,6 +24,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -35,15 +38,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberApiController {
 
     private final MemberAdminService service;
+    private final MemberInfoAdminService infoService;
 
-    public MemberApiController(MemberAdminService service) {
+    public MemberApiController(MemberAdminService service, MemberInfoAdminService infoService) {
         this.service = service;
+        this.infoService = infoService;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "회원 수동 등록",
-            description = "관리자가 회원을 등록합니다. groupCodes로 활성 회원그룹을 여러 개 지정할 수 있고, 비우면 그룹 없이 등록합니다. "
+            description = "관리자가 회원을 등록합니다. 회원가입과 같은 규칙(형식, 아이디·이메일·닉네임 중복, 닉네임 금지어)으로 검사합니다. groupCodes로 활성 회원그룹을 여러 개 지정할 수 있고, 비우면 그룹 없이 등록합니다. "
                     + "비밀번호는 BCrypt로 저장됩니다. CSRF 토큰이 필요합니다.",
             security = @SecurityRequirement(name = "basicAuth"))
     @ApiResponse(responseCode = "201", description = "등록 성공", useReturnTypeSchema = true)
@@ -55,6 +60,22 @@ public class MemberApiController {
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     public MemberView create(@Valid @RequestBody MemberCreateRequest request) {
         return service.create(request);
+    }
+
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "회원 정보 수정",
+            description = "닉네임·이메일과, 보냈을 때 비밀번호를 바꿉니다. 아이디는 바꿀 수 없습니다. 회원가입과 같은 규칙(형식, 중복, 닉네임 금지어)으로 검사합니다. "
+                    + "CSRF 토큰이 필요합니다.",
+            security = @SecurityRequirement(name = "basicAuth"))
+    @ApiResponse(responseCode = "200", description = "수정 성공", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "필드 검증 실패 또는 금지어가 들어간 닉네임",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "404", description = "회원 없음(관리자 계정 포함)",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "이메일·닉네임 중복 또는 탈퇴한 회원",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    public MemberView update(@PathVariable Long id, @Valid @RequestBody MemberUpdateRequest request) {
+        return infoService.update(id, request);
     }
 
     @PatchMapping(value = "/{id}/groups", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)

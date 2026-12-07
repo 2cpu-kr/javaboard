@@ -29,6 +29,7 @@ public enum AuditAction {
     ADMIN_PERMISSION_UPDATE("PUT", "/api/admin/users/{id}/menu-permissions", "ADMIN_USER"),
 
     MEMBER_CREATE("POST", "/api/admin/members", "MEMBER"),
+    MEMBER_INFO_UPDATE("PUT", "/api/admin/members/{id}", "MEMBER"),
     MEMBER_GROUP_UPDATE("PATCH", "/api/admin/members/{id}/groups", "MEMBER"),
     MEMBER_STATUS_UPDATE("PATCH", "/api/admin/members/{id}/status", "MEMBER"),
     MEMBER_DELETE("DELETE", "/api/admin/members/{id}", "MEMBER"),

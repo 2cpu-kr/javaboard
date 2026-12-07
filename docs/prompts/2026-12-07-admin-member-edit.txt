@@ -1,0 +1,44 @@
+- 관리자, 회원관리 -> 회원정보 수정 없는데, 관리자가 아이디 이외에는 수정을 할수 있게 해줘. 그리고 관리자가 아이디 등록시 이메일 중복 같은 것을 확인 안하는데, 그러면 중복이 나올 수 있으므로, 관리자의 아이디 등록도 회원가입처럼 같은 기준으로 체크를 해줘
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 원인
+- 관리자 회원 등록은 이미 아이디·이메일·닉네임 중복을 서버에서 막고 있었음(AccountService.create, 409 "이미 사용 중인 이메일입니다." — 기존 테스트로 확인). 회원가입과 다른 점은 닉네임 금지어 검사가 빠진 것과, 필드 규칙을 가입 폼과 다른 애너테이션으로 적어 둔 것이었음
+- 관리자 화면에는 닉네임·이메일·비밀번호를 고치는 기능이 없었음
+
+## 변경 내용
+- 회원 계정 규칙 공통화 MemberAccountRules: 계정 만들기(닉네임 금지어 + 아이디·이메일·닉네임 중복), 닉네임·이메일·비밀번호 바꾸기(새 닉네임만 금지어 검사, 바뀐 항목 이름 반환), 프로필 찾기. 회원가입·마이페이지 정보 수정(MemberSelfService)과 관리자 등록(MemberAdminService)·관리자 수정이 모두 이것을 씀
+- 관리자 등록 요청 MemberCreateRequest의 필드 규칙을 가입 폼과 같은 @UsernameField·@NicknameField·@EmailField로 바꿈(규칙 내용은 같음)
+- 관리자 회원 정보 수정: PUT /api/admin/members/{id}(MemberInfoAdminService, MemberUpdateRequest). 아이디는 바꿀 수 없고(보내도 무시) 닉네임·이메일·새 비밀번호(비우면 그대로). 이메일을 바꾸면 미인증, 비밀번호를 바꾸면 그 회원의 다른 로그인은 끝남. 탈퇴 회원은 409
+- 감사: MEMBER_INFO_UPDATE(관리자 감사 로그, 상세는 바뀐 항목 이름만 `changed=nickname,email,password`, 값은 남기지 않음). 바뀐 것이 없으면 기록하지 않음. 배지 색 추가
+- 화면: 회원 목록에 "정보 수정" 버튼과 대화상자(닉네임·이메일·새 비밀번호, 안내 문장 없이 비밀번호 칸에 "바꿀 때만 입력"만), admin/members-ui/members.js
+- MemberLookup.requireChangeable(관리자가 바꿀 수 있는 회원: 관리자 계정 404, 탈퇴 409)로 옮겨 관리자 서비스 두 곳이 같이 씀
+- 문서: docs/FEATURES.md "Member management", docs/COMMON_CODE.md 회원 항목
+
+## 재사용한 공통 코드
+- AccountService(중복 검사·이메일/닉네임/비밀번호 변경), WordFilter.requireAllowedNickname, @UsernameField·@NicknameField·@EmailField, AccountRules 정규화, MemberViews, AuditRecorder, admin/dialogs 조각, window.adminApi·adminNotice
+
+## 새로 분리한 공통 코드
+- service/member/MemberAccountRules(가입·마이페이지·관리자가 같이 쓰는 회원 계정 규칙)
+- MemberLookup.requireChangeable(MemberAdminService에 있던 것을 옮김)
+
+## 변경 파일
+- src/main/java/com/javaboard/service/member/MemberAccountRules.java, MemberInfoAdminService.java (새 파일)
+- src/main/java/com/javaboard/service/member/MemberSelfService.java, MemberAdminService.java, MemberLookup.java
+- src/main/java/com/javaboard/dto/member/MemberUpdateRequest.java (새 파일), MemberCreateRequest.java
+- src/main/java/com/javaboard/controller/admin/member/MemberApiController.java
+- src/main/java/com/javaboard/domain/audit/AuditAction.java, controller/admin/audit/AuditActionBadges.java
+- src/main/resources/templates/admin/members.html, static/admin/members-ui/members.js
+- src/test/java/com/javaboard/controller/admin/MemberManagementTest.java, browser/AdminScreensBrowserTest.java
+- docs/FEATURES.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- MemberManagementTest 25 PASS(새로: 등록 시 닉네임 금지어 거부, 관리자 정보 수정 — 아이디 그대로·닉네임/이메일/비밀번호 변경·감사 상세·빈 비밀번호 유지·이메일/닉네임 중복 409·형식 400·금지어 400·탈퇴 회원 409)
+- MemberSelfServiceWebTest 12, WordFilterWebTest 4, SocialLoginWebTest 15, PolicyConsentWebTest 3, SessionAccountGuardTest 6, SwaggerConfigTest 1, V11SplitAuditLogsTest 1, TemplateContentSecurityPolicyTest 3, AdminMenuPermissionTest 7 PASS
+- AdminScreensBrowserTest(브라우저) 14 PASS(정보 수정 대화상자: 기존 값 채움, 잘못된 이메일 오류, 저장 후 닉네임 반영)
+- 관리자 CSS 다시 빌드(바뀐 것 없음). 전체 테스트는 돌리지 않음
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 실제 브라우저로 정보 수정 확인
+- 관리자 계정(관리자 관리 메뉴)의 등록·수정은 원래부터 이메일 중복을 검사함. 관리자 계정 닉네임은 아이디와 같아 금지어 검사는 넣지 않음
+- 관리자가 이메일 인증 상태를 직접 바꾸는 기능, 회원 상세 화면(동의 내역·로그인 기록 등)은 없음

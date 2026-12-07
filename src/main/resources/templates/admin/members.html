@@ -77,6 +77,11 @@
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             <th:block th:with="withdrawn=${member.status == 'WITHDRAWN'}">
                                 <button type="button"
+                                        class="edit-info mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
+                                        th:attr="data-id=${member.id},data-username=${member.username},data-nickname=${member.nickname},data-email=${member.email}"
+                                        th:disabled="${withdrawn}"
+                                        th:title="${withdrawn} ? '탈퇴한 회원은 변경할 수 없습니다.' : null">정보 수정</button>
+                                <button type="button"
                                         class="edit-groups mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
                                         th:attr="data-id=${member.id},data-username=${member.username},data-groups=${member.groupCodes()}"
                                         th:disabled="${withdrawn}"
@@ -152,6 +157,32 @@
                 </fieldset>
             </div>
             <div th:replace="~{admin/dialogs :: formActions('create-submit', '등록')}"></div>
+        </form>
+    </dialog>
+
+    <dialog id="info-dialog" aria-labelledby="info-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="info-form" method="dialog" novalidate class="p-6">
+            <h2 id="info-title" class="text-lg font-semibold text-slate-900">회원 정보 수정 <span id="info-username" class="font-mono text-sm font-normal text-slate-500"></span></h2>
+            <div th:replace="~{admin/dialogs :: errors('info-errors')}"></div>
+            <div class="mt-4 space-y-4">
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">닉네임<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input name="nickname" required autocomplete="off" maxlength="30"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">이메일<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input name="email" type="email" required autocomplete="off" maxlength="120"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">새 비밀번호</span>
+                    <input name="password" type="password" autocomplete="new-password" maxlength="72" placeholder="바꿀 때만 입력"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+            </div>
+            <div th:replace="~{admin/dialogs :: formActions('info-submit', '저장')}"></div>
         </form>
     </dialog>
 

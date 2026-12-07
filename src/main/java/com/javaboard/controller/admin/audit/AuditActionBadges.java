@@ -29,6 +29,7 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.ADMIN_USER_UPDATE, "bg-violet-50 text-violet-700 ring-violet-200");
         CLASSES.put(AuditAction.ADMIN_USER_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");
         CLASSES.put(AuditAction.MEMBER_CREATE, "bg-teal-50 text-teal-700 ring-teal-200");
+        CLASSES.put(AuditAction.MEMBER_INFO_UPDATE, "bg-blue-50 text-blue-700 ring-blue-200");
         CLASSES.put(AuditAction.MEMBER_GROUP_UPDATE, "bg-cyan-50 text-cyan-700 ring-cyan-200");
         CLASSES.put(AuditAction.MEMBER_STATUS_UPDATE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");
         CLASSES.put(AuditAction.MEMBER_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");

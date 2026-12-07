@@ -1,0 +1,45 @@
+package com.javaboard.service.member;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.dto.member.MemberUpdateRequest;
+import com.javaboard.dto.member.MemberView;
+import com.javaboard.security.CurrentAdmin;
+import com.javaboard.service.audit.AuditRecorder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Administrators editing a member's nickname, email and password (the username never changes), with the rules of
+ * the member's own page ({@link MemberAccountRules}). Audited with the names of the changed fields, never their values;
+ * nothing is audited when nothing changed.
+ */
+@Service
+public class MemberInfoAdminService {
+
+    private final MemberLookup members;
+    private final MemberAccountRules rules;
+    private final CurrentAdmin currentAdmin;
+    private final AuditRecorder auditRecorder;
+    private final MemberViews views;
+
+    public MemberInfoAdminService(MemberLookup members, MemberAccountRules rules, CurrentAdmin currentAdmin,
+                                  AuditRecorder auditRecorder, MemberViews views) {
+        this.members = members;
+        this.rules = rules;
+        this.currentAdmin = currentAdmin;
+        this.auditRecorder = auditRecorder;
+        this.views = views;
+    }
+
+    @Transactional
+    public MemberView update(Long memberId, MemberUpdateRequest request) {
+        currentAdmin.require();
+        var user = members.requireChangeable(memberId);
+        var changed = rules.change(user, rules.profile(user), request.nickname(), request.email(), request.password());
+        if (!changed.isEmpty()) {
+            auditRecorder.recordAdminAction(AuditAction.MEMBER_INFO_UPDATE, String.valueOf(user.getId()),
+                    "changed=" + String.join(",", changed));
+        }
+        return views.member(user);
+    }
+}

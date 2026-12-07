@@ -1,8 +1,10 @@
 package com.javaboard.dto.member;
 
 import com.javaboard.dto.common.AccountRules;
+import com.javaboard.dto.common.EmailField;
+import com.javaboard.dto.common.NicknameField;
+import com.javaboard.dto.common.UsernameField;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -10,20 +12,20 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
+/** An administrator registering a member: the same field rules as the sign-up form ({@code RegisterForm}). */
 @Schema(description = "회원 수동 등록 요청")
 public record MemberCreateRequest(
-        @NotBlank
-        @Pattern(regexp = AccountRules.USERNAME_PATTERN, message = AccountRules.USERNAME_MESSAGE)
+        @UsernameField
         @Schema(description = "로그인 아이디. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "member01")
         String username,
         @NotNull
         @Pattern(regexp = AccountRules.PASSWORD_PATTERN, message = AccountRules.PASSWORD_MESSAGE)
         @Schema(description = "비밀번호. 저장 시 BCrypt로 암호화합니다.", example = "S3cure!pass", accessMode = Schema.AccessMode.WRITE_ONLY)
         String password,
-        @NotBlank @Email(message = AccountRules.EMAIL_MESSAGE) @Size(max = 120)
+        @EmailField
         @Schema(description = "이메일. 앞뒤 공백을 제거하고 소문자로 변환합니다.", example = "member01@example.com")
         String email,
-        @NotBlank @Size(min = 2, max = 30, message = AccountRules.NICKNAME_MESSAGE)
+        @NicknameField
         @Schema(description = "닉네임. 앞뒤 공백을 제거합니다.", example = "회원01")
         String nickname,
         @Size(max = 20)

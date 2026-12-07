@@ -1,16 +1,13 @@
 package com.javaboard.service.member;
 
-import com.javaboard.service.wordfilter.WordFilter;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.member.User;
-import com.javaboard.domain.member.UserProfile;
 import com.javaboard.dto.member.MemberProfileView;
 import com.javaboard.dto.member.ProfileForm;
 import com.javaboard.dto.member.RegisterForm;
 import com.javaboard.dto.member.WithdrawForm;
 import com.javaboard.exception.BusinessException;
-import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.http.HttpStatus;
@@ -34,23 +31,21 @@ public class MemberSelfService {
 
     private final AccountService accountService;
     private final MemberLookup members;
-    private final UserProfileRepository profileRepository;
+    private final MemberAccountRules rules;
     private final SignupGroups signupGroups;
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
-    private final WordFilter wordFilter;
     private final MemberConsentService consents;
 
-    public MemberSelfService(AccountService accountService, MemberLookup members, UserProfileRepository profileRepository,
+    public MemberSelfService(AccountService accountService, MemberLookup members, MemberAccountRules rules,
                              SignupGroups signupGroups, AuditRecorder auditRecorder, DisplayTime displayTime,
-                             WordFilter wordFilter, MemberConsentService consents) {
+                             MemberConsentService consents) {
         this.accountService = accountService;
         this.members = members;
-        this.profileRepository = profileRepository;
+        this.rules = rules;
         this.signupGroups = signupGroups;
         this.auditRecorder = auditRecorder;
         this.displayTime = displayTime;
-        this.wordFilter = wordFilter;
         this.consents = consents;
     }
 
@@ -60,9 +55,7 @@ public class MemberSelfService {
      */
     @Transactional
     public User register(RegisterForm form) {
-        wordFilter.requireAllowedNickname(form.getNickname());
-        var account = accountService.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail(),
-                AccountService.NICKNAME_TAKEN);
+        var account = rules.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail());
         var user = account.user();
         consents.recordSignup(user, form);
         signupGroups.join(user);
@@ -73,7 +66,7 @@ public class MemberSelfService {
     @Transactional(readOnly = true)
     public MemberProfileView profile(Long userId) {
         var user = members.requireActive(userId);
-        var profile = requireProfile(user);
+        var profile = rules.profile(user);
         return new MemberProfileView(user.getUsername(), profile.getNickname(), profile.getEmail(),
                 displayTime.format(user.getCreatedAt()), user.hasPassword(), Boolean.TRUE.equals(user.getUsernameGenerated()));
     }
@@ -87,18 +80,8 @@ public class MemberSelfService {
     public void updateProfile(Long userId, ProfileForm form) {
         var user = members.requireActive(userId);
         requireIdentity(user, form.getCurrentPassword(), "currentPassword", form.getConfirmUsername(), "confirmUsername");
-        var profile = requireProfile(user);
-        if (!form.getNickname().equals(profile.getNickname())) {
-            // Only a new nickname is checked: a member whose old one became banned can still change other things.
-            wordFilter.requireAllowedNickname(form.getNickname());
-        }
-        boolean changed = accountService.changeNickname(profile, form.getNickname());
-        changed |= accountService.changeEmail(profile, form.getEmail());
-        if (form.getNewPassword() != null) {
-            accountService.changePassword(user, form.getNewPassword());
-            changed = true;
-        }
-        if (changed) {
+        var changed = rules.change(user, rules.profile(user), form.getNickname(), form.getEmail(), form.getNewPassword());
+        if (!changed.isEmpty()) {
             auditRecorder.recordMemberAction(AuditAction.MEMBER_UPDATE, user);
         }
     }
@@ -126,11 +109,6 @@ public class MemberSelfService {
         var user = members.requireActive(userId);
         accountService.changeGeneratedUsername(user, username);
         auditRecorder.recordMemberAction(AuditAction.MEMBER_USERNAME_CHANGE, user);
-    }
-
-    private UserProfile requireProfile(User user) {
-        return profileRepository.findById(user.getId())
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "회원 정보를 찾을 수 없습니다."));
     }
 
     /**

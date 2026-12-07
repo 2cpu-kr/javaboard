@@ -248,6 +248,19 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         expectNotice("회원 'browser-member'의 회원그룹을 변경했습니다.");
         assertThat(memberRow("browser-member").locator(".member-group-badge")).hasCount(0);
 
+        memberRow("browser-member").locator(".edit-info").click();
+        var info = page.locator("#info-dialog");
+        assertThat(info.locator("input[name=nickname]")).hasValue("브라우저회원");
+        assertThat(info.locator("input[name=email]")).hasValue("browser-member@example.com");
+        info.locator("input[name=email]").fill("bad");
+        page.locator("#info-submit").click();
+        assertThat(page.locator("#info-errors")).containsText("이메일:");
+        info.locator("input[name=nickname]").fill("브라우저회원2");
+        info.locator("input[name=email]").fill("browser-member2@example.com");
+        page.locator("#info-submit").click();
+        expectNotice("회원 'browser-member'의 정보를 수정했습니다.");
+        assertThat(memberRow("browser-member").locator(".nickname")).hasText("브라우저회원2");
+
         // Blocking asks for confirmation (accepted by the dialog handler).
         memberRow("browser-member").locator(".toggle-status").click();
         expectNotice("회원 'browser-member'을(를) 차단했습니다.");

@@ -27,7 +27,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Member changes by administrators: register, change groups, block or unblock, and withdraw (soft delete).
+ * Member changes by administrators: register (same rules as sign-up, {@link MemberAccountRules}), change groups,
+ * block or unblock, and withdraw (soft delete); editing nickname, email and password is {@link MemberInfoAdminService}.
  * Members are {@code users} rows without an {@code admin_users} row; their nickname and email live in
  * {@code user_profiles} and their groups in {@code user_group_members}. Groups are defined by administrators
  * (see {@link MemberGroupAdminService}); a member may hold none. Lists are {@link MemberQueryService}, and purging a
@@ -39,20 +40,20 @@ public class MemberAdminService {
     private final MemberLookup members;
     private final UserGroupRepository groupRepository;
     private final UserGroupMemberRepository membershipRepository;
-    private final AccountService accountService;
+    private final MemberAccountRules rules;
     private final CurrentAdmin currentAdmin;
     private final AuditRecorder auditRecorder;
     private final EntityManager entityManager;
     private final MemberViews views;
 
     public MemberAdminService(MemberLookup members, UserGroupRepository groupRepository,
-                              UserGroupMemberRepository membershipRepository, AccountService accountService,
+                              UserGroupMemberRepository membershipRepository, MemberAccountRules rules,
                               CurrentAdmin currentAdmin, AuditRecorder auditRecorder, EntityManager entityManager,
                               MemberViews views) {
         this.members = members;
         this.groupRepository = groupRepository;
         this.membershipRepository = membershipRepository;
-        this.accountService = accountService;
+        this.rules = rules;
         this.currentAdmin = currentAdmin;
         this.auditRecorder = auditRecorder;
         this.entityManager = entityManager;
@@ -62,8 +63,7 @@ public class MemberAdminService {
     @Transactional
     public MemberView create(MemberCreateRequest request) {
         currentAdmin.require();
-        var account = accountService.create(request.username(), request.password(), request.nickname(),
-                request.email(), AccountService.NICKNAME_TAKEN);
+        var account = rules.create(request.username(), request.password(), request.nickname(), request.email());
         // Unknown groups fail the request after the account checks, as before; the transaction rolls back.
         var groups = resolveGroups(new LinkedHashSet<>(request.groupCodes()));
         var user = account.user();
@@ -82,7 +82,7 @@ public class MemberAdminService {
     @Transactional
     public MemberView updateGroups(Long memberId, List<String> groupCodes) {
         currentAdmin.require();
-        var user = findChangeableMember(memberId);
+        var user = members.requireChangeable(memberId);
         var groups = resolveGroups(new LinkedHashSet<>(groupCodes));
         Set<Long> wanted = new HashSet<>(groups.stream().map(UserGroup::getId).toList());
 
@@ -113,7 +113,7 @@ public class MemberAdminService {
     @Transactional
     public MemberView updateStatus(Long memberId, String status) {
         currentAdmin.require();
-        var user = findChangeableMember(memberId);
+        var user = members.requireChangeable(memberId);
         var newStatus = MemberStatus.valueOf(status);
         if (newStatus == MemberStatus.WITHDRAWN) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "상태는 ACTIVE 또는 BLOCKED만 지정할 수 있습니다.");
@@ -132,20 +132,11 @@ public class MemberAdminService {
     @Transactional
     public void withdraw(Long memberId) {
         currentAdmin.require();
-        var user = findChangeableMember(memberId);
+        var user = members.requireChangeable(memberId);
         user.setStatus(MemberStatus.WITHDRAWN);
         user.setWithdrawnAt(Instant.now());
 
         auditRecorder.recordAdminAction(AuditAction.MEMBER_DELETE, String.valueOf(user.getId()));
-    }
-
-    /** A member that is not an administrator and not withdrawn. */
-    private User findChangeableMember(Long memberId) {
-        var user = members.require(memberId);
-        if (user.getStatus() == MemberStatus.WITHDRAWN) {
-            throw new BusinessException(HttpStatus.CONFLICT, "탈퇴한 회원은 변경할 수 없습니다.");
-        }
-        return user;
     }
 
     /** The active groups for the codes, in group order; unknown or inactive codes are rejected. */
