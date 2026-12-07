@@ -2,6 +2,17 @@ package com.javaboard.repository.settings;
 
 import com.javaboard.domain.settings.SiteSetting;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
 
 public interface SiteSettingRepository extends JpaRepository<SiteSetting, String> {
+
+    /** The settings of a group ({@code null} = 미분류) in screen order. */
+    @Query("SELECT s FROM SiteSetting s WHERE (:groupId IS NULL AND s.groupId IS NULL) OR s.groupId = :groupId "
+            + "ORDER BY s.sortOrder, s.settingKey")
+    List<SiteSetting> findInGroup(@Param("groupId") Long groupId);
+
+    boolean existsByGroupIdIsNotNull();
 }

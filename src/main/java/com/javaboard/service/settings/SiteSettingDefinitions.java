@@ -9,4 +9,12 @@ import java.util.List;
 public interface SiteSettingDefinitions {
 
     List<SiteSettingDefinition> siteSettings();
+
+    /**
+     * The settings screen group these settings start in (made when missing); administrators may rename and regroup
+     * them afterwards.
+     */
+    default String settingGroup() {
+        return "기타";
+    }
 }

@@ -55,6 +55,11 @@ public class UserAgentRules implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "봇 차단";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(
                 new SiteSettingDefinition(RULES_KEY, "STRING", "",

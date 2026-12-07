@@ -35,6 +35,11 @@ public class SiteLanguage implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "사이트";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(new SiteSettingDefinition(KEY, "STRING", DEFAULT,
                 "문서 언어: 모든 페이지의 html lang 값 (예: ko, en, en-US)",

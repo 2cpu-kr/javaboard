@@ -67,6 +67,11 @@ public class LoginLimitSettings implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "로그인";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return limits.stream().map(Limit::definition).toList();
     }

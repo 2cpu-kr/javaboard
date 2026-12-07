@@ -46,6 +46,11 @@ public class SocialLoginSettings implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "로그인";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.copyOf(definitions.values());
     }

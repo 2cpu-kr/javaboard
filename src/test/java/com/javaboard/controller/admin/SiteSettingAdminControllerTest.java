@@ -47,7 +47,8 @@ class SiteSettingAdminControllerTest extends AdminWebTestSupport {
                 "site.language", "site.time_zone", "site.title", "social.apple.enabled", "social.google.enabled",
                 "social.kakao.enabled", "social.naver.enabled", "visit.show_in_sidebar", "word_filter.allowed", "word_filter.content", "word_filter.nickname");
         Map<String, Object> item = json.read("$[" + keys.indexOf("site.custom") + "]");
-        assertThat(item).containsOnlyKeys("settingKey", "settingValue", "valueType", "description", "updatedAt")
+        assertThat(item).containsOnlyKeys("settingKey", "settingValue", "valueType", "description", "updatedAt", "groupId",
+                        "sortOrder", "system")
                 .containsEntry("settingKey", "site.custom")
                 .containsEntry("settingValue", "custom value")
                 .containsEntry("valueType", "STRING")

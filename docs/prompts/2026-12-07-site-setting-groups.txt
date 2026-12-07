@@ -1,0 +1,51 @@
+관리자, 환경설정에서 시스템이 등록한 환경정보는 지금처럼 수정만 가능하게 하고, 관리자가 추가로 등록한 환경 정보는 수정, 삭제 가능하게 해줘. 지금은 등록된 환경정보가 나열 되어 있어서 설정을 파악하기 힘들어. 설정의 목록의 순서를 바꿀 수 있게 해주고, 설정을 관리자가 그룹화 할 수 있게 해줘.
+
+(사용자 선택)
+- 처음 그룹: 키 앞부분으로 자동 (권장) → 설정을 선언한 모듈별 그룹 이름으로 처음 묶음
+- 순서 바꾸기: 위·아래 버튼 (권장)
+- 스키마: 새 테이블 `site_setting_groups` + `site_settings.group_id`·`sort_order`(V27), 시스템 설정 여부는 칸 없이 코드의 설정 정의로 판단
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 시스템 설정(코드의 `SiteSettingDefinitions`가 선언한 설정)은 값만 수정, 유형·설명은 정의 그대로, 삭제 불가(400). 관리자가 추가한 설정은 값·유형·설명 수정과 삭제 가능
+- 설정 화면을 그룹별 카드로 나눠 표시. 그룹은 관리자가 추가·이름 변경·▲▼ 이동·삭제(삭제하면 그 그룹의 설정은 "미분류" 끝으로). 그룹 없는 설정은 맨 아래 "미분류"(비어 있으면 숨김)
+- 설정마다 ▲▼로 그룹 안 순서 변경, 수정 창에서 그룹 변경
+- 처음 시작할 때(그룹·그룹 지정이 하나도 없을 때) 시스템 설정을 모듈별 그룹(로그인·배너·방문자·검색·봇 차단·게시판·사이트·약관·방침·금지어·쪽지·기타)으로 자동으로 묶음. 이후 새로 생기는 시스템 설정은 같은 모듈 설정이 있는 그룹 끝, 없으면 그 이름의 그룹(없으면 새로 만듦) 끝으로
+
+## 변경 내용
+- V27: `site_setting_groups`(이름 50자 UNIQUE, 순서), `site_settings.group_id`(FK, NULL = 미분류)·`sort_order`, 인덱스 (group_id, sort_order)
+- API(`SiteSettingLayoutAdminController`, 메뉴 settings): `DELETE /api/admin/settings/{key}`, `PATCH /api/admin/settings/{key}/place`(`groupId` 또는 `direction`), `POST /api/admin/settings/groups`, `PATCH /api/admin/settings/groups/{id}`(`name` 또는 `direction`), `DELETE /api/admin/settings/groups/{id}`. 기존 `PUT /api/admin/settings`는 새 설정의 `groupId`(선택)를 받고, 응답에 `groupId`·`sortOrder`·`system` 추가
+- 감사 작업 `SITE_SETTING_DELETE`·`SITE_SETTING_PLACE`·`SITE_SETTING_GROUP_CREATE`·`_UPDATE`·`_DELETE`(배지 포함). 위치가 바뀌지 않는 이동(맨 위에서 ▲ 등)은 기록하지 않음
+- 화면 `admin/site-settings.html`·`settings-ui/settings.js` 다시 작성: 그룹 카드 + 설정 표, 설정 추가·수정 창(시스템 설정은 값만 보임), 그룹 추가·이름 변경 창
+- 함께 고친 것: 직전 작업의 회원 정보 수정 창(`admin/members.html`)에 필수 항목 안내(`requiredNote`)가 빠져 `RequiredFieldMarkTest`가 실패하던 것
+
+## 재사용한 공통 코드
+- `SiteSettingRegistry`·`SiteSettingDefinitions`, `AuditRecorder.recordAdminAction`, `BusinessException`, `SiteSettingChangedEvent`
+- 화면: `admin/dialogs :: errors`·`formActions`, `fragments/form :: requiredMark`·`requiredNote`, `adminApi.client`·`showErrors`, `adminNotice.reloadWith`
+
+## 새로 분리한 공통 코드
+- `dto/common/MoveDirection`: ▲▼ 순서 바꾸기(이웃과 교환 후 0..n 다시 매김) — 그룹과 설정이 같이 사용
+- `service/settings/SiteSettingPlacement`: 설정의 그룹·순서 정하기(끝에 넣기, 그룹 찾기·만들기, 처음 묶기, 새 시스템 설정 배치) — 초기화·저장·화면 배치가 같이 사용
+- `SiteSettingDefinitions.settingGroup()`: 모듈별 처음 그룹 이름(기본 "기타")
+
+## 변경 파일
+- 마이그레이션: `db/migration/V27__Site_setting_groups.sql`
+- 도메인·저장소: `domain/settings/SiteSetting`·`SiteSettingGroup`(새), `repository/settings/SiteSettingRepository`·`SiteSettingGroupRepository`(새), `domain/audit/AuditAction`, `controller/admin/audit/AuditActionBadges`
+- 서비스: `service/settings/SiteSettingService`·`SiteSettingLayoutService`(새)·`SiteSettingPlacement`(새)·`SiteSettingRegistry`·`SiteSettingDefinitions`, `initializer/settings/SiteSettingInitializer`, 설정을 선언한 19개 클래스(`settingGroup()`)
+- DTO: `dto/common/MoveDirection`(새), `dto/settings/SiteSettingResponse`·`SiteSettingUpdateRequest`·`SiteSettingPlaceRequest`(새)·`SiteSettingGroupRequest`(새)·`SiteSettingsPageView`(새)
+- 컨트롤러: `controller/admin/settings/SiteSettingLayoutAdminController`(새)·`SiteSettingPageController`
+- 화면: `templates/admin/site-settings.html`, `templates/admin/members.html`, `static/admin/settings-ui/settings.js`, `static/admin/common-ui/admin.css`
+- 테스트: `SiteSettingLayoutTest`(새), `SiteSettingAdminControllerTest`, `SiteSettingInitializerTest`, `AdminScreensBrowserTest`, `FlywayMigrationTest`, `PostgresFlywayMigrationTest`
+- 문서: `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `SiteSettingLayoutTest` 4 PASS, `SiteSettingAdminControllerTest` 23 PASS, `SiteSettingErrorHandlingTest` 4 PASS, `SiteSettingInitializerTest` 2 PASS
+- `V11SplitAuditLogsTest` 1, `TemplateContentSecurityPolicyTest` 3, `AdminMenuPermissionTest` 7, `FlywayMigrationTest` 5, `RequiredFieldMarkTest` 1, `MemberManagementTest` 25, `AdminPageConventionTest` 3 PASS
+- `PostgresFlywayMigrationTest` 5 PASS(실제 PostgreSQL, V27 확인 추가)
+- `AdminScreensBrowserTest` 14 PASS(설정 화면 테스트를 그룹 추가·설정 추가·시스템 설정 수정 창·삭제로 다시 작성)
+- 전체 `./gradlew test`: 457개 중 426 통과·28 SKIP·3 실패(`SiteSettingInitializerTest` 2 — 테스트 구성에 `SiteSettingPlacement` 빠짐, `RequiredFieldMarkTest` 1 — 필수 표시 누락). 고친 뒤 해당 테스트와 관련 테스트만 다시 실행해 PASS(전체는 다시 돌리지 않음)
+
+## 남은 일·확인하지 못한 것
+- 개발 DB에 V27 적용 후 실제 브라우저로 그룹 이동·이름 변경·설정 이동을 직접 확인하지 않음(서버 기동과 화면 200 응답만 확인)
+- 그룹 순서를 끌어서 놓기로 바꾸는 것은 하지 않음(위·아래 버튼 선택)

@@ -11,6 +11,7 @@ import com.javaboard.domain.member.UserGroup;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.repository.member.UserGroupRepository;
+import com.javaboard.repository.settings.SiteSettingGroupRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.support.BrowserTest;
 import com.javaboard.support.BrowserTestSupport;
@@ -60,6 +61,9 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
 
     @Autowired
     private SiteSettingRepository settingRepository;
+
+    @Autowired
+    private SiteSettingGroupRepository settingGroupRepository;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -314,28 +318,51 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
-    void aBooleanSettingIsAddedWithTheRadioButtonsAndListed() {
+    void settingsAreAddedMovedAndDeletedInGroupsAndSystemSettingsOnlyChangeTheirValue() {
         try {
             page.navigate("/admin/settings");
-            assertThat(page.locator("#list-status")).containsText("개의 설정이 있습니다.");
+            assertThat(page.locator("section.setting-group[data-group-name='쪽지'] tr.setting-row[data-key='message.page_size'] .delete-setting"))
+                    .hasCount(0);
+
+            page.locator("#new-group").click();
+            page.locator("#group-form input[name=name]").fill("브라우저 그룹");
+            page.locator("#group-submit").click();
+            expectNotice("그룹 '브라우저 그룹'을(를) 추가했습니다.");
 
             page.locator("#new-setting").click();
             page.locator("#settingKey").fill("browser.flag");
+            page.locator("#groupId").selectOption(new com.microsoft.playwright.options.SelectOption().setLabel("브라우저 그룹"));
             page.locator("#valueType").selectOption("BOOLEAN");
             // The text area gives way to true/false radios for BOOLEAN values.
             assertThat(page.locator("#text-value")).isHidden();
             page.locator("#boolean-value input[value=true]").check();
-            page.locator("#save").click();
-
+            page.locator("#setting-submit").click();
             expectNotice("설정 'browser.flag'을(를) 저장했습니다.");
-            assertThat(page.locator("#settings tr:has-text('browser.flag')")).containsText("true");
+            var row = page.locator("section[data-group-name='브라우저 그룹'] tr.setting-row[data-key='browser.flag']");
+            assertThat(row).containsText("true");
             assertThat(settingRepository.findById("browser.flag")).hasValueSatisfying(setting -> {
                 assertThat(setting.getSettingValue()).isEqualTo("true");
                 assertThat(setting.getValueType()).isEqualTo("BOOLEAN");
             });
+
+            // A system setting shows its value only: no type or description to change.
+            page.locator("tr.setting-row[data-key='message.page_size'] .edit-setting").click();
+            assertThat(page.locator("#setting-dialog")).isVisible();
+            assertThat(page.locator("#valueType")).isHidden();
+            assertThat(page.locator("#description")).isHidden();
+            assertThat(page.locator("#settingKey")).hasAttribute("readonly", "");
+            page.keyboard().press("Escape");
+
+            row.locator(".delete-setting").click();
+            expectNotice("설정 'browser.flag'을(를) 삭제했습니다.");
+            assertThat(settingRepository.existsById("browser.flag")).isFalse();
+
+            page.locator("section[data-group-name='브라우저 그룹'] .delete-group").click();
+            expectNotice("그룹 '브라우저 그룹'을(를) 삭제했습니다.");
         } finally {
             // Other test classes in this context list every setting.
-            settingRepository.deleteById("browser.flag");
+            settingRepository.findById("browser.flag").ifPresent(settingRepository::delete);
+            settingGroupRepository.findByName("브라우저 그룹").ifPresent(settingGroupRepository::delete);
         }
     }
 

@@ -72,6 +72,11 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "방문자·검색";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(SiteSettingDefinition.number(RETENTION_KEY, DEFAULT_RETENTION_DAYS, MIN_RETENTION_DAYS,
                 MAX_RETENTION_DAYS, "게시판 검색 기록(search_logs)을 보관할 날짜 수 (1~3650, 날짜별 검색어 집계는 계속 보관)",

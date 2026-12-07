@@ -22,9 +22,16 @@ public record SiteSettingUpdateRequest(
         @Schema(description = "설정 값의 유형", example = "BOOLEAN")
         String valueType,
         @Size(max = 255)
-        @Schema(description = "설정 설명. 앞뒤 공백을 제거하며, 수정 시 생략하거나 비어 있으면 기존 설명을 유지합니다.", example = "포인트 시스템 사용 여부")
-        String description
+        @Schema(description = "설정 설명. 앞뒤 공백을 제거하며, 수정 시 생략하거나 비어 있으면 기존 설명을 유지합니다. 시스템 설정의 설명은 바뀌지 않습니다.", example = "포인트 시스템 사용 여부")
+        String description,
+        @Schema(description = "새로 등록할 때 넣을 설정 그룹 id(비우면 미분류). 수정에는 쓰지 않습니다(위치 변경 API 사용).", example = "1")
+        Long groupId
 ) {
+    /** A change of value (and type and description) without a group. */
+    public SiteSettingUpdateRequest(String settingKey, String settingValue, String valueType, String description) {
+        this(settingKey, settingValue, valueType, description, null);
+    }
+
     public SiteSettingUpdateRequest {
         if (settingKey != null) {
             settingKey = settingKey.strip().toLowerCase(Locale.ROOT);

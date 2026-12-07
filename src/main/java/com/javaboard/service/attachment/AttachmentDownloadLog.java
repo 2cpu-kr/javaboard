@@ -54,6 +54,11 @@ public class AttachmentDownloadLog implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "게시판";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(SiteSettingDefinition.number(RETENTION_KEY, DEFAULT_RETENTION_DAYS, MIN_RETENTION_DAYS,
                 MAX_RETENTION_DAYS, "첨부 파일 다운로드 기록(attachment_downloads)을 보관할 날짜 수 (1~3650)",

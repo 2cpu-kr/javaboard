@@ -20,6 +20,14 @@ public class SiteSetting {
     @Column(length = 255)
     private String description;
 
+    /** The settings screen group (V27), {@code null} for 미분류. */
+    @Column(name = "group_id")
+    private Long groupId;
+
+    /** The order within the group. */
+    @Column(name = "sort_order", nullable = false)
+    private Integer sortOrder = 0;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -50,8 +58,20 @@ public class SiteSetting {
     public String getValueType() { return valueType; }
     public String getDescription() { return description; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public Long getGroupId() { return groupId; }
+    public int getSortOrder() { return sortOrder; }
 
     public void setSettingValue(String settingValue) { this.settingValue = settingValue; }
     public void setValueType(String valueType) { this.valueType = valueType; }
     public void setDescription(String description) { this.description = description; }
+
+    /** Puts the setting in a group ({@code null} = 미분류) at the given place. */
+    public void placeIn(Long groupId, int sortOrder) {
+        this.groupId = groupId;
+        this.sortOrder = sortOrder;
+    }
+
+    public void moveTo(int sortOrder) {
+        this.sortOrder = sortOrder;
+    }
 }

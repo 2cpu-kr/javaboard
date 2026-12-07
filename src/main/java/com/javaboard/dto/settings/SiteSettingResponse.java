@@ -15,6 +15,12 @@ public record SiteSettingResponse(
         @Schema(description = "설정 설명", example = "포인트 시스템 사용 여부")
         String description,
         @Schema(description = "마지막 수정 시각", example = "2026-12-02T00:00:00Z")
-        Instant updatedAt
+        Instant updatedAt,
+        @Schema(description = "설정 화면의 그룹 id. 없으면 미분류", example = "1")
+        Long groupId,
+        @Schema(description = "그룹 안의 순서(0부터)", example = "0")
+        int sortOrder,
+        @Schema(description = "시스템 설정 여부. 시스템 설정은 값만 바꿀 수 있고 삭제할 수 없습니다.", example = "true")
+        boolean system
 ) {
 }

@@ -82,6 +82,11 @@ public class UserAgentCounter implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "봇 차단";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(SiteSettingDefinition.number(RETENTION_KEY, DEFAULT_RETENTION_DAYS, MIN_RETENTION_DAYS,
                 MAX_RETENTION_DAYS, "User-Agent 통계(user_agent_daily_stats)를 보관할 날짜 수 (31~3650)",

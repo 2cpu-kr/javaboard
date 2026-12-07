@@ -32,6 +32,11 @@ public class ServiceTimeZone implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "사이트";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(new SiteSettingDefinition(KEY, "STRING", DEFAULT.getId(),
                 "서비스 시간대: 화면에 보이는 시각의 기준 (예: Asia/Seoul, UTC)",

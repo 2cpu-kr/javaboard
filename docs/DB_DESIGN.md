@@ -1,9 +1,9 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (31개)
+## 테이블 구성 (32개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
-- 포인트/감사/통계/설정: `point_histories`, `visit_logs`, `daily_visit_stats`, `site_settings`
+- 포인트/감사/통계/설정: `point_histories`, `visit_logs`, `daily_visit_stats`, `site_settings`, `site_setting_groups`(V27)
 - 감사(V11, 목적별): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`
 - 게시판: `board_groups`, `boards`(V8), `articles`(V9), `article_comments`(V10)
 - 배너(V12): `banner_groups`, `banners`, `banner_daily_stats`
@@ -49,6 +49,7 @@
 - V24: 새 글 표시. `boards`에 `new_mark_hours` INT NOT NULL DEFAULT 24(글·댓글에 "N"을 붙이는 시간, 0이면 표시 안 함), CHECK `ck_boards_new_mark_hours`(0~8760). 기존 게시판은 이전과 같은 24시간
 - V25: 파티셔닝 준비(H2·PostgreSQL 공통). `article_comments`·`article_votes`·`article_attachments`·`polls`에 `board_id BIGINT NOT NULL`(기존 행은 글의 게시판으로 채움), `articles`·`article_comments`에 UNIQUE `(id, board_id)`, 글을 가리키는 외래 키는 `(article_id, board_id)`, 댓글 부모는 `(parent_id, board_id)`(편집기 이미지도 `(article_id, board_id)`). 비어 있는 값(부모 없는 댓글, 글에 묶이기 전 이미지)은 지금처럼 검사하지 않음
 - V26(`db/vendor/postgresql`, PostgreSQL만): 아래 파티션 구조로 바꿈. 기존 행·번호(identity)는 그대로 옮기고 키·인덱스·외래 키를 다시 만듦(임시 함수 `pg_temp.partition_table`). H2는 건너뜀(Flyway 위치 `classpath:db/migration,classpath:db/vendor/{vendor}`)
+- V27: 환경설정 그룹·순서. `site_setting_groups`(id, `name` VARCHAR(50) NOT NULL UNIQUE `uk_site_setting_groups_name`, `sort_order` INT NOT NULL DEFAULT 0, `created_at`, `updated_at`). `site_settings`에 `group_id` BIGINT NULL(FK `fk_site_settings_group`, NULL = 미분류), `sort_order` INT NOT NULL DEFAULT 0, 인덱스 `idx_site_settings_group`(group_id, sort_order). 시스템 설정 여부는 칸 없이 코드의 설정 정의(`SiteSettingRegistry`)로 판단. 처음 시작할 때(그룹·그룹 지정이 하나도 없을 때) 시스템 설정을 설정 정의의 그룹 이름(`settingGroup()`)으로 묶음
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 

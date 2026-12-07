@@ -9,6 +9,11 @@ import java.util.List;
 public class GeneralSiteSettings implements SiteSettingDefinitions {
 
     @Override
+    public String settingGroup() {
+        return "사이트";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(
                 SiteSettingDefinition.text("site.title", "Javaboard", "사이트 제목"),

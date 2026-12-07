@@ -8,113 +8,147 @@
     </th:block>
 </head>
 <body>
-<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8" th:with="view=${settingsPage}">
     <div class="mx-auto max-w-6xl">
-        <header class="mb-6">
+        <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
             <h1 class="text-2xl font-bold tracking-tight text-slate-900">사이트 설정 관리</h1>
-            <p class="mt-1 text-sm text-slate-500">등록된 설정을 확인하고 사이트 운영에 필요한 값을 관리합니다.</p>
+            <div class="flex gap-2">
+                <button type="button" id="new-group"
+                        class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">그룹 추가</button>
+                <button type="button" id="new-setting"
+                        class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">설정 추가</button>
+            </div>
         </header>
 
-        <div class="grid gap-6 xl:grid-cols-5">
-            <section class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm xl:col-span-3" aria-labelledby="list-title">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-                    <div>
-                        <h2 id="list-title" class="text-base font-semibold text-slate-900">등록된 설정</h2>
-                        <p id="list-status" role="status" class="mt-0.5 text-sm text-slate-500">설정 목록을 불러오는 중입니다.</p>
+        <div class="space-y-6">
+            <!--/* Groups in their order, then the settings in no group (미분류); settings.js moves, edits and deletes. */-->
+            <section th:each="group, groupStat : ${view.groups()}" class="setting-group rounded-xl border border-slate-200 bg-white shadow-sm"
+                     th:attr="data-group-id=${group.id()},data-group-name=${group.name()}" th:aria-labelledby="|group-${group.id()}|">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3">
+                    <h2 th:id="|group-${group.id()}|" class="group-name text-base font-semibold text-slate-900" th:text="${group.name()}">사이트</h2>
+                    <div class="flex items-center gap-1">
+                        <button type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
+                                th:disabled="${groupStat.first}" th:aria-label="|${group.name()} 그룹 위로|">▲</button>
+                        <button type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
+                                th:disabled="${groupStat.last}" th:aria-label="|${group.name()} 그룹 아래로|">▼</button>
+                        <button type="button" class="rename-group rounded-md px-2.5 py-1 text-sm font-medium text-indigo-600 hover:bg-indigo-50">이름 변경</button>
+                        <button type="button" class="delete-group rounded-md px-2.5 py-1 text-sm font-medium text-rose-600 hover:bg-rose-50">삭제</button>
                     </div>
-                    <button type="button" id="reload"
-                            class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99"/></svg>
-                        새로고침
-                    </button>
                 </div>
-                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="등록된 설정 표">
-                    <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
-                        <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        <tr>
-                            <th scope="col" class="px-4 py-3">키</th>
-                            <th scope="col" class="px-4 py-3">값</th>
-                            <th scope="col" class="px-4 py-3">유형</th>
-                            <th scope="col" class="px-4 py-3">설명</th>
-                            <th scope="col" class="px-4 py-3 text-right">관리</th>
-                        </tr>
-                        </thead>
-                        <tbody id="settings" class="divide-y divide-slate-100"></tbody>
-                    </table>
-                </div>
+                <div th:replace="~{admin/site-settings :: settingsTable(${group.settings()}, ${group.name()})}"></div>
             </section>
 
-            <section class="rounded-xl border border-slate-200 bg-white shadow-sm xl:col-span-2" aria-labelledby="form-title">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-                    <h2 id="form-title" class="text-base font-semibold text-slate-900">설정 추가</h2>
-                    <button type="button" id="new-setting"
-                            class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-50">
-                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
-                        새 설정
-                    </button>
+            <section th:unless="${view.ungrouped().isEmpty()}" class="setting-group rounded-xl border border-slate-200 bg-white shadow-sm"
+                     data-group-id="" aria-labelledby="group-none">
+                <div class="border-b border-slate-200 px-5 py-3">
+                    <h2 id="group-none" class="text-base font-semibold text-slate-500">미분류</h2>
                 </div>
-                <div class="px-5 py-4">
-                    <p class="mb-4 text-sm text-slate-500">기존 키를 저장하면 해당 설정을 수정합니다. 설명을 비워두면 기존 설명을 유지합니다.</p>
-                    <form id="setting-form" method="post" class="space-y-4">
-                        <p th:replace="~{fragments/form :: requiredNote}"></p>
-                        <div>
-                            <label for="settingKey" class="block text-sm font-medium text-slate-700">설정 키<span th:replace="~{fragments/form :: requiredMark}"></span></label>
-                            <input id="settingKey" name="settingKey" maxlength="100" required placeholder="예: site.title"
-                                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 read-only:bg-slate-100 read-only:text-slate-500">
-                        </div>
-                        <div>
-                            <label for="valueType" class="block text-sm font-medium text-slate-700">값 유형<span th:replace="~{fragments/form :: requiredMark}"></span></label>
-                            <select id="valueType" name="valueType" required
-                                    class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-                                <option value="STRING">STRING</option>
-                                <option value="BOOLEAN">BOOLEAN</option>
-                                <option value="NUMBER">NUMBER</option>
-                                <option value="JSON">JSON</option>
-                            </select>
-                        </div>
-                        <!-- Text input for STRING / NUMBER / JSON values. -->
-                        <div id="text-value">
-                            <label for="settingValue" class="block text-sm font-medium text-slate-700">설정 값</label>
-                            <textarea id="settingValue" name="settingValue" rows="4" maxlength="10000" aria-describedby="value-help"
-                                      class="mt-1 block w-full resize-y rounded-md border border-slate-300 px-3 py-2 font-mono text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
-                            <small id="value-help" class="mt-1 block text-xs text-slate-500">빈 값을 허용합니다. 최대 10,000자까지 입력할 수 있습니다.</small>
-                        </div>
-                        <!-- Radio choice for BOOLEAN values; settings.js shows it and sends the choice as settingValue. -->
-                        <fieldset id="boolean-value" hidden>
-                            <legend class="block text-sm font-medium text-slate-700">설정 값</legend>
-                            <div class="mt-2 flex gap-3">
-                                <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 has-[:checked]:text-indigo-700">
-                                    <input type="radio" name="settingValueBoolean" value="true" disabled
-                                           class="h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                                    <span><span class="font-mono font-semibold">true</span> <span class="text-slate-500">(사용)</span></span>
-                                </label>
-                                <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 has-[:checked]:text-indigo-700">
-                                    <input type="radio" name="settingValueBoolean" value="false" disabled
-                                           class="h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500">
-                                    <span><span class="font-mono font-semibold">false</span> <span class="text-slate-500">(사용 안 함)</span></span>
-                                </label>
-                            </div>
-                        </fieldset>
-                        <div>
-                            <label for="description" class="block text-sm font-medium text-slate-700">설명</label>
-                            <input id="description" name="description" maxlength="255"
-                                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-                        </div>
-                        <button type="submit" id="save" disabled
-                                class="inline-flex items-center rounded-md bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
-                            설정 저장
-                        </button>
-                    </form>
-                    <div id="errors" role="alert" class="mt-4 text-sm text-red-700 empty:hidden"></div>
-                </div>
+                <div th:replace="~{admin/site-settings :: settingsTable(${view.ungrouped()}, '미분류')}"></div>
             </section>
         </div>
-
-        <p id="login-help" hidden class="mt-6 rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            세션이 만료되었습니다. <a th:href="@{/admin/settings}" class="font-semibold underline">다시 로그인</a>하세요.
-        </p>
         <noscript><p class="mt-6 text-sm text-red-700">설정 관리 화면을 사용하려면 JavaScript를 활성화하세요.</p></noscript>
     </div>
+
+    <!--/* One group's settings; system settings have no delete button. Only included, never shown here. */-->
+    <th:block th:if="${false}">
+    <div th:fragment="settingsTable(settings, groupName)" class="overflow-x-auto" tabindex="0" role="region" th:aria-label="|${groupName} 설정 표|">
+        <table class="min-w-full divide-y divide-slate-100 text-left text-sm">
+            <tbody class="divide-y divide-slate-100">
+            <tr th:each="setting, stat : ${settings}" class="setting-row align-top hover:bg-slate-50"
+                th:attr="data-key=${setting.settingKey()},data-system=${setting.system()}">
+                <td class="w-1/4 px-4 py-3 font-mono text-xs font-medium break-all text-slate-900" th:text="${setting.settingKey()}">site.title</td>
+                <td class="setting-value min-w-[10rem] px-4 py-3 whitespace-pre-wrap break-all text-slate-700"
+                    th:text="${#strings.abbreviate(setting.settingValue(), 200)}">Javaboard</td>
+                <td class="min-w-[8rem] px-4 py-3 text-slate-500" th:text="${setting.description()} ?: '—'">설명</td>
+                <td class="px-4 py-3 text-right whitespace-nowrap">
+                    <button type="button" class="move-setting rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
+                            th:disabled="${stat.first}" th:aria-label="|${setting.settingKey()} 위로|">▲</button>
+                    <button type="button" class="move-setting rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
+                            th:disabled="${stat.last}" th:aria-label="|${setting.settingKey()} 아래로|">▼</button>
+                    <button type="button" class="edit-setting rounded-md px-2.5 py-1 font-medium text-indigo-600 hover:bg-indigo-50"
+                            th:aria-label="|${setting.settingKey()} 수정|">수정</button>
+                    <button th:unless="${setting.system()}" type="button" class="delete-setting rounded-md px-2.5 py-1 font-medium text-rose-600 hover:bg-rose-50"
+                            th:aria-label="|${setting.settingKey()} 삭제|">삭제</button>
+                </td>
+            </tr>
+            <tr th:if="${settings.isEmpty()}">
+                <td class="px-4 py-6 text-center text-slate-400">—</td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    </th:block>
+
+    <dialog id="setting-dialog" aria-labelledby="setting-title"
+            class="w-full max-w-lg rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="setting-form" method="dialog" novalidate class="space-y-4 p-6">
+            <h2 id="setting-title" class="text-lg font-semibold text-slate-900">설정 추가</h2>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
+            <div th:replace="~{admin/dialogs :: errors('setting-errors')}"></div>
+            <div>
+                <label for="settingKey" class="block text-sm font-medium text-slate-700">설정 키<span th:replace="~{fragments/form :: requiredMark}"></span></label>
+                <input id="settingKey" name="settingKey" maxlength="100" required autocomplete="off"
+                       class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 read-only:bg-slate-100 read-only:text-slate-500">
+            </div>
+            <div>
+                <label for="groupId" class="block text-sm font-medium text-slate-700">그룹</label>
+                <select id="groupId" name="groupId"
+                        class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                    <option value="">미분류</option>
+                    <option th:each="group : ${view.groups()}" th:value="${group.id()}" th:text="${group.name()}">사이트</option>
+                </select>
+            </div>
+            <div class="custom-only">
+                <label for="valueType" class="block text-sm font-medium text-slate-700">값 유형</label>
+                <select id="valueType" name="valueType"
+                        class="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                    <option value="STRING">STRING</option>
+                    <option value="BOOLEAN">BOOLEAN</option>
+                    <option value="NUMBER">NUMBER</option>
+                    <option value="JSON">JSON</option>
+                </select>
+            </div>
+            <!--/* Text for STRING / NUMBER / JSON values; true/false radios for BOOLEAN (settings.js switches them). */-->
+            <div id="text-value">
+                <label for="settingValue" class="block text-sm font-medium text-slate-700">값</label>
+                <textarea id="settingValue" name="settingValue" rows="4" maxlength="10000"
+                          class="mt-1 block w-full resize-y rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30"></textarea>
+            </div>
+            <fieldset id="boolean-value" hidden>
+                <legend class="block text-sm font-medium text-slate-700">값</legend>
+                <div class="mt-2 flex gap-3">
+                    <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 has-[:checked]:text-indigo-700">
+                        <input type="radio" name="settingValueBoolean" value="true" disabled class="h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <span><span class="font-mono font-semibold">true</span> <span class="text-slate-500">(사용)</span></span>
+                    </label>
+                    <label class="flex flex-1 cursor-pointer items-center gap-2 rounded-md border border-slate-300 px-3 py-2 text-sm has-[:checked]:border-indigo-500 has-[:checked]:bg-indigo-50 has-[:checked]:text-indigo-700">
+                        <input type="radio" name="settingValueBoolean" value="false" disabled class="h-4 w-4 border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                        <span><span class="font-mono font-semibold">false</span> <span class="text-slate-500">(사용 안 함)</span></span>
+                    </label>
+                </div>
+            </fieldset>
+            <div class="custom-only">
+                <label for="description" class="block text-sm font-medium text-slate-700">설명</label>
+                <input id="description" name="description" maxlength="255"
+                       class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+            </div>
+            <p id="system-description" class="system-only text-sm text-slate-500"></p>
+            <div th:replace="~{admin/dialogs :: formActions('setting-submit', '저장')}"></div>
+        </form>
+    </dialog>
+
+    <dialog id="group-dialog" aria-labelledby="group-title"
+            class="w-full max-w-sm rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="group-form" method="dialog" novalidate class="p-6">
+            <h2 id="group-title" class="text-lg font-semibold text-slate-900">그룹 추가</h2>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
+            <div th:replace="~{admin/dialogs :: errors('group-errors')}"></div>
+            <label for="group-name" class="mt-4 block text-sm font-medium text-slate-700">그룹 이름<span th:replace="~{fragments/form :: requiredMark}"></span></label>
+            <input id="group-name" name="name" required maxlength="50" autocomplete="off"
+                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+            <div th:replace="~{admin/dialogs :: formActions('group-submit', '저장')}"></div>
+        </form>
+    </dialog>
 </main>
 </body>
 </html>

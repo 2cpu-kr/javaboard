@@ -5,6 +5,7 @@ import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.dto.settings.SiteSettingResponse;
 import com.javaboard.dto.settings.SiteSettingUpdateRequest;
 import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.settings.SiteSettingGroupRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import org.springframework.context.ApplicationEventPublisher;
@@ -16,23 +17,32 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 /**
- * Reads and saves site settings. Settings listed in {@link SiteSettingRegistry} are checked and stored in their
- * standard form with their defined value type; other keys are stored as given. Each save publishes a
- * {@link SiteSettingChangedEvent}, so the beans that cache a setting drop it after commit.
+ * Reads, saves and deletes site settings. Settings listed in {@link SiteSettingRegistry} (system settings) are checked
+ * and stored in their standard form with their defined value type and description, and are never deleted; other keys
+ * (added by administrators) are stored as given and may be deleted. A new setting goes last in its group
+ * ({@link SiteSettingPlacement}). Each change publishes a {@link SiteSettingChangedEvent}, so the beans that cache a
+ * setting drop it after commit. Groups and order: {@link SiteSettingLayoutService}.
  */
 @Service
 public class SiteSettingService {
 
+    public static final String SYSTEM_NOT_DELETABLE = "시스템 설정은 삭제할 수 없습니다.";
+
     private final SiteSettingRepository repository;
+    private final SiteSettingGroupRepository groups;
     private final AuditRecorder auditRecorder;
     private final SiteSettingRegistry registry;
+    private final SiteSettingPlacement placement;
     private final ApplicationEventPublisher events;
 
-    public SiteSettingService(SiteSettingRepository repository, AuditRecorder auditRecorder,
-                              SiteSettingRegistry registry, ApplicationEventPublisher events) {
+    public SiteSettingService(SiteSettingRepository repository, SiteSettingGroupRepository groups,
+                              AuditRecorder auditRecorder, SiteSettingRegistry registry, SiteSettingPlacement placement,
+                              ApplicationEventPublisher events) {
         this.repository = repository;
+        this.groups = groups;
         this.auditRecorder = auditRecorder;
         this.registry = registry;
+        this.placement = placement;
         this.events = events;
     }
 
@@ -56,12 +66,16 @@ public class SiteSettingService {
                 .orElse(request.settingValue());
         // A known setting keeps its own type, whatever the client sent.
         String valueType = definition.map(SiteSettingDefinition::valueType).orElse(request.valueType());
-        SiteSetting setting = repository.findById(request.settingKey()).orElseGet(() ->
+        var existing = repository.findById(request.settingKey());
+        SiteSetting setting = existing.orElseGet(() ->
                 new SiteSetting(request.settingKey(), value, valueType, request.description()));
         setting.setSettingValue(value);
         setting.setValueType(valueType);
-        if (request.description() != null) {
+        if (request.description() != null && definition.isEmpty()) {
             setting.setDescription(request.description());
+        }
+        if (existing.isEmpty()) {
+            placement.placeAtEnd(setting, group(request.groupId()));
         }
         SiteSetting saved = repository.saveAndFlush(setting);
         auditRecorder.recordAdminAction(AuditAction.SITE_SETTING_UPDATE, saved.getSettingKey());
@@ -69,8 +83,29 @@ public class SiteSettingService {
         return toResponse(saved);
     }
 
-    private SiteSettingResponse toResponse(SiteSetting setting) {
+    /** Deletes a setting an administrator added; system settings are refused (400). */
+    @Transactional
+    public void delete(String key) {
+        if (registry.isSystem(key)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, SYSTEM_NOT_DELETABLE);
+        }
+        var setting = repository.findById(key)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "설정을 찾을 수 없습니다."));
+        repository.delete(setting);
+        auditRecorder.recordAdminAction(AuditAction.SITE_SETTING_DELETE, key);
+        events.publishEvent(new SiteSettingChangedEvent(key));
+    }
+
+    public SiteSettingResponse toResponse(SiteSetting setting) {
         return new SiteSettingResponse(setting.getSettingKey(), setting.getSettingValue(),
-                setting.getValueType(), setting.getDescription(), setting.getUpdatedAt());
+                setting.getValueType(), setting.getDescription(), setting.getUpdatedAt(), setting.getGroupId(),
+                setting.getSortOrder(), registry.isSystem(setting.getSettingKey()));
+    }
+
+    private Long group(Long groupId) {
+        if (groupId != null && !groups.existsById(groupId)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "groupId", "설정 그룹을 찾을 수 없습니다.");
+        }
+        return groupId;
     }
 }

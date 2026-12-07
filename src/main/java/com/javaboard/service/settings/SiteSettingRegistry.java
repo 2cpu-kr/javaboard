@@ -14,12 +14,26 @@ import java.util.stream.Collectors;
 public class SiteSettingRegistry {
 
     private final Map<String, SiteSettingDefinition> definitions;
+    private final Map<String, String> groups;
 
     public SiteSettingRegistry(List<SiteSettingDefinitions> owners) {
         this.definitions = owners.stream().flatMap(owner -> owner.siteSettings().stream())
                 .collect(Collectors.toUnmodifiableMap(SiteSettingDefinition::key, Function.identity(), (first, second) -> {
                     throw new IllegalStateException("Site setting defined twice: " + first.key());
                 }));
+        this.groups = owners.stream().flatMap(owner -> owner.siteSettings().stream()
+                        .map(definition -> Map.entry(definition.key(), owner.settingGroup())))
+                .collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /** Whether the application defines the key (a system setting: its value may change, it is never deleted). */
+    public boolean isSystem(String key) {
+        return definitions.containsKey(key);
+    }
+
+    /** The group a system setting starts in. */
+    public Optional<String> startingGroup(String key) {
+        return Optional.ofNullable(groups.get(key));
     }
 
     public Optional<SiteSettingDefinition> find(String key) {

@@ -54,6 +54,11 @@ public class PolicyDocuments implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "약관·방침";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         var definitions = new ArrayList<SiteSettingDefinition>();
         for (var document : DOCUMENTS) {

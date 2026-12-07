@@ -164,6 +164,7 @@
             class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
         <form id="info-form" method="dialog" novalidate class="p-6">
             <h2 id="info-title" class="text-lg font-semibold text-slate-900">회원 정보 수정 <span id="info-username" class="font-mono text-sm font-normal text-slate-500"></span></h2>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
             <div th:replace="~{admin/dialogs :: errors('info-errors')}"></div>
             <div class="mt-4 space-y-4">
                 <label class="block">

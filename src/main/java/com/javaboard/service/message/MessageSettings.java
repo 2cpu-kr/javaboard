@@ -45,6 +45,11 @@ public class MessageSettings implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "쪽지";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(SiteSettingDefinition.number(DAILY_LIMIT_KEY, DEFAULT_DAILY_LIMIT, MIN_DAILY_LIMIT, MAX_DAILY_LIMIT,
                 "회원 한 명이 24시간 동안 보낼 수 있는 쪽지 수(받는 사람마다 1통, " + MIN_DAILY_LIMIT + "~" + MAX_DAILY_LIMIT + ")",

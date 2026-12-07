@@ -62,6 +62,11 @@ public class CurrentVisitors implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "방문자·검색";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(SiteSettingDefinition.number(WINDOW_KEY, DEFAULT_WINDOW, MIN_WINDOW, MAX_WINDOW,
                 "현재 접속자로 셀 시간(분): 마지막으로 페이지를 연 뒤 이 시간 안이면 접속 중 (" + MIN_WINDOW + "~" + MAX_WINDOW + ")",

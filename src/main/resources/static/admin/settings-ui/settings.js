@@ -1,80 +1,39 @@
 "use strict";
 
-const form = document.querySelector("#setting-form");
-const fields = form.elements;
-const rows = document.querySelector("#settings");
-const listStatus = document.querySelector("#list-status");
-const errors = document.querySelector("#errors");
-const loginHelp = document.querySelector("#login-help");
-const reload = document.querySelector("#reload");
-const newSetting = document.querySelector("#new-setting");
-const save = document.querySelector("#save");
+// The settings screen (admin/site-settings.html): settings in groups, moved with ▲▼, edited and added in a dialog,
+// deleted when an administrator added them. Groups are added, renamed, moved and deleted here too.
+const request = window.adminApi.client("../api/admin/settings");
+const settingDialog = document.querySelector("#setting-dialog");
+const settingForm = document.querySelector("#setting-form");
+const fields = settingForm.elements;
+const settingErrors = document.querySelector("#setting-errors");
+const settingSubmit = document.querySelector("#setting-submit");
 const textValue = document.querySelector("#text-value");
 const booleanValue = document.querySelector("#boolean-value");
 const booleanRadios = [...booleanValue.querySelectorAll("input[type=radio]")];
-// Tailwind classes for the key, value, type and description cells.
-const cellClasses = [
-    "px-4 py-3 font-mono text-xs font-medium text-slate-900 break-all",
-    "px-4 py-3 whitespace-pre-wrap break-all text-slate-700 min-w-[10rem]",
-    "px-4 py-3",
-    "px-4 py-3 text-slate-500 min-w-[8rem]"
-];
-const fieldLabels = { settingKey: "설정 키", settingValue: "설정 값", valueType: "값 유형", description: "설명" };
-let saving = false;
-let ready = false;
+const systemDescription = document.querySelector("#system-description");
+const groupDialog = document.querySelector("#group-dialog");
+const groupForm = document.querySelector("#group-form");
+const groupErrors = document.querySelector("#group-errors");
+const groupSubmit = document.querySelector("#group-submit");
+const fieldLabels = { settingKey: "설정 키", settingValue: "값", valueType: "값 유형", description: "설명", groupId: "그룹", name: "그룹 이름" };
+let editing = null;
+let editingGroup = "";
+let renaming = null;
 
-const request = window.adminApi.client("../api/admin/settings");
-
-function showError(error, fallback) {
-    window.adminApi.showErrors(errors, error, fieldLabels, fallback);
-    if (error.status === 401) {
-        ready = false;
-        rows.replaceChildren();
-        listStatus.textContent = "설정을 확인하려면 로그인하세요.";
-        loginHelp.hidden = false;
-    }
+function reloadWith(message) {
+    window.adminNotice.reloadWith(message);
 }
 
-// Long values (such as the policy texts, edited on their own page) are cut in the table; the form shows them whole.
-function shortened(value) {
-    const text = value ?? "—";
-    return text.length > 200 ? `${text.slice(0, 200)}…` : text;
-}
-
-function renderSettings(settings) {
-    rows.replaceChildren();
-    for (const setting of settings) {
-        const row = rows.insertRow();
-        row.className = "align-top hover:bg-slate-50";
-        const values = [setting.settingKey, setting.settingValue, setting.valueType, setting.description];
-        values.forEach((value, index) => {
-            const cell = row.insertCell();
-            cell.className = cellClasses[index];
-            cell.textContent = index === 1 ? shortened(value) : value ?? "—";
-        });
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "rounded-md px-2.5 py-1 text-sm font-medium text-indigo-600 hover:bg-indigo-50 "
-            + "focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500";
-        button.textContent = "수정";
-        button.setAttribute("aria-label", `${setting.settingKey} 수정`);
-        button.addEventListener("click", () => {
-            if (!saving) {
-                editSetting(setting);
-            }
-        });
-        const actions = row.insertCell();
-        actions.className = "px-4 py-3 text-right";
-        actions.append(button);
-    }
+function alertError(error) {
+    window.alert(error.status ? error.message : window.adminApi.connectionError);
 }
 
 function checkedBoolean() {
     return booleanRadios.find(radio => radio.checked)?.value ?? null;
 }
 
-// BOOLEAN values use the true/false radios; other types use the text area.
-// Only the visible input is enabled, so the hidden one is left out of the submitted form data.
+// BOOLEAN values use the true/false radios, other types the text area; only the visible input is enabled.
 function showValueInput(isBoolean, value) {
     textValue.hidden = isBoolean;
     booleanValue.hidden = !isBoolean;
@@ -82,7 +41,6 @@ function showValueInput(isBoolean, value) {
     const normalized = String(value ?? "").trim().toLowerCase();
     for (const radio of booleanRadios) {
         radio.disabled = !isBoolean;
-        radio.required = isBoolean;
         radio.checked = isBoolean && radio.value === normalized;
     }
     if (!isBoolean) {
@@ -90,97 +48,169 @@ function showValueInput(isBoolean, value) {
     }
 }
 
-function focusValueInput() {
-    if (booleanValue.hidden) {
-        fields.settingValue.focus();
-    } else {
-        (booleanRadios.find(radio => radio.checked) ?? booleanRadios[0]).focus();
-    }
-}
-
-function editSetting(setting) {
-    form.reset();
+// System settings show their value only; added ones also their type and description.
+function openSetting(setting, groupId) {
+    editing = setting;
+    editingGroup = groupId ?? "";
+    settingForm.reset();
+    settingErrors.hidden = true;
+    const system = Boolean(setting?.system);
+    document.querySelector("#setting-title").textContent = setting ? "설정 수정" : "설정 추가";
     fields.settingKey.readOnly = Boolean(setting);
-    document.querySelector("#form-title").textContent = setting ? "설정 수정" : "설정 추가";
-    if (setting) {
-        fields.settingKey.value = setting.settingKey;
-        fields.valueType.value = setting.valueType;
-        fields.description.value = setting.description ?? "";
+    fields.settingKey.value = setting?.settingKey ?? "";
+    fields.groupId.value = groupId ?? "";
+    fields.valueType.value = setting?.valueType ?? "STRING";
+    fields.description.value = setting?.description ?? "";
+    for (const element of settingForm.querySelectorAll(".custom-only")) {
+        element.hidden = system;
     }
+    systemDescription.hidden = !system;
+    systemDescription.textContent = system ? setting.description ?? "" : "";
     showValueInput(fields.valueType.value === "BOOLEAN", setting?.settingValue ?? "");
-    errors.replaceChildren();
-    if (setting) {
-        focusValueInput();
-    } else {
-        fields.settingKey.focus();
-    }
+    settingDialog.showModal();
 }
 
 fields.valueType.addEventListener("change", () => {
     const isBoolean = fields.valueType.value === "BOOLEAN";
-    if (isBoolean === !booleanValue.hidden) {
+    if (isBoolean !== booleanValue.hidden) {
         return;
     }
     // Carry the current value over so switching types does not silently drop it.
     showValueInput(isBoolean, isBoolean ? fields.settingValue.value : checkedBoolean() ?? "");
 });
 
-async function loadSettings() {
-    reload.disabled = true;
-    save.disabled = true;
-    listStatus.textContent = "설정 목록을 불러오는 중입니다.";
-    try {
-        const settings = await request();
-        renderSettings(settings);
-        listStatus.textContent = settings.length ? `${settings.length}개의 설정이 있습니다.` : "등록된 설정이 없습니다.";
-        loginHelp.hidden = true;
-        ready = true;
-    } catch (error) {
-        ready = false;
-        rows.replaceChildren();
-        listStatus.textContent = "설정 목록을 불러오지 못했습니다.";
-        showError(error, "설정 목록을 불러오지 못했습니다. 연결 상태를 확인하고 새로고침하세요.");
-    } finally {
-        reload.disabled = false;
-        save.disabled = saving || !ready;
-    }
+document.querySelector("#new-setting").addEventListener("click", () => openSetting(null, ""));
+
+for (const button of document.querySelectorAll(".edit-setting")) {
+    button.addEventListener("click", async () => {
+        const row = button.closest(".setting-row");
+        try {
+            const setting = (await request()).find(candidate => candidate.settingKey === row.dataset.key);
+            if (!setting) {
+                reloadWith(`설정 '${row.dataset.key}'을(를) 찾을 수 없습니다.`);
+                return;
+            }
+            openSetting(setting, button.closest(".setting-group").dataset.groupId);
+        } catch (error) {
+            alertError(error);
+        }
+    });
 }
 
-form.addEventListener("submit", async event => {
+settingForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (saving || !ready || reload.disabled) {
-        return;
-    }
-    errors.replaceChildren();
-    if (!window.adminApi.csrfToken()) {
-        showError(new Error(), "보안 토큰을 찾을 수 없습니다. 설정 목록을 새로고침한 뒤 다시 시도하세요.");
-        return;
-    }
-
-    const payload = Object.fromEntries(new FormData(form));
-    if ("settingValueBoolean" in payload) {
-        payload.settingValue = payload.settingValueBoolean;
-        delete payload.settingValueBoolean;
-    }
-    saving = true;
-    save.disabled = reload.disabled = newSetting.disabled = true;
+    const key = fields.settingKey.value.trim().toLowerCase();
+    const value = booleanValue.hidden ? fields.settingValue.value : checkedBoolean();
+    const groupId = fields.groupId.value ? Number(fields.groupId.value) : null;
+    settingSubmit.disabled = true;
     try {
-        const saved = await request("", { method: "PUT", json: payload });
-        editSetting(saved);
-        window.adminNotice.show(`설정 '${saved.settingKey}'을(를) 저장했습니다.`);
-        await loadSettings();
+        await request("", {
+            method: "PUT",
+            json: {
+                settingKey: key, settingValue: value, valueType: fields.valueType.value,
+                description: fields.description.value, groupId
+            }
+        });
+        // The group of an existing setting changes through its own request (a new one is placed by the save).
+        if (editing && String(groupId ?? "") !== editingGroup) {
+            await request(`${encodeURIComponent(key)}/place`, { method: "PATCH", json: { groupId } });
+        }
+        reloadWith(`설정 '${key}'을(를) 저장했습니다.`);
     } catch (error) {
-        showError(error, "저장 결과를 확인하지 못했습니다. 목록을 새로고침하여 저장 여부를 확인하세요.");
+        window.adminApi.showErrors(settingErrors, error, fieldLabels);
     } finally {
-        saving = false;
-        save.disabled = !ready;
-        reload.disabled = newSetting.disabled = false;
+        settingSubmit.disabled = false;
     }
 });
 
-reload.addEventListener("click", () => {
-    errors.replaceChildren();
-    loadSettings();
+for (const button of document.querySelectorAll(".move-setting")) {
+    button.addEventListener("click", async () => {
+        const key = button.closest(".setting-row").dataset.key;
+        try {
+            await request(`${encodeURIComponent(key)}/place`, { method: "PATCH", json: { direction: button.dataset.direction } });
+            window.location.reload();
+        } catch (error) {
+            alertError(error);
+        }
+    });
+}
+
+for (const button of document.querySelectorAll(".delete-setting")) {
+    button.addEventListener("click", async () => {
+        const key = button.closest(".setting-row").dataset.key;
+        if (!window.confirm(`설정 '${key}'을(를) 삭제할까요?`)) {
+            return;
+        }
+        try {
+            await request(encodeURIComponent(key), { method: "DELETE" });
+            reloadWith(`설정 '${key}'을(를) 삭제했습니다.`);
+        } catch (error) {
+            alertError(error);
+        }
+    });
+}
+
+function openGroup(group) {
+    renaming = group;
+    groupForm.reset();
+    groupErrors.hidden = true;
+    document.querySelector("#group-title").textContent = group ? "그룹 이름 변경" : "그룹 추가";
+    groupForm.elements.name.value = group?.name ?? "";
+    groupDialog.showModal();
+}
+
+document.querySelector("#new-group").addEventListener("click", () => openGroup(null));
+
+groupForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const name = groupForm.elements.name.value.trim();
+    groupSubmit.disabled = true;
+    try {
+        if (renaming) {
+            await request(`groups/${renaming.id}`, { method: "PATCH", json: { name } });
+            reloadWith(`그룹 '${name}'(으)로 이름을 바꿨습니다.`);
+        } else {
+            await request("groups", { method: "POST", json: { name } });
+            reloadWith(`그룹 '${name}'을(를) 추가했습니다.`);
+        }
+    } catch (error) {
+        window.adminApi.showErrors(groupErrors, error, fieldLabels);
+    } finally {
+        groupSubmit.disabled = false;
+    }
 });
-newSetting.addEventListener("click", () => editSetting());
-loadSettings();
+
+function groupOf(button) {
+    const section = button.closest(".setting-group");
+    return { id: section.dataset.groupId, name: section.dataset.groupName };
+}
+
+for (const button of document.querySelectorAll(".rename-group")) {
+    button.addEventListener("click", () => openGroup(groupOf(button)));
+}
+
+for (const button of document.querySelectorAll(".move-group")) {
+    button.addEventListener("click", async () => {
+        try {
+            await request(`groups/${groupOf(button).id}`, { method: "PATCH", json: { direction: button.dataset.direction } });
+            window.location.reload();
+        } catch (error) {
+            alertError(error);
+        }
+    });
+}
+
+for (const button of document.querySelectorAll(".delete-group")) {
+    button.addEventListener("click", async () => {
+        const group = groupOf(button);
+        if (!window.confirm(`그룹 '${group.name}'을(를) 삭제할까요? 그룹의 설정은 미분류로 옮겨집니다.`)) {
+            return;
+        }
+        try {
+            await request(`groups/${group.id}`, { method: "DELETE" });
+            reloadWith(`그룹 '${group.name}'을(를) 삭제했습니다.`);
+        } catch (error) {
+            alertError(error);
+        }
+    });
+}

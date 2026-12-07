@@ -33,6 +33,11 @@ public class AdminListSettings implements SiteSettingDefinitions {
     }
 
     @Override
+    public String settingGroup() {
+        return "사이트";
+    }
+
+    @Override
     public List<SiteSettingDefinition> siteSettings() {
         return List.of(SiteSettingDefinition.number(PAGE_SIZE_KEY, DEFAULT_PAGE_SIZE, MIN_PAGE_SIZE, MAX_PAGE_SIZE,
                 "관리자 화면 목록 한 페이지당 건수 (" + MIN_PAGE_SIZE + "~" + MAX_PAGE_SIZE + ")",
