@@ -1,5 +1,6 @@
 package com.javaboard.service.posting;
 
+import com.javaboard.service.settings.DurationText;
 import com.javaboard.service.settings.SettingLines;
 
 import java.time.Duration;

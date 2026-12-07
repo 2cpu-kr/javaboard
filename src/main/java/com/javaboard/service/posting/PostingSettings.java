@@ -2,6 +2,7 @@ package com.javaboard.service.posting;
 
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.settings.CachedSetting;
+import com.javaboard.service.settings.DurationText;
 import com.javaboard.service.settings.SiteSettingChangedEvent;
 import com.javaboard.service.settings.SiteSettingDefinition;
 import com.javaboard.service.settings.SiteSettingDefinitions;
@@ -104,10 +105,8 @@ public class PostingSettings implements SiteSettingDefinitions {
                 "새 회원 기간(가입 후 일, 0이면 새 회원 제한 없음)",
                 "새 회원 기간은 0~" + MAX_NEW_MEMBER_DAYS + " 사이의 정수여야 합니다."));
         for (var kind : PostingKind.values()) {
-            definitions.add(new SiteSettingDefinition(waitKey(kind), "STRING", "0",
-                    "가입 후 " + kind.label() + " 쓰기까지 기다리는 기간(예: 30분, 1일, 0이면 바로)",
-                    value -> DurationText.parse(value).map(DurationText::format),
-                    "기간은 0 또는 숫자와 단위(초·분·시간·일, 예: 30분, 1일)로 365일까지 입력하세요."));
+            definitions.add(DurationText.setting(waitKey(kind),
+                    "가입 후 " + kind.label() + " 쓰기까지 기다리는 기간(예: 30분, 1일, 0이면 바로)"));
         }
         for (var kind : List.of(PostingKind.ARTICLE, PostingKind.COMMENT)) {
             for (var audience : Audience.values()) {

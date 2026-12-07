@@ -9,6 +9,7 @@ import com.javaboard.repository.member.UserGroupRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.member.MemberSelfService;
+import com.javaboard.service.member.NicknameChangeLimit;
 import com.javaboard.service.member.SignupGroups;
 import com.javaboard.support.WebIntegrationTest;
 import org.junit.jupiter.api.Test;
@@ -269,6 +270,42 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
         assertThat(profile).containsEntry("NICKNAME", "self-profile-new").containsEntry("EMAIL", "self-profile-new@example.com");
         assertThat(profile.get("NICKNAME_CHANGED_AT")).isNotNull();
         assertThat(lastAudit("MEMBER_UPDATE")).containsEntry("USER_ID", user.getId()).containsEntry("IP_ADDRESS", "127.0.0.1");
+    }
+
+    @Test
+    void aNewNicknameWaitsTheSetPeriodSinceTheLastChange() throws Exception {
+        var user = registered("self-nickwait");
+        var client = signedIn("self-nickwait", PASSWORD);
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("nickname", "self-nickwait-a");
+        fields.put("email", "self-nickwait@example.com");
+        fields.put("newPassword", "");
+        fields.put("newPasswordConfirm", "");
+        fields.put("currentPassword", PASSWORD);
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = '30일' WHERE setting_key = ?", NicknameChangeLimit.KEY);
+        try {
+            // The first change after signing up is free; the next waits 30 days from it.
+            assertThat(location(submitForm(client, "/my/profile", "/my/profile", fields))).isEqualTo("/my/profile?updated");
+            fields.put("nickname", "self-nickwait-b");
+            var refused = submitForm(client, "/my/profile", "/my/profile", fields);
+            assertThat(refused.statusCode()).isEqualTo(200);
+            assertThat(refused.body()).contains("id=\"nickname-error\"", "닉네임은 바꾼 뒤 30일이 지나야 다시 바꿀 수 있습니다.",
+                    "value=\"self-nickwait-b\"");
+
+            // Other changes still save with the same nickname.
+            fields.put("nickname", "self-nickwait-a");
+            fields.put("email", "self-nickwait-new@example.com");
+            assertThat(location(submitForm(client, "/my/profile", "/my/profile", fields))).isEqualTo("/my/profile?updated");
+
+            jdbcTemplate.update("UPDATE user_profiles SET nickname_changed_at = ? WHERE user_id = ?",
+                    java.sql.Timestamp.from(Instant.now().minus(31, ChronoUnit.DAYS)), user.getId());
+            fields.put("nickname", "self-nickwait-b");
+            assertThat(location(submitForm(client, "/my/profile", "/my/profile", fields))).isEqualTo("/my/profile?updated");
+        } finally {
+            jdbcTemplate.update("UPDATE site_settings SET setting_value = '0' WHERE setting_key = ?", NicknameChangeLimit.KEY);
+        }
+        assertThat(jdbcTemplate.queryForObject("SELECT nickname FROM user_profiles WHERE user_id = ?", String.class,
+                user.getId())).isEqualTo("self-nickwait-b");
     }
 
     @Test

@@ -1,4 +1,4 @@
-package com.javaboard.service.posting;
+package com.javaboard.service.settings;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -11,6 +11,7 @@ import java.util.regex.Pattern;
 public final class DurationText {
 
     public static final Duration MAX = Duration.ofDays(365);
+    public static final String INVALID = "기간은 0 또는 숫자와 단위(초·분·시간·일, 예: 30분, 1일)로 365일까지 입력하세요.";
     private static final Pattern TEXT = Pattern.compile("(\\d{1,6})\\s*(초|분|시간|일)");
 
     private DurationText() {
@@ -36,6 +37,12 @@ public final class DurationText {
         return duration.compareTo(MAX) > 0 ? Optional.empty() : Optional.of(duration);
     }
 
+    /** A system setting holding a length of time ("0" by default), stored in {@link #format}. */
+    public static SiteSettingDefinition setting(String key, String description) {
+        return new SiteSettingDefinition(key, "STRING", "0", description,
+                value -> parse(value).map(DurationText::format), INVALID);
+    }
+
     /** The stored form: the largest whole unit ("90분" stays "90분", "60분" becomes "1시간"); "0" for no time. */
     public static String format(Duration duration) {
         long seconds = duration.toSeconds();
@@ -49,6 +56,12 @@ public final class DurationText {
             return seconds / 3_600 + "시간";
         }
         return seconds % 60 == 0 ? seconds / 60 + "분" : seconds + "초";
+    }
+
+    /** The stored form as the subject of a sentence: "30일이", "1시간이", "45초가". */
+    public static String subject(Duration duration) {
+        var text = format(duration);
+        return text + (text.endsWith("초") ? "가" : "이");
     }
 
     /** A wait told to a member, rounded up: "42초", "3분", "1시간 5분", "2일 3시간". */

@@ -1,5 +1,6 @@
 package com.javaboard.service.posting;
 
+import com.javaboard.service.settings.DurationText;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

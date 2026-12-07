@@ -36,10 +36,11 @@ public class MemberSelfService {
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
     private final MemberConsentService consents;
+    private final NicknameChangeLimit nicknameLimit;
 
     public MemberSelfService(AccountService accountService, MemberLookup members, MemberAccountRules rules,
                              SignupGroups signupGroups, AuditRecorder auditRecorder, DisplayTime displayTime,
-                             MemberConsentService consents) {
+                             MemberConsentService consents, NicknameChangeLimit nicknameLimit) {
         this.accountService = accountService;
         this.members = members;
         this.rules = rules;
@@ -47,6 +48,7 @@ public class MemberSelfService {
         this.auditRecorder = auditRecorder;
         this.displayTime = displayTime;
         this.consents = consents;
+        this.nicknameLimit = nicknameLimit;
     }
 
     /**
@@ -74,13 +76,15 @@ public class MemberSelfService {
     /**
      * Saves the nickname, email and (when given) a new password after checking the current password (or the username,
      * for an account without a password, which gets its first). Other sessions of the member end when the password
-     * changes; this one stays signed in. Nothing is audited when nothing changed.
+     * changes; this one stays signed in. A new nickname waits out {@link NicknameChangeLimit}. Nothing is audited when nothing changed.
      */
     @Transactional
     public void updateProfile(Long userId, ProfileForm form) {
         var user = members.requireActive(userId);
         requireIdentity(user, form.getCurrentPassword(), "currentPassword", form.getConfirmUsername(), "confirmUsername");
-        var changed = rules.change(user, rules.profile(user), form.getNickname(), form.getEmail(), form.getNewPassword());
+        var profile = rules.profile(user);
+        nicknameLimit.requireAllowed(profile, form.getNickname());
+        var changed = rules.change(user, profile, form.getNickname(), form.getEmail(), form.getNewPassword());
         if (!changed.isEmpty()) {
             auditRecorder.recordMemberAction(AuditAction.MEMBER_UPDATE, user);
         }

@@ -1,5 +1,6 @@
 package com.javaboard.service.posting;
 
+import com.javaboard.service.settings.DurationText;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.audit.BoardAuditLogRepository;
 import com.javaboard.repository.member.UserRepository;
@@ -117,7 +118,7 @@ public class PostingLimits {
         var now = Instant.now();
         if (now.isBefore(allowed)) {
             throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, "가입 후 "
-                    + DurationText.format(settings.waitAfterSignUp(kind)) + "이 지나야 " + kind.object() + " 쓸 수 있습니다. "
+                    + DurationText.subject(settings.waitAfterSignUp(kind)) + " 지나야 " + kind.object() + " 쓸 수 있습니다. "
                     + DurationText.waitOf(Duration.between(now, allowed)) + " 뒤에 쓸 수 있습니다.");
         }
     }

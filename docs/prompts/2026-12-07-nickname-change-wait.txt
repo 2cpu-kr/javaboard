@@ -1,0 +1,38 @@
+관리자 환경 설정에서 닉네임 수정 제한을 걸어서, 지정한 날짜나 시간일 이내에는 닉네임 수정을 할 수 없게 하는 것을 넣어줘. 회원 닉네임 수정에 수정제한을 거는 기능을 넣어주고
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 기간은 작성 제한과 같은 형식(숫자+단위 초·분·시간·일, 예: 30일, 12시간)으로 입력해 날짜·시간 단위를 모두 지정할 수 있게 함. 0이면 제한 없음(기본값)
+- 기준은 마지막으로 닉네임을 바꾼 시각(`user_profiles.nickname_changed_at`, V1부터 있던 컬럼이라 스키마 변경 없음). 가입 후 처음 바꾸는 것은 바로 가능(가입 때 잘못 정한 닉네임을 고칠 수 있게)
+- 관리자가 회원 정보 수정에서 닉네임을 바꾸면 그 시각부터 다시 기간이 시작됨(관리자가 바꾼 닉네임을 회원이 곧바로 되돌리지 못하게). 관리자의 수정 자체는 제한하지 않음
+- 막히면 닉네임 칸에 "닉네임은 바꾼 뒤 30일이 지나야 다시 바꿀 수 있습니다. 2026-12-20 14:03:20부터 바꿀 수 있습니다."로 안내하고 입력값은 그대로 남김. 닉네임을 그대로 두면 이메일·비밀번호는 바꿀 수 있음
+
+## 변경 내용
+- 사이트 설정 `member.nickname_change_wait`(새 설정 그룹 "회원"), 저장할 때 형식 검사·표준 형식 저장
+- 마이페이지 회원정보 수정(`MemberSelfService.updateProfile`)에서 본인 확인 뒤 `NicknameChangeLimit.requireAllowed` 검사
+- `DurationText`를 `service/posting`에서 `service/settings`로 옮기고(작성 제한과 함께 쓰므로), 기간 설정 정의 `DurationText.setting`과 주어 형태 `subject`("30일이", "45초가")를 추가. 작성 제한의 대기 기간 설정·안내도 이것으로 바꿔 "45초이 지나야" 같은 조사 오류를 함께 고침
+- 테스트 설정에 `javaboard.member.settings-cache-ttl: 0s`
+
+## 재사용한 공통 코드
+- `DurationText`(기간 입력·저장 형식), `CachedSetting`·`SiteSettingDefinitions`, `DisplayTime`(서비스 시간대로 시각 표시), `BusinessException`+`FormErrors.reject`(폼의 필드 오류), `AccountService.changeNickname`이 기록하던 `nickname_changed_at`
+
+## 새로 분리한 공통 코드
+- `DurationText.setting(key, description)`: 기간 설정 정의(작성 제한 대기 기간 3개와 닉네임 변경 제한이 함께 사용)
+- `DurationText.subject(Duration)`: 기간 + 주격 조사
+
+## 변경 파일
+- 새: `service/member/NicknameChangeLimit.java`
+- 이동·수정: `service/posting/DurationText.java` → `service/settings/DurationText.java`
+- 수정: `service/member/MemberSelfService.java`, `service/posting/PostingSettings.java`·`PostingLimits.java`·`RateRule.java`
+- 테스트: `MemberSelfServiceWebTest`(새 테스트), `SiteSettingAdminControllerTest`(설정 키), `RateRuleTest`(import), `src/test/resources/config/application.yml`
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `MemberSelfServiceWebTest` 13 PASS(새: 처음 변경은 바로, 30일 안의 두 번째 변경은 닉네임 칸 오류와 입력값 유지, 같은 닉네임이면 이메일 변경 가능, 기간이 지나면 변경 가능)
+- `SiteSettingAdminControllerTest` 23 PASS, `PostingLimitTest` 7 PASS, `RateRuleTest` 3 PASS
+- 마이그레이션 변경이 없어 전체 테스트와 PostgreSQL 테스트는 실행하지 않음
+
+## 남은 일·확인하지 못한 것
+- 개발 서버 화면에서 직접 확인하지 않음
+- 마이페이지에 다음 변경 가능 시각을 미리 보여 주지는 않음(제출하면 안내). 필요하면 닉네임 칸 아래 표시 추가 검토
