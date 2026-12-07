@@ -18,7 +18,6 @@ public class GeneralSiteSettings implements SiteSettingDefinitions {
         return List.of(
                 SiteSettingDefinition.text("site.title", "Javaboard", "사이트 제목"),
                 SiteSettingDefinition.text("site.description", "커뮤니티 게시판", "사이트 설명"),
-                SiteSettingDefinition.bool("point.enabled", false, "포인트 시스템 사용 여부"),
                 SiteSettingDefinition.text("analytics.script", "", "방문자 분석 스크립트"));
     }
 }

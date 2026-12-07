@@ -5,6 +5,7 @@ import com.javaboard.service.board.ArticleRepliedEvent;
 import com.javaboard.service.board.CommentWrittenEvent;
 import com.javaboard.service.message.MessageOpenedEvent;
 import com.javaboard.service.message.MessageSentEvent;
+import com.javaboard.service.point.PointGrantedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
@@ -14,7 +15,7 @@ import java.util.Objects;
  * Turns what happens on the boards and in messages into notifications, in the same transaction (a notification goes
  * with the comment, reply or message that caused it): a received message; a comment on one's post; a reply to one's
  * comment (the post's author, when someone else, gets a comment notification too, never two); a reply post under
- * one's post. Opening a received message marks its notification read.
+ * one's post; points an administrator gave. Opening a received message marks its notification read.
  */
 @Component
 public class NotificationEventListener {
@@ -53,5 +54,11 @@ public class NotificationEventListener {
     public void onArticleReplied(ArticleRepliedEvent event) {
         notifications.notify(event.parentAuthorId(), NotificationType.ARTICLE_REPLY, event.authorId(), event.replyId(),
                 "/boards/" + event.boardCode() + "/" + event.replyId(), event.title());
+    }
+
+    @EventListener
+    public void onPointGranted(PointGrantedEvent event) {
+        notifications.notify(event.userId(), NotificationType.POINT, event.adminUserId(), event.historyId(), "/my/points",
+                (event.points() > 0 ? "+" : "") + event.points() + "점 · " + event.reason());
     }
 }

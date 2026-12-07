@@ -60,7 +60,7 @@ public class CommentService {
         comment = comments.save(comment);
         auditRecorder.recordBoardAction(AuditAction.COMMENT_CREATE, author, board.getId(), comment.getId(), detail(board, articleId)
                 + (comment.getParentId() == null ? "" : ", parent=" + comment.getParentId()));
-        events.publishEvent(new CommentWrittenEvent(comment.getId(), board.getCode(), articleId,
+        events.publishEvent(new CommentWrittenEvent(board.getId(), comment.getId(), board.getCode(), articleId,
                 article.getAuthor() == null ? null : article.getAuthor().getId(), to != null,
                 to == null ? null : to.getAuthorId(), authorId, form.getContent()));
         return comment.getId();
@@ -81,6 +81,7 @@ public class CommentService {
         var comment = live(articleId, commentId);
         boolean own = comment.isWrittenBy(memberId);
         BoardAccess.require(own || permissions.manage(), "직접 쓴 댓글만 삭제할 수 있습니다.");
+        events.publishEvent(new CommentDeletingEvent(board.getId(), articleId, commentId, comment.getAuthorId(), own));
         boolean kept = comments.existsByParent_Id(commentId);
         if (kept) {
             comment.markDeleted();

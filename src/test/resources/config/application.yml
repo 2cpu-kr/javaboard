@@ -44,6 +44,9 @@ javaboard:
   attachment:
     upload-dir: ${java.io.tmpdir}/javaboard-test-attachments-${random.uuid}
     settings-cache-ttl: 0s
+  # Point tests switch the point system on and off and read the effect at once.
+  point:
+    settings-cache-ttl: 0s
   # Banner tests write the statistics themselves (BannerCounter.flush) and keep images in a throwaway folder.
   banner:
     cache-ttl: 0s

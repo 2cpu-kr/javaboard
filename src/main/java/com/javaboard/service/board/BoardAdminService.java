@@ -94,6 +94,12 @@ public class BoardAdminService {
         auditRecorder.recordAdminAction(AuditAction.BOARD_DELETE, String.valueOf(id));
     }
 
+    /** 404 unless the board exists (for other modules' settings of a board). */
+    @Transactional(readOnly = true)
+    public void requireExists(Long id) {
+        find(id);
+    }
+
     private Board find(Long id) {
         return boards.findById(id)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다."));

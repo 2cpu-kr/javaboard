@@ -30,6 +30,11 @@ final class BoardPages {
         return "/boards/" + code + "/" + articleId;
     }
 
+    /** Signed in with an administrator account. */
+    static boolean isAdministrator(DatabaseUserPrincipal principal) {
+        return principal != null && principal.getAdminUserId() != null;
+    }
+
     /** The signed-in member's id, or {@code null} for visitors and administrators. */
     static Long memberId(DatabaseUserPrincipal principal) {
         return principal == null || principal.getAdminUserId() != null ? null : principal.getUserId();

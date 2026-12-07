@@ -105,7 +105,7 @@ public class ArticleService {
         if (!permissions.manage() && comments.countLiveByOthers(id, memberId) > 0) {
             throw new BusinessException(HttpStatus.CONFLICT, "다른 회원의 댓글이 달린 글은 삭제할 수 없습니다.");
         }
-        events.publishEvent(new ArticleDeletingEvent(id, memberId, own));
+        events.publishEvent(new ArticleDeletingEvent(board.getId(), id, memberId, own));
         comments.deleteRepliesOf(id);
         comments.deleteAllOf(id);
         votes.deleteAllOf(id);

@@ -6,5 +6,5 @@ package com.javaboard.service.board;
  *
  * @param byAuthor whether the post's own author deletes it (otherwise a board manager)
  */
-public record ArticleDeletingEvent(Long articleId, Long memberId, boolean byAuthor) {
+public record ArticleDeletingEvent(Long boardId, Long articleId, Long memberId, boolean byAuthor) {
 }

@@ -1,0 +1,52 @@
+package com.javaboard.service.point;
+
+import com.javaboard.config.StorageTimeZone;
+import com.javaboard.repository.point.PointHistoryRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+
+/**
+ * Expires points whose validity ended, every night just after midnight of the storage time zone (and on demand):
+ * one transaction per member, so one member's failure or lock never holds up the rest. Runs whether or not the point
+ * system is on (validity is a date).
+ */
+@Component
+public class PointExpiry {
+
+    private static final int BATCH = 200;
+
+    private final PointHistoryRepository histories;
+    private final PointLedger ledger;
+    private final TransactionTemplate transactions;
+
+    public PointExpiry(PointHistoryRepository histories, PointLedger ledger, PlatformTransactionManager transactionManager) {
+        this.histories = histories;
+        this.ledger = ledger;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    @Scheduled(cron = "${javaboard.point.expire-cron:0 5 0 * * *}", zone = "${" + StorageTimeZone.PROPERTY + ":Asia/Seoul}")
+    public void run() {
+        expireDue(Instant.now());
+    }
+
+    /** Expires what is due by {@code now}; returns how many points went. */
+    public long expireDue(Instant now) {
+        long total = 0;
+        while (true) {
+            var users = transactions.execute(status -> histories.findUsersWithDue(now, PageRequest.of(0, BATCH)));
+            if (users == null || users.isEmpty()) {
+                return total;
+            }
+            for (var userId : users) {
+                Long expired = transactions.execute(status -> ledger.expire(userId, now));
+                total += expired == null ? 0 : expired;
+            }
+        }
+    }
+}

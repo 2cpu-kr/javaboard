@@ -74,6 +74,11 @@ public enum AuditAction {
     BOARD_CREATE("POST", "/api/admin/boards", "BOARD"),
     BOARD_UPDATE("PUT", "/api/admin/boards/{id}", "BOARD"),
     BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD"),
+    /** Detail {@code enabled=<bool>} and the five scores. */
+    BOARD_POINT_UPDATE("PUT", "/api/admin/boards/{id}/points", "BOARD"),
+
+    /** An administrator gives a member points (negative: takes them); detail {@code points=<n>}, never the reason. */
+    POINT_GRANT("POST", "/api/admin/points/grants", "MEMBER"),
 
     IP_BLOCK_CREATE("POST", "/api/admin/ip-blocks", "ACCESS_BLOCK"),
     IP_BLOCK_UPDATE("PUT", "/api/admin/ip-blocks/{id}", "ACCESS_BLOCK"),

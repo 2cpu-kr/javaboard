@@ -67,6 +67,12 @@ public class CommentQueryService {
         return counts;
     }
 
+    /** The ids of the member's comments under the post, deleted ones too. */
+    @Transactional(readOnly = true)
+    public List<Long> idsWrittenBy(Long articleId, Long authorId) {
+        return comments.findIdsByAuthor(articleId, authorId);
+    }
+
     /** The comment with this id under this post; 404 when it is under another post or gone. */
     @Transactional(readOnly = true)
     public ArticleComment find(Long articleId, Long commentId) {

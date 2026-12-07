@@ -221,6 +221,19 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         assertThat(board.locator("input[name=code]")).hasAttribute("readonly", "");
         assertThat(board.locator("input[name=deletedCommentDisplay][value=HIDE]")).isChecked();
         board.locator("[data-close]").click();
+        // The board's points, saved and read back; they go with the board.
+        page.locator("tr.board-row:has-text('browser_free') .edit-points").click();
+        var points = page.locator("#points-dialog");
+        assertThat(points.locator("#points-title")).hasText("브라우저 자유 포인트");
+        points.locator("input[name=enabled]").check();
+        points.locator("input[name=write]").fill("10");
+        points.locator("input[name=read]").fill("-5");
+        screenshot("admin-board-points");
+        page.locator("#points-submit").click();
+        expectNotice("'브라우저 자유' 포인트를 저장했습니다.");
+        page.locator("tr.board-row:has-text('browser_free') .edit-points").click();
+        assertThat(points.locator("input[name=read]")).hasValue("-5");
+        points.locator("[data-close]").click();
         page.locator("tr.board-row:has-text('browser_free') .delete-board").click();
         page.locator("#delete-confirm").click();
         expectNotice("게시판 '브라우저 자유'을(를) 삭제했습니다.");
@@ -229,6 +242,29 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("tr.board-group-row:has-text('browser_group') .delete-group").click();
         page.locator("#delete-confirm").click();
         expectNotice("게시판 그룹 '브라우저 그룹'을(를) 삭제했습니다.");
+    }
+
+    @Test
+    void administratorsGivePointsToOneMemberAndSeeTheHistory() {
+        if (userRepository.findByUsername("browser-points").isEmpty()) {
+            userRepository.save(new User("browser-points", passwordEncoder.encode(PASSWORD)));
+        }
+        page.navigate("/admin/points");
+        page.locator("#open-grant").click();
+        var grant = page.locator("#grant-dialog");
+        grant.locator("input[name=username]").fill("browser-points");
+        grant.locator("input[name=points]").fill("0");
+        grant.locator("input[name=reason]").fill("축하");
+        page.locator("#grant-submit").click();
+        assertThat(page.locator("#grant-errors")).containsText("0이 아닌 포인트를 입력하세요.");
+        grant.locator("input[name=points]").fill("100");
+        screenshot("admin-point-grant");
+        page.locator("#grant-submit").click();
+        expectNotice("browser-points: +100점 (보유 100점)");
+        page.locator("#point-member").fill("browser-points");
+        page.locator("form:has(#point-member) button[type=submit]").click();
+        assertThat(page.locator("tr.point-row").first()).containsText("축하");
+        assertThat(page.locator(".point-balance")).not().hasText("0");
     }
 
     @Test

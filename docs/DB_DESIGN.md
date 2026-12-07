@@ -1,9 +1,9 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (34개)
+## 테이블 구성 (36개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
-- 포인트/감사/통계/설정: `point_histories`, `visit_logs`, `daily_visit_stats`, `site_settings`, `site_setting_groups`(V27)
+- 포인트/감사/통계/설정: `point_histories`, `point_once`(V29), `board_point_settings`(V29), `visit_logs`, `daily_visit_stats`, `site_settings`, `site_setting_groups`(V27)
 - 관리자 메뉴 배치(V28): `admin_menu_groups`, `admin_menu_positions`
 - 감사(V11, 목적별): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`
 - 게시판: `board_groups`, `boards`(V8), `articles`(V9), `article_comments`(V10)
@@ -52,16 +52,18 @@
 - V26(`db/vendor/postgresql`, PostgreSQL만): 아래 파티션 구조로 바꿈. 기존 행·번호(identity)는 그대로 옮기고 키·인덱스·외래 키를 다시 만듦(임시 함수 `pg_temp.partition_table`). H2는 건너뜀(Flyway 위치 `classpath:db/migration,classpath:db/vendor/{vendor}`)
 - V27: 환경설정 그룹·순서. `site_setting_groups`(id, `name` VARCHAR(50) NOT NULL UNIQUE `uk_site_setting_groups_name`, `sort_order` INT NOT NULL DEFAULT 0, `created_at`, `updated_at`). `site_settings`에 `group_id` BIGINT NULL(FK `fk_site_settings_group`, NULL = 미분류), `sort_order` INT NOT NULL DEFAULT 0, 인덱스 `idx_site_settings_group`(group_id, sort_order). 시스템 설정 여부는 칸 없이 코드의 설정 정의(`SiteSettingRegistry`)로 판단. 처음 시작할 때(그룹·그룹 지정이 하나도 없을 때) 시스템 설정을 설정 정의의 그룹 이름(`settingGroup()`)으로 묶음
 - V28: 관리자 메뉴 그룹·순서. `admin_menu_groups`(id, `name` VARCHAR(50) NOT NULL UNIQUE `uk_admin_menu_groups_name`, `sort_order`, `created_at`, `updated_at`), `admin_menu_positions`(`menu_key` VARCHAR(50) PK, `group_id` BIGINT NULL FK `fk_admin_menu_positions_group`(NULL = 그룹 위), `sort_order`, `created_at`, `updated_at`; 인덱스 `idx_admin_menu_positions_group`(group_id, sort_order)). 메뉴 자체(이름·아이콘·처음 그룹·순서)는 코드의 `@AdminMenu`가 정함. 시작할 때 자리가 없는 메뉴를 처음 그룹 끝에 넣음(새 DB는 처음 그룹을 순서대로 만듦)
+- V29: 포인트. `point_histories`에 `remaining_points` BIGINT NOT NULL DEFAULT 0(양수 항목 중 아직 쓰거나 만료되지 않은 양)·`board_id` BIGINT NULL(게시판에서 생긴 포인트, FK 없음), 인덱스 `idx_point_histories_board (board_id, created_at)`·`idx_point_histories_created (created_at)`. `point_once`(PK `pk_point_once` = `user_id, ref_type, ref_id, ref_action`, `created_at`, FK `fk_point_once_user` ON DELETE CASCADE) — 한 번만 주는 포인트(하루 로그인, 글 읽기 등)의 중복 방지(파티션 테이블에는 이 유일 키를 둘 수 없음). `board_point_settings`(`board_id` PK·FK `fk_board_point_settings_board`, `enabled`, `write_points`·`read_points`·`comment_points`·`article_delete_points`·`comment_delete_points` INT, `updated_at`; 행이 없으면 사용 안 함). `ck_notifications_type`에 POINT 추가
+- V30(`db/vendor/postgresql`, PostgreSQL만): `point_histories`를 월별(RANGE `created_at`) 파티션으로 바꿈. 가장 오래된 행의 달(없으면 지난달)부터 12개월 뒤까지 `point_histories_pYYYYMM`을 만들고 행·번호를 옮김, 기본 키 `(id, created_at)`, 외래 키·인덱스 다시 만듦. 이후 달은 `MonthlyPartitions`가 만듦
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 
 ## DB 생성 규칙: 파티셔닝 (PostgreSQL)
-처음 만드는 DB도 V1부터 차례로 적용되므로 V26까지 가면 이 구조가 됩니다. 테스트용 H2에는 파티션이 없습니다(실제 확인은 `PostgresFlywayMigrationTest`).
+처음 만드는 DB도 V1부터 차례로 적용되므로 V26(포인트 이력은 V30)까지 가면 이 구조가 됩니다. 테스트용 H2에는 파티션이 없습니다(실제 확인은 `PostgresFlywayMigrationTest`).
 - 게시판별(LIST `board_id`): `articles`, `article_comments`, `article_votes`, `article_attachments`
   - 게시판마다 테이블별 파티션 `<테이블>_b<게시판 id>`, 빠진 게시판의 행은 `<테이블>_default`
   - 게시판을 만들 때 같은 트랜잭션에서 만들고(`BoardCreatedEvent`), 지울 때 떼어 내고 삭제(`BoardDeletingEvent`, 글이 있는 게시판은 지울 수 없어 비어 있음). 서버 시작 때 기존 게시판 파티션 확인(`service/partition/BoardPartitions`)
   - 월별로 더 나누지 않음: 글 주소에 작성 월이 없어 글 보기·최신순 목록이 여러 파티션을 읽게 되고 파티션 수만 늘어남
-- 월별(RANGE `created_at`, `visit_logs`는 `visit_date`): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`, `visit_logs`, `search_logs`, `attachment_downloads`
+- 월별(RANGE `created_at`, `visit_logs`는 `visit_date`): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`, `visit_logs`, `search_logs`, `attachment_downloads`, `point_histories`(V30)
   - 달마다 `<테이블>_pYYYYMM`. 서버가 시작할 때와 매일 03시(저장 시간대)에 이번 달부터 12개월 뒤까지 없는 달만 만듦(`service/partition/MonthlyPartitions`). 기록하는 코드는 파티션을 모름
   - 기본 파티션은 두지 않음(기본 파티션에 그달 행이 들어가면 그달 파티션을 만들 수 없음)
 - 파티션 대상은 코드 목록이 아니라 DB 카탈로그(`pg_partitioned_table`)에서 읽음(`service/partition/PartitionedTables`): 새 테이블을 마이그레이션에서 파티션으로 만들면 서버가 그대로 관리

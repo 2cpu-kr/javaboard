@@ -36,9 +36,10 @@ public class AttachmentController {
 
     @GetMapping("/boards/{code}/{id}/files/{fileId}/image")
     public ResponseEntity<Resource> image(@PathVariable String code, @PathVariable Long id, @PathVariable Long fileId,
-                                          Authentication authentication) {
+                                          @AuthenticationPrincipal DatabaseUserPrincipal principal,
+                                          Authentication authentication, HttpServletRequest request) {
         var board = access.open(code);
-        var file = files.image(board, id, fileId, access.permissions(authentication, board));
+        var file = files.image(board, id, fileId, access.permissions(authentication, board), requester(principal, request));
         return FileResponses.send(file, ContentDisposition.inline());
     }
 
@@ -62,6 +63,6 @@ public class AttachmentController {
 
     private static AttachmentFileService.Requester requester(DatabaseUserPrincipal principal, HttpServletRequest request) {
         return new AttachmentFileService.Requester(principal == null ? null : principal.getUserId(),
-                request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT));
+                request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT), BoardPages.isAdministrator(principal));
     }
 }

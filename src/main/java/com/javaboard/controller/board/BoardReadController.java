@@ -6,6 +6,7 @@ import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.service.attachment.AttachmentQueryService;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.ArticleQueryService;
+import com.javaboard.service.board.ArticleReading;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.ArticleVoteService;
 import com.javaboard.service.poll.PollQueryService;
@@ -41,10 +42,13 @@ public class BoardReadController {
     private final ArticleVoteService votes;
     private final PollQueryService polls;
     private final AttachmentQueryService attachments;
+    private final ArticleReading reading;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
                                CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes,
-                               PollQueryService polls, AttachmentQueryService attachments) {
+                               PollQueryService polls, AttachmentQueryService attachments,
+                               ArticleReading reading) {
+        this.reading = reading;
         this.attachments = attachments;
         this.votes = votes;
         this.polls = polls;
@@ -78,14 +82,13 @@ public class BoardReadController {
                        HttpSession session, Model model) {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
-        BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
-        articles.find(board, id);
+        var viewerId = BoardPages.memberId(principal);
+        reading.open(board, id, viewerId, BoardPages.isAdministrator(principal), permissions);
         if (firstViewInSession(session, id)) {
             articleService.countView(id);
         }
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);
-        var viewerId = BoardPages.memberId(principal);
         var article = articles.view(board, id, viewerId, permissions);
         model.addAttribute("article", article);
         model.addAttribute("poll", polls.panel(id, viewerId, article.mine(), permissions));

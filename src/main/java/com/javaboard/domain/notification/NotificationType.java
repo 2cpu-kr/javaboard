@@ -3,20 +3,33 @@ package com.javaboard.domain.notification;
 /**
  * What a notification is about ({@code notifications.notification_type}, CHECK constraint in V18; a new type needs a
  * migration widening it). {@code target_id} is a message for {@link #MESSAGE}, a comment for {@link #COMMENT} and
- * {@link #COMMENT_REPLY}, and the reply post for {@link #ARTICLE_REPLY}.
+ * {@link #COMMENT_REPLY}, the reply post for {@link #ARTICLE_REPLY}, and the point history entry for {@link #POINT}
+ * (V29), whose actor is shown as "관리자" rather than by name.
  */
 public enum NotificationType {
     MESSAGE("쪽지", "님이 쪽지를 보냈습니다."),
     COMMENT("댓글", "님이 내 글에 댓글을 남겼습니다."),
     COMMENT_REPLY("답글", "님이 내 댓글에 답글을 남겼습니다."),
-    ARTICLE_REPLY("답글", "님이 내 글에 답글을 썼습니다.");
+    ARTICLE_REPLY("답글", "님이 내 글에 답글을 썼습니다."),
+    POINT("포인트", "관리자", "가 포인트를 조정했습니다.");
 
     private final String label;
+    private final String actorLabel;
     private final String sentence;
 
     NotificationType(String label, String sentence) {
+        this(label, null, sentence);
+    }
+
+    NotificationType(String label, String actorLabel, String sentence) {
         this.label = label;
+        this.actorLabel = actorLabel;
         this.sentence = sentence;
+    }
+
+    /** Shown in place of the actor's name, or {@code null} to show the name. */
+    public String actorLabel() {
+        return actorLabel;
     }
 
     /** A short tag, e.g. "쪽지". */

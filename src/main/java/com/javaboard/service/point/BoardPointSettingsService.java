@@ -1,0 +1,64 @@
+package com.javaboard.service.point;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.point.BoardPointSettings;
+import com.javaboard.dto.point.BoardPointRules;
+import com.javaboard.repository.point.BoardPointSettingsRepository;
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.board.BoardAdminService;
+import com.javaboard.service.board.BoardDeletingEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Each board's points ({@code board_point_settings}); a board without a row uses none. Removed with the board. */
+@Service
+public class BoardPointSettingsService {
+
+    private final BoardPointSettingsRepository repository;
+    private final BoardAdminService boards;
+    private final AuditRecorder auditRecorder;
+
+    public BoardPointSettingsService(BoardPointSettingsRepository repository, BoardAdminService boards,
+                                     AuditRecorder auditRecorder) {
+        this.repository = repository;
+        this.boards = boards;
+        this.auditRecorder = auditRecorder;
+    }
+
+    @Transactional(readOnly = true)
+    public BoardPointRules rules(Long boardId) {
+        return repository.findById(boardId).map(BoardPointSettingsService::toRules).orElse(BoardPointRules.NONE);
+    }
+
+    /** The board's rules for an administrator (404 for no board). */
+    @Transactional(readOnly = true)
+    public BoardPointRules find(Long boardId) {
+        boards.requireExists(boardId);
+        return rules(boardId);
+    }
+
+    @Transactional
+    public BoardPointRules save(Long boardId, BoardPointRules rules) {
+        boards.requireExists(boardId);
+        var settings = repository.findById(boardId).orElseGet(() -> new BoardPointSettings(boardId));
+        settings.change(rules.enabled(), rules.write(), rules.read(), rules.comment(), rules.articleDelete(),
+                rules.commentDelete());
+        repository.save(settings);
+        auditRecorder.recordAdminAction(AuditAction.BOARD_POINT_UPDATE, String.valueOf(boardId),
+                "enabled=" + rules.enabled() + ", write=" + rules.write() + ", read=" + rules.read() + ", comment="
+                        + rules.comment() + ", articleDelete=" + rules.articleDelete() + ", commentDelete="
+                        + rules.commentDelete());
+        return toRules(settings);
+    }
+
+    @EventListener
+    public void onBoardDeleting(BoardDeletingEvent event) {
+        repository.findById(event.boardId()).ifPresent(repository::delete);
+    }
+
+    private static BoardPointRules toRules(BoardPointSettings settings) {
+        return new BoardPointRules(settings.isEnabled(), settings.getWritePoints(), settings.getReadPoints(),
+                settings.getCommentPoints(), settings.getArticleDeletePoints(), settings.getCommentDeletePoints());
+    }
+}

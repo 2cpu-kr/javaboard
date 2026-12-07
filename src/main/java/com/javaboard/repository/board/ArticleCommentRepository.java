@@ -4,11 +4,15 @@ import com.javaboard.domain.board.ArticleComment;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
 
 public interface ArticleCommentRepository extends JpaRepository<ArticleComment, Long> {
+
+    @Query("select c.id from ArticleComment c where c.article.id = :articleId and c.author.id = :authorId")
+    List<Long> findIdsByAuthor(@Param("articleId") Long articleId, @Param("authorId") Long authorId);
 
     /** Every comment of the post, oldest first (deleted ones included). */
     @Query("select c from ArticleComment c where c.article.id = :articleId order by c.id")

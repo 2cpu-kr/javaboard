@@ -1,6 +1,7 @@
 package com.javaboard.service.member;
 
 import jakarta.persistence.EntityManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,14 +12,16 @@ import java.time.Instant;
 public class LastLoginService {
 
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
-    public LastLoginService(EntityManager entityManager) {
+    public LastLoginService(EntityManager entityManager, ApplicationEventPublisher events) {
         this.entityManager = entityManager;
+        this.events = events;
     }
 
     /**
      * Records a successful sign-in. A direct update, so it does not touch {@code updated_at}:
-     * signing in is not a change to the account.
+     * signing in is not a change to the account. Publishes {@link MemberSignedInEvent} (members and administrators).
      */
     @Transactional
     public void record(Long userId, String ipAddress) {
@@ -27,5 +30,6 @@ public class LastLoginService {
                 .setParameter("ip", ipAddress)
                 .setParameter("id", userId)
                 .executeUpdate();
+        events.publishEvent(new MemberSignedInEvent(userId));
     }
 }

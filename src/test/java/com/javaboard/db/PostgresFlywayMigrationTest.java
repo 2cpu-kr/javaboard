@@ -124,7 +124,7 @@ class PostgresFlywayMigrationTest {
                 + "on n.oid = c.connamespace where n.nspname = ? and conname = 'ck_acl_action'", String.class, SCHEMA))
                 .as("V8 allows REPLY and COMMENT").contains("REPLY", "COMMENT");
         assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
-                + "and table_name like 'board%' and table_name not like '%audit_logs%'", String.class, SCHEMA)).as("V8, V17").containsExactlyInAnyOrder("board_groups", "boards", "board_reports");
+                + "and table_name like 'board%' and table_name not like '%audit_logs%'", String.class, SCHEMA)).as("V8, V17, V29").containsExactlyInAnyOrder("board_groups", "boards", "board_reports", "board_point_settings");
         assertThat(jdbcTemplate.queryForList("select table_name from information_schema.tables where table_schema = ? "
                 + "and table_name like 'poll%'", String.class, SCHEMA)).as("V20")
                 .containsExactlyInAnyOrder("polls", "poll_options", "poll_votes", "poll_vote_options");
@@ -188,13 +188,37 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
+    void v29AddsPointsAndV30PartitionsTheirHistoryByMonth() {
+        assertThat(constraint("point_histories_pkey")).as("V30").isEqualTo("PRIMARY KEY (id, created_at)");
+        assertThat(constraint("fk_point_histories_user")).as("V30")
+                .isEqualTo("FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE");
+        assertThat(constraint("pk_point_once")).as("V29").isEqualTo("PRIMARY KEY (user_id, ref_type, ref_id, ref_action)");
+        assertThat(constraint("fk_board_point_settings_board")).as("V29")
+                .isEqualTo("FOREIGN KEY (board_id) REFERENCES boards(id)");
+        assertThat(constraint("ck_notifications_type")).as("V29").contains("'POINT'");
+        assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
+                + "and tablename = 'point_histories'", String.class, SCHEMA)).contains("idx_point_histories_user_created",
+                "idx_point_histories_ref_lookup", "idx_point_histories_expire_lookup", "idx_point_histories_board",
+                "idx_point_histories_created");
+        var month = YearMonth.now(storageTimeZone.zone());
+        for (var ahead : new int[]{0, MonthlyPartitions.MONTHS_AHEAD}) {
+            assertThat(exists(MonthlyPartitions.partition(new PartitionedTable("point_histories", "created_at", false),
+                    month.plusMonths(ahead)))).as("month +" + ahead).isTrue();
+        }
+        jdbcTemplate.update("insert into users (username, password_hash) values ('pg-point', 'x')");
+        jdbcTemplate.update("insert into point_histories (user_id, entry_type, delta_points, balance_after, description, "
+                + "created_at) select id, 'EARN', 5, 5, '시험', LOCALTIMESTAMP from users where username = 'pg-point'");
+        assertThat(jdbcTemplate.queryForObject("select count(*) from point_histories", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
     void v26PartitionsPostsByBoardAndLogsByMonth() {
         assertThat(jdbcTemplate.queryForList("select c.relname || ':' || p.partstrat::text from pg_partitioned_table p "
                 + "join pg_class c on c.oid = p.partrelid join pg_namespace n on n.oid = c.relnamespace "
                 + "where n.nspname = ? and not c.relispartition", String.class, SCHEMA)).containsExactlyInAnyOrder(
                 "articles:l", "article_comments:l", "article_votes:l", "article_attachments:l",
                 "admin_audit_logs:r", "member_audit_logs:r", "board_audit_logs:r", "security_audit_logs:r",
-                "visit_logs:r", "search_logs:r", "attachment_downloads:r");
+                "visit_logs:r", "search_logs:r", "attachment_downloads:r", "point_histories:r");
         assertThat(constraint("articles_pkey")).isEqualTo("PRIMARY KEY (id, board_id)");
         assertThat(constraint("uk_article_attachments_stored")).isEqualTo("UNIQUE (stored_name, board_id)");
         assertThat(constraint("fk_article_comments_parent"))

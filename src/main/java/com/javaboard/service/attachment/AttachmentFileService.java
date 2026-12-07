@@ -8,6 +8,7 @@ import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.attachment.ArticleAttachmentRepository;
 import com.javaboard.service.board.ArticleQueryService;
+import com.javaboard.service.board.ArticleReading;
 import com.javaboard.service.board.BoardAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -27,28 +28,31 @@ import java.util.Optional;
 public class AttachmentFileService {
 
     /** A file to send: where it is, the name to send it as and its media type ({@code null} for a download). */
-    /** Who asks, for the download history. */
-    public record Requester(Long userId, String ipAddress, String userAgent) {
+    /** Who asks, for the download history and for opening the post ({@code staff}: an administrator). */
+    public record Requester(Long userId, String ipAddress, String userAgent, boolean staff) {
     }
 
     private final ArticleAttachmentRepository attachments;
     private final ArticleQueryService articles;
     private final AttachmentStore store;
     private final AttachmentDownloadLog downloadLog;
+    private final ArticleReading reading;
 
     public AttachmentFileService(ArticleAttachmentRepository attachments, ArticleQueryService articles,
-                                 AttachmentStore store, AttachmentDownloadLog downloadLog) {
+                                 AttachmentStore store, AttachmentDownloadLog downloadLog, ArticleReading reading) {
+        this.reading = reading;
         this.attachments = attachments;
         this.articles = articles;
         this.store = store;
         this.downloadLog = downloadLog;
     }
 
-    /** The picture shown in the post: READ only, not recorded. */
-    @Transactional(readOnly = true)
-    public FileToSend image(Board board, Long articleId, Long fileId, BoardPermissions permissions) {
+    /** The picture shown in the post: READ only, not recorded. Opening it opens the post ({@link ArticleReading}). */
+    @Transactional
+    public FileToSend image(Board board, Long articleId, Long fileId, BoardPermissions permissions, Requester requester) {
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         var file = image(attachment(board, articleId, fileId));
+        open(board, articleId, permissions, requester);
         var shown = file.getThumbnailName() != null ? store.find(file.getThumbnailName()) : Optional.<Path>empty();
         var path = shown.or(() -> store.find(file.getStoredName())).orElseThrow(AttachmentFileService::missing);
         return new FileToSend(path, file.getOriginalName(), mediaType(path, file));
@@ -60,6 +64,7 @@ public class AttachmentFileService {
         requireDownload(permissions);
         var file = attachment(board, articleId, fileId);
         var path = store.find(file.getStoredName()).orElseThrow(AttachmentFileService::missing);
+        open(board, articleId, permissions, requester);
         record(board, file, AccessType.DOWNLOAD, requester);
         return new FileToSend(path, file.getOriginalName(), null);
     }
@@ -73,8 +78,13 @@ public class AttachmentFileService {
         }
         var file = image(attachment(board, articleId, fileId));
         var path = store.find(file.getStoredName()).orElseThrow(AttachmentFileService::missing);
+        open(board, articleId, permissions, requester);
         record(board, file, AccessType.ORIGINAL, requester);
         return new FileToSend(path, file.getOriginalName(), file.getImageType().mediaType());
+    }
+
+    private void open(Board board, Long articleId, BoardPermissions permissions, Requester requester) {
+        reading.open(board, articleId, requester.userId(), requester.staff(), permissions);
     }
 
     private void record(Board board, ArticleAttachment file, AccessType type, Requester requester) {

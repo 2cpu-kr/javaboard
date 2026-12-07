@@ -1,0 +1,44 @@
+package com.javaboard.domain.point;
+
+/**
+ * Why points changed ({@code point_histories.ref_action}) and what the entry points at ({@code ref_type} with the
+ * target's id in {@code ref_id}). A post's or comment's points taken back on deletion are a CANCEL entry with the
+ * reason of the points they undo, so the entries of one reason and target always add up to what is still held.
+ */
+public enum PointReason {
+    LOGIN("로그인", "MEMBER"),
+    MESSAGE_SEND("쪽지 보내기", "MESSAGE"),
+    ARTICLE_WRITE("글쓰기", "ARTICLE"),
+    ARTICLE_READ("글 읽기", "ARTICLE"),
+    COMMENT_WRITE("댓글 쓰기", "COMMENT"),
+    ARTICLE_DELETE("글 삭제", "ARTICLE"),
+    COMMENT_DELETE("댓글 삭제", "COMMENT"),
+    ADMIN_GRANT("관리자 지급", "ADMIN"),
+    EXPIRE("유효기간 만료", "POINT");
+
+    private final String label;
+    private final String refType;
+
+    PointReason(String label, String refType) {
+        this.label = label;
+        this.refType = refType;
+    }
+
+    public String label() {
+        return label;
+    }
+
+    public String refType() {
+        return refType;
+    }
+
+    /** The reason stored in a row, or empty for one this version does not know. */
+    public static java.util.Optional<PointReason> of(String name) {
+        for (var reason : values()) {
+            if (reason.name().equals(name)) {
+                return java.util.Optional.of(reason);
+            }
+        }
+        return java.util.Optional.empty();
+    }
+}

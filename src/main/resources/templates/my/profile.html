@@ -17,7 +17,10 @@
                 <span th:text="${profile.username}">member01</span> · 가입 <span th:text="${profile.joinedAt}">2026-01-01 00:00:00</span>
             </p>
         </div>
-        <a th:replace="~{fragments/notification :: link('shrink-0 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium')}"></a>
+        <div class="flex shrink-0 gap-2">
+            <a th:replace="~{fragments/point :: link('rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm')}"></a>
+            <a th:replace="~{fragments/notification :: link('rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium')}"></a>
+        </div>
     </div>
 
     <div th:if="${param.updated != null || param.usernameChanged != null || param.linked != null || param.unlinked != null || param.consentsSaved != null}"

@@ -12,6 +12,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Map;
+
 /** A member's notifications page (one names query per page) and unread count. */
 @Service
 public class NotificationQueryService {
@@ -39,11 +41,16 @@ public class NotificationQueryService {
         var actors = names.of(result.getContent().stream().map(Notification::getActorId).toList());
         var items = result.getContent().stream().map(notification -> new NotificationView(notification.getId(),
                 notification.getType().name(), notification.getType().label(),
-                MemberDisplayNames.nameOf(actors, notification.getActorId()), notification.getType().sentence(),
+                actorOf(notification, actors), notification.getType().sentence(),
                 notification.getSummary(), notification.getType().opensInMessageWindow(), notification.isRead(),
                 displayTime.formatShort(notification.getCreatedAt()))).toList();
         return new NotificationListView(items, PageNavigation.of(result.getNumber() + 1, result.getTotalPages()),
                 result.getTotalElements(), unreadCount(memberId));
+    }
+
+    private static String actorOf(Notification notification, Map<Long, String> actors) {
+        var label = notification.getType().actorLabel();
+        return label != null ? label : MemberDisplayNames.nameOf(actors, notification.getActorId());
     }
 
     @Transactional(readOnly = true)

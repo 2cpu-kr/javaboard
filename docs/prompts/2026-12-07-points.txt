@@ -1,0 +1,78 @@
+- 회원 포인트 관리, 게시판별, 전체. 
+포인트 관리 사용여부를 환경설정에서 check.
+쪽지 보내기, 로그인 같은 일상적인 것에 포인트를 부여하고, 부여할 포인트는 관리자 환경설정에서 결정.
+게시판별로 글쓰기, 읽기, 댓글달기, 게시글삭제, 댓글삭제별로 포인트를 두고, 게시판별로 포인트 시스템 적용 여부도 결정할 수 있게 함.
+관리자가 포인트의 유효기간을 정할 수 있게 하는데, 유효기간은 시스템 전체 포인트에 적용됨
+포인트 테이블은 개인별로 가지는 정보이므로 개인별 index를 걸어주거나 파티션할 수 었는지? 기간이 더 맞을까? 워별로 포인트 테이블 파티션?
+
+개발을 시작하기전에 의견을 줘
+
+읽기를 음수로 하면, 잔액이 모자라면 읽기를 차단해줘
+삭제하면 점수를 되돌리지만, 관리자가 삭제하면 회수를 안하는 것으로 해줘. 관리자가 직접 지급하는 기능도 넣어줘. 축하의 의미로.
+포인트 테이블은 감사 테이블처럼 월별로 파티션 해주고, 앞으로 1년 앞까지 미리 만들고. 그러면 되겠지? 다른 검토 사항은?
+
+관리자가 주는 포인트도 당연히 유효기간이 있어야지. 회수로 잔액이 음수 되는 것 허용. 게시판별로 삭제점수는 있어야 함. 관리자 지급은 1명씩. 관리자 차감은 마이너스로 지급하면 되는 것이라서 일부러 만들 필요 없슴. 이러면 되나?
+
+한번에 다 만들어줘. 차수를 나누지 말고
+
+(사용자 결정)
+- 읽기 점수가 음수이고 잔액이 모자라면 읽기 차단
+- 작성자가 직접 지우면 준 포인트 회수, 관리자(게시판 관리자)가 남의 글·댓글을 지우면 회수 안 함
+- 게시판별 삭제 점수(글 삭제·댓글 삭제)는 따로 두고, 작성자가 지울 때 회수와 함께 적용
+- 관리자 지급(축하): 한 명씩, 음수로 주면 차감(별도 차감 기능 없음), 관리자 지급분도 유효기간 적용
+- 회수로 잔액이 음수가 되는 것 허용
+- point_histories는 감사 테이블처럼 월별 파티션, 12개월 앞까지 미리 생성
+- 차수를 나누지 않고 한 번에 개발
+(제안해 받아들여진 정책) 유효기간은 설정 변경 뒤 적립분부터, 로그인은 저장 시간대 기준 하루 한 번, 나에게 보낸 쪽지는 적립 없음·하루 쪽지 적립 한도, 글 읽기는 회원·글마다 한 번(다시 읽기 무료), 작성자·게시판 관리자·관리자 계정은 읽기 무료, 비회원은 로그인 안내, 첨부 파일·원본·이미지도 같은 읽기 검사, 회수는 실제로 준 만큼(이력 기준), 작성자가 글을 지우면 그 글에 단 본인 댓글 포인트도 회수, 관리자 지급은 사유·알림·감사 기록, "한 번만" 판정은 파티션이 아닌 `point_once` 테이블, 이력은 지우지 않음, `point.enabled`가 꺼지면 적립·차감·차단 없음
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 포인트 원장(`PointLedger`) 한 곳에서만 잔액·이력을 바꿈: 회원 행을 잠그고, 적립은 먼저 음수 잔액을 갚은 뒤 남은 만큼 `remaining_points`로 보관, 사용은 먼저 만료되는 적립분부터 차감(무기한은 마지막). 그래서 유효기간이 지나면 "아직 쓰지 않은 만큼"만 만료됨
+- 게시판 포인트는 게시판마다 한 행(`board_point_settings`, 동작별 칸)으로 저장. 처음 의견에서 말한 `board_point_rules(board_id, action, points)` 방식 대신 칸 방식으로 바꿈(동작이 다섯 개로 고정이고 한 번에 읽고 저장하므로)
+- 글쓰기·댓글·쪽지의 음수 점수도 읽기와 같이 잔액이 모자라면 거부(글·댓글·쪽지가 저장되지 않음). 삭제 점수·회수·관리자 차감은 거부하지 않고 음수 허용
+- 쪽지 점수가 음수(사용료)이면 나에게 보내는 쪽지에도 똑같이 차감(이전 "나에게 쪽지" 작업에서 정한 "사용량 제한도 똑같이 적용" 규칙). 양수 적립만 나에게 보낸 쪽지를 뺌
+- 로그인 포인트는 로그인 기록이 커밋된 뒤 별도 트랜잭션에서 지급해 실패해도 로그인을 막지 않음
+- 글 화면과 첨부 파일(이미지·원본·다운로드)은 새 `ArticleReading.open`을 지나며 `ArticleOpeningEvent`를 발행: 포인트 모듈은 이 이벤트만 받음(게시판 코드가 포인트를 모름)
+
+## 변경 내용
+- V29: `point_histories.remaining_points`·`board_id`와 인덱스 2개, `point_once`(한 번만 주는 포인트의 유일 키), `board_point_settings`, 알림 유형 POINT
+- V30(PostgreSQL만): `point_histories`를 월별 파티션으로 전환(가장 오래된 달 또는 지난달부터 12개월 뒤까지, 이후는 기존 `MonthlyPartitions`가 자동 생성), 기본 키 `(id, created_at)`
+- 사이트 설정 그룹 "포인트"(`PointSettings`): `point.enabled`(사이트 그룹에서 옮김), `point.login`(10), `point.message_send`(1), `point.message_daily_limit`(10), `point.expire_days`(0 = 무기한)
+- 게시판: 글쓰기·답글(`ArticleSavedEvent`), 댓글(`CommentWrittenEvent`에 `boardId`), 읽기(`ArticleOpeningEvent`), 작성자 삭제(`ArticleDeletingEvent`에 `boardId`, 새 `CommentDeletingEvent`) → `BoardPointListener`
+- 로그인(`LastLoginService`가 `MemberSignedInEvent` 발행)·쪽지 → `ActivityPointListener`
+- 만료: `PointExpiry` 매일 00:05(저장 시간대), 회원별 트랜잭션
+- 관리자: 메뉴 "포인트"(`/admin/points`, 회원 그룹): 전체 내역(아이디·게시판 필터, 지급·차감 합계, 회원 잔액), "포인트 지급" 창(아이디·포인트·사유, `POST /api/admin/points/grants`, 감사 `POINT_GRANT`는 `points=<n>`만 기록하고 사유는 기록하지 않음). 게시판 관리 행마다 "포인트" 버튼과 창(`GET/PUT /api/admin/boards/{id}/points`, 감사 `BOARD_POINT_UPDATE`), 게시판을 지우면 설정도 삭제
+- 회원: `/my/points`(잔액, 30일 안에 만료될 포인트, 내역), 사이드바 카드·마이페이지에 잔액 링크(포인트 사용 중일 때만), 관리자 지급 알림("관리자가 포인트를 조정했습니다." + "+100점 · 사유")
+- 회원 완전 삭제 때 `point_once`도 함께 삭제
+
+## 재사용한 공통 코드
+- `CachedSetting`·`SiteSettingDefinition`·`SiteSettingDefinitions`(설정), `AuditRecorder.recordAdminAction`, `CurrentAdmin`, `NotificationService.notify`, `MemberDisplayNames`, `DisplayTime`, `AdminListSettings`·`AdminListPage`, `PageNavigation`, `fragments/board :: pagination`, `admin/pagination`·`admin/dialogs`, `adminApi`·`adminNotice`, `MonthlyPartitions`·`PartitionedTables`(파티션은 카탈로그에서 읽으므로 코드 변경 없이 관리), `MemberDataCleaner`, `BoardErrorAdvice`(비회원 403 → 로그인 안내)
+
+## 새로 분리한 공통 코드
+- `service/point/PointLedger` + `PointChange`(포인트를 바꾸는 유일한 경로)
+- `service/board/ArticleReading` + `ArticleOpeningEvent`(글 화면과 첨부 파일이 같은 읽기 검사를 거침)
+- `BoardAdminService.requireExists`(다른 모듈의 게시판별 설정용), `BoardPages.isAdministrator`, `CommentQueryService.idsWrittenBy`
+- `NotificationType.actorLabel()`(이름 대신 "관리자"로 보이는 알림)
+
+## 변경 파일
+- 마이그레이션: `db/migration/V29__Points.sql`, `db/vendor/postgresql/V30__Partition_point_histories.sql`
+- 포인트: `domain/point/*`(PointHistory 수정, PointEntryType·PointReason·PointOnce·PointOnceId·BoardPointSettings 새), `repository/point/*`, `service/point/*`(PointSettings·PointLedger·PointChange·BoardPointListener·ActivityPointListener·BoardPointSettingsService·PointExpiry·PointAdminService·PointQueryService·PointGrantedEvent, PointHistoryMemberCleaner 수정), `dto/point/*`, `controller/admin/point/*`, `controller/admin/board/BoardPointApiController`, `controller/point/PointController`·`PointAdvice`
+- 게시판: `ArticleReading`·`ArticleOpeningEvent`·`CommentDeletingEvent`(새), `ArticleDeletingEvent`·`CommentWrittenEvent`·`ArticleService`·`CommentService`·`CommentQueryService`·`BoardAdminService`, `ArticleCommentRepository`, `BoardReadController`·`BoardPages`·`AttachmentController`, `AttachmentFileService`
+- 그 밖: `LastLoginService`·`MemberSignedInEvent`(새), `GeneralSiteSettings`, `NotificationType`·`NotificationQueryService`·`NotificationEventListener`, `AuditAction`·`AuditActionBadges`
+- 화면: `templates/admin/points.html`(새)·`boards.html`, `templates/my/points.html`(새)·`my/profile.html`, `templates/fragments/point.html`(새)·`sidebar.html`, `static/admin/points-ui/points.js`(새), `static/admin/boards-ui/board-points.js`(새), `admin.css`·`site.css`(다시 빌드)
+- 테스트: `PointTest`(새), `SiteSettingInitializerTest`, `SiteSettingAdminControllerTest`, `FlywayMigrationTest`, `PostgresFlywayMigrationTest`, `AdminMenuLayoutTest`, `AdminScreensBrowserTest`, `src/test/resources/config/application.yml`
+- 문서: `docs/FEATURES.md`(Points), `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `PointTest` 9 PASS(게시판 포인트 API, 글쓰기·댓글·작성자 삭제 회수와 삭제 점수·음수 잔액, 관리자 삭제 미회수, 읽기 1회 차감·잔액 부족 차단·작성자/관리자/게시판 관리자 무료·비회원 차단, 하루 한 번 로그인·관리자 제외, 쪽지 적립 한도·나에게 보낸 쪽지·음수 사용료와 부족 시 발송 거부, 관리자 지급·차감·감사·알림·화면, 만료와 음수 잔액 상환, 포인트 꺼짐)
+- `AdminScreensBrowserTest` 16 PASS(포인트 지급 창, 게시판 포인트 창 추가)
+- `PostgresFlywayMigrationTest` 6 PASS(실제 PostgreSQL, V29·V30 확인 추가)
+- 전체 `./gradlew test`: 473개 중 442 통과, 31 SKIP(opt-in인 PostgreSQL·브라우저), 실패 0
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 V29·V30 적용과 기동만 확인하고, 로그인한 화면으로 포인트 지급·게시판 포인트·읽기 차단을 직접 눌러 보지는 않음
+- 이미 V27로 묶인 개발 DB에서는 `point.enabled`가 "사이트" 그룹에 남아 있고, 새 포인트 설정도 같은 그룹 규칙(같은 시작 그룹의 설정이 있는 그룹)에 따라 "사이트"에 들어감. 새 DB는 "포인트" 그룹. 필요하면 설정 화면에서 옮기면 됨
+- 쪽지 하루 적립 한도는 잠금 전에 세므로 같은 회원이 동시에 여러 통을 보내면 한도를 조금 넘을 수 있음
+- 포인트가 바뀌면 `users.updated_at`도 바뀜(회원 엔티티로 잔액을 저장하므로)
+- 회원 이름 검색은 아이디 정확히 일치만(닉네임 검색 없음)

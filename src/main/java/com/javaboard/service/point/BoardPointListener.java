@@ -1,0 +1,106 @@
+package com.javaboard.service.point;
+
+import com.javaboard.domain.point.PointReason;
+import com.javaboard.dto.point.BoardPointRules;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.service.board.ArticleDeletingEvent;
+import com.javaboard.service.board.ArticleOpeningEvent;
+import com.javaboard.service.board.ArticleSavedEvent;
+import com.javaboard.service.board.CommentDeletingEvent;
+import com.javaboard.service.board.CommentQueryService;
+import com.javaboard.service.board.CommentWrittenEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+
+import java.util.Optional;
+
+/**
+ * Board points, in the board's transaction (a refusal undoes the action): writing a post or a comment (refused when
+ * the member cannot pay a negative score), reading a post once per member (a negative score refused to visitors and
+ * to members who cannot pay; the author, board managers and administrators read free), and authors deleting their own
+ * post or comment: what writing gave is taken back (with their own comments under a deleted post) and the deletion's
+ * score applies. A board manager deleting someone else's takes nothing. Off with the point system or the board's points.
+ */
+@Component
+public class BoardPointListener {
+
+    private final PointLedger ledger;
+    private final PointSettings settings;
+    private final BoardPointSettingsService boards;
+    private final CommentQueryService comments;
+
+    public BoardPointListener(PointLedger ledger, PointSettings settings, BoardPointSettingsService boards,
+                              CommentQueryService comments) {
+        this.ledger = ledger;
+        this.settings = settings;
+        this.boards = boards;
+        this.comments = comments;
+    }
+
+    @EventListener
+    public void onArticleSaved(ArticleSavedEvent event) {
+        if (event.created()) {
+            active(event.board().getId()).ifPresent(rules -> ledger.apply(PointChange.once(event.memberId(),
+                    rules.write(), PointReason.ARTICLE_WRITE, String.valueOf(event.articleId()), event.board().getId())
+                    .payable()));
+        }
+    }
+
+    @EventListener
+    public void onCommentWritten(CommentWrittenEvent event) {
+        active(event.boardId()).ifPresent(rules -> ledger.apply(PointChange.once(event.authorId(), rules.comment(),
+                PointReason.COMMENT_WRITE, String.valueOf(event.commentId()), event.boardId()).payable()));
+    }
+
+    @EventListener
+    public void onArticleOpening(ArticleOpeningEvent event) {
+        if (event.exempt()) {
+            return;
+        }
+        active(event.boardId()).filter(rules -> rules.read() != 0).ifPresent(rules -> {
+            if (event.readerId() == null) {
+                if (rules.read() < 0) {
+                    throw new BusinessException(HttpStatus.FORBIDDEN, "로그인한 회원만 이 글을 볼 수 있습니다.");
+                }
+                return;
+            }
+            ledger.apply(PointChange.once(event.readerId(), rules.read(), PointReason.ARTICLE_READ,
+                    String.valueOf(event.articleId()), event.boardId()).payable());
+        });
+    }
+
+    @EventListener
+    public void onArticleDeleting(ArticleDeletingEvent event) {
+        if (!event.byAuthor() || !settings.enabled()) {
+            return;
+        }
+        var articleId = String.valueOf(event.articleId());
+        ledger.takeBack(event.memberId(), PointReason.ARTICLE_WRITE, articleId, event.boardId());
+        for (var commentId : comments.idsWrittenBy(event.articleId(), event.memberId())) {
+            ledger.takeBack(event.memberId(), PointReason.COMMENT_WRITE, String.valueOf(commentId), event.boardId());
+        }
+        rulesOf(event.boardId()).ifPresent(rules -> ledger.apply(PointChange.once(event.memberId(),
+                rules.articleDelete(), PointReason.ARTICLE_DELETE, articleId, event.boardId())));
+    }
+
+    @EventListener
+    public void onCommentDeleting(CommentDeletingEvent event) {
+        if (!event.byAuthor() || event.authorId() == null || !settings.enabled()) {
+            return;
+        }
+        var commentId = String.valueOf(event.commentId());
+        ledger.takeBack(event.authorId(), PointReason.COMMENT_WRITE, commentId, event.boardId());
+        rulesOf(event.boardId()).ifPresent(rules -> ledger.apply(PointChange.once(event.authorId(),
+                rules.commentDelete(), PointReason.COMMENT_DELETE, commentId, event.boardId())));
+    }
+
+    /** The board's rules while the point system and the board's points are on. */
+    private Optional<BoardPointRules> active(Long boardId) {
+        return settings.enabled() ? rulesOf(boardId) : Optional.empty();
+    }
+
+    private Optional<BoardPointRules> rulesOf(Long boardId) {
+        return Optional.of(boards.rules(boardId)).filter(BoardPointRules::enabled);
+    }
+}

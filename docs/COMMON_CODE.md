@@ -6,6 +6,8 @@
   - 상수·enum: `AuditAction`(+ `AuditActionBadges`), `MemberStatus`·`AdminRole`(엔티티에 enum으로 저장), `AdminRoles`(애너테이션용 문자열)
   - 입력 규칙: `dto/common/AccountRules`(아이디·비밀번호·닉네임·이메일 규칙과 메시지, 입력값 정규화), 확인 필드 일치는 `@FieldsMatch`, 관리용 코드(게시판·배너 그룹 등 `^[a-z][a-z0-9_]{1,29}$`, 정규화)는 `dto/common/Codes`
   - 페이징: `dto/common/PageNavigation`
+  - 포인트: 회원 포인트를 바꾸는 일은 모두 `service/point/PointLedger`(`apply(PointChange)`·`takeBack`·`expire`, 회원 행 잠금·한 번만·잔액 검사·사용 순서·유효기간). 새 적립 사유는 `PointReason` 상수와 이벤트 리스너만 추가
+  - 글 열기(글 화면·첨부 파일): `service/board/ArticleReading.open`(READ 확인 후 `ArticleOpeningEvent` 발행 — 읽기에 조건을 거는 모듈은 이 이벤트를 받음)
   - 순서 바꾸기(▲▼): `dto/common/MoveDirection.move(정렬된 목록, 대상, 위치 쓰기)`(이웃과 바꾸고 0..n으로 다시 매김, 끝이면 false)
   - 그룹으로 나눈 관리자 화면(사이트 설정·메뉴 관리): 그룹 엔티티는 `domain/common/OrderedGroup` 상속(저장소 `repository/common/OrderedGroupRepository`), 항목은 `GroupedItem` 구현, 규칙(그룹 만들기·이름·이동·삭제, 항목 이동·끝에 넣기)은 `service/common/GroupedLayout`, API는 서비스가 `GroupedLayoutOperations`를 구현하고 컨트롤러가 `controller/admin/GroupedLayoutApi`를 상속(요청 `dto/common/GroupRequest`·`PlaceRequest`), 화면 조각 `admin/groups :: heading`·`ungroupedHeading`·`moveButtons`·`dialog` + `common-ui/groups.js`(`adminGroups.attach(request, 미분류 이름)`, 항목 그룹 바꾸기 `adminGroups.place`)
   - 목록 검색(검색 대상 선택 + 검색어): 검색 값은 `dto/common/TextSearch`를 구현한 record(대상은 `SearchField` enum, 검색어 정리·페이지 링크 `link(page)`·`LIKE` 패턴 포함, 예: `ArticleSearch`·`MessageSearch`), 조건은 `repository/common/TextMatch`(`contains`·`eitherContains`), 화면은 `fragments/search :: form(주소, search, 클래스)`·`result(search, 건수, 전체 목록 주소)`

@@ -6,6 +6,7 @@
     <th:block th:fragment="assets">
         <script defer th:src="@{/admin/common-ui/acl.js}"></script>
         <script defer th:src="@{/admin/boards-ui/boards.js}"></script>
+        <script defer th:src="@{/admin/boards-ui/board-points.js}"></script>
     </th:block>
 </head>
 <body>
@@ -78,6 +79,9 @@
                             <button type="button"
                                     class="edit-acl mr-1 inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-type='BOARD',data-key=${board.id},data-name=${board.name},data-parent-type='BOARD_GROUP',data-parent-key=${board.groupId},data-parent-name=${board.groupName}">권한</button>
+                            <button type="button"
+                                    class="edit-points mr-1 inline-flex items-center rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                                    th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 포인트|">포인트</button>
                             <button type="button"
                                     class="edit-board mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()}">수정</button>
@@ -287,6 +291,29 @@
     </dialog>
 
     <dialog th:replace="~{admin/acl :: dialog}"></dialog>
+
+    <!--/* A board's points (board-points.js): negative numbers are taken from the member. */-->
+    <dialog id="points-dialog" aria-labelledby="points-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="points-form" method="dialog" novalidate class="p-6">
+            <h2 id="points-title" class="text-lg font-semibold text-slate-900">게시판 포인트</h2>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
+            <div th:replace="~{admin/dialogs :: errors('points-errors')}"></div>
+            <label class="mt-4 flex items-center gap-2 text-sm">
+                <input type="checkbox" name="enabled" class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                <span class="font-medium text-slate-700">포인트 사용</span>
+            </label>
+            <div class="mt-4 grid grid-cols-2 gap-4">
+                <label th:each="field, stat : ${ {'write', 'read', 'comment', 'articleDelete', 'commentDelete'} }" class="block"
+                       th:with="label=${ {'글쓰기', '글 읽기', '댓글 쓰기', '글 삭제', '댓글 삭제'}[stat.index] }">
+                    <span class="text-sm font-medium text-slate-700"><th:block th:text="${label}">글쓰기</th:block><span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <input th:name="${field}" type="number" required min="-100000" max="100000" step="1" value="0"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+            </div>
+            <div th:replace="~{admin/dialogs :: formActions('points-submit', '저장')}"></div>
+        </form>
+    </dialog>
 </main>
 </body>
 </html>
