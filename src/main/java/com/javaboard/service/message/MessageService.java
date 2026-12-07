@@ -22,8 +22,9 @@ import java.util.Map;
 
 /**
  * Sending and removing messages. A message to several members is one message per receiver, so each pair sees an
- * ordinary one-to-one message. Receivers are ACTIVE members (not administrators) picked by exact nickname, never the
- * sender, and nobody on either side of a block ({@link MessageBlockService}); all of them are refused with the same
+ * ordinary one-to-one message. Receivers are ACTIVE members (not administrators) picked by exact nickname, the sender
+ * included (a message to oneself, used as a memo, goes through the same checks and counts toward the same limit), and
+ * nobody on either side of a block ({@link MessageBlockService}); all of them are refused with the same
  * words, so a member cannot tell whether someone blocked them. A member may send {@link MessageSettings#dailyLimit()}
  * messages in 24 hours. Each side removes a message from their own box; the row goes once neither keeps it.
  */
@@ -107,7 +108,7 @@ public class MessageService {
         var blocked = blocks.blockedEitherWay(senderId, found.values().stream().map(User::getId).toList());
         var refused = nicknames.stream().filter(name -> {
             var user = found.get(name);
-            return user == null || user.getId().equals(senderId) || blocked.contains(user.getId());
+            return user == null || blocked.contains(user.getId());
         }).toList();
         if (!refused.isEmpty()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "recipients",

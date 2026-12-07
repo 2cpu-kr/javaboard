@@ -155,7 +155,7 @@ class MessageWebTest extends WebIntegrationTest {
     @Test
     void receiversAreExactNicknamesOfActiveMembersAndTheRefusalSaysNoMore() throws Exception {
         var alice = member("msg-alice");
-        for (var refused : List.of("앨리", "떠난이", "운영자", "앨리스")) {
+        for (var refused : List.of("앨리", "떠난이", "운영자")) {
             var response = send(alice, List.of("밥", refused), "거절");
             assertThat(response.statusCode()).as(refused).isEqualTo(200);
             assertThat(response.body()).as(refused).contains("쪽지를 받을 수 없는 회원입니다: " + refused);
@@ -169,8 +169,35 @@ class MessageWebTest extends WebIntegrationTest {
         assertThat(count("1 = 1")).isZero();
 
         assertThat(available(alice, "밥")).isTrue();
-        for (var nickname : List.of("떠난이", "운영자", "앨리스", "없는이")) {
+        for (var nickname : List.of("떠난이", "운영자", "없는이")) {
             assertThat(available(alice, nickname)).as(nickname).isFalse();
+        }
+    }
+
+    @Test
+    void aMemberMaySendAMessageToThemselvesLikeToAnyoneElse() throws Exception {
+        var alice = member("msg-alice");
+        assertThat(available(alice, "앨리스")).isTrue();
+        assertThat(location(send(alice, List.of("앨리스", "밥"), "나에게 메모"))).isEqualTo("/messages/sent?sent=2");
+        assertThat(lastAudit("MESSAGE_SEND").get("detail").toString()).contains("count=2");
+        long memo = messageTo("msg-alice", "나에게 메모");
+        assertThat(rows(page(alice, "/messages/inbox"))).isEqualTo(1);
+        assertThat(rows(page(alice, "/messages/sent"))).isEqualTo(2);
+        var view = page(alice, "/messages/" + memo);
+        assertThat(view).contains("class=\"message-answer").doesNotContain("class=\"message-block");
+        assertThat(count("id = ? AND read_at IS NOT NULL", memo)).as("read by opening it").isEqualTo(1);
+
+        // The daily limit counts it like any other receiver.
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = '3' WHERE setting_key = ?", MessageSettings.DAILY_LIMIT_KEY);
+        messageSettings.onSaved(new SiteSettingChangedEvent(MessageSettings.DAILY_LIMIT_KEY));
+        try {
+            assertThat(location(send(alice, List.of("앨리스"), "세 번째"))).isEqualTo("/messages/sent?sent=1");
+            var over = send(alice, List.of("앨리스"), "네 번째");
+            assertThat(over.statusCode()).isEqualTo(200);
+            assertThat(over.body()).contains("24시간에 3통");
+        } finally {
+            jdbcTemplate.update("UPDATE site_settings SET setting_value = '100' WHERE setting_key = ?", MessageSettings.DAILY_LIMIT_KEY);
+            messageSettings.onSaved(new SiteSettingChangedEvent(MessageSettings.DAILY_LIMIT_KEY));
         }
     }
 

@@ -1,0 +1,30 @@
+나에게 쪽지 보내기를 할 수 없슴. 나에게도 쪽지를 보내는 것이 가끔 필요하므로, 나에게 쪽지 보내는 것 풀어줘야 함. 개인 메모장 같은 개념으로 많이 씀. 나에게 쪽지를 보내더라도 보안체크는 다 해야 하고, 나중에 포인트 같은거로 사용량 제한을 걸면 사용량 제한도 다 걸려야 함. 나에게 보내는 쪽지라고 다른 사람에게 보내는 쪽지와 차별을 두면 안됨
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 원인
+- 쪽지 보내기(`MessageService`)가 받는 사람이 보내는 사람 자신이면 "쪽지를 받을 수 없는 회원입니다"로 거절하고 있었음(쪽지 기능을 만들 때의 규칙)
+
+## 변경 내용
+- 그 조건 한 줄만 지움. 나에게 보내는 쪽지도 다른 쪽지와 같은 길(`MessageService.send`)을 지나므로 입력 검사(제목·내용 길이, 제어 문자)·금지어·받는 사람 수(10명)·하루 발송 한도·감사 기록(`MESSAGE_SEND`)이 그대로 적용되고, 앞으로 포인트 같은 사용량 제한을 이 메서드에 넣으면 같이 걸림
+- 받는 사람 확인(`/messages/recipients/check`)도 자기 닉네임을 "받을 수 있음"으로 답함
+- 나에게 보낸 쪽지는 받은 쪽지함과 보낸 쪽지함에 모두 보이고, 열면 읽음으로 바뀜. 답장 버튼은 다른 쪽지와 같고, 자기 자신은 차단할 수 없으므로 차단 버튼만 숨김(`MessageView.toSelf`)
+- 지우면 두 쪽지함에서 함께 지워짐(한 쪽지를 내가 보낸 쪽·받은 쪽 모두 가지고 있기 때문, 기존 동작 그대로)
+- 알림은 만들지 않음: "자기 행동에는 알림을 만들지 않는다"는 알림 공통 규칙(글·댓글과 같음)
+
+## 재사용한 공통 코드
+- `MessageService.send`(검사·한도·감사), `MessageSettings`, `NotificationService`의 자기 행동 제외 규칙
+
+## 새로 분리한 공통 코드
+- 해당 없음
+
+## 변경 파일
+- `service/message/MessageService.java`, `service/message/MessageQueryService.java`, `dto/message/MessageView.java`, `templates/messages/view.html`
+- 테스트: `MessageWebTest`(거절 목록에서 자기 닉네임 제외, 나에게 쪽지 테스트 추가: 확인·보내기·두 쪽지함·감사·읽음·차단 버튼 없음·하루 한도)
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`
+
+## 테스트
+- `MessageWebTest` 12, `NotificationTest` 6: 모두 PASS
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 실제 쪽지 창으로 확인
