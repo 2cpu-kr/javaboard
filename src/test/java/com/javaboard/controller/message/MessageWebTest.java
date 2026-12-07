@@ -14,6 +14,7 @@ import com.jayway.jsonpath.JsonPath;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -79,6 +80,8 @@ class MessageWebTest extends WebIntegrationTest {
         adminUserRepository.save(new AdminUser(userRepository.findByUsername("msg-admin").orElseThrow(), AdminRole.ADMIN));
     }
 
+    // Before as well as after: other classes sharing the context (the message browser test) leave messages behind.
+    @BeforeEach
     @AfterEach
     void clear() {
         jdbcTemplate.update("DELETE FROM messages");
@@ -185,6 +188,29 @@ class MessageWebTest extends WebIntegrationTest {
         } finally {
             jdbcTemplate.update("UPDATE site_settings SET setting_value = '100' WHERE setting_key = ?", MessageSettings.DAILY_LIMIT_KEY);
             messageSettings.onSaved(new SiteSettingChangedEvent(MessageSettings.DAILY_LIMIT_KEY));
+        }
+    }
+
+    private void pageSize(int size) {
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = ? WHERE setting_key = ?", String.valueOf(size),
+                MessageSettings.PAGE_SIZE_KEY);
+        messageSettings.onSaved(new SiteSettingChangedEvent(MessageSettings.PAGE_SIZE_KEY));
+    }
+
+    @Test
+    void aBoxPageListsTheSiteSettingsNumberOfMessages() throws Exception {
+        var erin = member("msg-erin");
+        for (int i = 1; i <= 12; i++) {
+            assertThat(location(send(erin, List.of("밥"), "목록" + i))).isEqualTo("/messages/sent?sent=1");
+        }
+        try {
+            assertThat(rows(page(erin, "/messages/sent"))).as("10 by default").isEqualTo(10);
+            assertThat(rows(page(erin, "/messages/sent?page=2"))).isEqualTo(2);
+            pageSize(5);
+            assertThat(rows(page(erin, "/messages/sent"))).isEqualTo(5);
+            assertThat(rows(page(erin, "/messages/sent?page=3"))).isEqualTo(2);
+        } finally {
+            pageSize(10);
         }
     }
 

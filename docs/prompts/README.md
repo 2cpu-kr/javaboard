@@ -148,6 +148,7 @@ EOF
 - [x] 관리자 왼쪽 메뉴 UX 수정: 화면 높이에 고정된 사이드바가 스크롤되지 않아 아래쪽 메뉴가 밝은 본문 배경 위로 넘쳐 흐리게 보이던 문제 — 사이드바 안에서 세로 스크롤(어두운 얇은 스크롤바, 끝에서 페이지까지 스크롤되지 않음), 현재 화면 메뉴가 안 보이면 열 때 가운데로 보이게(공통 `common-ui/nav.js`, 휴대폰 가로 메뉴도 같음) (427개 중 402개 PASS, 25개 SKIP; 관리자 브라우저 14 PASS)
 - [x] 웹편집기(Tiptap, V23 `editor_images`·`boards.content_editor`·`articles.content_format`/`content_doc`): 게시판마다 텍스트만/웹편집기, 관리자 "웹편집기"에서 기능별 허용·금지와 언제나 금지되는 규칙 표시, 편집기 JSON을 서버가 검사해 허용한 것만 저장하고 화면 HTML은 서버가 만듦(볼 때도 다시 검사), 이미지는 내용 확인한 PNG·JPEG·GIF·WebP만(doc 등 거절)·그 글에 연결된 것만 표시, 유튜브는 영상 번호만 youtube-nocookie sandbox 플레이어, CSP `frame-src`에 그 주소만 추가 (442개 중 416개 PASS, 26개 SKIP — 브라우저 27개·PostgreSQL 3개 별도 PASS)
 - [x] 약관·동의 정리(마이그레이션 없음, V1 `user_consents` 사용): 관리자 "약관·방침"에 개인정보 수집·이용 동의(필수)와 선택 항목 마케팅 정보 수신 동의·개인정보 제3자 제공 동의("사용" 체크, `policy.<id>.enabled`) 추가, 가입 화면은 이용약관·개인정보 수집·이용 동의 체크(개인정보처리방침은 "보기" 안내만)와 사용 중인 선택 항목, 회원 정보 "선택 동의"에서 비밀번호 없이 변경(`MEMBER_CONSENT_UPDATE`), 기존 회원은 그대로; 공통 `MemberLookup.requireActive`·`fragments/form :: policyView|optionalConsent` (445개 중 419개 PASS, 26개 SKIP; 회원·관리자 브라우저 16 PASS)
+- [x] 쪽지함 목록 수 설정: 사이트 설정 `message.page_size`(기본 10, 5~50, 관리자 사이트 설정 화면), 쪽지 창(팝업)이 화면 내용 높이에 맞춰 커지거나 줄어듦; 메시지 테스트가 같은 컨텍스트의 브라우저 테스트가 남긴 쪽지에 걸리던 순서 문제도 정리 (MessageWeb 11·SiteSettingAdmin 23·CSP 3·쪽지 브라우저 2 PASS)
 - [x] 새 글 표시 N 게시판별 설정(V24 `boards.new_mark_hours`): 게시판 관리 "새 글 표시(시간)"(쓴 뒤 몇 시간, 기본 24, 0이면 표시 안 함), 글 목록·홈 최근 글·위젯과 댓글(작성 시각 뒤)에 적용; 공통 `domain/board/NewMark`·`fragments/board :: newMark` (NewMark 1·BoardAdmin 7·BoardArticle 12·BoardComment 7·HomePageWeb 10·Flyway 5·AclQueryCount 3·CSP 3·필수 표시 1·관리자 브라우저 14·PostgreSQL 3 PASS)
 - [x] 홈 "최근 게시글"의 새 글 표시 N을 제목 바로 뒤로 옮김(닉네임 앞에 있어 닉네임처럼 읽히던 문제) (BoardArticle 12·HomePageWeb 10·CSP 검사 3 PASS)
 - [x] 금지어 수정: 글·댓글·쪽지 금지어가 닉네임에도 적용되던 것을 닉네임 금지어만 적용하도록 고침(관리자 화면 설명·문서도 수정) (WordFilterWeb 4·WordMatcher 3·SocialLoginWeb 15 PASS)
@@ -167,7 +168,7 @@ EOF
 - 게시판: 관리자 화면에서 게시판 그룹·게시판 관리와 권한 표(그룹 따름·게시판 권한) 완료. 공개 게시판 목록·글 보기·글쓰기·답글·수정·삭제·공지·댓글(2단계, 삭제 표시 설정)·추천·비추천·신고·투표(게시판별 설정) 완료(일반 텍스트). 첨부 파일은 다음 작업
 - 공개 화면: 홈(`/`, 최근 글·그룹별 게시판 위젯)과 공통 레이아웃·조각, 사이드바 로그인/프로필 카드·게시판 메뉴, 게시판 화면(`/boards/**`)
 - 배너: 관리자 "배너 그룹"·"배너 관리"·"배너 통계", 자리 홈 상단·사이드바 하단·게시판 상단, 이미지·애드센스, 일별 노출·클릭(메모리 묶음 → `banner.stats_flush_seconds`마다 반영), 이미지는 `JAVABOARD_BANNER_UPLOAD_DIR`(기본 `./data/banners`)
-- 쪽지: 회원 간 1대1(여러 명 발송은 받는 사람마다 1통), 닉네임 지정, 서로 차단, 쪽지 창(`layouts/popup.html`)에서 받은/보낸 쪽지함(제목·내용 검색)·보내기·차단 목록, 헤더·사이드바 ✉ 뱃지, 하루 발송 한도 `message.daily_send_limit`(기본 100)
+- 쪽지: 회원 간 1대1(여러 명 발송은 받는 사람마다 1통), 닉네임 지정, 서로 차단, 쪽지 창(`layouts/popup.html`)에서 받은/보낸 쪽지함(제목·내용 검색)·보내기·차단 목록, 헤더·사이드바 ✉ 뱃지, 하루 발송 한도 `message.daily_send_limit`(기본 100), 쪽지함 목록 수 `message.page_size`(기본 10)
 - 금지어: 글·댓글·쪽지 제목·본문과 닉네임 검사(`service/wordfilter`), 관리자 "금지어" 화면에서 금지어·닉네임 금지어·허용어 관리
 - 현재 접속자: 공개 사이드바 합계, 허용시간 `presence.window_minutes`, 저장소 DB(기본)/Redis(`JAVABOARD_PRESENCE_STORE`)
 - 방문자 통계: 관리자 "방문자 통계"(일별·월별), 공개 사이드바 오늘·이번 달 방문자는 `visit.show_in_sidebar`로 켤 때만

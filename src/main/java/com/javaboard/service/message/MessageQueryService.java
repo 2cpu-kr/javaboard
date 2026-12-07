@@ -26,13 +26,12 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Reading a member's messages: the boxes a page at a time, the unread count, and one message, which only its sender
+ * Reading a member's messages: the boxes a page at a time ({@link MessageSettings#pageSize()}), the unread count, and one message, which only its sender
  * and receiver may open (403 for anyone else). The receiver opening it marks it read.
  */
 @Service
 public class MessageQueryService {
 
-    static final int PAGE_SIZE = 15;
     private static final String NOT_FOUND = "쪽지를 찾을 수 없습니다.";
 
     private final MessageRepository messages;
@@ -40,9 +39,11 @@ public class MessageQueryService {
     private final MessageBlockService blocks;
     private final DisplayTime displayTime;
     private final ApplicationEventPublisher events;
+    private final MessageSettings settings;
 
     public MessageQueryService(MessageRepository messages, MemberDisplayNames displayNames, MessageBlockService blocks,
-                               DisplayTime displayTime, ApplicationEventPublisher events) {
+                               DisplayTime displayTime, ApplicationEventPublisher events, MessageSettings settings) {
+        this.settings = settings;
         this.messages = messages;
         this.displayNames = displayNames;
         this.blocks = blocks;
@@ -111,7 +112,7 @@ public class MessageQueryService {
     }
 
     private Page<Message> load(Specification<Message> where, int page) {
-        return messages.findAll(where, PageRequest.of(page, PAGE_SIZE, Sort.by(Sort.Direction.DESC, "id")));
+        return messages.findAll(where, PageRequest.of(page, settings.pageSize(), Sort.by(Sort.Direction.DESC, "id")));
     }
 
     /** The box's messages the member has not removed: received for the inbox, sent for the sent box. */

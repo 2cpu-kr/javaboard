@@ -51,3 +51,16 @@ if (unread !== undefined && window.opener && !window.opener.closed) {
         close.addEventListener("click", () => window.close());
     }
 }
+
+// The message window opened above fits its height to the page, so a longer list (site setting message.page_size)
+// makes it taller, within the screen. A tab cannot be resized and is left alone.
+if (unread !== undefined && window.name === MESSAGE_WINDOW && window.opener) {
+    window.addEventListener("load", () => {
+        const content = [...document.body.children].reduce((sum, element) => sum + element.offsetHeight, 0);
+        const frame = window.outerHeight - window.innerHeight;
+        const wanted = Math.min(screen.availHeight, Math.max(480, content + frame));
+        if (Math.abs(wanted - window.outerHeight) > 8) {
+            window.resizeTo(window.outerWidth, wanted);
+        }
+    });
+}
