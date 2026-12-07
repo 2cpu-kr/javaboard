@@ -188,7 +188,7 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
-    void v29AddsPointsAndV30PartitionsTheirHistoryByMonth() {
+    void v29AddsPointsV30PartitionsTheirHistoryAndV31IndexesWritingLimits() {
         assertThat(constraint("point_histories_pkey")).as("V30").isEqualTo("PRIMARY KEY (id, created_at)");
         assertThat(constraint("fk_point_histories_user")).as("V30")
                 .isEqualTo("FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE");
@@ -200,6 +200,9 @@ class PostgresFlywayMigrationTest {
                 + "and tablename = 'point_histories'", String.class, SCHEMA)).contains("idx_point_histories_user_created",
                 "idx_point_histories_ref_lookup", "idx_point_histories_expire_lookup", "idx_point_histories_board",
                 "idx_point_histories_created");
+        assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
+                + "and tablename = 'board_audit_logs'", String.class, SCHEMA)).as("V31")
+                .contains("idx_board_audit_logs_user_action", "idx_board_audit_logs_ip_action");
         var month = YearMonth.now(storageTimeZone.zone());
         for (var ahead : new int[]{0, MonthlyPartitions.MONTHS_AHEAD}) {
             assertThat(exists(MonthlyPartitions.partition(new PartitionedTable("point_histories", "created_at", false),

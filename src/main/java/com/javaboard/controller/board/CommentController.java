@@ -1,5 +1,6 @@
 package com.javaboard.controller.board;
 
+import com.javaboard.controller.FormErrors;
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.board.CommentForm;
 import com.javaboard.exception.BusinessException;
@@ -7,7 +8,6 @@ import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentService;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.BindingResult;
@@ -78,7 +78,7 @@ public class CommentController {
             try {
                 return "redirect:" + BoardPages.postPath(code, articleId) + "#comment-" + save.get();
             } catch (BusinessException e) {
-                if (e.getStatus() != HttpStatus.CONFLICT) {
+                if (!FormErrors.shownOnForm(e)) {
                     throw e;
                 }
                 error = e.getMessage();

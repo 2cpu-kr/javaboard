@@ -10,6 +10,8 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.ArticleCommentRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.posting.PostingKind;
+import com.javaboard.service.posting.PostingLimits;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -18,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Writing comments: new comments and replies (COMMENT permission), edits (author only) and deletions (author or a
  * board manager). A comment deleted while it has replies stays as a deleted row; otherwise it is removed, and so is
- * a deleted comment whose last reply goes. Every change is audited in the same transaction with the member as actor.
+ * a deleted comment whose last reply goes. New comments are limited against spam ({@link PostingLimits}). Every change is audited in the same transaction with the member as actor.
  */
 @Service
 public class CommentService {
@@ -29,9 +31,12 @@ public class CommentService {
     private final UserRepository users;
     private final AuditRecorder auditRecorder;
     private final ApplicationEventPublisher events;
+    private final PostingLimits limits;
 
     public CommentService(ArticleCommentRepository comments, CommentQueryService query, ArticleQueryService articles,
-                          UserRepository users, AuditRecorder auditRecorder, ApplicationEventPublisher events) {
+                          UserRepository users, AuditRecorder auditRecorder, ApplicationEventPublisher events,
+                          PostingLimits limits) {
+        this.limits = limits;
         this.comments = comments;
         this.query = query;
         this.articles = articles;
@@ -46,6 +51,7 @@ public class CommentService {
         BoardAccess.require(permissions.comment(), "이 게시판에 댓글을 쓸 권한이 없습니다.");
         var article = articles.find(board, articleId);
         var author = member(authorId);
+        limits.check(PostingKind.COMMENT, authorId, permissions.manage());
         ArticleComment comment;
         ArticleComment to = null;
         if (form.getParentId() == null) {

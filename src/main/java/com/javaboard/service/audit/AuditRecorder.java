@@ -122,7 +122,8 @@ public class AuditRecorder {
         return "username=" + actor.getUsername() + (detail != null ? ", " + detail : "");
     }
 
-    private static AuditOrigin currentOrigin() {
+    /** Where the current request comes from (IP and User-Agent); {@link AuditOrigin#NONE} outside a request. */
+    public static AuditOrigin currentOrigin() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             var request = attributes.getRequest();
             return new AuditOrigin(request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT));

@@ -1,0 +1,67 @@
+그누보드5는 게시판 관리자에서 게시판별 글쓰기 간격을 00초 단위로 지정하고 있어. 스페밍 차단을 위해서 인데, 이것은 사이트 전체 관점에서 차단을 해야 하는 것이 아닐까?
+
+비회원 글쓰기도 제한적으로 오픈 될 수 있어. 클레임 접수 같은 것 때문에.
+
+사이트 전체적으로 게시글 댓글 제한을 각각 거는데, 관리자가 여러가지 time frame을 지정할 수 있게 하면 어떨까? 1분에 5개, 10분에 10개, 하루에 20개, 이런 식으로?
+
+비회원은 ip로 잡으면 되는거야?
+
+쪽지는 24시간 한도만으로 충분하지 않을까? 회원이니 스패밍을 하면 관리자가 사후 응징도 가능하니
+
+그것은 맞아. 가입하지마자 스패밍 하는 것도 문제야.
+
+새회원 규직도 만들어줘. 가입하고 얼마후에 게시글 댓글 쪽지가 가능한지, 각각을 정할 수 있게. 관리자가 등록한 회원도 기준은 같이 다 적용하고. 새회원 기간도 관리자가 정할 수 있게 해줘
+
+(사용자 결정)
+- 게시판별 간격이 아니라 사이트 전체 기준으로, 글·댓글 각각 여러 시간 창(예: 1분 5개, 10분 10개, 하루 20개)을 관리자가 지정
+- 비회원 글쓰기(클레임 접수)가 열릴 수 있으므로 비회원 기준도 함께(IP마다 + 비회원 전체 합계 — IP를 바꿔 가며 쓰는 경우 대비)
+- 쪽지는 지금의 24시간 한도를 유지
+- 가입 직후 스패밍 대비 새 회원 규칙: 가입 후 글·댓글·쪽지를 쓸 수 있기까지의 기간을 각각, 새 회원 기간도 관리자가 정함, 관리자가 등록한 회원도 같은 기준 적용
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 규칙은 한 줄에 "기간 개수"(예: `1분 5`, 단위 초·분·시간·일)로 여러 줄 입력, 모두 동시에 적용. 대상별로 회원, 새 회원(회원 규칙에 더해), 비회원 IP마다, 비회원 전체 합계
+- 세는 곳은 이미 IP와 작성자가 남는 `board_audit_logs`: 지운 글도 세므로 지우고 다시 쓰는 우회가 안 되고, 다시 로그인하거나 서버가 여러 대여도 정확함
+- 새 회원의 쪽지 하루 한도를 따로 둠(쪽지 시간 창은 늘리지 않음)
+- 게시판 관리자(그 게시판)와 관리자 계정은 제외, 답글은 글 규칙에 포함
+- 거부할 때 걸린 규칙과 기다릴 시간을 알려 주고(예: "1분에 3개까지 쓸 수 있습니다. 42초 뒤에 다시 쓸 수 있습니다.", "가입 후 3일 동안은 …", "가입 후 1시간이 지나야 글을 쓸 수 있습니다. …"), 글·댓글 폼에 쓰던 내용을 남김(429도 409처럼 폼에 표시)
+- 게시판별 추가 규칙은 이번엔 두지 않음(사이트 규칙 목록만으로 세밀하게 정할 수 있음)
+
+## 변경 내용
+- 사이트 설정 그룹 "작성 제한"(13개): `posting.new_member_days`, `posting.article_wait`·`comment_wait`·`message_wait`, 글·댓글 각각 `_limits`·`_new_member_limits`·`_visitor_limits`·`_visitor_total_limits`, `posting.new_member_message_daily_limit`. 저장할 때 형식을 검사하고 표준 형식으로 저장(예: "60분 10" → "1시간 10")
+- 기본값: 회원 글 `1분 3`·`1시간 20`·`1일 50`, 댓글 `1분 10`·`1일 200` / 새 회원 3일, 글 `10분 1`·`1일 5`, 댓글 `1분 3`·`1일 30`, 쪽지 5통 / 비회원 IP 글 `10분 1`·`1일 5`, 댓글 `1분 2`·`1일 20` / 비회원 전체 글 `1시간 30`, 댓글 `1시간 100` / 가입 후 대기 없음
+- 글 쓰기·답글(`ArticleService`), 댓글(`CommentService`), 쪽지(`MessageService`: 대기 기간과 새 회원 한도)에서 저장 전에 `PostingLimits` 검사
+- 회원 완전 삭제로 회원이 비워진 감사 기록(상세가 "username="으로 시작)은 비회원으로 세지 않음
+- V31: `board_audit_logs` 인덱스 2개(작성자·작업·시각, IP·작업·시각)
+- 테스트는 글을 빠르게 많이 쓰므로 `javaboard.posting.default-limits=false`로 제한 없이 시작
+
+## 재사용한 공통 코드
+- `CachedSetting`·`SiteSettingDefinition`·`SiteSettingDefinitions`·`SettingLines`(설정 목록), `board_audit_logs`·`AuditRecorder`, `FormErrors`(폼 오류 표시), `BusinessException`, 기존 폼의 오류 표시·댓글 flash(쓰던 내용 유지)
+
+## 새로 분리한 공통 코드
+- `service/posting/DurationText`(관리자가 입력하는 기간 검사·저장 형식·남은 시간 안내), `RateRule`(기간 개수 규칙 목록)
+- `PostingLimits`(쓰기 전 검사), `PostingKind`(글·댓글·쪽지, 조사 포함 이름)
+- `FormErrors.shownOnForm`(409·429를 폼에 표시 — 글쓰기·댓글 컨트롤러의 같은 판단을 한 곳으로)
+- `AuditRecorder.currentOrigin()` 공개(현재 요청의 IP)
+
+## 변경 파일
+- 마이그레이션: `db/migration/V31__Board_audit_log_posting_indexes.sql`
+- 작성 제한: `service/posting/*`(새: DurationText·RateRule·PostingKind·PostingSettings·PostingLimits), `repository/audit/BoardAuditLogRepository`, `service/audit/AuditRecorder`
+- 연결: `service/board/ArticleService`·`CommentService`, `service/message/MessageService`, `controller/FormErrors`, `controller/board/ArticleWriteController`·`CommentController`
+- 테스트: `PostingLimitTest`(새), `RateRuleTest`(새), `SiteSettingAdminControllerTest`, `FlywayMigrationTest`, `PostgresFlywayMigrationTest`, `src/test/resources/config/application.yml`
+- 문서: `docs/FEATURES.md`(Writing limits), `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `PostingLimitTest` 7 PASS(회원 시간 창·지운 글도 셈·답글 포함·게시판 관리자 제외, 댓글 규칙과 쓰던 내용 유지, 새 회원 규칙과 기간, 글·댓글·쪽지 가입 후 대기, 새 회원 쪽지 한도, 관리자 제외, 비회원 IP·전체 합계와 완전 삭제 회원 제외)
+- `RateRuleTest` 3 PASS(기간 입력·저장 형식, 남은 시간 안내, 규칙 목록 검사)
+- `PostgresFlywayMigrationTest` 6 PASS(실제 PostgreSQL, V31 인덱스 확인 추가)
+- 전체 `./gradlew test`: 483개 중 452 통과, 31 SKIP(opt-in인 PostgreSQL·브라우저), 실패 0
+- 관리자 화면 템플릿·스크립트는 바꾸지 않아 브라우저 테스트는 실행하지 않음
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 V31 적용과 기동만 확인하고, 로그인한 화면에서 제한에 걸리는 것을 직접 보지는 않음
+- 비회원 글쓰기는 아직 없음(로그인 필요). 비회원 규칙은 클레임 접수 기능(작성자 정보·개인정보 동의·비밀글·봇 걸러내기)을 만들 때 실제로 적용됨. 그때 비회원 감사 기록은 회원이 없고 상세가 "username="으로 시작하지 않아야 비회원으로 셈
+- 같은 회원이 동시에 여러 글을 보내면(두 요청이 동시에 검사) 한도를 한 개쯤 넘을 수 있음
+- 쪽지 기본 한도(하루 100통) 하향 검토
+- 사이트 설정 화면의 여러 줄 값은 기존 설정 편집 창(텍스트 영역)에서 입력

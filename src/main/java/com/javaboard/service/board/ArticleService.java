@@ -13,6 +13,8 @@ import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.board.ArticleVoteRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.posting.PostingKind;
+import com.javaboard.service.posting.PostingLimits;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -21,8 +23,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Writing on boards: new posts, replies, edits, deletions and notices. The caller has checked the board permission
  * for the action ({@link BoardAccess}); this checks what depends on the post (only its author edits it, its author or
- * a board manager deletes it, a post with replies or other members' comments stays). Every change is audited in the same transaction with the
- * member as actor.
+ * a board manager deletes it, a post with replies or other members' comments stays). New posts and replies are limited
+ * against spam ({@link PostingLimits}). Every change is audited in the same transaction with the member as actor.
  */
 @Service
 public class ArticleService {
@@ -34,10 +36,12 @@ public class ArticleService {
     private final UserRepository users;
     private final AuditRecorder auditRecorder;
     private final ApplicationEventPublisher events;
+    private final PostingLimits limits;
 
     public ArticleService(ArticleRepository articles, ArticleCommentRepository comments, ArticleQueryService query,
                           UserRepository users, AuditRecorder auditRecorder, ArticleVoteRepository votes,
-                          ApplicationEventPublisher events) {
+                          ApplicationEventPublisher events, PostingLimits limits) {
+        this.limits = limits;
         this.votes = votes;
         this.articles = articles;
         this.comments = comments;
@@ -51,6 +55,7 @@ public class ArticleService {
     @Transactional
     public Long write(Board board, Long authorId, ArticleForm form, BoardPermissions permissions) {
         var author = member(authorId);
+        limits.check(PostingKind.ARTICLE, authorId, permissions.manage());
         var article = articles.saveAndFlush(Article.post(board, author, form.getTitle(), form.getContent(),
                 form.isNotice() && permissions.manage()));
         article.startThread();
@@ -64,6 +69,7 @@ public class ArticleService {
     public Long reply(Board board, Long parentId, Long authorId, ArticleForm form, BoardPermissions permissions) {
         var parent = query.find(board, parentId);
         BoardAccess.require(ArticleQueryService.canReply(parent, permissions), "이 글에는 답글을 쓸 수 없습니다.");
+        limits.check(PostingKind.ARTICLE, authorId, permissions.manage());
         articles.lockThread(parent.getThreadNo());
         var path = ReplyPath.nextChild(parent.getReplyPath(), articles.findReplyPaths(parent.getThreadNo()))
                 .orElseThrow(() -> new BusinessException(HttpStatus.CONFLICT, "더 이상 답글을 달 수 없는 글입니다."));

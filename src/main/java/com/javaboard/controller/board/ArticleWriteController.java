@@ -14,7 +14,6 @@ import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.BoardAccess;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
@@ -161,7 +160,7 @@ public class ArticleWriteController {
             try {
                 return "redirect:/boards/" + board.getCode() + "/" + save.get();
             } catch (BusinessException e) {
-                if (e.getStatus() != HttpStatus.CONFLICT) {
+                if (!FormErrors.shownOnForm(e)) {
                     throw e;
                 }
                 FormErrors.reject(result, e);

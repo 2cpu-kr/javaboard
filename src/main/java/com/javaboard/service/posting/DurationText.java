@@ -1,0 +1,70 @@
+package com.javaboard.service.posting;
+
+import java.time.Duration;
+import java.util.Optional;
+import java.util.regex.Pattern;
+
+/**
+ * A length of time as administrators type it in settings: a whole number and a unit — 초, 분, 시간 or 일 (e.g.
+ * "30분", "1 일"); "0" alone is no time. Also how a wait is told to members ("42초", "3분", "1시간 5분", "2일 3시간").
+ */
+public final class DurationText {
+
+    public static final Duration MAX = Duration.ofDays(365);
+    private static final Pattern TEXT = Pattern.compile("(\\d{1,6})\\s*(초|분|시간|일)");
+
+    private DurationText() {
+    }
+
+    /** The time typed, at most {@link #MAX}; empty when it is not a number and a unit (or "0"). */
+    public static Optional<Duration> parse(String value) {
+        var text = value == null ? "" : value.strip();
+        if (text.equals("0")) {
+            return Optional.of(Duration.ZERO);
+        }
+        var matcher = TEXT.matcher(text);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        long amount = Long.parseLong(matcher.group(1));
+        var duration = switch (matcher.group(2)) {
+            case "초" -> Duration.ofSeconds(amount);
+            case "분" -> Duration.ofMinutes(amount);
+            case "시간" -> Duration.ofHours(amount);
+            default -> Duration.ofDays(amount);
+        };
+        return duration.compareTo(MAX) > 0 ? Optional.empty() : Optional.of(duration);
+    }
+
+    /** The stored form: the largest whole unit ("90분" stays "90분", "60분" becomes "1시간"); "0" for no time. */
+    public static String format(Duration duration) {
+        long seconds = duration.toSeconds();
+        if (seconds == 0) {
+            return "0";
+        }
+        if (seconds % 86_400 == 0) {
+            return seconds / 86_400 + "일";
+        }
+        if (seconds % 3_600 == 0) {
+            return seconds / 3_600 + "시간";
+        }
+        return seconds % 60 == 0 ? seconds / 60 + "분" : seconds + "초";
+    }
+
+    /** A wait told to a member, rounded up: "42초", "3분", "1시간 5분", "2일 3시간". */
+    public static String waitOf(Duration wait) {
+        long seconds = Math.max(1, wait.toSeconds() + (wait.toNanosPart() > 0 ? 1 : 0));
+        if (seconds < 60) {
+            return seconds + "초";
+        }
+        long minutes = (seconds + 59) / 60;
+        if (minutes < 60) {
+            return minutes + "분";
+        }
+        if (minutes < 24 * 60) {
+            return minutes / 60 + "시간" + (minutes % 60 == 0 ? "" : " " + minutes % 60 + "분");
+        }
+        long hours = (minutes + 59) / 60;
+        return hours / 24 + "일" + (hours % 24 == 0 ? "" : " " + hours % 24 + "시간");
+    }
+}

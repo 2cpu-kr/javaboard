@@ -9,6 +9,7 @@ import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.message.MessageRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.MemberLookup;
+import com.javaboard.service.posting.PostingLimits;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,10 +41,12 @@ public class MessageService {
     private final MessageSettings settings;
     private final AuditRecorder auditRecorder;
     private final ApplicationEventPublisher events;
+    private final PostingLimits limits;
 
     public MessageService(MessageRepository messages, UserRepository users, MemberLookup memberLookup,
                           MessageBlockService blocks, MessageSettings settings, AuditRecorder auditRecorder,
-                          ApplicationEventPublisher events) {
+                          ApplicationEventPublisher events, PostingLimits limits) {
+        this.limits = limits;
         this.messages = messages;
         this.users = users;
         this.memberLookup = memberLookup;
@@ -56,12 +59,13 @@ public class MessageService {
     /** Sends the form to each receiver; returns how many messages were sent. Nothing is sent if any receiver is refused. */
     @Transactional
     public int send(Long senderId, MessageForm form) {
+        limits.requireMessageWaited(senderId);
         var receivers = reachable(senderId, form.getRecipients());
         var since = Instant.now().minus(Duration.ofDays(1));
-        int limit = settings.dailyLimit();
+        int limit = limits.messageLimit(senderId, settings.dailyLimit());
         if (messages.countSentSince(senderId, since) + receivers.size() > limit) {
-            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS,
-                    "24시간 동안 보낼 수 있는 쪽지(" + limit + "통)를 넘습니다. 나중에 다시 보내 주세요.");
+            throw new BusinessException(HttpStatus.TOO_MANY_REQUESTS, (limit < settings.dailyLimit() ? "새 회원이 " : "")
+                    + "24시간 동안 보낼 수 있는 쪽지(" + limit + "통)를 넘습니다. 나중에 다시 보내 주세요.");
         }
         var sender = users.getReferenceById(senderId);
         for (var receiver : receivers) {

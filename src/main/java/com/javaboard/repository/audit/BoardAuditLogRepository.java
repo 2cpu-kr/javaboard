@@ -1,6 +1,37 @@
 package com.javaboard.repository.audit;
 
 import com.javaboard.domain.audit.BoardAuditLog;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 
 public interface BoardAuditLogRepository extends AuditLogRepository<BoardAuditLog> {
+
+    /** Not a member's row: members' rows start their detail with "username=" (AuditRecorder), kept after a purge. */
+    String VISITOR = "(l.detail is null or l.detail not like 'username=%')";
+
+    /** When the member did these actions since {@code since}, newest first (for writing limits). */
+    @Query("select l.createdAt from BoardAuditLog l where l.user.id = :userId and l.action in :actions "
+            + "and l.createdAt >= :since order by l.createdAt desc")
+    List<Instant> findTimesByUser(@Param("userId") Long userId, @Param("actions") Collection<String> actions,
+                                  @Param("since") Instant since, Pageable page);
+
+    /**
+     * When visitors from this IP did these actions since {@code since}, newest first. A visitor's row has no member and
+     * no "username=" detail (a purged member's rows lose the member but keep that detail).
+     */
+    @Query("select l.createdAt from BoardAuditLog l where l.user is null and " + VISITOR + " and l.ipAddress = :ip "
+            + "and l.action in :actions and l.createdAt >= :since order by l.createdAt desc")
+    List<Instant> findTimesByVisitorIp(@Param("ip") String ip, @Param("actions") Collection<String> actions,
+                                       @Param("since") Instant since, Pageable page);
+
+    /** When any visitor did these actions since {@code since}, newest first. */
+    @Query("select l.createdAt from BoardAuditLog l where l.user is null and " + VISITOR + " and l.action in :actions "
+            + "and l.createdAt >= :since order by l.createdAt desc")
+    List<Instant> findTimesByVisitors(@Param("actions") Collection<String> actions, @Param("since") Instant since,
+                                      Pageable page);
 }

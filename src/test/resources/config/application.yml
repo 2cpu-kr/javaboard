@@ -44,6 +44,10 @@ javaboard:
   attachment:
     upload-dir: ${java.io.tmpdir}/javaboard-test-attachments-${random.uuid}
     settings-cache-ttl: 0s
+  # Tests write many posts and comments quickly with members made a moment ago: no writing limits unless a test sets them.
+  posting:
+    default-limits: false
+    settings-cache-ttl: 0s
   # Point tests switch the point system on and off and read the effect at once.
   point:
     settings-cache-ttl: 0s
