@@ -47,6 +47,36 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 > 먼저 백업하고 실제 스키마가 V1과 일치하는지 확인한 뒤,
 > Flyway에서 버전 `1`로 명시적으로 baseline 하세요. 자동 baseline은 사용하지 않습니다.
 
+## 테스트
+
+테스트는 메모리 H2 DB에서 실행되어 PostgreSQL과 `.env`가 필요 없습니다. `.env`를 읽어 들인 셸에서는 테스트를 실행하지 마세요(`TestDatabaseGuard`가 H2가 아닌 DB를 막지만, 실제 DB가 지워질 수 있습니다).
+
+변경한 부분에 관련된 테스트만 실행하는 것이 기본입니다.
+
+- 바뀐 클래스의 테스트
+- 바뀐 화면(템플릿)을 그리는 웹 테스트
+- 변경에 걸리는 규칙 검사 테스트(예: CSP 검사 `TemplateContentSecurityPolicyTest`, 새 설정이면 `SiteSettingAdminControllerTest`, 새 감사 작업이면 `V11SplitAuditLogsTest`)
+
+```sh
+./gradlew test --tests '*PolicyConsentWebTest' --tests '*MemberSelfServiceWebTest'
+```
+
+전체 테스트는 보안 설정·마이그레이션·공통 기반 코드처럼 영향이 넓은 변경에만 실행합니다.
+
+```sh
+./gradlew test
+```
+
+브라우저 테스트(바뀐 화면만, 처음 한 번 `./gradlew playwrightInstall`)와 실제 PostgreSQL 마이그레이션 테스트(마이그레이션을 바꿨을 때)는 따로 켜야 실행됩니다.
+
+```sh
+JAVABOARD_BROWSER_TESTS=true ./gradlew test --tests '*MemberScreensBrowserTest'
+```
+
+```sh
+JAVABOARD_PG_TEST_URL=... JAVABOARD_PG_TEST_USERNAME=... JAVABOARD_PG_TEST_PASSWORD=... ./gradlew test --tests com.javaboard.db.PostgresFlywayMigrationTest
+```
+
 ## SNS 로그인 설정
 
 - 네이버·카카오·구글·애플 로그인은 **키를 넣고 관리자가 사용으로 둔 SNS만** 켜집니다.
@@ -227,7 +257,8 @@ User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문�
 ## 문서 안내
 - README.md: 프로젝트 소개, 기술 스택, 환경변수·실행 방법, SNS 로그인 설정, API·관리자 화면 안내(이 문서)
 - AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드(매 요청에 읽히므로 늘 지킬 규칙만)
-- docs/FEATURES.md: 기능별 규칙(테이블·주소·클래스), docs/COMMON_CODE.md: 먼저 찾아볼 공통 코드 목록 — 해당 기능을 작업할 때만 읽음
+- docs/FEATURES.md: 기능별 규칙(테이블·주소·클래스). 해당 기능을 작업할 때만 읽고, 기능이 바뀌면 여기를 고침
+- docs/COMMON_CODE.md: 새 코드를 쓰기 전에 먼저 찾아볼 공통 코드 목록. 공통 코드를 새로 분리하면 여기에 추가
 - docs/prompts/README.md: 작업 프롬프트 기록 규칙과 진행 현황(완료된 작업, 현재 상태, 다음 진행 작업). 작업별 프롬프트와 결과 요약은 같은 폴더의 `YYYY-MM-DD-<작업>.txt`
 - docs/WORK_GUIDE.md: 작업 단위 및 완료 기준
 - docs/ARCHITECTURE.md: 아키텍처 및 패키지 구조
