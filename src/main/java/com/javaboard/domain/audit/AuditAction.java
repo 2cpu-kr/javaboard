@@ -84,6 +84,8 @@ public enum AuditAction {
     BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD"),
     /** Detail {@code enabled=<bool>} and the five scores. */
     BOARD_POINT_UPDATE("PUT", "/api/admin/boards/{id}/points", "BOARD"),
+    /** An administrator marking or unmarking a notice (detail {@code board=<code>, notice=true|false}). */
+    BOARD_NOTICE_UPDATE("PUT", "/api/admin/boards/{id}/articles/{articleId}/notice", "ARTICLE"),
 
     /** An administrator gives a member points (negative: takes them); detail {@code points=<n>}, never the reason. */
     POINT_GRANT("POST", "/api/admin/points/grants", "MEMBER"),

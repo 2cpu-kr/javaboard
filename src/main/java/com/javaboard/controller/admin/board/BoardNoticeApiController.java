@@ -1,0 +1,36 @@
+package com.javaboard.controller.admin.board;
+
+import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.dto.board.NoticeRequest;
+import com.javaboard.security.menu.AdminMenu;
+import com.javaboard.service.board.ArticleNoticeAdminService;
+import com.javaboard.service.board.BoardAdminService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RestController;
+
+@AdminMenu(BoardAdminService.MENU)
+@RestController
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
+@Tag(name = "Admin - Boards", description = "게시판 API")
+public class BoardNoticeApiController {
+
+    private final ArticleNoticeAdminService notices;
+
+    public BoardNoticeApiController(ArticleNoticeAdminService notices) {
+        this.notices = notices;
+    }
+
+    @PutMapping(value = "/api/admin/boards/{id}/articles/{articleId}/notice",
+            consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "게시글 공지 지정·해제", description = "첫 글만 공지로 정할 수 있습니다(답글은 409). CSRF 토큰이 필요하고 BOARD_NOTICE_UPDATE로 감사 기록됩니다.")
+    public NoticeRequest mark(@PathVariable Long id, @PathVariable Long articleId, @Valid @RequestBody NoticeRequest request) {
+        return new NoticeRequest(notices.mark(id, articleId, request.notice()));
+    }
+}

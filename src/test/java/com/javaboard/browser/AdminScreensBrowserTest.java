@@ -245,6 +245,45 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         expectNotice("게시판 그룹 '브라우저 그룹'을(를) 삭제했습니다.");
     }
 
+    @Autowired
+    private com.javaboard.repository.board.BoardGroupRepository boardGroupRepository;
+
+    @Autowired
+    private com.javaboard.repository.board.BoardRepository boardRepository;
+
+    @Autowired
+    private com.javaboard.repository.board.ArticleRepository articleRepository;
+
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transactionTemplate;
+
+    @Test
+    void administratorsMarkAndUnmarkANoticeFromTheBoardsScreen() {
+        if (boardRepository.findByCode("browser_notice").isEmpty()) {
+            transactionTemplate.executeWithoutResult(status -> {
+                var group = boardGroupRepository.save(new com.javaboard.domain.board.BoardGroup("browser_ntc_group", "공지 그룹", 0, true));
+                var board = boardRepository.save(new com.javaboard.domain.board.Board(group, "browser_notice",
+                        new com.javaboard.domain.board.BoardSettings("브라우저 공지", null, 15,
+                                com.javaboard.domain.board.DeletedCommentDisplay.SHOW_TEXT, 0, true)));
+                var author = userRepository.save(new User("browser-notice-writer", passwordEncoder.encode(PASSWORD)));
+                articleRepository.saveAndFlush(com.javaboard.domain.board.Article.post(board, author, "알릴 글", "내용", false))
+                        .startThread();
+            });
+        }
+        page.navigate("/admin/boards");
+        page.locator("tr.board-row:has-text('browser_notice') .board-notices").click();
+        page.waitForURL("**/admin/boards/*/notices");
+        var row = page.locator("tr.notice-article:has-text('알릴 글')");
+        assertThat(row.locator(".notice-toggle")).hasText("공지로");
+        screenshot("admin-board-notices");
+        row.locator(".notice-toggle").click();
+        expectNotice("공지로 정했습니다.");
+        assertThat(page.locator("tr.notice-article:has-text('알릴 글') .notice-toggle")).hasText("공지 해제");
+        page.locator("tr.notice-article:has-text('알릴 글') .notice-toggle").click();
+        expectNotice("공지를 해제했습니다.");
+        assertThat(page.locator("tr.notice-article:has-text('알릴 글') .notice-toggle")).hasText("공지로");
+    }
+
     @Test
     void administratorsGivePointsToOneMemberAndSeeTheHistory() {
         if (userRepository.findByUsername("browser-points").isEmpty()) {

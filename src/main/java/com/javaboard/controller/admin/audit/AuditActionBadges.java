@@ -67,6 +67,7 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.BOARD_CREATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_UPDATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_POINT_UPDATE, "bg-pink-50 text-pink-700 ring-pink-200");
+        CLASSES.put(AuditAction.BOARD_NOTICE_UPDATE, "bg-amber-50 text-amber-700 ring-amber-200");
         CLASSES.put(AuditAction.POINT_GRANT, "bg-amber-50 text-amber-700 ring-amber-200");
         CLASSES.put(AuditAction.BOARD_DELETE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.IP_BLOCK_CREATE, "bg-red-50 text-red-700 ring-red-200");

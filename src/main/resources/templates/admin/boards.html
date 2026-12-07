@@ -79,6 +79,9 @@
                             <button type="button"
                                     class="edit-acl mr-1 inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-type='BOARD',data-key=${board.id},data-name=${board.name},data-parent-type='BOARD_GROUP',data-parent-key=${board.groupId},data-parent-name=${board.groupName}">권한</button>
+                            <a th:href="@{/admin/boards/{id}/notices(id=${board.id})}"
+                               class="board-notices mr-1 inline-flex items-center rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                               th:aria-label="|${board.name} 공지|">공지</a>
                             <button type="button"
                                     class="edit-points mr-1 inline-flex items-center rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 포인트|">포인트</button>

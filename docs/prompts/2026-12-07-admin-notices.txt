@@ -1,0 +1,50 @@
+게시판 공지사항이 없어. 관리자, 게시판 관리자가 게시글을 공지사항으로 지정할 수 있게 해줘
+
+(질문: 공지 지정은 이미 있지만 게시판 '관리' 권한(ACL MANAGE)을 받은 회원에게만 보이고, 관리자 계정은 사이트에 로그인할 수 없음. 관리자는 어떻게 공지를 지정하게 할지 / 게시판 설정에 '게시판 관리자' 칸을 추가할지)
+게시판 관리자라는 말에 햇갈린 것 같은데, 게시판의 관리권한을 가진 회원 또는 관리자를 말하는거야.
+권한 표로 충분
+
+사용자 결정:
+- 공지를 정하는 사람은 게시판의 관리 권한을 가진 회원 또는 관리자
+- 게시판 관리자 칸은 추가하지 않음(권한 표의 "관리" 권한으로 충분)
+- 관리자 쪽 방법은 따로 고르지 않아 추천안(관리자 화면에서 공지 지정·해제)으로 진행
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리 권한(MANAGE) 회원의 공지 지정(글쓰기 체크, 글보기 "공지로"·"공지 해제")은 이미 있으므로 그대로 둠
+- 관리자는 사이트에 로그인하지 않으므로(로그인 화면 분리) 관리자 화면에서 공지를 정하게 함: 게시판 관리의 게시판 행에 "공지" 링크 → 그 게시판 글 목록(공지 먼저, 검색, 비활성 게시판 포함)에서 첫 글마다 "공지로"·"공지 해제"
+- 새 관리자 메뉴 대신 기존 `boards` 메뉴 아래에 둬서 기존 관리자에게 메뉴 권한을 새로 줄 필요가 없음
+
+## 변경 내용
+- `ArticleNoticeAdminService`: 게시판 목록 페이지(`ArticleQueryService.list` 재사용), 공지 지정·해제(첫 글만, 답글 409, 같은 트랜잭션에 `BOARD_NOTICE_UPDATE` 관리자 감사, 상세 `board=<코드>, notice=<여부>`)
+- `BoardNoticePageController` `GET /admin/boards/{id}/notices`, `BoardNoticeApiController` `PUT /api/admin/boards/{id}/articles/{articleId}/notice` `{"notice":true|false}` (모두 메뉴 `boards`)
+- `AuditAction.BOARD_NOTICE_UPDATE`와 배지 색
+- 템플릿 `admin/board-notices.html`, 스크립트 `admin/boards-ui/board-notices.js`, `admin/boards.html` 행에 "공지" 링크, `admin.css` 다시 빌드
+- 문서: FEATURES(Notices), DOMAIN_RULES(공지 지정·해제)
+
+## 재사용한 공통 코드
+- `ArticleQueryService.list`·`find`(회원 목록과 같은 공지·정렬·검색), `Article.markNotice`(첫 글 규칙), `AuditRecorder.recordAdminAction`, `@AdminMenu`·`@AdminPage`, `admin/pagination`, `adminApi.client`·`adminNotice.reloadWith`, `TextSearch.link`
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- src/main/java/com/javaboard/service/board/ArticleNoticeAdminService.java (새)
+- src/main/java/com/javaboard/controller/admin/board/BoardNoticePageController.java, BoardNoticeApiController.java (새)
+- src/main/java/com/javaboard/dto/board/BoardNoticePage.java, NoticeRequest.java (새)
+- src/main/java/com/javaboard/domain/audit/AuditAction.java, controller/admin/audit/AuditActionBadges.java
+- src/main/resources/templates/admin/board-notices.html (새), admin/boards.html
+- src/main/resources/static/admin/boards-ui/board-notices.js (새), static/admin/common-ui/admin.css
+- src/test/java/com/javaboard/controller/board/AdminNoticeTest.java (새), browser/AdminScreensBrowserTest.java
+- docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/prompts/README.md
+
+## 테스트
+- `AdminNoticeTest` 1 PASS(화면, 지정·해제, 회원 목록 공지 표시, 감사, 답글 409, 빈 값 400, 없는 글 404, 메뉴 권한 없는 관리자 403)
+- `AdminScreensBrowserTest` 18 PASS(게시판 관리 → 공지 화면에서 지정·해제 단계 추가)
+- `BoardAdminTest` 8, `BoardArticleTest` 12, `AdminMenuPermissionTest` 7, `TemplateContentSecurityPolicyTest` 3, `AuditActionBadgesTest` 2, `V11SplitAuditLogsTest` 1, `RequiredFieldMarkTest` 1, `TemplateLanguageTest` 1 PASS
+- 전체 테스트는 실행하지 않음(마이그레이션·보안 설정 변경 없음)
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 실제 브라우저로 직접 확인하지 않음
+- Total Quality Gate 수치는 다음 전체 실행 때 갱신
