@@ -11,6 +11,7 @@ import com.javaboard.security.acl.AclDecision;
 import com.javaboard.security.acl.AclSubject;
 import com.javaboard.service.acl.subject.AclSubjectSource;
 import com.javaboard.service.acl.subject.AclSubjectSources;
+import com.javaboard.service.member.level.MemberLevels;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -26,9 +27,9 @@ import java.util.stream.Collectors;
 
 /**
  * Whether the person making a request may do something to a member resource (a board group, a board, a file...),
- * from the rules in {@code acl_policies}. Who they are comes from the {@link AclSubjectSource} beans: everyone, and
- * when signed in as an active member also all members, themselves and their active groups; administrator sessions
- * count as everyone only, as on {@code /my/**}. An unknown resource type is a programming error and fails. A resource with no rules at all inherits its parent's
+ * from the rules in {@code acl_policies}. Who they are comes from the {@link AclSubjectSource} beans: level 1
+ * (everyone), and when signed in as an active member at level 2 or above also their levels, themselves and their
+ * active groups; level-1 members and administrator sessions count as visitors only, as on {@code /my/**}. An unknown resource type is a programming error and fails. A resource with no rules at all inherits its parent's
  * ({@link AclResourceType#parentOf}, e.g. BOARD from BOARD_GROUP); once it has any rule, its own rules alone decide
  * every action, so an action left unchecked on its permission table is denied rather than taken from the parent.
  * With no rules anywhere up the chain the answer is no.
@@ -142,9 +143,9 @@ public class MemberAclService {
     }
 
     /**
-     * Who the request counts as, from every {@link AclSubjectSource}: everyone, plus the member's own subjects (all
-     * members, themselves, their groups...) when signed in as an active member (not as an administrator). Worked out
-     * once per request.
+     * Who the request counts as, from every {@link AclSubjectSource}: level 1 (everyone), plus the member's own
+     * subjects (their levels, themselves, their groups...) when signed in as an active member at level 2 or above (not
+     * as an administrator); level-1 members are treated as visitors. Worked out once per request.
      */
     @Transactional(readOnly = true)
     public Set<AclSubject> subjectsOf(Authentication authentication) {
@@ -155,7 +156,8 @@ public class MemberAclService {
         }
         var userId = principal.getUserId();
         return RequestMemo.get(MemberAclService.class.getName() + ".subjects." + userId, () -> subjects.subjectsOf(
-                users.findById(userId).filter(user -> user.getStatus() == MemberStatus.ACTIVE).isPresent() ? userId : null));
+                users.findById(userId).filter(user -> user.getStatus() == MemberStatus.ACTIVE
+                        && user.getMemberLevel() > MemberLevels.VISITOR).isPresent() ? userId : null));
     }
 
     /** Every rule on the resources, by resource; one query per kind. */

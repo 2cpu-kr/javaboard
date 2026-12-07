@@ -215,6 +215,18 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
+    void v32AddsMemberLevelsAndLevelRules() {
+        assertThat(constraint("pk_member_levels")).as("V32").isEqualTo("PRIMARY KEY (level_no)");
+        assertThat(constraint("ck_member_levels_level")).as("V32").contains("level_no >= 1", "level_no <= 100");
+        assertThat(constraint("ck_users_member_level")).as("V32").contains("member_level >= 1", "member_level <= 100");
+        assertThat(constraint("ck_acl_subject_type")).as("V32").contains("'LEVEL'").doesNotContain("'EVERYONE'");
+        assertThat(constraint("ck_acl_action")).as("V32").contains("'LIST'");
+        jdbcTemplate.update("insert into users (username, password_hash) values ('pg-level', 'x')");
+        assertThat(jdbcTemplate.queryForObject("select member_level from users where username = 'pg-level'",
+                Integer.class)).isEqualTo(2);
+    }
+
+    @Test
     void v26PartitionsPostsByBoardAndLogsByMonth() {
         assertThat(jdbcTemplate.queryForList("select c.relname || ':' || p.partstrat::text from pg_partitioned_table p "
                 + "join pg_class c on c.oid = p.partrelid join pg_namespace n on n.oid = c.relnamespace "

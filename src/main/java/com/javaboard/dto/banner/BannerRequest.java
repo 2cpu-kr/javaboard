@@ -1,5 +1,7 @@
 package com.javaboard.dto.banner;
 
+import com.javaboard.service.storage.PublicImageStore;
+
 import com.javaboard.domain.banner.BannerDevice;
 import com.javaboard.domain.banner.BannerType;
 import com.javaboard.dto.common.Codes;
@@ -55,7 +57,7 @@ public record BannerRequest(
         Boolean active
 ) {
     /** Stored image names: 32 hex characters and the type's extension, given by the server. */
-    public static final String IMAGE_FILE = "^[0-9a-f]{32}\\.(png|jpg|gif|webp)$";
+    public static final String IMAGE_FILE = PublicImageStore.FILE_NAME;
 
     public BannerRequest {
         name = name == null ? null : name.strip();

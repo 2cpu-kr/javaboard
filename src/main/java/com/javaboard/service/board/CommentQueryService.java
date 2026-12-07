@@ -43,7 +43,7 @@ public class CommentQueryService {
     @Transactional(readOnly = true)
     public ArticleComments of(Board board, Long articleId, Long viewerId, BoardPermissions permissions) {
         var all = comments.findByArticle(articleId);
-        var authors = names.of(all.stream().map(ArticleComment::getAuthorId).toList());
+        var authors = names.authors(all.stream().map(ArticleComment::getAuthorId).toList());
         boolean hideDeleted = board.getDeletedCommentDisplay() == DeletedCommentDisplay.HIDE;
         var items = new ArrayList<CommentView>();
         var now = Instant.now();
@@ -90,15 +90,15 @@ public class CommentQueryService {
         return threads.values().stream().flatMap(List::stream).toList();
     }
 
-    private CommentView view(ArticleComment comment, Map<Long, String> authors, Long viewerId, BoardPermissions permissions,
+    private CommentView view(ArticleComment comment, Map<Long, MemberDisplayNames.Author> authors, Long viewerId, BoardPermissions permissions,
                              boolean fresh) {
         boolean mine = viewerId != null && comment.isWrittenBy(viewerId);
         if (comment.isDeleted()) {
-            return new CommentView(comment.getId(), false, true, null, null, false, false, null, false, false, false);
+            return new CommentView(comment.getId(), false, true, null, null, null, false, false, null, false, false, false);
         }
         boolean edited = comment.getUpdatedAt().isAfter(comment.getCreatedAt().plusSeconds(1));
-        return new CommentView(comment.getId(), comment.getParentId() != null, false,
-                MemberDisplayNames.nameOf(authors, comment.getAuthorId()), displayTime.formatShort(comment.getCreatedAt()),
+        var author = MemberDisplayNames.Author.of(authors, comment.getAuthorId());
+        return new CommentView(comment.getId(), comment.getParentId() != null, false, author.name(), author.level(), displayTime.formatShort(comment.getCreatedAt()),
                 fresh, edited, comment.getContent(), mine, permissions.comment(), mine || permissions.manage());
     }
 }

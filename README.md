@@ -21,6 +21,7 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 | `JAVABOARD_STORAGE_TIME_ZONE` | | `Asia/Seoul` | DB에 저장하는 시각의 시간대 (아래 참고) |
 | `JAVABOARD_OAUTH_*` | | | SNS 로그인 키 ([SNS 로그인 설정](#sns-로그인-설정) 참고) |
 | `JAVABOARD_BANNER_UPLOAD_DIR` | | `./data/banners` | 배너 이미지를 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
+| `JAVABOARD_LEVEL_ICON_DIR` | | `./data/level-icons` | 회원 레벨 아이콘을 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
 | `JAVABOARD_PRESENCE_STORE` | | `db` | 현재 접속자를 두는 곳: `db`(`current_visitors` 테이블) 또는 `redis` |
 | `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | | `127.0.0.1` / `6379` / | `JAVABOARD_PRESENCE_STORE=redis`일 때만 사용하는 Redis 서버 |
 

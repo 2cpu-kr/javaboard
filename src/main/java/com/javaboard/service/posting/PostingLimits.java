@@ -1,5 +1,6 @@
 package com.javaboard.service.posting;
 
+import com.javaboard.service.member.level.MemberLevelGuard;
 import com.javaboard.service.settings.DurationText;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.audit.BoardAuditLogRepository;
@@ -34,9 +35,11 @@ public class PostingLimits {
     private final BoardAuditLogRepository logs;
     private final UserRepository users;
     private final AdminUserRepository admins;
+    private final MemberLevelGuard levels;
 
     public PostingLimits(PostingSettings settings, BoardAuditLogRepository logs, UserRepository users,
-                         AdminUserRepository admins) {
+                         AdminUserRepository admins, MemberLevelGuard levels) {
+        this.levels = levels;
         this.settings = settings;
         this.logs = logs;
         this.users = users;
@@ -81,10 +84,11 @@ public class PostingLimits {
         }
     }
 
-    /** Refuses a member who signed up too recently to send messages. */
+    /** Refuses a level-1 member, or one who signed up too recently, to send messages (messages need level 2). */
     @Transactional(readOnly = true)
     public void requireMessageWaited(Long memberId) {
         if (admins.findByUser_Id(memberId).isEmpty()) {
+            levels.requireMember(memberId);
             requireWaited(PostingKind.MESSAGE, joinedAt(memberId));
         }
     }

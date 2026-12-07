@@ -53,14 +53,14 @@ public class BoardAccess {
     }
 
     /**
-     * The open boards the visitor may read, by group in display order; one ACL lookup for all of them, worked out once
+     * The open boards whose list the visitor may see (LIST), by group in display order; one ACL lookup for all of them, worked out once
      * per request (the sidebar and the page both use it).
      */
     @Transactional(readOnly = true)
     public List<BoardMenu> menu(Authentication authentication) {
         var who = authentication == null ? "-" : authentication.getName();
         return RequestMemo.get(BoardAccess.class.getName() + ".menu." + who,
-                () -> menu(authentication, AclPermission.READ));
+                () -> menu(authentication, AclPermission.LIST));
     }
 
     /** The open boards the visitor manages, by group in display order (where a manager may copy or move a post). */

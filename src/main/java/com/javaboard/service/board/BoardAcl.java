@@ -15,19 +15,21 @@ public final class BoardAcl {
     public static final String BOARD = "BOARD";
 
     /** What can be allowed on a board or a group of boards, in permission table order. */
-    public static final List<AclPermission> PERMISSIONS = List.of(AclPermission.READ, AclPermission.WRITE,
+    public static final List<AclPermission> PERMISSIONS = List.of(AclPermission.LIST, AclPermission.READ, AclPermission.WRITE,
             AclPermission.REPLY, AclPermission.COMMENT, AclPermission.DOWNLOAD, AclPermission.MANAGE);
 
     /**
-     * The rules a new group starts with, so its boards are usable at once: everyone reads and downloads attachments,
-     * members write, reply and comment. Administrators change them on the group's permission table.
+     * The rules a new group starts with, so its boards are usable at once: everyone (level 1 and above) sees the
+     * lists, reads and downloads attachments, members (level 2 and above) write, reply and comment. Administrators
+     * change them on the group's permission table.
      */
     static final List<AclGrantRequest> NEW_GROUP_GRANTS = List.of(
-            new AclGrantRequest(AclSubjectType.EVERYONE, AclSubjectType.ALL_KEY, AclPermission.READ),
-            new AclGrantRequest(AclSubjectType.EVERYONE, AclSubjectType.ALL_KEY, AclPermission.DOWNLOAD),
-            new AclGrantRequest(AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY, AclPermission.WRITE),
-            new AclGrantRequest(AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY, AclPermission.REPLY),
-            new AclGrantRequest(AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY, AclPermission.COMMENT));
+            new AclGrantRequest(AclSubjectType.LEVEL, "1", AclPermission.LIST),
+            new AclGrantRequest(AclSubjectType.LEVEL, "1", AclPermission.READ),
+            new AclGrantRequest(AclSubjectType.LEVEL, "1", AclPermission.DOWNLOAD),
+            new AclGrantRequest(AclSubjectType.LEVEL, "2", AclPermission.WRITE),
+            new AclGrantRequest(AclSubjectType.LEVEL, "2", AclPermission.REPLY),
+            new AclGrantRequest(AclSubjectType.LEVEL, "2", AclPermission.COMMENT));
 
     private BoardAcl() {
     }

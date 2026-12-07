@@ -49,7 +49,7 @@ public class BannerApiController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "배너 이미지 올리기", description = "PNG·JPEG·GIF·WebP(내용으로 확인)만 받고 새 이름으로 저장합니다. 돌려준 imageFile을 배너 저장 때 보냅니다. CSRF 토큰이 필요합니다.")
     public BannerImageView upload(@RequestPart("file") MultipartFile file) {
-        return images.store(file);
+        return images.upload(file);
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)

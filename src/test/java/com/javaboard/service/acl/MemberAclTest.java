@@ -212,8 +212,8 @@ class MemberAclTest extends WebIntegrationTest {
 
     @Test
     void everyoneMembersAndDenyRules() {
-        allow("TEST_GROUP", "g2", AclPermission.READ, AclSubjectType.EVERYONE, AclSubjectType.ALL_KEY);
-        allow("TEST_GROUP", "g2", AclPermission.WRITE, AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY);
+        allow("TEST_GROUP", "g2", AclPermission.READ, AclSubjectType.LEVEL, "1");
+        allow("TEST_GROUP", "g2", AclPermission.WRITE, AclSubjectType.LEVEL, "2");
         assertThat(can(null, "TEST_GROUP", "g2", AclPermission.READ)).isTrue();
         assertThat(can(null, "TEST_GROUP", "g2", AclPermission.WRITE)).isFalse();
         assertThat(can("acl-other", "TEST_GROUP", "g2", AclPermission.WRITE)).isTrue();
@@ -233,7 +233,7 @@ class MemberAclTest extends WebIntegrationTest {
 
     @Test
     void boardsFollowTheirGroupUntilTheyHaveRulesOfTheirOwn() {
-        allow("TEST_GROUP", "g3", AclPermission.READ, AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY);
+        allow("TEST_GROUP", "g3", AclPermission.READ, AclSubjectType.LEVEL, "2");
         assertThat(can("acl-other", "TEST_BOARD", "g3.b1", AclPermission.READ)).isTrue();
         assertThat(can(null, "TEST_BOARD", "g3.b1", AclPermission.READ)).isFalse();
         assertThat(can("acl-other", "TEST_BOARD", "g3.b1", AclPermission.WRITE)).isFalse();
@@ -246,11 +246,11 @@ class MemberAclTest extends WebIntegrationTest {
 
     @Test
     void aBoardWithAnyRuleNoLongerTakesOtherActionsFromItsGroup() {
-        allow("TEST_GROUP", "g5", AclPermission.WRITE, AclSubjectType.EVERYONE, AclSubjectType.ALL_KEY);
+        allow("TEST_GROUP", "g5", AclPermission.WRITE, AclSubjectType.LEVEL, "1");
         assertThat(can(null, "TEST_BOARD", "g5.b1", AclPermission.WRITE)).isTrue();
 
         // Checking only READ on the board's table leaves WRITE unchecked: denied, not the group's "everyone writes".
-        allow("TEST_BOARD", "g5.b1", AclPermission.READ, AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY);
+        allow("TEST_BOARD", "g5.b1", AclPermission.READ, AclSubjectType.LEVEL, "2");
         assertThat(can(null, "TEST_BOARD", "g5.b1", AclPermission.WRITE)).isFalse();
         assertThat(can("acl-other", "TEST_BOARD", "g5.b1", AclPermission.WRITE)).isFalse();
         assertThat(can("acl-other", "TEST_BOARD", "g5.b1", AclPermission.READ)).isTrue();
@@ -258,16 +258,16 @@ class MemberAclTest extends WebIntegrationTest {
 
     @Test
     void administratorSessionsCountAsEveryoneOnly() {
-        allow("TEST_GROUP", "g6", AclPermission.READ, AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY);
+        allow("TEST_GROUP", "g6", AclPermission.READ, AclSubjectType.LEVEL, "2");
         allow("TEST_GROUP", "g6", AclPermission.WRITE, AclSubjectType.USER, String.valueOf(userId("acl-admin")));
-        allow("TEST_GROUP", "g6", AclPermission.DELETE, AclSubjectType.EVERYONE, AclSubjectType.ALL_KEY);
+        allow("TEST_GROUP", "g6", AclPermission.DELETE, AclSubjectType.LEVEL, "1");
 
         for (var admin : List.of("acl-admin", "acl-super")) {
             assertThat(can(admin, "TEST_GROUP", "g6", AclPermission.READ)).as(admin).isFalse();
             assertThat(can(admin, "TEST_GROUP", "g6", AclPermission.DELETE)).as(admin).isTrue();
         }
         assertThat(can("acl-admin", "TEST_GROUP", "g6", AclPermission.WRITE)).isFalse();
-        assertThat(acl.subjectsOf(signedIn("acl-admin"))).containsExactly(AclSubject.EVERYONE);
+        assertThat(acl.subjectsOf(signedIn("acl-admin"))).containsExactly(AclSubject.level(1));
     }
 
     @Test
@@ -280,7 +280,7 @@ class MemberAclTest extends WebIntegrationTest {
         assertThat(JsonPath.<Integer>read(table.body(), "$.hiddenRules")).isEqualTo(1);
 
         var saved = sendJson("PUT", path, "acl-super", PASSWORD,
-                "{\"grants\":[{\"subjectType\":\"MEMBERS\",\"subjectKey\":\"*\",\"permission\":\"WRITE\"}]}");
+                "{\"grants\":[{\"subjectType\":\"LEVEL\",\"subjectKey\":\"2\",\"permission\":\"WRITE\"}]}");
         assertThat(saved.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<Integer>read(saved.body(), "$.hiddenRules")).isEqualTo(1);
         assertThat(can("acl-member", "TEST_GROUP", "g7", AclPermission.WRITE)).isTrue();
@@ -299,10 +299,10 @@ class MemberAclTest extends WebIntegrationTest {
         assertThat(JsonPath.<List<String>>read(table.body(), "$.rows[*].subjectKey")).doesNotContain("NO_SUCH_GROUP");
 
         assertThat(sendJson("PUT", "/api/admin/acl/TEST_GROUP/g10", "acl-super", PASSWORD,
-                "{\"grants\":[{\"subjectType\":\"MEMBERS\",\"subjectKey\":\"*\",\"permission\":\"READ\"}]}").statusCode())
+                "{\"grants\":[{\"subjectType\":\"LEVEL\",\"subjectKey\":\"2\",\"permission\":\"READ\"}]}").statusCode())
                 .isEqualTo(200);
         assertThat(rules.findByResourceTypeAndResourceKey("TEST_GROUP", "g10")).extracting(AclPolicy::getSubjectKey)
-                .containsExactlyInAnyOrder("NO_SUCH_GROUP", AclSubjectType.ALL_KEY);
+                .containsExactlyInAnyOrder("NO_SUCH_GROUP", "2");
     }
 
     @Test
@@ -312,14 +312,14 @@ class MemberAclTest extends WebIntegrationTest {
         rules.saveAll(many);
         var saved = new TransactionTemplate(transactionManager).execute(status -> rules.replaceDefaultAllow(
                 rules.findByResourceTypeAndResourceKey("TEST_GROUP", "g11"),
-                List.of(AclPolicy.allow("TEST_GROUP", "g11", AclPermission.READ, AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY))));
+                List.of(AclPolicy.allow("TEST_GROUP", "g11", AclPermission.READ, AclSubjectType.LEVEL, "2"))));
         assertThat(saved).hasSize(1);
         assertThat(rules.findByResourceTypeAndResourceKey("TEST_GROUP", "g11")).hasSize(1);
     }
 
     @Test
     void administratorsWithoutTheMenuCannotTellWhichResourcesExist() throws Exception {
-        allow("TEST_GROUP", "g8", AclPermission.READ, AclSubjectType.EVERYONE, AclSubjectType.ALL_KEY);
+        allow("TEST_GROUP", "g8", AclPermission.READ, AclSubjectType.LEVEL, "1");
         assertThat(send(request("/api/admin/acl/TEST_GROUP/g8", "acl-admin", PASSWORD)).statusCode()).isEqualTo(403);
         assertThat(send(request("/api/admin/acl/TEST_GROUP/x8", "acl-admin", PASSWORD)).statusCode()).isEqualTo(403);
         assertThat(sendJson("PUT", "/api/admin/acl/TEST_GROUP/x8", "acl-admin", PASSWORD, "{\"grants\":[]}")
@@ -361,30 +361,31 @@ class MemberAclTest extends WebIntegrationTest {
         var table = send(request(path, "acl-super", PASSWORD));
         assertThat(table.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<Boolean>read(table.body(), "$.inherited")).isTrue();
-        assertThat(JsonPath.<List<String>>read(table.body(), "$.rows[*].label")).contains("모든 방문자", "모든 회원", "글쓴이", "지난그룹 (비활성)");
+        assertThat(JsonPath.<List<String>>read(table.body(), "$.rows[*].label")).contains("비회원", "레벨 2", "레벨 10", "글쓴이", "지난그룹 (비활성)");
 
         var member = String.valueOf(userId("acl-member"));
         var saved = sendJson("PUT", path, "acl-super", PASSWORD, """
                 {"grants":[{"subjectType":"GROUP","subjectKey":"ACL_WRITERS","permission":"READ"},
-                           {"subjectType":"MEMBERS","subjectKey":"*","permission":"WRITE"},
+                           {"subjectType":"LEVEL","subjectKey":"2","permission":"WRITE"},
                            {"subjectType":"USER","subjectKey":"%s","permission":"DELETE"},
                            {"subjectType":"GROUP","subjectKey":"ACL_WRITERS","permission":"READ"}]}
                 """.formatted(member));
         assertThat(saved.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<Boolean>read(saved.body(), "$.inherited")).isFalse();
         assertThat(JsonPath.<List<String>>read(saved.body(), "$.rows[?(@.subjectKey=='ACL_WRITERS')].granted[*]")).containsExactly("READ");
-        assertThat(JsonPath.<List<String>>read(saved.body(), "$.rows[?(@.subjectKey=='" + member + "')].label")).containsExactly("acl-member");
+        assertThat(JsonPath.<List<String>>read(saved.body(), "$.rows[?(@.subjectType=='USER' && @.subjectKey=='" + member + "')].label")).containsExactly("acl-member");
         assertThat(can("acl-member", "TEST_GROUP", "g9", AclPermission.DELETE)).isTrue();
         var audit = lastAudit("ACL_UPDATE");
         assertThat(audit.get("target_id")).isEqualTo("TEST_GROUP:g9");
-        assertThat(audit.get("detail")).isEqualTo("username=acl-super, added=GROUP:ACL_WRITERS:READ;MEMBERS:*:WRITE;USER:"
+        assertThat(audit.get("detail")).isEqualTo("username=acl-super, added=GROUP:ACL_WRITERS:READ;LEVEL:2:WRITE;USER:"
                 + member + ":DELETE, removed=-");
 
         for (var refused : List.of("{\"subjectType\":\"GROUP\",\"subjectKey\":\"NO_SUCH\",\"permission\":\"READ\"}",
-                "{\"subjectType\":\"EVERYONE\",\"subjectKey\":\"x\",\"permission\":\"READ\"}",
+                "{\"subjectType\":\"LEVEL\",\"subjectKey\":\"x\",\"permission\":\"READ\"}",
+                "{\"subjectType\":\"LEVEL\",\"subjectKey\":\"11\",\"permission\":\"READ\"}",
                 "{\"subjectType\":\"USER\",\"subjectKey\":\"abc\",\"permission\":\"READ\"}",
                 "{\"subjectType\":\"ADMIN\",\"subjectKey\":\"1\",\"permission\":\"READ\"}",
-                "{\"subjectType\":\"MEMBERS\",\"subjectKey\":\"*\",\"permission\":\"DOWNLOAD\"}")) {
+                "{\"subjectType\":\"LEVEL\",\"subjectKey\":\"2\",\"permission\":\"DOWNLOAD\"}")) {
             assertThat(sendJson("PUT", path, "acl-super", PASSWORD, "{\"grants\":[" + refused + "]}").statusCode())
                     .as(refused).isEqualTo(400);
         }
@@ -403,7 +404,7 @@ class MemberAclTest extends WebIntegrationTest {
         assertThat(cleared.statusCode()).isEqualTo(200);
         assertThat(JsonPath.<Boolean>read(cleared.body(), "$.inherited")).isTrue();
         assertThat(lastAudit("ACL_UPDATE").get("detail")).isEqualTo("username=acl-admin, added=-, "
-                + "removed=GROUP:ACL_WRITERS:READ;MEMBERS:*:WRITE;USER:" + member + ":DELETE");
+                + "removed=GROUP:ACL_WRITERS:READ;LEVEL:2:WRITE;USER:" + member + ":DELETE");
         assertThat(can("acl-member", "TEST_GROUP", "g9", AclPermission.DELETE)).isFalse();
     }
 }

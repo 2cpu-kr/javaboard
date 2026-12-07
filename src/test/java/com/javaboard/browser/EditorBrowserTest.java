@@ -78,10 +78,12 @@ class EditorBrowserTest extends BrowserTestSupport {
                     DeletedCommentDisplay.SHOW_TEXT, 0, true, BoardVoting.OFF, false, false, BoardAttachments.OFF,
                     new BoardEditor(ContentFormat.RICH, 5120))));
         }
-        aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.READ,
-                AclSubjectType.EVERYONE, "*"));
+        for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ}) {
+            aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
+                    AclSubjectType.LEVEL, "1"));
+        }
         aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.WRITE,
-                AclSubjectType.MEMBERS, "*"));
+                AclSubjectType.LEVEL, "2"));
     }
 
     private static Path picture() throws Exception {

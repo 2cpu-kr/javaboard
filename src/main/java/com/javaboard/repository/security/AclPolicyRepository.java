@@ -16,6 +16,9 @@ public interface AclPolicyRepository extends JpaRepository<AclPolicy, Long> {
     /** Every rule on several resources of one kind (a list page's worth of keys). */
     List<AclPolicy> findByResourceTypeAndResourceKeyIn(String resourceType, Collection<String> resourceKeys);
 
+    /** Every rule of one subject kind (e.g. the level rules, when the highest level is lowered). */
+    List<AclPolicy> findBySubjectType(AclSubjectType subjectType);
+
     /** The rules about one subject on one kind of resource (e.g. an administrator's admin menus). */
     List<AclPolicy> findByResourceTypeAndSubjectTypeAndSubjectKey(String resourceType, AclSubjectType subjectType,
                                                                   String subjectKey);

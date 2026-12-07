@@ -12,14 +12,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpHeaders;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.io.ByteArrayOutputStream;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -78,16 +73,7 @@ abstract class BannerTestSupport extends WebIntegrationTest {
 
     /** Uploads a file as the admin dialog does; returns the answer. */
     protected HttpResponse<String> upload(String filename, byte[] content) throws Exception {
-        String boundary = "----banner" + UUID.randomUUID();
-        var body = new ByteArrayOutputStream();
-        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename
-                + "\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        body.write(content);
-        body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-        var request = request(BANNERS + "/images", admin(), PASSWORD)
-                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
-        return send(withCsrf(request, admin(), PASSWORD));
+        return uploadFile(BANNERS + "/images", admin(), PASSWORD, filename, "image/png", content);
     }
 
     /** Uploads a PNG and returns the stored name. */

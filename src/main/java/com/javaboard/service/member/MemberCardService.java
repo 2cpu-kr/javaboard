@@ -4,6 +4,7 @@ import com.javaboard.dto.member.MemberCardView;
 import com.javaboard.repository.member.UserGroupMemberRepository;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.member.UserRepository;
+import com.javaboard.service.member.level.MemberLevels;
 import com.javaboard.domain.member.UserProfile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,8 +20,11 @@ public class MemberCardService {
     private final UserProfileRepository profileRepository;
     private final UserGroupMemberRepository membershipRepository;
 
+    private final MemberLevels levels;
+
     public MemberCardService(UserRepository userRepository, UserProfileRepository profileRepository,
-                             UserGroupMemberRepository membershipRepository) {
+                             UserGroupMemberRepository membershipRepository, MemberLevels levels) {
+        this.levels = levels;
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.membershipRepository = membershipRepository;
@@ -35,7 +39,8 @@ public class MemberCardService {
                     .map(membership -> MemberViews.group(membership.getGroup()))
                     .filter(group -> group.active())
                     .toList();
-            return new MemberCardView(user.getUsername(), nickname, groups, admin);
+            return new MemberCardView(user.getUsername(), nickname, groups, admin,
+                    admin ? levels.highest() : user.getMemberLevel());
         });
     }
 }

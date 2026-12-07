@@ -7,9 +7,10 @@ package com.javaboard.dto.board;
  * @param depth  0 for a first post, then one per reply level (indented)
  * @param fresh  still marked new ("N") by its board's {@code NewMark}
  * @param comments comments on it that are not deleted
+ * @param authorLevel the author's member level, {@code null} once they are gone
  * @param recommends    its recommendations (추천)
  * @param disrecommends its not-recommendations (비추천)
  */
-public record ArticleRow(Long id, Long number, String title, String author, String date, int views, int depth,
+public record ArticleRow(Long id, Long number, String title, String author, Integer authorLevel, String date, int views, int depth,
                          boolean notice, boolean fresh, int comments, int recommends, int disrecommends) {
 }

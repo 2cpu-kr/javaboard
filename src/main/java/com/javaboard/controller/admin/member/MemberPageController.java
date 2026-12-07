@@ -5,6 +5,7 @@ import com.javaboard.controller.admin.AdminListPage;
 import com.javaboard.controller.admin.AdminPage;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.service.member.MemberQueryService;
+import com.javaboard.service.member.level.MemberLevels;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.ui.Model;
@@ -18,16 +19,24 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class MemberPageController {
 
     private final MemberQueryService service;
+    private final MemberLevels levels;
 
-    public MemberPageController(MemberQueryService service) {
+    public MemberPageController(MemberQueryService service, MemberLevels levels) {
         this.service = service;
+        this.levels = levels;
     }
 
-    /** Lists members newest first; rows per page come from the {@code admin.page_size} setting. {@code page} is 1-based. */
+    /**
+     * Lists members newest first, only those at {@code level} when given; rows per page come from the
+     * {@code admin.page_size} setting. {@code page} is 1-based.
+     */
     @GetMapping(value = "/admin/members", produces = MediaType.TEXT_HTML_VALUE)
-    public String members(@RequestParam(defaultValue = "1") int page, Model model) {
-        AdminListPage.show(model, "members", page, service::findPage);
+    public String members(@RequestParam(defaultValue = "1") int page, @RequestParam(required = false) Integer level,
+                          Model model) {
+        AdminListPage.show(model, "members", page, number -> service.findPage(number, level));
         model.addAttribute("groups", service.findGroups());
+        model.addAttribute("levels", levels.all());
+        model.addAttribute("level", level);
         return "admin/members";
     }
 }

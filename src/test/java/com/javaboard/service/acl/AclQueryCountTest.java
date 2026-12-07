@@ -128,7 +128,7 @@ class AclQueryCountTest extends WebIntegrationTest {
     @Test
     void aListOfBoardsIsDecidedWithOneRulesQueryPerInheritanceLevel() throws Exception {
         aclPolicyRepository.save(AclPolicy.allow("TEST_GROUP", "c1", AclPermission.READ, AclSubjectType.GROUP, "COUNT_GROUP"));
-        aclPolicyRepository.save(AclPolicy.allow("TEST_BOARD", "c2.b0", AclPermission.READ, AclSubjectType.MEMBERS, AclSubjectType.ALL_KEY));
+        aclPolicyRepository.save(AclPolicy.allow("TEST_BOARD", "c2.b0", AclPermission.READ, AclSubjectType.LEVEL, "2"));
         var boards = IntStream.range(0, 40).mapToObj(i -> (i % 2 == 0 ? "c1" : "c2") + ".b" + i).toList();
         var auth = signedIn("count-member");
 

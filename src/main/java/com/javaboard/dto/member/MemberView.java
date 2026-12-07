@@ -8,6 +8,7 @@ import java.util.List;
  * One member in the admin member list.
  *
  * @param id        {@code users.id}
+ * @param level     member level (V32)
  * @param createdAt join time formatted as {@code yyyy-MM-dd HH:mm:ss} in the service time zone
  * @param lastLoginAt last form sign-in in the same format, or {@code null} if the member never signed in
  * @param lastLoginIp address of that sign-in
@@ -15,7 +16,7 @@ import java.util.List;
 @Schema(description = "회원")
 public record MemberView(Long id, String username, String nickname, String email, List<MemberGroupView> groups,
                          @Schema(example = "ACTIVE", allowableValues = {"ACTIVE", "BLOCKED", "WITHDRAWN"}) String status,
-                         String createdAt, String lastLoginAt, String lastLoginIp) {
+                         int level, String createdAt, String lastLoginAt, String lastLoginIp) {
 
     /** Group codes joined by commas, used by the page script to preselect checkboxes. */
     public String groupCodes() {

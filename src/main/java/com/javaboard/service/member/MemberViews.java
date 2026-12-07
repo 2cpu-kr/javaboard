@@ -68,7 +68,7 @@ public class MemberViews {
         return new MemberView(user.getId(), user.getUsername(),
                 profile != null ? profile.getNickname() : null, profile != null ? profile.getEmail() : null,
                 groups.stream().map(MemberViews::group).toList(),
-                user.getStatus().name(), displayTime.format(user.getCreatedAt()), displayTime.format(user.getLastLoginAt()),
+                user.getStatus().name(), user.getMemberLevel(), displayTime.format(user.getCreatedAt()), displayTime.format(user.getLastLoginAt()),
                 user.getLastLoginIp());
     }
 

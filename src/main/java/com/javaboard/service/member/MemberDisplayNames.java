@@ -2,6 +2,7 @@ package com.javaboard.service.member;
 
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.repository.member.UserProfileRepository;
+import com.javaboard.service.member.level.MemberLevels;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,31 +13,55 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * How members are named next to what they wrote (board posts, comments): their nickname, or {@value #GONE} once
- * they have withdrawn or been purged. Other modules use this instead of reading member profiles themselves.
+ * How members are named next to what they wrote (board posts, comments): their nickname and level (administrators
+ * count as the highest level), or {@value #GONE} without a level once they have withdrawn or been purged. Other
+ * modules use this instead of reading member profiles themselves.
  */
 @Service
 public class MemberDisplayNames {
 
     public static final String GONE = "탈퇴한 회원";
 
-    private final UserProfileRepository profiles;
+    /** A member as shown next to what they wrote; {@code level} is {@code null} once they are gone. */
+    public record Author(String name, Integer level) {
 
-    public MemberDisplayNames(UserProfileRepository profiles) {
+        static final Author NONE = new Author(GONE, null);
+
+        /** The author with this id, {@link #GONE} when there is none. */
+        public static Author of(Map<Long, Author> authors, Long userId) {
+            return userId == null ? NONE : authors.getOrDefault(userId, NONE);
+        }
+    }
+
+    private final UserProfileRepository profiles;
+    private final MemberLevels levels;
+
+    public MemberDisplayNames(UserProfileRepository profiles, MemberLevels levels) {
         this.profiles = profiles;
+        this.levels = levels;
     }
 
     /** The name of each id in one query; ids without an active profile (and {@code null}) map to {@value #GONE}. */
     @Transactional(readOnly = true)
     public Map<Long, String> of(Collection<Long> userIds) {
-        var ids = userIds.stream().filter(Objects::nonNull).distinct().toList();
         var names = new HashMap<Long, String>();
+        authors(userIds).forEach((id, author) -> names.put(id, author.name()));
+        return names;
+    }
+
+    /** The name and level of each id in one query; ids without an active profile (and {@code null}) are left out. */
+    @Transactional(readOnly = true)
+    public Map<Long, Author> authors(Collection<Long> userIds) {
+        var ids = userIds.stream().filter(Objects::nonNull).distinct().toList();
+        var authors = new HashMap<Long, Author>();
         if (!ids.isEmpty()) {
             for (var row : profiles.findNicknames(ids)) {
-                names.put((Long) row[0], row[2] == MemberStatus.WITHDRAWN ? GONE : (String) row[1]);
+                boolean admin = ((Number) row[4]).longValue() > 0;
+                authors.put((Long) row[0], row[2] == MemberStatus.WITHDRAWN ? Author.NONE
+                        : new Author((String) row[1], admin ? levels.highest() : (Integer) row[3]));
             }
         }
-        return names;
+        return authors;
     }
 
     /** The name for one author, {@value #GONE} when there is none. */

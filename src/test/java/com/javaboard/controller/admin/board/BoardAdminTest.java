@@ -123,8 +123,8 @@ class BoardAdminTest extends WebIntegrationTest {
         assertThat(lastAudit("BOARD_GROUP_CREATE")).containsEntry("target_id", String.valueOf(id))
                 .containsEntry("path", GROUPS);
         assertThat(lastAudit("ACL_UPDATE").get("detail").toString())
-                .contains("EVERYONE:*:READ", "MEMBERS:*:COMMENT", "MEMBERS:*:REPLY", "MEMBERS:*:WRITE", "EVERYONE:*:DOWNLOAD");
-        assertThat(rules("BOARD_GROUP", id)).hasSize(5);
+                .contains("LEVEL:1:LIST", "LEVEL:1:READ", "LEVEL:2:COMMENT", "LEVEL:2:REPLY", "LEVEL:2:WRITE", "LEVEL:1:DOWNLOAD");
+        assertThat(rules("BOARD_GROUP", id)).hasSize(6);
         assertThat(can(null, "BOARD_GROUP", id, AclPermission.READ)).isTrue();
         assertThat(can(null, "BOARD_GROUP", id, AclPermission.WRITE)).isFalse();
         assertThat(can("board-member", "BOARD_GROUP", id, AclPermission.WRITE)).isTrue();
@@ -245,7 +245,7 @@ class BoardAdminTest extends WebIntegrationTest {
                 """);
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
         assertThat(JsonPath.parse(saved.body()).read("$.permissions", List.class))
-                .containsExactly("READ", "WRITE", "REPLY", "COMMENT", "DOWNLOAD", "MANAGE");
+                .containsExactly("LIST", "READ", "WRITE", "REPLY", "COMMENT", "DOWNLOAD", "MANAGE");
         assertThat(can(null, "BOARD", id, AclPermission.READ)).isFalse();
         assertThat(can("board-member", "BOARD", id, AclPermission.READ)).isFalse();
         assertThat(can("board-vip", "BOARD", id, AclPermission.WRITE)).isTrue();
@@ -255,7 +255,7 @@ class BoardAdminTest extends WebIntegrationTest {
         assertThat(call("PUT", "/api/admin/acl/BOARD/" + id, "{\"grants\":[]}").statusCode()).isEqualTo(200);
         assertThat(can(null, "BOARD", id, AclPermission.READ)).as("back to the group's").isTrue();
 
-        call("PUT", "/api/admin/acl/BOARD/" + id, "{\"grants\":[{\"subjectType\":\"MEMBERS\",\"subjectKey\":\"*\",\"permission\":\"READ\"}]}");
+        call("PUT", "/api/admin/acl/BOARD/" + id, "{\"grants\":[{\"subjectType\":\"LEVEL\",\"subjectKey\":\"2\",\"permission\":\"READ\"}]}");
         assertThat(call("DELETE", BOARDS + "/" + id, "").statusCode()).isEqualTo(204);
         assertThat(rules("BOARD", id)).as("the board's rules go with it").isEmpty();
         assertThat(lastAudit("BOARD_DELETE")).containsEntry("target_id", String.valueOf(id));

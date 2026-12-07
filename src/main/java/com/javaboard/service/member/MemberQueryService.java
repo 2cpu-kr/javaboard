@@ -38,9 +38,14 @@ public class MemberQueryService {
         this.views = views;
     }
 
-    /** Members that are not withdrawn, newest first. Withdrawn members are listed by {@link #findWithdrawnPage}. */
-    public Page<MemberView> findPage(int page) {
-        return views.members(userRepository.findMembersWithStatusNot(MemberStatus.WITHDRAWN, pageRequest(page)));
+    /**
+     * Members that are not withdrawn, newest first, only those at {@code level} when it is given. Withdrawn members
+     * are listed by {@link #findWithdrawnPage}.
+     */
+    public Page<MemberView> findPage(int page, Integer level) {
+        return views.members(level == null
+                ? userRepository.findMembersWithStatusNot(MemberStatus.WITHDRAWN, pageRequest(page))
+                : userRepository.findMembersWithStatusNotAndLevel(MemberStatus.WITHDRAWN, level, pageRequest(page)));
     }
 
     /** Withdrawn members, newest sign-up first (same order as the member list). */

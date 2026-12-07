@@ -73,11 +73,12 @@ public abstract class BoardWebTest extends WebIntegrationTest {
         return group;
     }
 
-    /** Everyone READ, members WRITE/REPLY/COMMENT on the resource. */
+    /** Everyone (level 1) LIST/READ, members (level 2) WRITE/REPLY/COMMENT on the resource. */
     protected void grantDefaults(String type, Long id) {
-        allow(type, id, AclPermission.READ, AclSubjectType.EVERYONE, "*");
+        allow(type, id, AclPermission.LIST, AclSubjectType.LEVEL, "1");
+        allow(type, id, AclPermission.READ, AclSubjectType.LEVEL, "1");
         for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
-            allow(type, id, permission, AclSubjectType.MEMBERS, "*");
+            allow(type, id, permission, AclSubjectType.LEVEL, "2");
         }
     }
 

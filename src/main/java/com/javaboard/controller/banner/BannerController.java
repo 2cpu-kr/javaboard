@@ -2,19 +2,17 @@ package com.javaboard.controller.banner;
 
 import com.javaboard.service.banner.BannerImageStore;
 import com.javaboard.service.banner.SiteBanners;
+import com.javaboard.controller.support.PublicImageResponses;
 import io.swagger.v3.oas.annotations.Hidden;
-import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.net.URI;
-import java.time.Duration;
 
 /**
  * What site visitors reach of banners, open to everyone: a click goes through {@code /banners/{id}/click} (counted,
@@ -43,11 +41,6 @@ public class BannerController {
 
     @GetMapping(BannerImageStore.URL_PREFIX + "{name}")
     public ResponseEntity<Resource> image(@PathVariable String name) {
-        return images.find(name)
-                .map(image -> ResponseEntity.ok()
-                        .contentType(MediaType.parseMediaType(image.mediaType()))
-                        .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePublic().immutable())
-                        .<Resource>body(new FileSystemResource(image.path())))
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        return PublicImageResponses.of(images, name);
     }
 }

@@ -19,7 +19,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.UUID;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.HttpCookie;
@@ -139,6 +141,21 @@ public abstract class WebIntegrationTest {
                 .findFirst().orElseThrow();
         return request.header(HttpHeaders.COOKIE, "XSRF-TOKEN=" + cookie.getValue())
                 .header("X-XSRF-TOKEN", cookie.getValue());
+    }
+
+    /** Posts one file as multipart field {@code file} (as the admin upload dialogs do), with Basic auth and CSRF. */
+    protected HttpResponse<String> uploadFile(String path, String username, String password, String filename,
+                                              String contentType, byte[] content) throws IOException, InterruptedException {
+        String boundary = "----upload" + UUID.randomUUID();
+        var body = new ByteArrayOutputStream();
+        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + filename
+                + "\"\r\nContent-Type: " + contentType + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        body.write(content);
+        body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        var request = request(path, username, password)
+                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray()));
+        return send(withCsrf(request, username, password));
     }
 
     /** A client that keeps cookies, like a browser. */

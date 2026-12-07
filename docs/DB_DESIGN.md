@@ -1,7 +1,7 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (36개)
-- 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`
+## 테이블 구성 (37개)
+- 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`, `member_levels`(V32)
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
 - 포인트/감사/통계/설정: `point_histories`, `point_once`(V29), `board_point_settings`(V29), `visit_logs`, `daily_visit_stats`, `site_settings`, `site_setting_groups`(V27)
 - 관리자 메뉴 배치(V28): `admin_menu_groups`, `admin_menu_positions`
@@ -55,6 +55,7 @@
 - V29: 포인트. `point_histories`에 `remaining_points` BIGINT NOT NULL DEFAULT 0(양수 항목 중 아직 쓰거나 만료되지 않은 양)·`board_id` BIGINT NULL(게시판에서 생긴 포인트, FK 없음), 인덱스 `idx_point_histories_board (board_id, created_at)`·`idx_point_histories_created (created_at)`. `point_once`(PK `pk_point_once` = `user_id, ref_type, ref_id, ref_action`, `created_at`, FK `fk_point_once_user` ON DELETE CASCADE) — 한 번만 주는 포인트(하루 로그인, 글 읽기 등)의 중복 방지(파티션 테이블에는 이 유일 키를 둘 수 없음). `board_point_settings`(`board_id` PK·FK `fk_board_point_settings_board`, `enabled`, `write_points`·`read_points`·`comment_points`·`article_delete_points`·`comment_delete_points` INT, `updated_at`; 행이 없으면 사용 안 함). `ck_notifications_type`에 POINT 추가
 - V30(`db/vendor/postgresql`, PostgreSQL만): `point_histories`를 월별(RANGE `created_at`) 파티션으로 바꿈. 가장 오래된 행의 달(없으면 지난달)부터 12개월 뒤까지 `point_histories_pYYYYMM`을 만들고 행·번호를 옮김, 기본 키 `(id, created_at)`, 외래 키·인덱스 다시 만듦. 이후 달은 `MonthlyPartitions`가 만듦
 - V31: 작성 제한(시간 창마다 최근 글·댓글 수 세기)용 `board_audit_logs` 인덱스 `idx_board_audit_logs_user_action (user_id, action, created_at)`, `idx_board_audit_logs_ip_action (ip_address, action, created_at)`. PostgreSQL에서는 부모(월별 파티션 테이블)에 만들어 모든 파티션에 적용
+- V32: 회원 레벨. `member_levels`(`level_no` INT PK `pk_member_levels`, `name` VARCHAR(30) NOT NULL, `icon_file` VARCHAR(64) NULL, `created_at`, `updated_at`, CHECK `ck_member_levels_level` 1~100; 행 수 = 최고 레벨, 비어 있으면 앱이 1~10을 넣음). 기존 회원 `users.member_level`을 모두 2로, 기본값 2, CHECK `ck_users_member_level` 1~100. `acl_policies`: `ck_acl_subject_type`을 USER·GROUP·LEVEL·ADMIN으로(EVERYONE → LEVEL `1`, MEMBERS → LEVEL `2`로 바꿈), `ck_acl_action`에 LIST 추가, `BOARD_GROUP`·`BOARD`의 READ 규칙마다 같은 LIST 규칙 추가
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 
@@ -74,7 +75,7 @@
 
 ## ACL(`acl_policies`) 사용 방식
 - 한 행 = 한 규칙: 대상(`resource_type`+`resource_key`, 예: `BOARD`+`12`, `ADMIN_MENU`+`members`)에 대해 누가(`subject_type`+`subject_key`) 무엇을(`action`) 허용/거부(`effect`)하는지와 우선순위(`priority`, 작을수록 먼저, 기본 100). 새 테이블 없이 V1 테이블을 그대로 사용
-- `action`(`AclPermission`): `READ`, `WRITE`, `DELETE`, `DOWNLOAD`, `MANAGE`. `effect`(`AclEffect`): `ALLOW`, `DENY`. `subject_type`(`AclSubjectType`): `USER`(회원 id), `GROUP`(그룹 코드), `MEMBERS`·`EVERYONE`(키 `*`), `ADMIN`(관리자 id, 관리자 메뉴용). 모두 enum 문자열로 저장
+- `action`(`AclPermission`): `LIST`(V32), `READ`, `WRITE`, `REPLY`, `COMMENT`, `DELETE`, `DOWNLOAD`, `MANAGE`. `effect`(`AclEffect`): `ALLOW`, `DENY`. `subject_type`(`AclSubjectType`): `USER`(회원 id), `GROUP`(그룹 코드), `LEVEL`(V32, 키 n = 레벨 n 이상; 1 = 비회원 포함 모두), `ADMIN`(관리자 id, 관리자 메뉴용). 모두 enum 문자열로 저장
 - 판정: 요청자에 해당하는 규칙 중 우선순위가 가장 작은 것들로 결정하고, 같은 우선순위에서는 `DENY`가 이김. 해당 규칙이 없으면 거부
 - 상속: 어떤 대상에 규칙이 하나도 없으면 상위 대상(예: 게시판 → 게시판 그룹)의 규칙을 따름(최대 8단계). 규칙이 하나라도 있으면 그 대상의 규칙만으로 모든 작업을 판정(규칙 없는 작업은 거부 — 권한 표에서 체크하지 않은 칸이 상위 권한으로 열리지 않도록)
 - 관리자 화면이 보여 주고 바꾸는 규칙은 기본 우선순위(100)의 `ALLOW`뿐. `DENY`·다른 우선순위 규칙은 저장해도 남고(`hiddenRules`로 개수 표시), 같은 대상·작업·주체의 체크는 저장되지 않음(남은 규칙이 우선)

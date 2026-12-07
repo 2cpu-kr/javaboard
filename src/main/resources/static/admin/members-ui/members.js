@@ -15,7 +15,15 @@ const groupsForm = document.querySelector("#groups-form");
 const groupsErrors = document.querySelector("#groups-errors");
 const groupsSubmit = document.querySelector("#groups-submit");
 const groupsUsername = document.querySelector("#groups-username");
-const fieldLabels = { username: "아이디", nickname: "닉네임", email: "이메일", password: "비밀번호", groupCodes: "회원그룹", status: "상태" };
+const bulkDialog = document.querySelector("#bulk-level-dialog");
+const bulkForm = document.querySelector("#bulk-level-form");
+const bulkErrors = document.querySelector("#bulk-level-errors");
+const bulkSubmit = document.querySelector("#bulk-level-submit");
+const fieldLabels = {
+    username: "아이디", nickname: "닉네임", email: "이메일", password: "비밀번호", groupCodes: "회원그룹", status: "상태",
+    level: "레벨", from: "레벨", to: "바꿀 레벨"
+};
+let infoLevel = null;
 let groupsTargetId = null;
 let infoTargetId = null;
 
@@ -71,6 +79,8 @@ for (const button of document.querySelectorAll(".edit-info")) {
         infoForm.reset();
         infoForm.elements.nickname.value = button.dataset.nickname ?? "";
         infoForm.elements.email.value = button.dataset.email ?? "";
+        infoForm.elements.level.value = button.dataset.level;
+        infoLevel = button.dataset.level;
         infoErrors.hidden = true;
         infoDialog.showModal();
     });
@@ -89,6 +99,9 @@ infoForm.addEventListener("submit", async event => {
             json: { nickname: fields.nickname.value, email: fields.email.value, password: fields.password.value }
         });
         fields.password.value = "";
+        if (fields.level.value !== infoLevel) {
+            await request(`${encodeURIComponent(infoTargetId)}/level`, { method: "PATCH", json: { level: Number(fields.level.value) } });
+        }
         reloadWith(`회원 '${infoUsername.textContent}'의 정보를 수정했습니다.`);
     } catch (error) {
         showErrors(infoErrors, error);
@@ -160,4 +173,29 @@ window.adminDialogs.confirmEach({
     confirm: document.querySelector("#delete-confirm"),
     action: id => request(encodeURIComponent(id), { method: "DELETE" }),
     doneMessage: username => `회원 '${username}'을(를) 삭제했습니다. 탈퇴 회원 메뉴에서 확인할 수 있습니다.`
+});
+
+document.querySelector("#level-filter select").addEventListener("change", event => event.target.form.submit());
+
+document.querySelector("#open-bulk-level").addEventListener("click", () => {
+    bulkErrors.hidden = true;
+    bulkDialog.showModal();
+});
+
+bulkForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const from = Number(bulkForm.elements.from.value);
+    const to = Number(bulkForm.elements.to.value);
+    if (!window.confirm(`레벨 ${from} 이상인 회원을 모두 레벨 ${to}(으)로 바꿀까요?`)) {
+        return;
+    }
+    bulkSubmit.disabled = true;
+    try {
+        const result = await request("levels", { method: "POST", json: { from, to } });
+        reloadWith(`회원 ${result.changed}명의 레벨을 ${to}(으)로 바꿨습니다.`);
+    } catch (error) {
+        showErrors(bulkErrors, error);
+    } finally {
+        bulkSubmit.disabled = false;
+    }
 });

@@ -1,0 +1,69 @@
+package com.javaboard.controller.admin.member;
+
+import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.dto.member.level.HighestLevelRequest;
+import com.javaboard.dto.member.level.LevelIconView;
+import com.javaboard.dto.member.level.MemberLevelRequest;
+import com.javaboard.dto.member.level.MemberLevelView;
+import com.javaboard.security.menu.AdminMenu;
+import com.javaboard.service.member.level.MemberLevelAdminService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
+
+@AdminMenu(MemberLevelPageController.MENU)
+@RestController
+@RequestMapping("/api/admin/member-levels")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
+@Tag(name = "Admin - Member levels", description = "회원 레벨 API")
+public class MemberLevelApiController {
+
+    private final MemberLevelAdminService service;
+
+    public MemberLevelApiController(MemberLevelAdminService service) {
+        this.service = service;
+    }
+
+    @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "회원 레벨 목록", description = "1부터 최고 레벨까지, 레벨마다 회원 수와 함께 돌려줍니다.")
+    public List<MemberLevelView> list() {
+        return service.list();
+    }
+
+    @PutMapping(value = "/highest", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "최고 레벨 변경", description = "2~100. 낮출 때 그보다 높은 레벨의 회원이나 게시판 규칙이 있으면 409로 거부합니다(먼저 정리). "
+            + "높이면 '레벨 n' 이름으로 레벨이 추가됩니다. CSRF 토큰이 필요하고 LEVEL_HIGHEST_UPDATE로 감사 기록됩니다.")
+    public List<MemberLevelView> setHighest(@Valid @RequestBody HighestLevelRequest request) {
+        return service.setHighest(request.highest());
+    }
+
+    @PutMapping(value = "/{level}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "레벨 이름·아이콘 변경", description = "iconFile을 비우면 아이콘을 지웁니다. 바꾼 이전 아이콘 파일은 지웁니다. "
+            + "CSRF 토큰이 필요하고 LEVEL_UPDATE로 감사 기록됩니다.")
+    public MemberLevelView update(@PathVariable int level, @Valid @RequestBody MemberLevelRequest request) {
+        return service.update(level, request);
+    }
+
+    @PostMapping(value = "/icons", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "레벨 아이콘 올리기", description = "PNG·JPEG·GIF·WebP(내용으로 확인, SVG 불가)만 받고 새 이름으로 저장합니다. "
+            + "돌려준 iconFile을 레벨 저장 때 보냅니다. CSRF 토큰이 필요합니다.")
+    public LevelIconView upload(@RequestPart("file") MultipartFile file) {
+        return service.uploadIcon(file);
+    }
+}

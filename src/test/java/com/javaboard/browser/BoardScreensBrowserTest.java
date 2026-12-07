@@ -70,11 +70,13 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
                     new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
                             new BoardVoting(true, true, true), true)));
         }
-        aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), AclPermission.READ,
-                AclSubjectType.EVERYONE, "*"));
+        for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ}) {
+            aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
+                    AclSubjectType.LEVEL, "1"));
+        }
         for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
             aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
-                    AclSubjectType.MEMBERS, "*"));
+                    AclSubjectType.LEVEL, "2"));
         }
     }
 

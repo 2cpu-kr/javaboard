@@ -54,6 +54,9 @@ javaboard:
   # The nickname change wait is set and read at once.
   member:
     settings-cache-ttl: 0s
+  # Level icon tests keep their files in a throwaway folder.
+  member-level:
+    icon-dir: ${java.io.tmpdir}/javaboard-test-level-icons-${random.uuid}
   # Point tests switch the point system on and off and read the effect at once.
   point:
     settings-cache-ttl: 0s

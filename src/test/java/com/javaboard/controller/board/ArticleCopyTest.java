@@ -47,7 +47,7 @@ class ArticleCopyTest extends BoardWebTest {
         target = board(group, "copy_dst", "복사 대상");
         other = board(group, "copy_other", "남의 게시판");
         for (var board : List.of(source, target)) {
-            allow("BOARD", board.getId(), AclPermission.DOWNLOAD, AclSubjectType.MEMBERS, "*");
+            allow("BOARD", board.getId(), AclPermission.DOWNLOAD, AclSubjectType.LEVEL, "2");
             allow("BOARD", board.getId(), AclPermission.MANAGE, AclSubjectType.USER, userId("copy-manager"));
             grantDefaults("BOARD", board.getId());
         }

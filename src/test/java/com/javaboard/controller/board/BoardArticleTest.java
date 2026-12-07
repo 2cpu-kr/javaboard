@@ -41,6 +41,7 @@ class BoardArticleTest extends BoardWebTest {
         free = board(group, "art_free", "글 자유", true);
         paging = board(group, "art_paging", "글 페이지", true);
         var secret = board(group, "art_secret", "글 비밀", true);
+        allow("BOARD", secret.getId(), AclPermission.LIST, AclSubjectType.USER, userId("art-manager"));
         allow("BOARD", secret.getId(), AclPermission.READ, AclSubjectType.USER, userId("art-manager"));
         board(group, "art_closed", "글 닫힘", false);
         // The free board has rules of its own: the same as the group's, and only art-manager manages it.
@@ -258,7 +259,7 @@ class BoardArticleTest extends BoardWebTest {
         var visitor = browser();
         var secret = get(visitor, "/boards/art_secret");
         assertThat(secret.statusCode()).isEqualTo(403);
-        assertThat(secret.body()).contains("이 게시판의 글을 볼 권한이 없습니다.", "href=\"/login\"");
+        assertThat(secret.body()).contains("이 게시판의 목록을 볼 권한이 없습니다.", "href=\"/login\"");
         assertThat(get(member("art-writer"), "/boards/art_secret").statusCode()).isEqualTo(403);
         assertThat(page(member("art-manager"), "/boards/art_secret")).contains("글 비밀");
         assertThat(get(visitor, "/boards/art_closed").statusCode()).isEqualTo(404);

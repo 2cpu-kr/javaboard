@@ -50,8 +50,9 @@ class BoardCommentTest extends BoardWebTest {
         hidden = board(group, "cmt_hidden", "댓글 숨김", true, DeletedCommentDisplay.HIDE);
         // Members may post here but not comment.
         quiet = board(group, "cmt_quiet", "댓글 없음", true);
-        allow("BOARD", quiet.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
-        allow("BOARD", quiet.getId(), AclPermission.WRITE, AclSubjectType.MEMBERS, "*");
+        allow("BOARD", quiet.getId(), AclPermission.LIST, AclSubjectType.LEVEL, "1");
+        allow("BOARD", quiet.getId(), AclPermission.READ, AclSubjectType.LEVEL, "1");
+        allow("BOARD", quiet.getId(), AclPermission.WRITE, AclSubjectType.LEVEL, "2");
     }
 
     private static String post(Board board, long id) {

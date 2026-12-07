@@ -11,6 +11,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
+import java.util.List;
+import java.time.Instant;
+import org.springframework.data.jpa.repository.Modifying;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
@@ -46,4 +49,23 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query(value = "select u from User u where u.status = :status and not exists (select 1 from AdminUser a where a.user = u)",
             countQuery = "select count(u) from User u where u.status = :status and not exists (select 1 from AdminUser a where a.user = u)")
     Page<User> findMembersWithStatus(@Param("status") MemberStatus status, Pageable pageable);
+
+    /** Like {@link #findMembersWithStatusNot}, only members at this level. */
+    @Query(value = "select u from User u where u.status <> :status and u.memberLevel = :level "
+            + "and not exists (select 1 from AdminUser a where a.user = u)",
+            countQuery = "select count(u) from User u where u.status <> :status and u.memberLevel = :level "
+                    + "and not exists (select 1 from AdminUser a where a.user = u)")
+    Page<User> findMembersWithStatusNotAndLevel(@Param("status") MemberStatus status, @Param("level") int level,
+                                                Pageable pageable);
+
+    /** How many members (not administrators, withdrawn ones included) are at each level: level, count. */
+    @Query("select u.memberLevel, count(u) from User u where not exists (select 1 from AdminUser a where a.user = u) "
+            + "group by u.memberLevel")
+    List<Object[]> countMembersByLevel();
+
+    /** Moves every member (not administrators, withdrawn ones included) at {@code from} or above to {@code to}. */
+    @Modifying
+    @Query("update User u set u.memberLevel = :to, u.updatedAt = :now where u.memberLevel >= :from "
+            + "and u.memberLevel <> :to and not exists (select 1 from AdminUser a where a.user = u)")
+    int changeMemberLevels(@Param("from") int from, @Param("to") int to, @Param("now") Instant now);
 }

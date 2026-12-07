@@ -179,9 +179,10 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("tr.board-group-row:has-text('browser_group') .edit-acl").click();
         var acl = page.locator("#acl-dialog");
         assertThat(acl.locator("#acl-title")).hasText("브라우저 그룹 권한");
-        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]")).isChecked();
-        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=WRITE]")).not().isChecked();
-        assertThat(acl.locator("input[data-subject-type=MEMBERS][data-permission=COMMENT]")).isChecked();
+        assertThat(acl.locator("select.acl-level[data-permission=LIST]")).hasValue("1");
+        assertThat(acl.locator("select.acl-level[data-permission=READ]")).hasValue("1");
+        assertThat(acl.locator("select.acl-level[data-permission=WRITE]")).hasValue("2");
+        assertThat(acl.locator("select.acl-level[data-permission=MANAGE]")).hasValue("");
         assertThat(acl.locator("#acl-inherit")).isHidden();
         screenshot("admin-board-group-acl");
         acl.locator("[data-close]").click();
@@ -203,15 +204,15 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         // While the board follows its group, the table starts from the group's checkboxes; saving makes them its own.
         row.locator(".edit-acl").click();
         assertThat(acl.locator("#acl-status")).containsText("'브라우저 그룹'의 권한을 따릅니다");
-        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]")).isChecked();
-        acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]").uncheck();
-        acl.locator("input[data-subject-type=MEMBERS][data-permission=READ]").check();
+        assertThat(acl.locator("select.acl-level[data-permission=READ]")).hasValue("1");
+        acl.locator("select.acl-level[data-permission=READ]").selectOption("2");
         page.locator("#acl-save").click();
         expectNotice("'브라우저 자유' 권한을 저장했습니다.");
         assertThat(page.locator("tr.board-row:has-text('browser_free') .acl-state")).hasText("게시판 권한");
 
         page.locator("tr.board-row:has-text('browser_free') .edit-acl").click();
-        assertThat(acl.locator("input[data-subject-type=EVERYONE][data-permission=READ]")).not().isChecked();
+        assertThat(acl.locator("select.acl-level[data-permission=READ]")).hasValue("2");
+        assertThat(acl.locator("select.acl-level[data-permission=LIST]")).hasValue("1");
         assertThat(acl.locator("#acl-inherit")).hasText("'브라우저 그룹' 권한 따르기");
         acl.locator("#acl-inherit").click();
         expectNotice("'브라우저 자유'이(가) 이제 '브라우저 그룹'의 권한을 따릅니다.");
@@ -303,9 +304,25 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("#info-errors")).containsText("이메일:");
         info.locator("input[name=nickname]").fill("브라우저회원2");
         info.locator("input[name=email]").fill("browser-member2@example.com");
+        assertThat(info.locator("select[name=level]")).hasValue("2");
+        info.locator("select[name=level]").selectOption("4");
         page.locator("#info-submit").click();
         expectNotice("회원 'browser-member'의 정보를 수정했습니다.");
         assertThat(memberRow("browser-member").locator(".nickname")).hasText("브라우저회원2");
+        assertThat(memberRow("browser-member").locator(".member-level")).hasAttribute("data-level", "4");
+
+        // The level filter keeps only the members at that level; the bulk tool moves them back.
+        page.locator("#level-filter select").selectOption("4");
+        page.waitForURL("**/admin/members?level=4");
+        assertThat(memberRow("browser-member")).hasCount(1);
+        page.locator("#open-bulk-level").click();
+        var bulk = page.locator("#bulk-level-dialog");
+        bulk.locator("select[name=from]").selectOption("4");
+        bulk.locator("select[name=to]").selectOption("2");
+        screenshot("admin-member-level-bulk");
+        page.locator("#bulk-level-submit").click();
+        expectNotice("회원 1명의 레벨을 2(으)로 바꿨습니다.");
+        page.navigate("/admin/members");
 
         // Blocking asks for confirmation (accepted by the dialog handler).
         memberRow("browser-member").locator(".toggle-status").click();
@@ -323,6 +340,32 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("#purge-confirm").click();
         expectNotice("탈퇴 회원 'browser-member'을(를) 완전 삭제했습니다.");
         assertThat(userRepository.findByUsername("browser-member")).isEmpty();
+    }
+
+    @Test
+    void memberLevelsAreRenamedAndTheHighestLevelChanges() {
+        page.navigate("/admin/member-levels");
+        assertThat(page.locator("tr.level-row")).hasCount(10);
+        page.locator("tr.level-row[data-level='3'] .edit-level").click();
+        var dialog = page.locator("#level-dialog");
+        assertThat(dialog.locator("input[name=name]")).hasValue("레벨 3");
+        dialog.locator("input[name=name]").fill("새싹");
+        screenshot("admin-member-level-edit");
+        page.locator("#level-submit").click();
+        expectNotice("레벨 3 '새싹'을(를) 저장했습니다.");
+        assertThat(page.locator("tr.level-row[data-level='3'] .level-name")).hasText("새싹");
+
+        page.locator("#highest-level").fill("12");
+        page.locator("#highest-submit").click();
+        expectNotice("최고 레벨을 12(으)로 저장했습니다.");
+        assertThat(page.locator("tr.level-row")).hasCount(12);
+        page.locator("#highest-level").fill("10");
+        page.locator("#highest-submit").click();
+        expectNotice("최고 레벨을 10(으)로 저장했습니다.");
+        page.locator("tr.level-row[data-level='3'] .edit-level").click();
+        dialog.locator("input[name=name]").fill("레벨 3");
+        page.locator("#level-submit").click();
+        expectNotice("레벨 3 '레벨 3'을(를) 저장했습니다.");
     }
 
     @Test

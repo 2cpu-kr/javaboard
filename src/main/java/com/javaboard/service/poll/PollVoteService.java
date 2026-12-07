@@ -1,5 +1,6 @@
 package com.javaboard.service.poll;
 
+import com.javaboard.service.member.level.MemberLevelGuard;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.poll.PollOption;
 import com.javaboard.domain.poll.PollVote;
@@ -32,7 +33,11 @@ public class PollVoteService {
     private final PollVoteRepository votes;
     private final ArticleQueryService articles;
 
-    public PollVoteService(PollRepository polls, PollVoteRepository votes, ArticleQueryService articles) {
+    private final MemberLevelGuard levels;
+
+    public PollVoteService(PollRepository polls, PollVoteRepository votes, ArticleQueryService articles,
+                           MemberLevelGuard levels) {
+        this.levels = levels;
         this.polls = polls;
         this.votes = votes;
         this.articles = articles;
@@ -42,6 +47,7 @@ public class PollVoteService {
     @Transactional
     public String vote(Board board, Long articleId, Long memberId, List<Long> optionIds, BoardPermissions permissions) {
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        levels.requireMember(memberId);
         articles.find(board, articleId);
         var poll = polls.findByArticleId(articleId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "투표를 찾을 수 없습니다."));

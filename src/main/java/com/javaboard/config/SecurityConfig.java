@@ -176,8 +176,9 @@ public class SecurityConfig {
                 paths.matcher("/notifications/**"));
         // Styles and scripts of the public pages (login, sign-up, member pages); they hold no data.
         RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
-        // Banner images (named once, cached for a year) and banner clicks are for every visitor.
-        RequestMatcher bannerImages = paths.matcher(HttpMethod.GET, "/banner-images/*");
+        // Banner and member level images (named once, cached for a year) and banner clicks are for every visitor.
+        RequestMatcher bannerImages = new OrRequestMatcher(paths.matcher(HttpMethod.GET, "/banner-images/*"),
+                paths.matcher(HttpMethod.GET, "/level-icons/*"));
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
         // Writing on boards (form pages and every board POST) is for signed-in members; reading is open and decided

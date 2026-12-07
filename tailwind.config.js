@@ -4,6 +4,8 @@ module.exports = {
         './src/main/resources/templates/admin/**/*.html',
         // The required-field mark and note are shared with the site pages.
         './src/main/resources/templates/fragments/form.html',
+        // The member level mark is shown on the admin member list too.
+        './src/main/resources/templates/fragments/level.html',
         './src/main/resources/static/admin/**/*.js',
         // Badge colors kept in Java (AuditActionBadges). Its Java keywords add one unused rule (.static).
         './src/main/java/**/*Badges.java',

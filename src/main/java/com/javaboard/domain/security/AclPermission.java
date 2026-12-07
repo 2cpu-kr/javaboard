@@ -7,6 +7,8 @@ package com.javaboard.domain.security;
  * {@code ck_acl_action} constraint (V8).
  */
 public enum AclPermission {
+    /** Seeing a board's list (and searching it), apart from reading its posts. */
+    LIST,
     READ,
     WRITE,
     REPLY,

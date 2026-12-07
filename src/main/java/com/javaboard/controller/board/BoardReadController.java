@@ -65,7 +65,7 @@ public class BoardReadController {
                        Authentication authentication, HttpServletRequest request, Model model) {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
-        BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        BoardAccess.require(permissions.list(), "이 게시판의 목록을 볼 권한이 없습니다.");
         var search = new ArticleSearch(field, q);
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);

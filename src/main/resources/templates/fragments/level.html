@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The member level next to a nickname (MemberLevels, bean memberLevels): the level's icon, or its name when it has
+       none. Nothing while the "member.show_level" setting is off or the author is gone (level null). */-->
+<th:block th:fragment="mark(level)" th:with="shown=${@memberLevels.mark(level)}"><span th:if="${shown}"
+        class="level-mark inline-flex shrink-0 items-center align-middle" th:attr="data-level=${shown.level()}"><img
+        th:if="${shown.iconUrl()}" th:src="@{${shown.iconUrl()}}" th:alt="${shown.name()}" th:title="${shown.name()}"
+        class="h-4 w-auto max-w-[3rem] object-contain"><span th:unless="${shown.iconUrl()}"
+        class="rounded bg-slate-100 px-1 text-[11px] font-medium leading-4 text-slate-500" th:text="${shown.name()}">레벨 2</span></span></th:block>
+</body>
+</html>

@@ -25,7 +25,7 @@ public class User {
     private Boolean usernameGenerated = false;
 
     @Column(name = "member_level", nullable = false)
-    private Integer memberLevel = 1;
+    private Integer memberLevel = 2;
 
     @Column(nullable = false)
     private Long points = 0L;
@@ -117,6 +117,9 @@ public class User {
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    /** Sets the member level (V32); the caller checks it is within the levels in use. */
+    public void changeMemberLevel(int memberLevel) { this.memberLevel = memberLevel; }
 
     /** A username generated at SNS sign-up; the member may replace it once ({@link #changeGeneratedUsername}). */
     public static User withGeneratedUsername(String username) {

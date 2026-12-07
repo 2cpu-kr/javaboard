@@ -1,5 +1,6 @@
 package com.javaboard.service.board;
 
+import com.javaboard.service.member.level.MemberLevelGuard;
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.ArticleVote;
 import com.javaboard.domain.board.ArticleVoteId;
@@ -26,7 +27,11 @@ public class ArticleVoteService {
     private final ArticleRepository articles;
     private final ArticleQueryService query;
 
-    public ArticleVoteService(ArticleVoteRepository votes, ArticleRepository articles, ArticleQueryService query) {
+    private final MemberLevelGuard levels;
+
+    public ArticleVoteService(ArticleVoteRepository votes, ArticleRepository articles, ArticleQueryService query,
+                              MemberLevelGuard levels) {
+        this.levels = levels;
         this.votes = votes;
         this.articles = articles;
         this.query = query;
@@ -53,6 +58,7 @@ public class ArticleVoteService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "이 게시판은 " + type.label() + "을 쓰지 않습니다.");
         }
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        levels.requireMember(memberId);
         Article article = query.find(board, articleId);
         if (article.isWrittenBy(memberId)) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "내 글에는 " + type.label() + "할 수 없습니다.");

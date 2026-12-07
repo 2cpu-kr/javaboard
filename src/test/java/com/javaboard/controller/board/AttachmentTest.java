@@ -64,14 +64,15 @@ class AttachmentTest extends BoardWebTest {
         grantAllAdminMenus(adminUserRepository.save(new AdminUser(
                 userRepository.save(new User("att-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
         var group = openGroup("att_group", "첨부 그룹");
-        allow("BOARD_GROUP", group.getId(), AclPermission.DOWNLOAD, AclSubjectType.MEMBERS, "*");
+        allow("BOARD_GROUP", group.getId(), AclPermission.DOWNLOAD, AclSubjectType.LEVEL, "2");
         files = board(group, "att_files", new BoardAttachments(true, 3, 100, "txt, png", false, ImagePosition.BOTTOM, 200, true));
         images = board(group, "att_images", new BoardAttachments(true, 2, 100, "", true, ImagePosition.TOP, 800, false));
         plain = board(group, "att_plain", BoardAttachments.OFF);
         locked = board(group, "att_locked", new BoardAttachments(true, 2, 100, "", false, ImagePosition.TOP, 800, false));
         // Members read the locked board but may not download from it (its own rules, so the group's do not apply).
-        allow("BOARD", locked.getId(), AclPermission.READ, AclSubjectType.EVERYONE, "*");
-        allow("BOARD", locked.getId(), AclPermission.WRITE, AclSubjectType.MEMBERS, "*");
+        allow("BOARD", locked.getId(), AclPermission.LIST, AclSubjectType.LEVEL, "1");
+        allow("BOARD", locked.getId(), AclPermission.READ, AclSubjectType.LEVEL, "1");
+        allow("BOARD", locked.getId(), AclPermission.WRITE, AclSubjectType.LEVEL, "2");
     }
 
     private Board board(com.javaboard.domain.board.BoardGroup group, String code, BoardAttachments rules) {

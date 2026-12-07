@@ -24,7 +24,9 @@ public interface UserProfileRepository extends JpaRepository<UserProfile, Long> 
             + "and not exists (select a.id from AdminUser a where a.user = u)")
     List<UserProfile> findActiveMembersByNickname(Collection<String> nicknames);
 
-    /** Nickname and account status per user id. */
-    @Query("select p.userId, p.nickname, p.user.status from UserProfile p where p.userId in :userIds")
+    /** Nickname, account status, member level and whether the account is an administrator's, per user id. */
+    @Query("select p.userId, p.nickname, u.status, u.memberLevel, "
+            + "(select count(a.id) from AdminUser a where a.user = u) from UserProfile p join p.user u "
+            + "where p.userId in :userIds")
     List<Object[]> findNicknames(Collection<Long> userIds);
 }

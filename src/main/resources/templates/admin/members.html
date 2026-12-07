@@ -23,12 +23,26 @@
         </header>
 
         <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
-            <div class="border-b border-slate-200 px-5 py-4">
-                <h2 id="list-title" class="text-base font-semibold text-slate-900">회원 목록</h2>
-                <p class="mt-0.5 text-sm text-slate-500">
-                    총 <span class="member-count" th:text="${members.totalElements}">0</span>명,
-                    <span th:text="${nav.total == 0 ? 0 : nav.current}">1</span> / <span th:text="${nav.total}">1</span> 페이지
-                </p>
+            <div class="flex flex-wrap items-end justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                <div>
+                    <h2 id="list-title" class="text-base font-semibold text-slate-900">회원 목록</h2>
+                    <p class="mt-0.5 text-sm text-slate-500">
+                        총 <span class="member-count" th:text="${members.totalElements}">0</span>명,
+                        <span th:text="${nav.total == 0 ? 0 : nav.current}">1</span> / <span th:text="${nav.total}">1</span> 페이지
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <form id="level-filter" method="get" th:action="@{/admin/members}">
+                        <select name="level" aria-label="레벨"
+                                class="rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                            <option value="">전체 레벨</option>
+                            <option th:each="item : ${levels}" th:value="${item.level()}" th:selected="${level == item.level()}"
+                                    th:text="${item.level() + '. ' + item.name()}">2. 레벨 2</option>
+                        </select>
+                    </form>
+                    <button type="button" id="open-bulk-level"
+                            class="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">레벨 일괄 변경</button>
+                </div>
             </div>
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="회원 목록 표">
                 <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -36,6 +50,7 @@
                     <tr>
                         <th scope="col" class="w-16 whitespace-nowrap px-4 py-3">ID</th>
                         <th scope="col" class="whitespace-nowrap px-4 py-3">닉네임 · 아이디 · 이메일</th>
+                        <th scope="col" class="whitespace-nowrap px-4 py-3">레벨</th>
                         <th scope="col" class="whitespace-nowrap px-4 py-3">회원그룹</th>
                         <th scope="col" class="whitespace-nowrap px-4 py-3">로그인 IP</th>
                         <th scope="col" class="whitespace-nowrap px-4 py-3">상태 · 로그인 · 가입일</th>
@@ -51,6 +66,13 @@
                                 <span class="username font-mono text-xs text-slate-500" th:text="${member.username}">member01</span>
                             </div>
                             <div class="email mt-0.5 truncate text-xs text-slate-500" th:text="${member.email} ?: '-'" th:title="${member.email}">member01@example.com</div>
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3" th:with="shown=${@memberLevels.of(member.level)}">
+                            <span class="member-level inline-flex items-center gap-1 text-sm text-slate-700" th:attr="data-level=${member.level}">
+                                <img th:if="${shown.iconUrl()}" th:src="@{${shown.iconUrl()}}" alt="" class="h-4 w-auto max-w-[3rem] object-contain">
+                                <span class="tabular-nums text-slate-400" th:text="${member.level}">2</span>
+                                <span th:text="${shown.name()}">레벨 2</span>
+                            </span>
                         </td>
                         <td class="px-4 py-3">
                             <div class="member-groups flex min-w-[8rem] flex-wrap gap-1">
@@ -78,7 +100,7 @@
                             <th:block th:with="withdrawn=${member.status == 'WITHDRAWN'}">
                                 <button type="button"
                                         class="edit-info mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
-                                        th:attr="data-id=${member.id},data-username=${member.username},data-nickname=${member.nickname},data-email=${member.email}"
+                                        th:attr="data-id=${member.id},data-username=${member.username},data-nickname=${member.nickname},data-email=${member.email},data-level=${member.level}"
                                         th:disabled="${withdrawn}"
                                         th:title="${withdrawn} ? '탈퇴한 회원은 변경할 수 없습니다.' : null">정보 수정</button>
                                 <button type="button"
@@ -101,13 +123,13 @@
                         </td>
                     </tr>
                     <tr th:if="${members.content.isEmpty()}">
-                        <td colspan="6" class="px-4 py-8 text-center text-slate-500">등록된 회원이 없습니다.</td>
+                        <td colspan="7" class="px-4 py-8 text-center text-slate-500">등록된 회원이 없습니다.</td>
                     </tr>
                     </tbody>
                 </table>
             </div>
             <div th:if="${nav.total > 1}" class="border-t border-slate-200 px-5 py-4">
-                <nav th:replace="~{admin/pagination :: pagination(${nav}, '/admin/members')}"></nav>
+                <nav th:replace="~{admin/pagination :: pagination(${nav}, ${level == null ? '/admin/members' : '/admin/members?level=' + level})}"></nav>
             </div>
         </section>
     </div>
@@ -182,6 +204,13 @@
                     <input name="password" type="password" autocomplete="new-password" maxlength="72" placeholder="바꿀 때만 입력"
                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                 </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">레벨</span>
+                    <select name="level"
+                            class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option th:each="item : ${levels}" th:value="${item.level()}" th:text="${item.level() + '. ' + item.name()}">2. 레벨 2</option>
+                    </select>
+                </label>
             </div>
             <div th:replace="~{admin/dialogs :: formActions('info-submit', '저장')}"></div>
         </form>
@@ -204,6 +233,26 @@
                 등록된 회원그룹이 없습니다. <a th:href="@{/admin/member-groups}" class="font-medium text-indigo-600 hover:underline">회원그룹 관리</a>에서 먼저 등록하세요.
             </p>
             <div th:replace="~{admin/dialogs :: formActions('groups-submit', '저장')}"></div>
+        </form>
+    </dialog>
+    <dialog id="bulk-level-dialog" aria-labelledby="bulk-level-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="bulk-level-form" method="dialog" novalidate class="p-6">
+            <h2 id="bulk-level-title" class="text-lg font-semibold text-slate-900">레벨 일괄 변경</h2>
+            <div th:replace="~{admin/dialogs :: errors('bulk-level-errors')}"></div>
+            <div class="mt-4 flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                <select name="from" aria-label="이 레벨 이상"
+                        class="rounded-md border border-slate-300 px-2 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <option th:each="item : ${levels}" th:value="${item.level()}" th:text="${item.level() + '. ' + item.name()}">2. 레벨 2</option>
+                </select>
+                <span>이상인 회원을</span>
+                <select name="to" aria-label="바꿀 레벨"
+                        class="rounded-md border border-slate-300 px-2 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <option th:each="item : ${levels}" th:value="${item.level()}" th:text="${item.level() + '. ' + item.name()}">2. 레벨 2</option>
+                </select>
+                <span>(으)로</span>
+            </div>
+            <div th:replace="~{admin/dialogs :: formActions('bulk-level-submit', '변경')}"></div>
         </form>
     </dialog>
     <dialog id="delete-dialog" aria-labelledby="delete-title"

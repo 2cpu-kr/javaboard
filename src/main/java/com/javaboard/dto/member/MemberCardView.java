@@ -8,8 +8,9 @@ import java.util.List;
  * @param nickname the profile nickname, or the username for accounts without a profile (e.g. the seeded admin)
  * @param groups   the member's active groups
  * @param admin    whether the account is an administrator (links to the admin portal instead of the member page)
+ * @param level    member level; administrators always count as the highest
  */
-public record MemberCardView(String username, String nickname, List<MemberGroupView> groups, boolean admin) {
+public record MemberCardView(String username, String nickname, List<MemberGroupView> groups, boolean admin, int level) {
 
     /** The first letter of the nickname, for the round avatar. */
     public String initial() {

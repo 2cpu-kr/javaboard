@@ -43,6 +43,14 @@ public enum AuditAction {
     MEMBER_STATUS_UPDATE("PATCH", "/api/admin/members/{id}/status", "MEMBER"),
     MEMBER_DELETE("DELETE", "/api/admin/members/{id}", "MEMBER"),
     MEMBER_PURGE("DELETE", "/api/admin/withdrawn-members/{id}", "MEMBER"),
+    /** One member's level; detail {@code from=<n>,to=<m>}. */
+    MEMBER_LEVEL_UPDATE("PATCH", "/api/admin/members/{id}/level", "MEMBER"),
+    /** Members at a level or above moved to another; target {@code from}, detail {@code from=<n>,to=<m>,count=<k>}. */
+    MEMBER_LEVEL_BULK_UPDATE("POST", "/api/admin/members/levels", "MEMBER"),
+    /** The highest member level; detail {@code from=<n>,to=<m>}. */
+    LEVEL_HIGHEST_UPDATE("PUT", "/api/admin/member-levels/highest", "MEMBER_LEVEL"),
+    /** A level's name or icon; detail {@code changed=name,icon}. */
+    LEVEL_UPDATE("PUT", "/api/admin/member-levels/{level}", "MEMBER_LEVEL"),
 
     /** Actions members take on their own account (sign-up, profile page). */
     MEMBER_REGISTER(AuditLogKind.MEMBER, "POST", "/register", "MEMBER"),

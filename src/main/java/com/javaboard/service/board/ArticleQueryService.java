@@ -94,8 +94,9 @@ public class ArticleQueryService {
         var previous = articles.findBefore(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
         var next = articles.findAfter(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
         var edited = Duration.between(article.getCreatedAt(), article.getUpdatedAt()).toSeconds() > 0;
+        var author = MemberDisplayNames.Author.of(names.authors(Collections.singleton(authorId(article))), authorId(article));
         return new ArticleView(article.getId(), article.getTitle(), article.getContent(), bodyRenderer.html(board, article),
-                MemberDisplayNames.nameOf(names.of(Collections.singleton(authorId(article))), authorId(article)),
+                author.name(), author.level(),
                 displayTime.format(article.getCreatedAt()), edited ? displayTime.format(article.getUpdatedAt()) : null,
                 article.getViewCount(), article.getDepth(), article.isNotice(), article.isFirstPost(),
                 viewerId != null && article.isWrittenBy(viewerId), canReply(article, permissions),
@@ -135,19 +136,19 @@ public class ArticleQueryService {
 
     /** What the rows of one page need besides the posts: authors' names and comment counts, one query each. */
     private final class Shown {
-        private final Map<Long, String> authors;
+        private final Map<Long, MemberDisplayNames.Author> authors;
         private final Map<Long, Integer> commentCounts;
         private final Instant now = Instant.now();
 
         Shown(List<Article> posts) {
-            authors = names.of(posts.stream().map(ArticleQueryService::authorId).toList());
+            authors = names.authors(posts.stream().map(ArticleQueryService::authorId).toList());
             commentCounts = comments.counts(posts.stream().map(Article::getId).toList());
         }
     }
 
     private ArticleRow row(Article article, Long number, Shown shown, NewMark newMark) {
-        return new ArticleRow(article.getId(), number, article.getTitle(),
-                MemberDisplayNames.nameOf(shown.authors, authorId(article)), displayTime.formatShort(article.getCreatedAt()),
+        var author = MemberDisplayNames.Author.of(shown.authors, authorId(article));
+        return new ArticleRow(article.getId(), number, article.getTitle(), author.name(), author.level(), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
                 newMark.shows(article.getCreatedAt(), shown.now), shown.commentCounts.getOrDefault(article.getId(), 0),
                 article.getRecommendCount(), article.getDisrecommendCount());

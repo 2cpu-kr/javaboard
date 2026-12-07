@@ -1,5 +1,6 @@
 package com.javaboard.service.report;
 
+import com.javaboard.service.member.level.MemberLevelGuard;
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.ArticleComment;
 import com.javaboard.domain.board.Board;
@@ -31,8 +32,11 @@ public class BoardReportService {
     private final CommentQueryService comments;
     private final ReportReasons reasons;
 
+    private final MemberLevelGuard levels;
+
     public BoardReportService(BoardReportRepository reports, ArticleQueryService articles, CommentQueryService comments,
-                              ReportReasons reasons) {
+                              ReportReasons reasons, MemberLevelGuard levels) {
+        this.levels = levels;
         this.reports = reports;
         this.articles = articles;
         this.comments = comments;
@@ -84,6 +88,7 @@ public class BoardReportService {
         if (!board.isReportable()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "이 게시판은 신고 기능을 쓰지 않습니다.");
         }
+        levels.requireMember(memberId);
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         var article = articles.find(board, articleId);
         var target = new Target(article, commentId == null ? null : comments.find(articleId, commentId));

@@ -5,12 +5,14 @@
 // the resource (GET/PUT /api/admin/acl/{type}/{key}), data-name titles the dialog, and data-parent-type,
 // data-parent-key and data-parent-name name the resource it follows while it has no rules of its own. A resource that
 // follows its parent starts from the parent's checkboxes; saving makes them its own, and "따르기" removes its rules.
+// Level rules (LEVEL n = level n and above) share one row with a "레벨 n 이상" select per permission; saving keeps one
+// grant per permission, at the lowest level chosen.
 (() => {
     const request = window.adminApi.client("../api/admin/acl");
     const permissionLabels = {
-        READ: "읽기", WRITE: "글쓰기", REPLY: "답글", COMMENT: "댓글", DELETE: "삭제", DOWNLOAD: "다운로드", MANAGE: "관리"
+        LIST: "목록", READ: "읽기", WRITE: "글쓰기", REPLY: "답글", COMMENT: "댓글", DELETE: "삭제", DOWNLOAD: "다운로드", MANAGE: "관리"
     };
-    const subjectHints = { EVERYONE: "로그인하지 않은 방문자 포함", MEMBERS: "로그인한 정상 회원" };
+    const LEVEL = "LEVEL";
 
     const dialog = document.querySelector("#acl-dialog");
     if (!dialog) {
@@ -56,29 +58,63 @@
         for (const th of head.children) {
             th.scope = "col";
         }
-        body.replaceChildren(...view.rows.map(row => {
-            const tr = document.createElement("tr");
-            const label = cell("th", row.label, "px-3 py-2 text-left font-medium text-slate-800");
-            label.scope = "row";
-            if (subjectHints[row.subjectType]) {
-                label.append(cell("span", subjectHints[row.subjectType], "block text-xs font-normal text-slate-500"));
+        const levels = view.rows.filter(row => row.subjectType === LEVEL);
+        const rows = view.rows.filter(row => row.subjectType !== LEVEL).map(row => checkboxRow(view, row, checked));
+        body.replaceChildren(...(levels.length ? [levelRow(view, levels, checked)] : []), ...rows);
+    }
+
+    function rowLabel(text) {
+        const label = cell("th", text, "px-3 py-2 text-left font-medium text-slate-800");
+        label.scope = "row";
+        return label;
+    }
+
+    function levelRow(view, levels, checked) {
+        const tr = document.createElement("tr");
+        tr.append(rowLabel("레벨"));
+        for (const permission of view.permissions) {
+            const td = cell("td", "", "px-3 py-2 text-center");
+            const select = document.createElement("select");
+            select.className = "acl-level rounded-md border border-slate-300 px-1.5 py-1 text-xs";
+            select.dataset.permission = permission;
+            select.setAttribute("aria-label", `레벨 ${permissionLabels[permission] ?? permission}`);
+            select.append(new Option("–", ""));
+            for (const row of levels) {
+                select.append(new Option(`${row.subjectKey} ${row.label} 이상`, row.subjectKey));
             }
-            tr.append(label);
-            for (const permission of view.permissions) {
-                const td = cell("td", "", "px-3 py-2 text-center");
-                const box = document.createElement("input");
-                box.type = "checkbox";
-                box.className = "acl-grant h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500";
-                box.dataset.subjectType = row.subjectType;
-                box.dataset.subjectKey = row.subjectKey;
-                box.dataset.permission = permission;
-                box.checked = checked.has(`${row.subjectType}|${row.subjectKey}|${permission}`);
-                box.setAttribute("aria-label", `${row.label} ${permissionLabels[permission] ?? permission}`);
-                td.append(box);
-                tr.append(td);
-            }
-            return tr;
-        }));
+            const lowest = levels.find(row => checked.has(`${LEVEL}|${row.subjectKey}|${permission}`));
+            select.value = lowest ? lowest.subjectKey : "";
+            td.append(select);
+            tr.append(td);
+        }
+        return tr;
+    }
+
+    function checkboxRow(view, row, checked) {
+        const tr = document.createElement("tr");
+        tr.append(rowLabel(row.label));
+        for (const permission of view.permissions) {
+            const td = cell("td", "", "px-3 py-2 text-center");
+            const box = document.createElement("input");
+            box.type = "checkbox";
+            box.className = "acl-grant h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500";
+            box.dataset.subjectType = row.subjectType;
+            box.dataset.subjectKey = row.subjectKey;
+            box.dataset.permission = permission;
+            box.checked = checked.has(`${row.subjectType}|${row.subjectKey}|${permission}`);
+            box.setAttribute("aria-label", `${row.label} ${permissionLabels[permission] ?? permission}`);
+            td.append(box);
+            tr.append(td);
+        }
+        return tr;
+    }
+
+    function grants() {
+        const levels = [...body.querySelectorAll(".acl-level")].filter(select => select.value)
+            .map(select => ({ subjectType: LEVEL, subjectKey: select.value, permission: select.dataset.permission }));
+        return levels.concat([...body.querySelectorAll(".acl-grant:checked")].map(box => ({
+            subjectType: box.dataset.subjectType, subjectKey: box.dataset.subjectKey, permission: box.dataset.permission
+        })));
     }
 
     function describe(view) {
@@ -135,9 +171,7 @@
         }
     }
 
-    save.addEventListener("click", () => put([...body.querySelectorAll(".acl-grant:checked")].map(box => ({
-        subjectType: box.dataset.subjectType, subjectKey: box.dataset.subjectKey, permission: box.dataset.permission
-    })), `'${target.name}' 권한을 저장했습니다.`));
+    save.addEventListener("click", () => put(grants(), `'${target.name}' 권한을 저장했습니다.`));
     inherit.addEventListener("click", () => put([], `'${target.name}'이(가) 이제 '${target.parentName}'의 권한을 따릅니다.`));
 
     function attach(selector) {
