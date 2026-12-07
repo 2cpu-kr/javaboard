@@ -281,6 +281,10 @@ class BoardArticleTest extends BoardWebTest {
         var home = page(browser(), "/");
         assertThat(home).contains("class=\"recent-list", "홈에 보일 글", "href=\"/boards/art_free/" + id + "\"",
                 "class=\"board-widget", "글 그룹");
+        // The new-post "N" comes right after the title, before the author's name.
+        var recent = home.substring(home.indexOf("class=\"recent-list"));
+        recent = recent.substring(recent.indexOf("홈에 보일 글"));
+        assertThat(recent).containsSubsequence("홈에 보일 글</span>", "class=\"fresh-mark", ">N</span>", ">글쓴이</span>");
     }
 
     @Test

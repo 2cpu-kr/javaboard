@@ -1,0 +1,25 @@
+- 최근 게시글의 새로운글 아이콘 N은 제목의 바로 뒤에 넣어줘. 닉네임 앞에 있으니, 닉네임이 N이라고 읽혀
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 원인
+- 홈 "최근 게시글"에서 제목 칸이 남은 너비를 모두 차지(`flex-1`)해서, 그 뒤의 N이 오른쪽 끝 닉네임 바로 앞에 붙어 보였음
+
+## 변경 내용
+- 제목과 N을 한 칸으로 묶어 N이 제목 바로 뒤에 오게 함(긴 제목은 그대로 말줄임, N은 항상 보임)
+- 게시판 목록(`fragments/board :: title`)은 이미 제목 바로 뒤라 그대로
+
+## 재사용한 공통 코드
+- 해당 없음(게시판 목록 조각은 답글 들여쓰기·댓글 수까지 붙어 홈 목록에는 맞지 않아 쓰지 않음)
+
+## 새로 분리한 공통 코드
+- 해당 없음
+
+## 변경 파일
+- `templates/index.html`, 테스트 `controller/board/BoardArticleTest.java`(N이 제목 뒤·닉네임 앞에 오는지 확인), `docs/prompts/README.md`
+
+## 테스트
+- `BoardArticleTest` 12, `HomePageWebTest` 10, `TemplateContentSecurityPolicyTest` 3: 모두 PASS
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 실제 화면 확인(휴대폰 폭에서 긴 제목)
