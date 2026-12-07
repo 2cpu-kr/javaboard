@@ -95,3 +95,56 @@ window.adminDialogs.confirmEach({
     action: id => request(encodeURIComponent(id), { method: "DELETE" }),
     doneMessage: username => `관리자 '${username}' 계정을 삭제했습니다.`
 });
+
+// Menu permissions (super administrators): the dialog lists the menus granted per administrator in the sidebar's
+// groups; each group can be set at once.
+const permissionDialog = document.querySelector("#permission-dialog");
+if (permissionDialog) {
+    const permissionForm = document.querySelector("#permission-form");
+    const permissionErrors = document.querySelector("#permission-errors");
+    const permissionSubmit = document.querySelector("#permission-submit");
+    const levels = [...permissionForm.querySelectorAll(".menu-level")];
+    let permissionTarget = null;
+
+    for (const button of document.querySelectorAll(".menu-permissions")) {
+        button.addEventListener("click", async () => {
+            try {
+                const view = await request(`${encodeURIComponent(button.dataset.id)}/menu-permissions`);
+                const byKey = Object.fromEntries(view.menus.map(menu => [menu.key, menu.level]));
+                for (const select of levels) {
+                    select.value = byKey[select.dataset.key] ?? "NONE";
+                }
+                permissionTarget = { id: button.dataset.id, username: button.dataset.username };
+                document.querySelector("#permission-username").textContent = button.dataset.username;
+                permissionErrors.hidden = true;
+                permissionDialog.showModal();
+            } catch (error) {
+                window.alert(error.status ? error.message : window.adminApi.connectionError);
+            }
+        });
+    }
+
+    for (const button of permissionForm.querySelectorAll(".set-group")) {
+        button.addEventListener("click", () => {
+            for (const select of button.closest(".permission-group").querySelectorAll(".menu-level")) {
+                select.value = button.dataset.level;
+            }
+        });
+    }
+
+    permissionForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        permissionSubmit.disabled = true;
+        try {
+            await request(`${encodeURIComponent(permissionTarget.id)}/menu-permissions`, {
+                method: "PUT",
+                json: { menus: Object.fromEntries(levels.map(select => [select.dataset.key, select.value])) }
+            });
+            reloadWith(`관리자 '${permissionTarget.username}'의 메뉴 권한을 저장했습니다.`);
+        } catch (error) {
+            showErrors(permissionErrors, error);
+        } finally {
+            permissionSubmit.disabled = false;
+        }
+    });
+}

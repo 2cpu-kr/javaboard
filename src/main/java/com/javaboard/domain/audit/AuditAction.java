@@ -25,6 +25,10 @@ public enum AuditAction {
     SITE_SETTING_GROUP_CREATE("POST", "/api/admin/settings/groups", "SITE_SETTING_GROUP"),
     SITE_SETTING_GROUP_UPDATE("PATCH", "/api/admin/settings/groups/{id}", "SITE_SETTING_GROUP"),
     SITE_SETTING_GROUP_DELETE("DELETE", "/api/admin/settings/groups/{id}", "SITE_SETTING_GROUP"),
+    ADMIN_MENU_PLACE("PATCH", "/api/admin/menus/{key}/place", "ADMIN_MENU"),
+    ADMIN_MENU_GROUP_CREATE("POST", "/api/admin/menus/groups", "ADMIN_MENU_GROUP"),
+    ADMIN_MENU_GROUP_UPDATE("PATCH", "/api/admin/menus/groups/{id}", "ADMIN_MENU_GROUP"),
+    ADMIN_MENU_GROUP_DELETE("DELETE", "/api/admin/menus/groups/{id}", "ADMIN_MENU_GROUP"),
 
     ADMIN_USER_CREATE("POST", "/api/admin/users", "ADMIN_USER"),
     ADMIN_USER_UPDATE("PUT", "/api/admin/users/{id}", "ADMIN_USER"),

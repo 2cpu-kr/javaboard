@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.ClassUtils;
 
-import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -15,23 +15,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * The admin menus, collected from the {@link AdminMenu} annotations of the controllers at startup: each key with
- * its label, the menus open to every administrator, and each controller's menu (for {@link AdminMenuInterceptor}).
- * Startup fails when a menu has no label or two.
+ * its label, icon and starting place, the menus open to every administrator or only to super administrators, and
+ * each controller's menu (for {@link AdminMenuInterceptor}). Startup fails when a menu has no label or two, or a
+ * labelled menu no icon.
  */
 @Component
 public class AdminMenuRegistry implements SmartInitializingSingleton {
 
-    /** A menu whose access is granted per administrator. */
-    public record Menu(String key, String label) {
+    /**
+     * A menu: its key, label, sidebar icon (path data separated by {@code |}), starting group (empty = above every
+     * group) and starting order.
+     */
+    public record Menu(String key, String label, String icon, String startingGroup, int order) {
     }
 
     private final ApplicationContext context;
-    private Map<String, String> labels = Map.of();
+    private Map<String, Menu> menus = Map.of();
     private Set<String> openToEveryAdmin = Set.of();
+    private Set<String> superAdminOnly = Set.of();
     private Map<Class<?>, AdminMenu> byController = Map.of();
 
     public AdminMenuRegistry(ApplicationContext context) {
@@ -40,8 +44,9 @@ public class AdminMenuRegistry implements SmartInitializingSingleton {
 
     @Override
     public void afterSingletonsInstantiated() {
-        var found = new TreeMap<String, String>();
+        var found = new HashMap<String, Menu>();
         var open = new HashSet<String>();
+        var superOnly = new HashSet<String>();
         var keys = new HashSet<String>();
         var controllers = new HashMap<Class<?>, AdminMenu>();
         for (var bean : context.getBeansWithAnnotation(Controller.class).values()) {
@@ -58,7 +63,17 @@ public class AdminMenuRegistry implements SmartInitializingSingleton {
             if (menu.everyAdmin()) {
                 open.add(menu.value());
             }
-            if (!menu.label().isEmpty() && found.put(menu.value(), menu.label()) != null) {
+            if (menu.superAdminOnly()) {
+                superOnly.add(menu.value());
+            }
+            if (menu.label().isEmpty()) {
+                continue;
+            }
+            if (menu.icon().isBlank()) {
+                throw new IllegalStateException("Admin menu '" + menu.value() + "' has no icon");
+            }
+            var declared = new Menu(menu.value(), menu.label(), menu.icon(), menu.group(), menu.order());
+            if (found.put(menu.value(), declared) != null) {
                 throw new IllegalStateException("Admin menu '" + menu.value() + "' has more than one label");
             }
         }
@@ -66,8 +81,12 @@ public class AdminMenuRegistry implements SmartInitializingSingleton {
         if (!keys.isEmpty()) {
             throw new IllegalStateException("Admin menus without a label: " + keys);
         }
-        this.labels = Collections.unmodifiableMap(new LinkedHashMap<>(found));
+        var ordered = new LinkedHashMap<String, Menu>();
+        found.values().stream().sorted(Comparator.comparingInt(Menu::order).thenComparing(Menu::key))
+                .forEach(menu -> ordered.put(menu.key(), menu));
+        this.menus = java.util.Collections.unmodifiableMap(ordered);
         this.openToEveryAdmin = Set.copyOf(open);
+        this.superAdminOnly = Set.copyOf(superOnly);
         this.byController = Map.copyOf(controllers);
     }
 
@@ -86,17 +105,30 @@ public class AdminMenuRegistry implements SmartInitializingSingleton {
         return find(key).orElseThrow(() -> new IllegalArgumentException("Unknown admin menu: " + key));
     }
 
-    /** The menus granted per administrator (not those open to every administrator), by key. */
+    /** Every menu in its starting order. */
+    public List<Menu> all() {
+        return List.copyOf(menus.values());
+    }
+
+    /** The menus granted per administrator (not those open to every administrator or only to super administrators). */
     public List<Menu> grantable() {
-        return labels.entrySet().stream().filter(entry -> !openToEveryAdmin.contains(entry.getKey()))
-                .map(entry -> new Menu(entry.getKey(), entry.getValue())).toList();
+        return menus.values().stream().filter(menu -> isGrantable(menu.key()))
+                .sorted(Comparator.comparing(Menu::key)).toList();
+    }
+
+    public boolean isGrantable(String key) {
+        return !openToEveryAdmin.contains(key) && !superAdminOnly.contains(key);
     }
 
     public Optional<Menu> find(String key) {
-        return Optional.ofNullable(labels.get(key)).map(label -> new Menu(key, label));
+        return Optional.ofNullable(menus.get(key));
     }
 
     public boolean openToEveryAdmin(String key) {
         return openToEveryAdmin.contains(key);
+    }
+
+    public boolean superAdminOnly(String key) {
+        return superAdminOnly.contains(key);
     }
 }

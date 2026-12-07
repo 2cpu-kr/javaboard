@@ -4,6 +4,7 @@
 <head>
     <title>사이트 설정 관리 | Javaboard</title>
     <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/common-ui/groups.js}"></script>
         <script defer th:src="@{/admin/settings-ui/settings.js}"></script>
     </th:block>
 </head>
@@ -24,25 +25,13 @@
             <!--/* Groups in their order, then the settings in no group (미분류); settings.js moves, edits and deletes. */-->
             <section th:each="group, groupStat : ${view.groups()}" class="setting-group rounded-xl border border-slate-200 bg-white shadow-sm"
                      th:attr="data-group-id=${group.id()},data-group-name=${group.name()}" th:aria-labelledby="|group-${group.id()}|">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3">
-                    <h2 th:id="|group-${group.id()}|" class="group-name text-base font-semibold text-slate-900" th:text="${group.name()}">사이트</h2>
-                    <div class="flex items-center gap-1">
-                        <button type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
-                                th:disabled="${groupStat.first}" th:aria-label="|${group.name()} 그룹 위로|">▲</button>
-                        <button type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
-                                th:disabled="${groupStat.last}" th:aria-label="|${group.name()} 그룹 아래로|">▼</button>
-                        <button type="button" class="rename-group rounded-md px-2.5 py-1 text-sm font-medium text-indigo-600 hover:bg-indigo-50">이름 변경</button>
-                        <button type="button" class="delete-group rounded-md px-2.5 py-1 text-sm font-medium text-rose-600 hover:bg-rose-50">삭제</button>
-                    </div>
-                </div>
+                <div th:replace="~{admin/groups :: heading(${group.id()}, ${group.name()}, ${groupStat.first}, ${groupStat.last})}"></div>
                 <div th:replace="~{admin/site-settings :: settingsTable(${group.settings()}, ${group.name()})}"></div>
             </section>
 
             <section th:unless="${view.ungrouped().isEmpty()}" class="setting-group rounded-xl border border-slate-200 bg-white shadow-sm"
                      data-group-id="" aria-labelledby="group-none">
-                <div class="border-b border-slate-200 px-5 py-3">
-                    <h2 id="group-none" class="text-base font-semibold text-slate-500">미분류</h2>
-                </div>
+                <div th:replace="~{admin/groups :: ungroupedHeading('미분류')}"></div>
                 <div th:replace="~{admin/site-settings :: settingsTable(${view.ungrouped()}, '미분류')}"></div>
             </section>
         </div>
@@ -61,10 +50,7 @@
                     th:text="${#strings.abbreviate(setting.settingValue(), 200)}">Javaboard</td>
                 <td class="min-w-[8rem] px-4 py-3 text-slate-500" th:text="${setting.description()} ?: '—'">설명</td>
                 <td class="px-4 py-3 text-right whitespace-nowrap">
-                    <button type="button" class="move-setting rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
-                            th:disabled="${stat.first}" th:aria-label="|${setting.settingKey()} 위로|">▲</button>
-                    <button type="button" class="move-setting rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
-                            th:disabled="${stat.last}" th:aria-label="|${setting.settingKey()} 아래로|">▼</button>
+                    <th:block th:replace="~{admin/groups :: moveButtons(${setting.settingKey()}, ${stat.first}, ${stat.last})}"></th:block>
                     <button type="button" class="edit-setting rounded-md px-2.5 py-1 font-medium text-indigo-600 hover:bg-indigo-50"
                             th:aria-label="|${setting.settingKey()} 수정|">수정</button>
                     <button th:unless="${setting.system()}" type="button" class="delete-setting rounded-md px-2.5 py-1 font-medium text-rose-600 hover:bg-rose-50"
@@ -137,18 +123,7 @@
         </form>
     </dialog>
 
-    <dialog id="group-dialog" aria-labelledby="group-title"
-            class="w-full max-w-sm rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
-        <form id="group-form" method="dialog" novalidate class="p-6">
-            <h2 id="group-title" class="text-lg font-semibold text-slate-900">그룹 추가</h2>
-            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
-            <div th:replace="~{admin/dialogs :: errors('group-errors')}"></div>
-            <label for="group-name" class="mt-4 block text-sm font-medium text-slate-700">그룹 이름<span th:replace="~{fragments/form :: requiredMark}"></span></label>
-            <input id="group-name" name="name" required maxlength="50" autocomplete="off"
-                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
-            <div th:replace="~{admin/dialogs :: formActions('group-submit', '저장')}"></div>
-        </form>
-    </dialog>
+    <dialog th:replace="~{admin/groups :: dialog}"></dialog>
 </main>
 </body>
 </html>

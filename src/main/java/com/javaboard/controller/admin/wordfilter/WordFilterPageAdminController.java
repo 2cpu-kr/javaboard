@@ -9,7 +9,8 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /** The admin screen for the banned and allowed words: one form with a list per box, saved through the API. */
-@AdminMenu(value = "word-filter", label = "금지어")
+@AdminMenu(value = "word-filter", label = "금지어", group = "사이트", order = 12,
+        icon = "M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636")
 @AdminPage
 public class WordFilterPageAdminController {
 

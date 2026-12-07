@@ -21,7 +21,8 @@ import java.util.stream.Collectors;
 
 /**
  * What an administrator may do on an admin menu: super administrators everything, every administrator the menus
- * open to all (the dashboard), and otherwise what the {@code ADMIN_MENU} rules about them allow (resource key = menu
+ * open to all (the dashboard), nobody else the menus only for super administrators, and otherwise what the
+ * {@code ADMIN_MENU} rules about them allow (resource key = menu
  * key, subject {@code ADMIN} + {@code admin_users.id}). Each request checks only its own permission: the MANAGE
  * level is stored as READ and MANAGE rules, so a DENY rule on either one is honored. Members may do nothing here.
  * <p>
@@ -52,6 +53,9 @@ public class AdminMenuAccess {
         }
         if (isSuperAdmin(authentication) || menus.openToEveryAdmin(menu)) {
             return true;
+        }
+        if (menus.superAdminOnly(menu)) {
+            return false;
         }
         var adminUserId = principal.getAdminUserId();
         var rulesOnMenu = rulesOf(adminUserId).getOrDefault(menu, List.of()).stream()

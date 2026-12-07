@@ -1,11 +1,12 @@
 package com.javaboard.domain.settings;
 
+import com.javaboard.domain.common.GroupedItem;
 import jakarta.persistence.*;
 import java.time.Instant;
 
 @Entity
 @Table(name = "site_settings")
-public class SiteSetting {
+public class SiteSetting implements GroupedItem {
 
     @Id
     @Column(name = "setting_key", length = 100)
@@ -58,7 +59,9 @@ public class SiteSetting {
     public String getValueType() { return valueType; }
     public String getDescription() { return description; }
     public Instant getUpdatedAt() { return updatedAt; }
+    @Override
     public Long getGroupId() { return groupId; }
+    @Override
     public int getSortOrder() { return sortOrder; }
 
     public void setSettingValue(String settingValue) { this.settingValue = settingValue; }
@@ -66,11 +69,13 @@ public class SiteSetting {
     public void setDescription(String description) { this.description = description; }
 
     /** Puts the setting in a group ({@code null} = 미분류) at the given place. */
+    @Override
     public void placeIn(Long groupId, int sortOrder) {
         this.groupId = groupId;
         this.sortOrder = sortOrder;
     }
 
+    @Override
     public void moveTo(int sortOrder) {
         this.sortOrder = sortOrder;
     }

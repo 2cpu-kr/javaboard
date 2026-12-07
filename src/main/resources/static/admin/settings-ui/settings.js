@@ -1,7 +1,7 @@
 "use strict";
 
-// The settings screen (admin/site-settings.html): settings in groups, moved with ▲▼, edited and added in a dialog,
-// deleted when an administrator added them. Groups are added, renamed, moved and deleted here too.
+// The settings screen (admin/site-settings.html): settings edited and added in a dialog, deleted when an administrator
+// added them. Groups and moving with ▲▼ are common-ui/groups.js.
 const request = window.adminApi.client("../api/admin/settings");
 const settingDialog = document.querySelector("#setting-dialog");
 const settingForm = document.querySelector("#setting-form");
@@ -12,21 +12,12 @@ const textValue = document.querySelector("#text-value");
 const booleanValue = document.querySelector("#boolean-value");
 const booleanRadios = [...booleanValue.querySelectorAll("input[type=radio]")];
 const systemDescription = document.querySelector("#system-description");
-const groupDialog = document.querySelector("#group-dialog");
-const groupForm = document.querySelector("#group-form");
-const groupErrors = document.querySelector("#group-errors");
-const groupSubmit = document.querySelector("#group-submit");
-const fieldLabels = { settingKey: "설정 키", settingValue: "값", valueType: "값 유형", description: "설명", groupId: "그룹", name: "그룹 이름" };
+const fieldLabels = { settingKey: "설정 키", settingValue: "값", valueType: "값 유형", description: "설명", groupId: "그룹" };
 let editing = null;
 let editingGroup = "";
-let renaming = null;
 
 function reloadWith(message) {
     window.adminNotice.reloadWith(message);
-}
-
-function alertError(error) {
-    window.alert(error.status ? error.message : window.adminApi.connectionError);
 }
 
 function checkedBoolean() {
@@ -92,7 +83,7 @@ for (const button of document.querySelectorAll(".edit-setting")) {
             }
             openSetting(setting, button.closest(".setting-group").dataset.groupId);
         } catch (error) {
-            alertError(error);
+            window.adminGroups.alertError(error);
         }
     });
 }
@@ -113,7 +104,7 @@ settingForm.addEventListener("submit", async event => {
         });
         // The group of an existing setting changes through its own request (a new one is placed by the save).
         if (editing && String(groupId ?? "") !== editingGroup) {
-            await request(`${encodeURIComponent(key)}/place`, { method: "PATCH", json: { groupId } });
+            await window.adminGroups.place(request, key, { groupId });
         }
         reloadWith(`설정 '${key}'을(를) 저장했습니다.`);
     } catch (error) {
@@ -122,18 +113,6 @@ settingForm.addEventListener("submit", async event => {
         settingSubmit.disabled = false;
     }
 });
-
-for (const button of document.querySelectorAll(".move-setting")) {
-    button.addEventListener("click", async () => {
-        const key = button.closest(".setting-row").dataset.key;
-        try {
-            await request(`${encodeURIComponent(key)}/place`, { method: "PATCH", json: { direction: button.dataset.direction } });
-            window.location.reload();
-        } catch (error) {
-            alertError(error);
-        }
-    });
-}
 
 for (const button of document.querySelectorAll(".delete-setting")) {
     button.addEventListener("click", async () => {
@@ -145,72 +124,9 @@ for (const button of document.querySelectorAll(".delete-setting")) {
             await request(encodeURIComponent(key), { method: "DELETE" });
             reloadWith(`설정 '${key}'을(를) 삭제했습니다.`);
         } catch (error) {
-            alertError(error);
+            window.adminGroups.alertError(error);
         }
     });
 }
 
-function openGroup(group) {
-    renaming = group;
-    groupForm.reset();
-    groupErrors.hidden = true;
-    document.querySelector("#group-title").textContent = group ? "그룹 이름 변경" : "그룹 추가";
-    groupForm.elements.name.value = group?.name ?? "";
-    groupDialog.showModal();
-}
-
-document.querySelector("#new-group").addEventListener("click", () => openGroup(null));
-
-groupForm.addEventListener("submit", async event => {
-    event.preventDefault();
-    const name = groupForm.elements.name.value.trim();
-    groupSubmit.disabled = true;
-    try {
-        if (renaming) {
-            await request(`groups/${renaming.id}`, { method: "PATCH", json: { name } });
-            reloadWith(`그룹 '${name}'(으)로 이름을 바꿨습니다.`);
-        } else {
-            await request("groups", { method: "POST", json: { name } });
-            reloadWith(`그룹 '${name}'을(를) 추가했습니다.`);
-        }
-    } catch (error) {
-        window.adminApi.showErrors(groupErrors, error, fieldLabels);
-    } finally {
-        groupSubmit.disabled = false;
-    }
-});
-
-function groupOf(button) {
-    const section = button.closest(".setting-group");
-    return { id: section.dataset.groupId, name: section.dataset.groupName };
-}
-
-for (const button of document.querySelectorAll(".rename-group")) {
-    button.addEventListener("click", () => openGroup(groupOf(button)));
-}
-
-for (const button of document.querySelectorAll(".move-group")) {
-    button.addEventListener("click", async () => {
-        try {
-            await request(`groups/${groupOf(button).id}`, { method: "PATCH", json: { direction: button.dataset.direction } });
-            window.location.reload();
-        } catch (error) {
-            alertError(error);
-        }
-    });
-}
-
-for (const button of document.querySelectorAll(".delete-group")) {
-    button.addEventListener("click", async () => {
-        const group = groupOf(button);
-        if (!window.confirm(`그룹 '${group.name}'을(를) 삭제할까요? 그룹의 설정은 미분류로 옮겨집니다.`)) {
-            return;
-        }
-        try {
-            await request(`groups/${group.id}`, { method: "DELETE" });
-            reloadWith(`그룹 '${group.name}'을(를) 삭제했습니다.`);
-        } catch (error) {
-            alertError(error);
-        }
-    });
-}
+window.adminGroups.attach(request, "미분류");

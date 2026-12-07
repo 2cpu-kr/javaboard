@@ -28,6 +28,10 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.SITE_SETTING_GROUP_CREATE, "bg-sky-50 text-sky-700 ring-sky-200");
         CLASSES.put(AuditAction.SITE_SETTING_GROUP_UPDATE, "bg-violet-50 text-violet-700 ring-violet-200");
         CLASSES.put(AuditAction.SITE_SETTING_GROUP_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");
+        CLASSES.put(AuditAction.ADMIN_MENU_PLACE, "bg-slate-50 text-slate-700 ring-slate-200");
+        CLASSES.put(AuditAction.ADMIN_MENU_GROUP_CREATE, "bg-sky-50 text-sky-700 ring-sky-200");
+        CLASSES.put(AuditAction.ADMIN_MENU_GROUP_UPDATE, "bg-violet-50 text-violet-700 ring-violet-200");
+        CLASSES.put(AuditAction.ADMIN_MENU_GROUP_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");
         CLASSES.put(AuditAction.ACL_UPDATE, "bg-amber-50 text-amber-700 ring-amber-200");
         CLASSES.put(AuditAction.ADMIN_PERMISSION_UPDATE, "bg-amber-50 text-amber-700 ring-amber-200");
         CLASSES.put(AuditAction.ADMIN_USER_CREATE, "bg-sky-50 text-sky-700 ring-sky-200");

@@ -4,6 +4,7 @@ import com.javaboard.domain.settings.SiteSetting;
 import com.javaboard.domain.settings.SiteSettingGroup;
 import com.javaboard.repository.settings.SiteSettingGroupRepository;
 import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.common.GroupedLayout;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,28 +24,29 @@ public class SiteSettingPlacement {
     private final SiteSettingRepository settings;
     private final SiteSettingGroupRepository groups;
     private final SiteSettingRegistry registry;
+    private final GroupedLayout<SiteSettingGroup, SiteSetting> layout;
 
     public SiteSettingPlacement(SiteSettingRepository settings, SiteSettingGroupRepository groups,
                                 SiteSettingRegistry registry) {
         this.settings = settings;
         this.groups = groups;
         this.registry = registry;
+        this.layout = new GroupedLayout<>(groups, SiteSettingGroup::new, settings::findInGroup);
+    }
+
+    /** The settings screen's groups and their rules. */
+    public GroupedLayout<SiteSettingGroup, SiteSetting> layout() {
+        return layout;
     }
 
     /** Puts the setting last in the group ({@code null} = 미분류). */
     public void placeAtEnd(SiteSetting setting, Long groupId) {
-        int last = settings.findInGroup(groupId).stream().filter(other -> other != setting)
-                .mapToInt(SiteSetting::getSortOrder).max().orElse(-1);
-        setting.placeIn(groupId, last + 1);
+        layout.placeAtEnd(setting, groupId);
     }
 
     /** The group with this name, made last when there is none. */
     public SiteSettingGroup group(String name) {
-        return groups.findByName(name).orElseGet(() -> {
-            int last = groups.findAllByOrderBySortOrderAscIdAsc().stream().mapToInt(SiteSettingGroup::getSortOrder)
-                    .max().orElse(-1);
-            return groups.save(new SiteSettingGroup(name, last + 1));
-        });
+        return layout.groupNamed(name);
     }
 
     /** Whether nothing has been grouped yet (no group, no grouped setting): a new database or one from before V27. */

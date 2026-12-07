@@ -68,6 +68,12 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
+
     @BeforeAll
     void seedAccounts() {
         if (userRepository.findByUsername(SUPER_ADMIN).isEmpty()) {
@@ -363,6 +369,54 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
             // Other test classes in this context list every setting.
             settingRepository.findById("browser.flag").ifPresent(settingRepository::delete);
             settingGroupRepository.findByName("브라우저 그룹").ifPresent(settingGroupRepository::delete);
+        }
+    }
+
+    @Test
+    void superAdministratorsGroupTheMenusAndSetEachAdministratorsMenusInThoseGroups() {
+        var places = jdbc.queryForList("SELECT menu_key, group_id, sort_order FROM admin_menu_positions");
+        var target = userRepository.findByUsername("browser-menu-admin").map(user -> adminUserRepository
+                .findByUser_Id(user.getId()).orElseThrow()).orElseGet(() -> adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("browser-menu-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        try {
+            page.navigate("/admin/menus");
+            assertThat(page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/menus']")).hasAttribute("aria-current", "page");
+            page.locator("#new-group").click();
+            page.locator("#group-form input[name=name]").fill("브라우저 메뉴");
+            page.locator("#group-submit").click();
+            expectNotice("그룹 '브라우저 메뉴'을(를) 추가했습니다.");
+
+            page.locator(".menu-row[data-key='search-stats'] select.menu-group")
+                    .selectOption(new com.microsoft.playwright.options.SelectOption().setLabel("브라우저 메뉴"));
+            expectNotice("메뉴 '검색어 통계'을(를) '브라우저 메뉴'(으)로 옮겼습니다.");
+            assertThat(page.locator("section[data-group-name='브라우저 메뉴'] .menu-row[data-key='search-stats']")).isVisible();
+            assertThat(page.locator("nav[aria-label='관리자 메뉴'] li.nav-group").last()).hasText("브라우저 메뉴");
+            assertThat(page.locator("nav[aria-label='관리자 메뉴'] a").last()).hasAttribute("href", "/admin/search-stats");
+
+            page.locator("section[data-group-name='브라우저 메뉴'] .move-group[data-direction=UP]").click();
+            page.waitForLoadState();
+            assertThat(page.locator("nav[aria-label='관리자 메뉴'] a").last()).hasAttribute("href", "/admin/security-logs");
+
+            // 관리자 관리: the menus of the administrator, set a whole group at once.
+            page.navigate("/admin/users");
+            page.locator(".menu-permissions[data-username='browser-menu-admin']").click();
+            assertThat(page.locator("#permission-dialog")).isVisible();
+            assertThat(page.locator("#level-menus")).hasCount(0);
+            page.locator(".permission-group:has(legend:text-is('회원')) .set-group[data-level=READ]").click();
+            assertThat(page.locator("#level-member-groups")).hasValue("READ");
+            page.locator("#permission-submit").click();
+            expectNotice("관리자 'browser-menu-admin'의 메뉴 권한을 저장했습니다.");
+            page.locator(".menu-permissions[data-username='browser-menu-admin']").click();
+            assertThat(page.locator("#level-members")).hasValue("READ");
+            assertThat(page.locator("#level-settings")).hasValue("NONE");
+        } finally {
+            for (var place : places) {
+                jdbc.update("UPDATE admin_menu_positions SET group_id = ?, sort_order = ? WHERE menu_key = ?",
+                        place.get("group_id"), place.get("sort_order"), place.get("menu_key"));
+            }
+            jdbc.update("DELETE FROM admin_menu_groups WHERE name = '브라우저 메뉴'");
+            jdbc.update("DELETE FROM acl_policies WHERE subject_type = 'ADMIN' AND subject_key = ?", String.valueOf(target.getId()));
+            events.publishEvent(new com.javaboard.service.admin.menu.AdminMenuLayoutChangedEvent());
         }
     }
 

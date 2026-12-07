@@ -146,6 +146,12 @@ class PostgresFlywayMigrationTest {
         assertThat(constraint("uk_site_setting_groups_name")).as("V27").isEqualTo("UNIQUE (name)");
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'site_settings'",
                 String.class, SCHEMA)).as("V27").contains("idx_site_settings_group");
+        assertThat(constraint("fk_admin_menu_positions_group")).as("V28")
+                .isEqualTo("FOREIGN KEY (group_id) REFERENCES admin_menu_groups(id)");
+        assertThat(constraint("uk_admin_menu_groups_name")).as("V28").isEqualTo("UNIQUE (name)");
+        assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? "
+                + "and tablename = 'admin_menu_positions'", String.class, SCHEMA)).as("V28")
+                .contains("idx_admin_menu_positions_group");
         assertThat(jdbcTemplate.queryForList("select indexname from pg_indexes where schemaname = ? and tablename = 'articles'",
                 String.class, SCHEMA)).as("V9").contains("idx_articles_list", "idx_articles_notice", "idx_articles_author",
                 "idx_articles_recent");

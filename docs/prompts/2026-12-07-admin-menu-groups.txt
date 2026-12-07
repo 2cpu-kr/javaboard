@@ -1,0 +1,52 @@
+관리자 메뉴 그룹화도 해줘, 관리자 메뉴가 무순위로 정리되어 있어서 사용자가 힘듬, 관리자 메뉴를 그룹화 해서 관리할 수 있게 해주고, 메뉴의 순서도 바꿀 수 있게 해줘. 그리고 ACL로 어떤 관리자에게 어떤 메뉴를 허용할지도 정해주고.
+
+(사용자 선택)
+- 저장 방식: 새 테이블 2개 (권장) — V28 `admin_menu_groups`, `admin_menu_positions`, 메뉴 아이콘은 @AdminMenu로 옮겨 사이드바를 데이터로 그림, 처음엔 기능별 그룹으로 자동 배치
+- 메뉴 그룹·순서 변경: 슈퍼 관리자만 (권장)
+- 메뉴 권한 화면: 관리자 관리에서 관리자별 (권장) — 그룹별로 묶인 메뉴마다 없음·보기·관리, 그룹 단위 일괄 버튼, 기존 API 사용
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 사이드바를 그룹으로 나눠 표시: 대시보드는 그룹 위, 그 아래 사이트·차단·회원·게시판·통계·배너·관리자·감사 기록 그룹(처음 시작할 때 자동 배치). 관리자에게는 볼 수 있는 메뉴만, 메뉴가 하나도 없는 그룹은 제목도 숨김
+- 새 메뉴 "메뉴 관리"(`/admin/menus`, 슈퍼 관리자 전용): 그룹 추가·이름 변경·▲▼ 이동·삭제(그룹의 메뉴는 "미분류" = 사이드바 맨 위로), 메뉴마다 ▲▼ 순서와 그룹 선택
+- "관리자 관리"에 ADMIN 계정마다 "메뉴 권한" 버튼(슈퍼 관리자만): 사이드바 그룹별로 묶은 메뉴마다 없음·보기·관리, 그룹 전체를 한 번에 정하는 버튼. 저장은 기존 `PUT /api/admin/users/{id}/menu-permissions`(ACL `ADMIN_MENU` 규칙, `ADMIN_PERMISSION_UPDATE` 감사)
+- 메뉴 관리처럼 슈퍼 관리자 전용 메뉴(`superAdminOnly`)는 권한 목록에 나오지 않고 일반 관리자에게는 규칙이 있어도 거부
+
+## 변경 내용
+- V28: `admin_menu_groups`(이름 UNIQUE·순서), `admin_menu_positions`(메뉴 키 PK·그룹·순서)
+- `@AdminMenu`에 `icon`·`group`·`order`·`superAdminOnly` 추가. 사이드바 템플릿의 메뉴 25줄과 아이콘을 각 화면 컨트롤러의 `@AdminMenu`로 옮기고, 레이아웃은 `@adminSidebar.visible()`로 그림. 새 메뉴는 애너테이션만 쓰면 시작할 때 처음 그룹 끝에 들어감
+- 사이드바 배치는 메모리에 두고(변경 커밋 후 다시 읽음, 다른 서버를 위해 30초마다 다시 읽음) 요청마다 DB를 읽지 않음
+- API `/api/admin/menus`: `PATCH /{key}/place`, `POST /groups`, `PATCH /groups/{id}`, `DELETE /groups/{id}`(슈퍼 관리자). 감사 작업 `ADMIN_MENU_PLACE`·`ADMIN_MENU_GROUP_CREATE`·`_UPDATE`·`_DELETE`(배지 포함)
+- 사이트 설정 그룹(직전 작업)과 같은 코드를 공통으로 분리해 두 화면이 함께 씀(아래 "새로 분리한 공통 코드"). 설정 API의 주소·JSON 형식은 그대로
+
+## 재사용한 공통 코드
+- `MoveDirection`, `AdminMenuRegistry`·`AdminMenuAccess`(메뉴 권한 판정), `AdminPermissionService`(메뉴 권한 저장 API), `AuditRecorder.recordAdminAction`, `admin/dialogs :: errors`·`formActions`, `fragments/form :: requiredNote`·`requiredMark`, `adminApi.client`·`showErrors`, `adminNotice.reloadWith`
+
+## 새로 분리한 공통 코드
+- `domain/common/OrderedGroup`(그룹 엔티티 공통 칸)·`GroupedItem`(그룹 안 항목), `repository/common/OrderedGroupRepository`
+- `service/common/GroupedLayout`(그룹 만들기·이름·이동·삭제, 항목 이동·끝에 넣기 규칙), `GroupedLayoutOperations` + `controller/admin/GroupedLayoutApi`(그룹 API 4개)
+- `dto/common/GroupRequest`·`PlaceRequest`(설정 전용 `SiteSettingGroupRequest`·`SiteSettingPlaceRequest`를 대체)
+- 화면 `admin/groups :: heading`·`ungroupedHeading`·`moveButtons`·`dialog`, 스크립트 `common-ui/groups.js`(`adminGroups`)
+
+## 변경 파일
+- 마이그레이션: `db/migration/V28__Admin_menu_groups.sql`
+- 공통: `domain/common/OrderedGroup`·`GroupedItem`, `repository/common/OrderedGroupRepository`, `service/common/GroupedLayout`·`GroupedLayoutOperations`, `controller/admin/GroupedLayoutApi`, `dto/common/GroupRequest`·`PlaceRequest`
+- 메뉴: `domain/menu/AdminMenuGroup`·`AdminMenuPosition`, `repository/menu/*`, `service/admin/menu/AdminMenuPlacement`·`AdminSidebar`·`AdminMenuLayoutService`·`AdminMenuLayoutChangedEvent`, `initializer/menu/AdminMenuInitializer`, `controller/admin/menu/AdminMenuLayoutPageController`·`AdminMenuLayoutApiController`, `security/menu/AdminMenu`·`AdminMenuRegistry`·`AdminMenuAccess`, `dto/admin/AdminMenuSection`, 메뉴를 선언한 화면 컨트롤러 25개(`icon`·`group`·`order`)
+- 설정: `domain/settings/SiteSetting`·`SiteSettingGroup`, `repository/settings/SiteSettingGroupRepository`, `service/settings/SiteSettingPlacement`·`SiteSettingLayoutService`, `controller/admin/settings/SiteSettingLayoutAdminController`, `dto/settings/SiteSettingGroupRequest`·`SiteSettingPlaceRequest`(삭제)
+- 관리자 관리: `controller/admin/account/AdminUserPageController`
+- 감사: `domain/audit/AuditAction`, `controller/admin/audit/AuditActionBadges`
+- 화면: `templates/admin/layout.html`·`nav.html`·`groups.html`(새)·`menus.html`(새)·`site-settings.html`·`users.html`, `static/admin/common-ui/groups.js`(새)·`menus-ui/menus.js`(새)·`settings-ui/settings.js`·`users-ui/users.js`·`common-ui/admin.css`
+- 테스트: `AdminMenuLayoutTest`(새), `AdminScreensBrowserTest`, `FlywayMigrationTest`, `PostgresFlywayMigrationTest`
+- 문서: `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `AdminMenuLayoutTest` 4 PASS(처음 그룹·사이드바 순서, 관리자에게 보이는 메뉴·그룹과 메뉴 관리 거부, 그룹·메뉴 배치와 감사, 관리자 관리의 메뉴 권한 창)
+- `AdminScreensBrowserTest` 15 PASS(메뉴 관리에서 그룹 추가·메뉴 옮기기·그룹 이동, 관리자 관리에서 그룹 단위 메뉴 권한 저장 추가)
+- `PostgresFlywayMigrationTest` 5 PASS(실제 PostgreSQL, V28 확인 추가)
+- 전체 `./gradlew test`: 462개 중 433 통과, 29 SKIP(opt-in인 PostgreSQL·브라우저), 실패 0
+
+## 남은 일·확인하지 못한 것
+- 개발 DB에 V28 적용 후 로그인한 화면에서 직접 메뉴 배치·메뉴 권한 저장을 확인하지 않음(서버 기동·V28 적용만 확인)
+- 메뉴 아이콘·이름은 코드(@AdminMenu)에서만 바뀜(화면에서 바꾸지 않음)
+- 여러 서버로 운영하면 다른 서버의 사이드바는 최대 30초 뒤에 바뀜

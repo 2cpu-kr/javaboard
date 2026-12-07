@@ -1,0 +1,111 @@
+package com.javaboard.service.common;
+
+import com.javaboard.domain.common.GroupedItem;
+import com.javaboard.domain.common.OrderedGroup;
+import com.javaboard.dto.common.GroupRequest;
+import com.javaboard.dto.common.PlaceRequest;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.common.OrderedGroupRepository;
+import org.springframework.http.HttpStatus;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+
+/**
+ * The rules of an admin screen arranged in groups (settings, admin menus): groups are made last, renamed (a name is
+ * required and unique), moved one place and deleted (their items go last in no group); items are moved one place in
+ * their group or put last in another. A feature makes one with its group table, how to make a group and how to list
+ * the items of a group in order ({@code null} = no group), and keeps transactions and auditing itself. Methods that
+ * change something return whether anything changed, so a move that is not possible is not audited.
+ */
+public final class GroupedLayout<G extends OrderedGroup, T extends GroupedItem> {
+
+    private final OrderedGroupRepository<G> groups;
+    private final BiFunction<String, Integer, G> newGroup;
+    private final Function<Long, List<T>> itemsIn;
+
+    public GroupedLayout(OrderedGroupRepository<G> groups, BiFunction<String, Integer, G> newGroup,
+                         Function<Long, List<T>> itemsIn) {
+        this.groups = groups;
+        this.newGroup = newGroup;
+        this.itemsIn = itemsIn;
+    }
+
+    public List<G> groups() {
+        return groups.findAllByOrderBySortOrderAscIdAsc();
+    }
+
+    public List<T> itemsIn(Long groupId) {
+        return itemsIn.apply(groupId);
+    }
+
+    /** The group; 404 when there is none. */
+    public G group(Long id) {
+        return groups.findById(id)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "그룹을 찾을 수 없습니다."));
+    }
+
+    /** The group with this name, made last when there is none. */
+    public G groupNamed(String name) {
+        return groups.findByName(name).orElseGet(() -> groups.save(newGroup.apply(name,
+                groups().stream().mapToInt(OrderedGroup::getSortOrder).max().orElse(-1) + 1)));
+    }
+
+    /** Puts the item last in the group ({@code null} = no group). */
+    public void placeAtEnd(T item, Long groupId) {
+        int last = itemsIn(groupId).stream().filter(other -> other != item)
+                .mapToInt(GroupedItem::getSortOrder).max().orElse(-1);
+        item.placeIn(groupId, last + 1);
+    }
+
+    /** Moves the item one place ({@code direction}) or else last into {@code groupId} (404 for an unknown group). */
+    public boolean place(T item, PlaceRequest request) {
+        if (request.direction() != null) {
+            return request.direction().move(itemsIn(item.getGroupId()), item, GroupedItem::moveTo);
+        }
+        Long groupId = request.groupId() == null ? null : group(request.groupId()).getId();
+        if (Objects.equals(groupId, item.getGroupId())) {
+            return false;
+        }
+        placeAtEnd(item, groupId);
+        return true;
+    }
+
+    /** Makes a group last; the name is required (400) and must be free (409). */
+    public G createGroup(GroupRequest request) {
+        return groupNamed(requireName(request, null));
+    }
+
+    /** Moves the group one place ({@code direction}) or renames it ({@code name}). */
+    public boolean updateGroup(G group, GroupRequest request) {
+        if (request.direction() != null) {
+            return request.direction().move(groups(), group, OrderedGroup::moveTo);
+        }
+        var name = requireName(request, group);
+        if (name.equals(group.getName())) {
+            return false;
+        }
+        group.rename(name);
+        return true;
+    }
+
+    /** Deletes the group; its items go last in no group, in their order. */
+    public void deleteGroup(G group) {
+        for (var item : itemsIn(group.getId())) {
+            placeAtEnd(item, null);
+        }
+        groups.delete(group);
+    }
+
+    private String requireName(GroupRequest request, G current) {
+        if (request.name() == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "name", "그룹 이름을 입력하세요.");
+        }
+        if (groups.findByName(request.name()).filter(other -> other != current).isPresent()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "name", "이미 사용 중인 그룹 이름입니다.");
+        }
+        return request.name();
+    }
+}
