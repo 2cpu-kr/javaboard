@@ -15,6 +15,16 @@
     </label>
 </th:block>
 
+<!--/* A statistics screen's period form, keeping the chosen item (keyName=keyValue, e.g. banner=3) when there is one. */-->
+<form th:fragment="periodForm(action, from, to, keyName, keyValue)" method="get" th:action="@{${action}}"
+      class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <th:block th:replace="~{admin/stats :: period(${from}, ${to})}"></th:block>
+    <input th:if="${keyValue}" type="hidden" th:name="${keyName}" th:value="${keyValue}">
+    <button type="submit"
+            class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">조회</button>
+    <span class="pb-2 text-xs text-slate-500">최대 366일</span>
+</form>
+
 <!--/* A list's board filter: "전체 게시판" or one board (BoardAdminView: group › name), sent as "board". */-->
 <form th:fragment="boardFilter(action, selectId, boards, boardId)" method="get" th:action="@{${action}}" class="flex items-end gap-2">
     <label class="text-sm"><span class="block text-xs font-medium text-slate-600">게시판</span>

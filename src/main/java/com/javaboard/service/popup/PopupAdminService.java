@@ -1,0 +1,149 @@
+package com.javaboard.service.popup;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.common.ShowingStatus;
+import com.javaboard.domain.popup.Popup;
+import com.javaboard.dto.popup.PopupAdminView;
+import com.javaboard.dto.popup.PopupEditView;
+import com.javaboard.dto.popup.PopupRequest;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.popup.PopupDailyStatRepository;
+import com.javaboard.repository.popup.PopupRepository;
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.common.LinkUrls;
+import com.javaboard.service.settings.DisplayTime;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Popup notices ({@code popups}) on the admin menu {@value #MENU}. The period is entered in the service time zone; a
+ * background image must be one uploaded to {@link PopupImageStore}; the body is checked by {@link PopupBody}. Deleting
+ * a popup deletes its statistics and images. Every change is audited in the same transaction and refreshes the popups
+ * of the site pages.
+ */
+@Service
+public class PopupAdminService {
+
+    public static final String MENU = "popups";
+
+    private final PopupRepository popups;
+    private final PopupDailyStatRepository stats;
+    private final PopupImageStore store;
+    private final PopupImageService images;
+    private final PopupBody body;
+    private final AuditRecorder auditRecorder;
+    private final DisplayTime displayTime;
+    private final ApplicationEventPublisher events;
+
+    public PopupAdminService(PopupRepository popups, PopupDailyStatRepository stats, PopupImageStore store,
+                             PopupImageService images, PopupBody body, AuditRecorder auditRecorder,
+                             DisplayTime displayTime, ApplicationEventPublisher events) {
+        this.popups = popups;
+        this.stats = stats;
+        this.store = store;
+        this.images = images;
+        this.body = body;
+        this.auditRecorder = auditRecorder;
+        this.displayTime = displayTime;
+        this.events = events;
+    }
+
+    /** Every popup in display order. */
+    @Transactional(readOnly = true)
+    public List<PopupAdminView> findAll() {
+        var now = Instant.now();
+        return popups.findAllInOrder().stream().map(popup -> toView(popup, now)).toList();
+    }
+
+    /** The form of a popup, or of a new one ({@code id} null). */
+    @Transactional(readOnly = true)
+    public PopupEditView edit(Long id) {
+        var popup = id == null ? null : find(id);
+        if (popup == null) {
+            return new PopupEditView(null, "", "LAYER", "HOME", "ALL", "", "", 400, 400, null, null, null, null,
+                    "TEXT", "", body.editor(null), "", false, 1, 0, true);
+        }
+        return new PopupEditView(popup.getId(), popup.getName(), popup.getType().name(), popup.getPlacement().name(),
+                popup.getAudience().name(), displayTime.toInput(popup.getStartsAt()),
+                displayTime.toInput(popup.getEndsAt()), popup.getWidth(), popup.getHeight(), popup.getPositionTop(),
+                popup.getPositionLeft(), popup.getBackgroundImage(), PopupImageStore.url(popup.getBackgroundImage()),
+                popup.getContentFormat().name(), popup.getContent(), body.editor(popup),
+                Objects.toString(popup.getLinkUrl(), ""), popup.isOpenInNewWindow(), popup.getHideDays(),
+                popup.getSortOrder(), popup.isActive());
+    }
+
+    @Transactional
+    public PopupAdminView create(PopupRequest request) {
+        var popup = new Popup(request.name());
+        var shown = apply(popup, request);
+        popup = popups.saveAndFlush(popup);
+        images.keepOnly(popup.getId(), shown.images());
+        auditRecorder.recordAdminAction(AuditAction.POPUP_CREATE, String.valueOf(popup.getId()), "type=" + popup.getType());
+        events.publishEvent(new PopupsChangedEvent());
+        return toView(popup, Instant.now());
+    }
+
+    @Transactional
+    public PopupAdminView update(Long id, PopupRequest request) {
+        var popup = find(id);
+        String previousBackground = popup.getBackgroundImage();
+        var shown = apply(popup, request);
+        if (previousBackground != null && !previousBackground.equals(popup.getBackgroundImage())) {
+            store.deleteAfterCommit(previousBackground);
+        }
+        images.keepOnly(id, shown.images());
+        auditRecorder.recordAdminAction(AuditAction.POPUP_UPDATE, String.valueOf(id), "type=" + popup.getType());
+        events.publishEvent(new PopupsChangedEvent());
+        return toView(popup, Instant.now());
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        var popup = find(id);
+        stats.deleteByPopup(id);
+        images.deleteAll(id);
+        popups.delete(popup);
+        store.deleteAfterCommit(popup.getBackgroundImage());
+        auditRecorder.recordAdminAction(AuditAction.POPUP_DELETE, String.valueOf(id));
+        events.publishEvent(new PopupsChangedEvent());
+    }
+
+    private Popup find(Long id) {
+        return popups.findById(id)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "팝업을 찾을 수 없습니다."));
+    }
+
+    private PopupBody.Checked apply(Popup popup, PopupRequest request) {
+        var startsAt = displayTime.toInstant(request.startsAt());
+        var endsAt = displayTime.toInstant(request.endsAt());
+        if (startsAt != null && endsAt != null && !endsAt.isAfter(startsAt)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "endsAt", "게시 종료는 게시 시작보다 뒤여야 합니다.");
+        }
+        if (request.backgroundImage() != null && !store.exists(request.backgroundImage())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "backgroundImage", "배경 이미지를 다시 올려 주세요.");
+        }
+        var checked = body.check(request);
+        popup.place(request.name(), request.type(), request.placement(), request.audience(), startsAt, endsAt,
+                request.sortOrder(), request.active());
+        popup.frame(request.width(), request.height(), request.positionTop(), request.positionLeft(),
+                request.backgroundImage());
+        popup.write(checked.format(), checked.text(), checked.doc());
+        popup.behave(LinkUrls.checked(request.linkUrl()), request.openInNewWindow(), request.hideDays());
+        return checked;
+    }
+
+    private PopupAdminView toView(Popup popup, Instant now) {
+        return new PopupAdminView(popup.getId(), popup.getName(), popup.getType().name(), popup.getType().label(),
+                popup.getPlacement().label(), popup.getAudience().label(), popup.getWidth(), popup.getHeight(),
+                popup.getPositionTop(), popup.getPositionLeft(), popup.getContentFormat().label(), popup.getHideDays(),
+                displayTime.formatMinutes(popup.getStartsAt()), displayTime.formatMinutes(popup.getEndsAt()),
+                popup.getSortOrder(), popup.isActive(),
+                ShowingStatus.of(popup.isActive(), popup.getStartsAt(), popup.getEndsAt(), now).name());
+    }
+}

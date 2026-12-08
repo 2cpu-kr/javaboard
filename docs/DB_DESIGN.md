@@ -27,6 +27,7 @@
 - 스크랩(V38): `article_scraps`, `boards.use_scrap`
 - 비밀글(V39): `boards.secret_mode`, `articles.is_secret`, `article_comments.is_secret`
 - 목록 범위(V40, 1:1 문의): `boards.list_scope`
+- 팝업 공지(V41): `popups`, `popup_images`, `popup_daily_stats`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -70,6 +71,7 @@
 - V38: 스크랩. `boards.use_scrap` BOOLEAN NOT NULL DEFAULT FALSE(기존 게시판은 모두 꺼짐). `article_scraps`(`id` IDENTITY, `user_id` FK `fk_article_scraps_user`, `board_id`·`article_id` — 글 FK `fk_article_scraps_article (article_id, board_id)` → `articles (id, board_id)`, `created_at` = 스크랩한 때). 유일 `uq_article_scraps_user_article (user_id, article_id)`, 인덱스 `idx_article_scraps_user (user_id, created_at)`(마이페이지)·`idx_article_scraps_article (article_id, board_id)`(글 삭제). 회원별로 읽으므로 파티션하지 않음. 글을 지우면 그 스크랩도 앱이 지우고, 회원 완전 삭제 때 그 회원의 스크랩을 지움
 - V39: 비밀글. `boards.secret_mode` VARCHAR(10) NOT NULL DEFAULT 'OFF'(CHECK `ck_boards_secret_mode`: `OFF`·`OPTIONAL`·`ALWAYS`, 기존 게시판은 모두 안 씀), `articles.is_secret`·`article_comments.is_secret` BOOLEAN NOT NULL DEFAULT FALSE(PostgreSQL에서는 파티션 부모에 추가해 모든 파티션에 적용). 테이블 수는 그대로
 - V40: 목록 범위(1:1 문의). `boards.list_scope` VARCHAR(10) NOT NULL DEFAULT 'ALL'(CHECK `ck_boards_list_scope`: `ALL`·`OWN`, 기존 게시판은 모두 전체). 테이블 수는 그대로
+- V41: 팝업 공지. `popups`(`popup_type` WINDOW/LAYER·`content_format` TEXT/RICH·`placement` HOME/ALL·`audience` ALL/VISITOR/MEMBER CHECK, 크기 100~2000 `ck_popups_size`, 위치 0 이상 또는 NULL(가운데) `ck_popups_position`, `hide_days` 0~365, 게시 기간 `starts_at`·`ends_at`, 배경 이미지는 서버가 준 파일 이름만 `background_image`, 웹편집기 문서 `content_doc`(TEXT)와 일반 텍스트 `content`, 정렬 인덱스 `idx_popups_order`), `popup_images`(편집기 이미지: 팝업 FK `fk_popup_images_popup` NULL 허용 — 저장 전에는 NULL, 파일 이름 UNIQUE, 크기), `popup_daily_stats`(팝업·날짜 PK, 노출·클릭·다시 보지 않기 수). 팝업 삭제 때 이미지·통계는 서비스가 먼저 지움(ON DELETE 없음). 테이블 3개 추가
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 

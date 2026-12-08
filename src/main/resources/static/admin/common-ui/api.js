@@ -5,6 +5,9 @@
 // header, sets JSON headers (options.json is sent as the JSON body), returns the parsed JSON answer (or null) and
 // throws an Error with status, message (the problem detail) and fields (validation errors) when the answer is not OK.
 // adminApi.showErrors(box, error, labels) shows such an error in a form's error box.
+// adminApi.imageUpload({...}) uploads the image picked in a file input at once (upload(formData) resolves to
+// { imageFile, url }), keeps the name the server gives in a hidden field and shows it; the returned show(url) sets or
+// clears the preview (when a form is filled).
 (() => {
     const connectionError = "서버에 연결하지 못했습니다. 로그인 상태를 확인해 주세요.";
 
@@ -68,5 +71,40 @@
         box.hidden = false;
     }
 
-    window.adminApi = { client, csrfToken, showErrors, connectionError };
+    function imageUpload({ input, nameField, preview, status, upload, errors, labels = {} }) {
+        const hint = status.textContent;
+
+        function show(url) {
+            preview.hidden = !url;
+            if (url) {
+                preview.src = url;
+            } else {
+                preview.removeAttribute("src");
+            }
+            status.textContent = hint;
+        }
+
+        input.addEventListener("change", async () => {
+            const file = input.files[0];
+            if (!file) {
+                return;
+            }
+            const body = new FormData();
+            body.append("file", file);
+            status.textContent = "올리는 중…";
+            try {
+                const uploaded = await upload(body);
+                nameField.value = uploaded.imageFile;
+                show(uploaded.url);
+                errors.hidden = true;
+            } catch (error) {
+                input.value = "";
+                status.textContent = hint;
+                showErrors(errors, error, labels);
+            }
+        });
+        return show;
+    }
+
+    window.adminApi = { client, csrfToken, showErrors, connectionError, imageUpload };
 })();

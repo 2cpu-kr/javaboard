@@ -3,9 +3,6 @@
 const request = window.adminApi.client("../api/admin/banners");
 const form = document.querySelector("#banner-form");
 const errors = document.querySelector("#banner-errors");
-const preview = document.querySelector("#image-preview");
-const imageStatus = document.querySelector("#image-status");
-const imageHint = imageStatus.textContent;
 const labels = {
     groupId: "배너 그룹", name: "이름", type: "유형", imageFile: "이미지", file: "이미지", imageAlt: "대체 텍스트",
     linkUrl: "링크 주소", adsenseClient: "게시자 ID", adsenseSlot: "광고 단위 ID", device: "보일 기기",
@@ -19,39 +16,19 @@ function showTypeFields() {
     document.querySelector("#adsense-fields").hidden = image;
 }
 
-function showImage(url) {
-    preview.hidden = !url;
-    if (url) {
-        preview.src = url;
-    } else {
-        preview.removeAttribute("src");
-    }
-    imageStatus.textContent = imageHint;
-}
-
 for (const radio of form.elements.type) {
     radio.addEventListener("change", showTypeFields);
 }
 
 // Uploads a chosen image at once; the banner is saved with the name the server gives it.
-form.elements.imageUpload.addEventListener("change", async () => {
-    const file = form.elements.imageUpload.files[0];
-    if (!file) {
-        return;
-    }
-    const body = new FormData();
-    body.append("file", file);
-    imageStatus.textContent = "올리는 중…";
-    try {
-        const uploaded = await request("images", { method: "POST", body });
-        form.elements.imageFile.value = uploaded.imageFile;
-        showImage(uploaded.url);
-        errors.hidden = true;
-    } catch (error) {
-        form.elements.imageUpload.value = "";
-        imageStatus.textContent = imageHint;
-        window.adminApi.showErrors(errors, error, labels);
-    }
+const showImage = window.adminApi.imageUpload({
+    input: form.elements.imageUpload,
+    nameField: form.elements.imageFile,
+    preview: document.querySelector("#image-preview"),
+    status: document.querySelector("#image-status"),
+    upload: body => request("images", { method: "POST", body }),
+    errors,
+    labels
 });
 
 window.adminDialogs.editor({

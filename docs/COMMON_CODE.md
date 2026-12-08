@@ -37,6 +37,9 @@
   - 요청 안에서 한 번만 계산할 값(권한 규칙 등): `security/RequestMemo`
   - DB 파티션(PostgreSQL): 파티션 테이블 목록·DDL 실행은 `service/partition/PartitionedTables`(카탈로그에서 읽음, H2에서는 빈 목록), 게시판 파티션 `BoardPartitions`, 월 파티션 `MonthlyPartitions`. 새 파티션 테이블은 마이그레이션만 추가
   - 배너: 화면 자리는 `fragments/banner :: slot('위치')` 한 줄(새 위치는 `domain/banner/BannerSlot` 상수 + 템플릿 한 줄), 표시·클릭은 `service/banner/SiteBanners`, 집계는 `BannerCounter`(메모리 → 주기 반영), 업로드 이미지는 `BannerImageStore`(공용 `service/storage/PublicImageStore` 상속 — 내용으로 형식 확인·무작위 이름·공개 주소, 보내기는 `controller/support/PublicImageResponses`, 회원 레벨 아이콘 `LevelIconStore`도 같음), 배너가 바뀌면 `BannersChangedEvent`
+  - 날마다 세는 수(노출·클릭 등): `service/common/DailyCounter`(항목·날짜별로 메모리에 모았다가 주기마다 쓰기, 방문자당 하루 1번 `countOnce`; `BannerCounter`·`PopupCounter`가 씀), 비율 표시 `service/common/Rates.percent`, 기간 상태(게시 중·예정·종료·꺼짐) `domain/common/ShowingStatus`(화면은 `admin/badges :: showing(status)`), 관리자가 넣는 링크 검사 `service/common/LinkUrls.checked`(http/https만), 서비스 시간대로 입력한 날짜·시각 → `Instant`는 `DisplayTime.toInstant`
+  - 팝업 공지: 화면에는 `fragments/popup :: popups`(두 사이트 레이아웃에 있음), 표시·보고 `service/popup/SitePopups`, 팝업 창·레이어 공용 안쪽은 `fragments/popup :: box(popup)`
+  - 이미지 크기 읽기: `service/storage/ImageDimensions.of(경로)`(첨부·팝업 이미지), 웹편집기 폼(허용 기능·색·업로드 주소)은 `EditorFeatures.form(문서, 업로드 주소, 최대 크기)`(게시판·팝업)
   - 알림: 만들기·읽음·삭제 `service/notification/NotificationService`(다른 모듈은 이벤트만 발행 — `MessageSentEvent`·`CommentWrittenEvent`·`ArticleRepliedEvent`, 받는 쪽은 `NotificationEventListener`), 목록·안 읽은 수 `NotificationQueryService`, 알려 주는 방법(로그인 알림, 이후 웹·앱 푸시) `NotificationChannelService`·`NotificationChannel`, 새 알림 훅 `NotificationCreatedEvent`, 화면 조각 `fragments/notification :: link(클래스)`·`loginAlert`(`NotificationAdvice`가 `unreadNotifications`·`loginAlert` 제공). 기록에 남기는 제목·본문 앞부분은 `domain/common/Summary.of(글, 최대 길이)`
   - 쪽지: 보내기·삭제 `service/message/MessageService`, 쪽지함(검색 포함)·읽기·안 읽은 수 `MessageQueryService`, 차단 `MessageBlockService`, 닉네임으로 활성 회원 찾기(관리자 제외)는 `MemberLookup.activeByNickname`
   - 금지어: 회원이 쓰는 글(제목·본문·댓글·쪽지 등) 필드에는 `@NoBannedWords`(`service/wordfilter`, 글·쪽지 금지어 + 허용어), 닉네임은 `WordFilter.requireAllowedNickname`(닉네임 금지어만, 글 금지어는 적용 안 함). 비교 규칙은 `WordFilterText.normalize`(글자·숫자만, 소문자), 새 목록은 `WordFilterList` 상수
@@ -52,14 +55,15 @@
 - 템플릿
   - 공통 레이아웃: `admin/layout.html`(관리자), `layouts/default.html`(공개 화면: 헤더·본문·우측 사이드바·푸터), `layouts/narrow.html`(폼 화면: 사이드바 없음), `layouts/popup.html`(쪽지 창: 탭과 본문만)
   - 공개·회원 화면 조각: `fragments/social.html`(SNS 버튼), `fragments/head.html`, `header.html`(로고=홈, 로그인 후 계정 링크·모바일 햄버거; 비로그인은 로고만), `sidebar.html`(로그인/프로필 카드), `footer.html`, `message.html`(쪽지 창 탭 `tabs(현재)`, 안 읽은 수 `badge`, ✉ 링크 `link(클래스)`, 이름 옆 "쪽지" `sendTo(닉네임)` — 모두 `data-popup`으로 쪽지 창에 열림), `board.html`(게시판 탭 `tabs`, 목록 행 `row(row, href)`, 제목 `title(row)`, 페이지 `pagination(nav, base, search)`, 댓글 폼 `commentForm(id, action, parentId, content, 버튼, 접힘)` — 여닫기는 `site-ui/board.js`의 `button[data-toggle]`), `policy.html`(약관·방침 본문 `document(policy)` — 공개 화면과 가입 팝업 공용), `banner.html`(배너 자리 `slot(위치)`), `form.html`(`field(이름, 라벨, 유형, autocomplete, 필수 여부, 도움말)` — 필수 항목은 라벨 옆 빨간 `*`, 폼 위에는 `requiredNote`; 관리자 폼은 `required` 입력의 라벨에 `requiredMark`를 직접 넣음(`RequiredFieldMarkTest`가 검사, 선택 항목에 "(선택)" 문구 금지); `globalErrors`, `policyConsent`(가입 약관 동의), `submit`) 여러 게시판에 걸친 목록의 게시판 탭(전체·게시판별 개수)은 `fragments/board :: boardTabs(base, filter, total, tabs, label)`(사이트 검색·내 글·내 댓글·스크랩, filter는 `board()`·`onBoard(id).link(page)`).
-  - 조각: `admin/nav.html`(관리자 메뉴 항목), `admin/pagination.html`, `admin/badges.html`(활성/비활성 `active` 포함), `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
+  - 조각: `admin/nav.html`(관리자 메뉴 항목), `admin/pagination.html`, `admin/badges.html`(활성/비활성 `active`, 게시 상태 `showing` 포함), `admin/stats.html`(기간 입력 `period`, 기간 조회 폼 `periodForm`), `admin/dialogs.html`(대화상자 오류 상자 `errors`, 버튼 줄 `formActions`·`confirmActions`)
+- 웹편집기 스타일: `static/site-ui/rich.css`(한 곳에만 둠: `site.css`가 가져오고, 관리자 팝업 폼은 직접 불러옴)
 - 공개·회원 화면 스크립트: `static/site-ui/common.js`(모든 공개 화면이 불러옴: `form[data-confirm]` 확인 창, `a[data-popup]`을 쪽지 창으로 열기, 쪽지 창에서 원래 화면 ✉ 뱃지 갱신), 화면별 스크립트(`board.js`, `messages.js` 등)는 그 화면에만
 - 관리자 스크립트
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
-    - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`
+    - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`, 이미지 바로 올리기·미리보기 `adminApi.imageUpload`(배너·팝업 배경)
     - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침), `adminDialogs.editor`(등록·수정 겸용 폼 대화상자: 채우기·저장·완료 문구만 넘김, 완료 문구는 저장 응답도 받음, 수정 때 읽기 전용 칸)
     - `acl.js`(권한 표가 필요한 화면만 불러옴): `adminAcl.attach(버튼)`
-    - `notice.js`: `adminNotice.show`/`reloadWith`
+    - `notice.js`: `adminNotice.show`/`reloadWith`/`goWith(주소, 문구)`(다른 화면으로 가서 알림)
     - `nav.js`: 왼쪽 메뉴(사이드바 안에서 스크롤)에서 현재 화면 항목이 안 보이면 보이게 스크롤
   - 화면 공통 기능은 여기에 두고 각 화면 스크립트는 그것을 씁니다.
 - 테스트

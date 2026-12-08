@@ -73,6 +73,10 @@ javaboard:
     settings-cache-ttl: 0s
     scheduled-flush: false
     upload-dir: ${java.io.tmpdir}/javaboard-test-banners-${random.uuid}
+  # Popup tests write the statistics themselves (PopupCounter.flush) and see changes at once.
+  popup:
+    cache-ttl: 0s
+    scheduled-flush: false
 spring:
   # One in-memory database per Spring context (random name), built by Hibernate. Test classes with the same
   # configuration share a context; FlywayMigrationTest and PostgresFlywayMigrationTest set their own database.

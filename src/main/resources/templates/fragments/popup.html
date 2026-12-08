@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* Popup notices of the page (SitePopups.show): one hidden <dialog> each, with its size, position, background and
+       links in data attributes; site-ui/popup.js opens those not hidden by "다시 보지 않기" (kept in the browser),
+       as a window (WINDOW, /popups/{id}) or a layer (LAYER, also when the window is blocked or on phones), and applies
+       the attributes (no style attributes in the page). Nothing is drawn when no popup is due. */-->
+<th:block th:fragment="popups" th:with="popups=${@sitePopups.show()}">
+    <th:block th:unless="${#lists.isEmpty(popups)}">
+        <th:block th:each="popup : ${popups}"><dialog th:replace="~{fragments/popup :: layer(${popup})}"></dialog></th:block>
+        <script defer th:src="@{/site-ui/popup.js}"></script>
+    </th:block>
+</th:block>
+
+<dialog th:fragment="layer(popup)" class="site-popup fixed m-0 max-h-none max-w-none flex-col overflow-hidden rounded-lg bg-white p-0 text-slate-800 shadow-2xl ring-1 ring-slate-900/10 open:flex"
+        th:attr="aria-label=${popup.name},data-popup=${popup.id},data-key=${popup.key},data-type=${popup.type},
+                 data-width=${popup.width},data-height=${popup.height},data-top=${popup.top},data-left=${popup.left},
+                 data-background=(${popup.backgroundUrl != null} ? @{${popup.backgroundUrl}} : null),
+                 data-click=(${popup.clickUrl != null} ? @{${popup.clickUrl}} : null),data-new-window=${popup.newWindow},
+                 data-hide-days=${popup.hideDays},data-report=@{/popups/{id}(id=${popup.id})}">
+    <th:block th:replace="~{fragments/popup :: box(${popup})}"></th:block>
+</dialog>
+
+<!--/* The inside of a popup, shared by the layer above and the popup window (popup/window.html): the body (web editor
+       HTML written by the site, or text) and a bar with "다시 보지 않기" (when the popup offers it) and 닫기. */-->
+<th:block th:fragment="box(popup)">
+    <div class="popup-body min-h-0 flex-1 overflow-auto bg-cover bg-center p-4"
+         th:classappend="${popup.clickUrl != null} ? 'cursor-pointer'"
+         th:attr="role=${popup.clickUrl != null} ? 'link',tabindex=${popup.clickUrl != null} ? '0'">
+        <div th:if="${popup.rich}" class="rich-content break-words" th:utext="${popup.html}"></div>
+        <p th:unless="${popup.rich}" class="whitespace-pre-line break-words" th:text="${popup.text}">내용</p>
+    </div>
+    <div class="popup-bar flex shrink-0 items-center justify-between gap-2 bg-slate-800 px-3 py-2 text-sm text-white">
+        <label th:if="${popup.hideLabel}" class="flex items-center gap-1.5">
+            <input type="checkbox" class="popup-hide h-4 w-4 rounded border-slate-400">
+            <span th:text="${popup.hideLabel}">오늘 하루 보지 않기</span>
+        </label>
+        <span th:unless="${popup.hideLabel}"></span>
+        <button type="button" class="popup-close rounded px-2 py-1 font-medium hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">닫기</button>
+    </div>
+</th:block>
+</body>
+</html>

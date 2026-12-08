@@ -8,11 +8,10 @@ import com.javaboard.dto.banner.BannerStatsRow;
 import com.javaboard.dto.banner.BannerStatsView;
 import com.javaboard.repository.banner.BannerDailyStatRepository;
 import com.javaboard.repository.banner.BannerRepository;
+import com.javaboard.service.common.Rates;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -84,15 +83,6 @@ public class BannerStatsQueryService {
     }
 
     private static BannerStatsRow row(Long id, String label, String group, String type, long impressions, long clicks) {
-        return new BannerStatsRow(id, label, group, type, impressions, clicks, rate(impressions, clicks));
-    }
-
-    /** Clicks per 100 impressions with two decimals ("0.00" without impressions). */
-    static String rate(long impressions, long clicks) {
-        if (impressions == 0) {
-            return "0.00";
-        }
-        return BigDecimal.valueOf(clicks * 100L).divide(BigDecimal.valueOf(impressions), 2, RoundingMode.HALF_UP)
-                .toPlainString();
+        return new BannerStatsRow(id, label, group, type, impressions, clicks, Rates.percent(clicks, impressions));
     }
 }

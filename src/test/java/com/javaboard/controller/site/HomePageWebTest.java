@@ -1,5 +1,6 @@
 package com.javaboard.controller.site;
 
+import com.javaboard.controller.popup.PopupController;
 import com.javaboard.controller.turnstile.ChallengeController;
 import com.javaboard.domain.member.User;
 import com.javaboard.domain.member.UserGroup;
@@ -178,8 +179,9 @@ class HomePageWebTest extends WebIntegrationTest {
                 .filter(type -> type.getPackageName().startsWith("com.javaboard.controller"))
                 .filter(type -> !type.getPackageName().startsWith("com.javaboard.controller.admin"))
                 .filter(type -> !type.isAnnotationPresent(RestController.class))
-                // The Turnstile check page stands alone: no layout, visitor count or site-wide check of its own.
-                .filter(type -> type != ChallengeController.class)
+                // The Turnstile check page and the popup window stand alone: no layout, visitor count or site-wide
+                // check of their own.
+                .filter(type -> type != ChallengeController.class && type != PopupController.class)
                 .toList();
         assertThat(pages).hasSizeGreaterThanOrEqualTo(3)
                 .allSatisfy(type -> assertThat(type.isAnnotationPresent(SitePage.class)).as(type.getName()).isTrue());

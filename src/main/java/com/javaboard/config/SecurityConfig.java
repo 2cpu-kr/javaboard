@@ -183,9 +183,15 @@ public class SecurityConfig {
                 paths.matcher("/notifications/**"));
         // Styles and scripts of the public pages (login, sign-up, member pages); they hold no data.
         RequestMatcher siteAssets = paths.matcher(HttpMethod.GET, "/site-ui/**");
-        // Banner and member level images (named once, cached for a year) and banner clicks are for every visitor.
+        // Banner, popup and member level images (named once, cached for a year) and banner clicks are for every visitor.
         RequestMatcher bannerImages = new OrRequestMatcher(paths.matcher(HttpMethod.GET, "/banner-images/*"),
-                paths.matcher(HttpMethod.GET, "/level-icons/*"));
+                paths.matcher(HttpMethod.GET, "/popup-images/*"), paths.matcher(HttpMethod.GET, "/level-icons/*"));
+        // Popup notices: the popup window page and link clicks, and what the browser reports it showed or hid. The
+        // reports only add to counts (nothing of an account), so they take no CSRF token (sent by sendBeacon).
+        RequestMatcher popupReports = new OrRequestMatcher(paths.matcher(HttpMethod.POST, "/popups/*/seen"),
+                paths.matcher(HttpMethod.POST, "/popups/*/hidden"));
+        RequestMatcher popups = new OrRequestMatcher(paths.matcher(HttpMethod.GET, "/popups/*"),
+                paths.matcher(HttpMethod.GET, "/popups/*/click"), popupReports);
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
         // Writing on boards (form pages and every board POST) is for signed-in accounts, administrators included;
@@ -206,6 +212,7 @@ public class SecurityConfig {
                         .requestMatchers(siteAssets).permitAll()
                         .requestMatchers(bannerImages).permitAll()
                         .requestMatchers(HttpMethod.GET, "/banners/*/click").permitAll()
+                        .requestMatchers(popups).permitAll()
                         .requestMatchers("/register").permitAll()
                         .requestMatchers("/find-id", "/find-password", AccountRecoveryService.RESET_PATH).permitAll()
                         // Finishing an SNS sign-in (sign-up details, link to the account with the same email): they
@@ -227,7 +234,7 @@ public class SecurityConfig {
                         .requestMatchers(boardWriting).authenticated()
                         .requestMatchers(HttpMethod.GET, "/boards/**").permitAll()
                         .anyRequest().authenticated())
-                .csrf(csrf -> csrf.spa())
+                .csrf(csrf -> csrf.spa().ignoringRequestMatchers(popupReports))
                 // Swagger UI (off in production) keeps the browser defaults.
                 .headers(pageHeaders(swaggerUi, new OrRequestMatcher(siteAssets, bannerImages)))
                 .exceptionHandling(exceptions -> exceptions

@@ -50,6 +50,11 @@ public class DisplayTime {
         return time == null ? "" : format(time, INPUT_FORMAT);
     }
 
+    /** A date and time entered in the service time zone (a form's datetime-local field) as a point in time; null stays null. */
+    public Instant toInstant(LocalDateTime time) {
+        return time == null ? null : time.atZone(timeZone.zone()).toInstant();
+    }
+
     /**
      * A typed {@code <input type="datetime-local">} value ({@code yyyy-MM-ddTHH:mm}, seconds allowed) read in the
      * service time zone; empty when blank or not a date and time.

@@ -1,0 +1,75 @@
+팝업 공지: 새창과 레이어창을 관리자가 선택가능하게. 팝업의 시작, 종료 시간/날짜를 지정하고, 관리자가 0일동안 다시보기 설정을 하면 며칠동안 다시보지 않기 기능도 추가. 다른 팝업 개발 조언이 있으면 알려줘. 팝업창의 크기와 팝업창의 배경이미지를 지정할 수 잇게 해줘. 웹편집기로 작성하면 웹편집기로 작성한 내용이 보이게 해주고
+
+(답변: 팝업마다 새 창·레이어를 고르고, 새 창이 막히거나 휴대폰이면 레이어로 여는 방식을 제안. 시작·종료는 서비스 시간대로 입력, "N일 동안 보지 않기"는 0이면 없음·1이면 "오늘 하루 보지 않기"로 방문자 브라우저에 저장하고 팝업을 고치면 다시 보이게. 크기(px)와 배경 이미지(배너 이미지 저장소 재사용, 새 환경변수 없음), 본문은 텍스트 또는 게시판과 같은 웹편집기. 조언으로 보일 곳(메인·모든 페이지), 보일 사람(모두·비회원·회원), 링크와 새 창 여부, 활성 스위치·미리보기·정렬 순서, CSP 때문에 크기·위치·배경은 스크립트로 적용, 접근성(닫기·Esc), 감사 기록을 제안)
+
+팝업이 열리는 위치를 지정하고 싶으면 입력을 해서 지정할 수 있게 해줘. 팝업의 클릭, 노출 이력도 남겨줘. 일별로
+
+(답변: 위쪽·왼쪽 px를 입력하면 그 위치, 비우면 가운데(여러 개면 조금씩 비켜서), 휴대폰에서는 화면 안으로 맞춤. 노출은 실제로 열렸을 때만, 클릭은 링크로 이동할 때, "다시 보지 않기" 누름도 함께 팝업·날짜별로 남기고 배너처럼 메모리에 모았다가 반영, 관리자 "팝업 통계" 화면. 스키마는 V41에 `popups`, `popup_images`, `popup_daily_stats` 세 테이블로 제안)
+
+나머지는 추천대로 진행해줘
+
+사용자 결정:
+- 새 창·레이어를 팝업마다 관리자가 고름
+- 시작·종료 날짜와 시각, "N일 동안 보지 않기"(0이면 없음), 크기, 배경 이미지, 위치(입력하면 그 위치)
+- 웹편집기로 쓴 본문은 웹편집기 모양 그대로 보임
+- 노출·클릭 이력을 일별로 남김
+- 나머지(보일 곳·보일 사람·링크·미리보기·V41 세 테이블 등)는 추천대로
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리자 메뉴 "팝업 공지"(사이트 그룹): 목록(상태 게시 중·예정·종료·꺼짐, 미리보기·통계·수정·삭제), 등록·수정은 큰 폼이라 대화상자 대신 별도 화면(`/admin/popups/new`, `/admin/popups/{id}/edit`)
+- 여는 방식 새 창·레이어. 새 창이 브라우저에 막히거나 휴대폰(640px 이하)이면 레이어로 열림
+- 게시 기간(서비스 시간대), 보일 곳(메인·모든 페이지 — 사이트의 두 레이아웃), 보일 사람(모두·비회원·회원, 관리자 계정도 회원으로 봄)
+- 크기 100~2000px, 위치(위쪽·왼쪽, 비우면 가운데, 가운데 레이어 여러 개는 30px씩 비켜서, 레이어는 화면 안으로 맞춤)
+- 배경 이미지(바로 올리기, 배너 이미지 폴더 공유 — 새 환경변수 없음), 본문은 텍스트 또는 웹편집기(게시판과 같은 허용 기능, 편집기 이미지 업로드)
+- 링크(http/https만, 새 창 여부)는 `/popups/{id}/click`을 거쳐 이동하며 셈
+- 다시 보지 않기: 0이면 없음, 1이면 "오늘 하루 보지 않기"(자정까지), N이면 "N일 동안 보지 않기". 방문자 브라우저(localStorage)에 팝업 번호와 수정 시각으로 저장 → 관리자가 고치면 다시 보임
+- 레이어는 모달이 아닌 대화상자: 화면과 다른 팝업을 계속 쓸 수 있게 함(처음 제안한 "포커스를 안에 가둠" 대신, 여러 팝업이 나란히 있을 때 막히지 않도록). 닫기 버튼에 포커스, Esc로 닫힘
+- 미리보기(`/admin/popups/{id}/preview`): 꺼졌거나 예정인 팝업도 새 창 모양으로 보고 아무것도 세지 않음
+- 일별 통계(관리자 메뉴 "팝업 통계"): 노출(실제로 열렸을 때만, 다시 보지 않기로 숨은 동안은 안 셈)·클릭·클릭률·다시 보지 않기 수, 클릭·숨김은 같은 IP 하루 1번, 검색 로봇 제외
+- 감사 `POPUP_CREATE`·`POPUP_UPDATE`·`POPUP_DELETE`(상세 `type=`)
+
+## 변경 내용
+- V41 `popups`, `popup_images`, `popup_daily_stats`
+- 도메인 `domain/popup`(`Popup`, `PopupType`, `PopupPlacement`, `PopupAudience`, `PopupImage`, `PopupDailyStat(Id)`), 저장소 `repository/popup`
+- 서비스 `service/popup`: `PopupAdminService`(등록·수정·삭제·감사), `PopupBody`(본문 검사·HTML·편집기 폼), `PopupImageService`(편집기 이미지, 하루 지난 미사용 이미지 정리), `PopupImageStore`, `SitePopups`(화면 표시·보고·미리보기, 캐시 + `PopupsChangedEvent`), `PopupCounter`·`PopupStatsWriter`, `PopupStatsQueryService`
+- 컨트롤러: 관리자 `PopupPageController`(목록·폼·미리보기), `PopupApiController`(`/api/admin/popups`, 배경 업로드 `/backgrounds`), `PopupImageController`(`/admin/popup-images`), `PopupStatsPageController`; 공개 `PopupController`(`/popups/{id}` 창, `/click`, `POST /seen`·`/hidden`, `/popup-images/{name}`)
+- `SecurityConfig`: 팝업 창·클릭·이미지는 누구나, `POST /popups/*/seen`·`/hidden`은 CSRF 토큰 없이(수만 더하므로, `sendBeacon`)
+- 화면: `fragments/popup.html`(레이어 `<dialog>`·공용 안쪽 `box`), `popup/window.html`, `layouts/default.html`·`narrow.html`에 팝업 자리, `site-ui/popup.js`; 관리자 `admin/popups.html`, `admin/popup-edit.html`, `admin/popup-stats.html`, `admin/popups-ui/popups.js`, `popup-edit.js`
+- 감사 작업 `POPUP_*`와 뱃지 색
+- 문서: FEATURES, DOMAIN_RULES(팝업 공지 절), DB_DESIGN(V41), ARCHITECTURE, COMMON_CODE, INSTALL(배너 폴더에 팝업 이미지도 저장된다는 설명만)
+
+## 재사용한 공통 코드
+- `PublicImageStore`·`PublicImageResponses`(이미지 내용 검사·무작위 이름·1년 캐시), `UpdateOrInsert`(통계 쓰기), `DateRange`(통계 기간), `RichDocuments`·`RenderContext`(편집기 문서 검사·HTML), `fragments/editor :: box`, `site-ui/editor.js` 번들(변경 없음), `AuditRecorder`, `VisitorAgent.isRobot`, `DisplayTime`, `admin/stats :: period`, `adminDialogs.confirmEach`, `adminApi.client`
+
+## 새로 분리한 공통 코드
+- `service/common/DailyCounter`: 항목·날짜별 수를 메모리에 모았다가 주기마다 쓰고 방문자당 하루 1번 세기 — `BannerCounter`를 이것으로 바꾸고 `PopupCounter`도 씀
+- `service/common/LinkUrls.checked`(배너 서비스에서 옮김), `service/common/Rates.percent`(배너 통계에서 옮김), `domain/common/ShowingStatus`(배너 상태 계산을 옮김)
+- `service/storage/ImageDimensions.of`(`AttachmentStore`에서 옮김, 첨부·팝업 이미지 공용)
+- `EditorFeatures.form`(웹편집기 폼 값, 게시판·팝업 공용), `DisplayTime.toInstant`(배너 서비스의 시간대 변환 대신), `PublicImageStore.maxBytes`
+- 템플릿: `admin/badges :: showing(status)`(배너 목록도 씀), `admin/stats :: periodForm`(배너 통계도 씀)
+- 스크립트: `adminApi.imageUpload`(배너 이미지·팝업 배경 바로 올리기), `adminNotice.goWith`
+- 스타일: 웹편집기 CSS를 `static/site-ui/rich.css` 한 곳으로 옮기고 `site.css`가 가져옴(관리자 팝업 폼은 직접 불러옴)
+
+## 변경 파일
+- 마이그레이션: `V41__Popups.sql`
+- Java(새): `domain/popup/*`, `domain/common/ShowingStatus`, `repository/popup/*`, `service/popup/*`, `service/common/DailyCounter`·`LinkUrls`·`Rates`, `service/storage/ImageDimensions`, `dto/popup/*`, `controller/admin/popup/*`, `controller/popup/PopupController`
+- Java(수정): `SecurityConfig`, `AuditAction`, `AuditActionBadges`, `BannerCounter`, `BannerAdminService`, `BannerStatsQueryService`, `AttachmentStore`, `EditorFeatures`, `EditorContentService`, `DisplayTime`, `PublicImageStore`
+- 화면: 위 템플릿·스크립트, `admin/badges.html`, `admin/stats.html`, `admin/banners.html`, `admin/banner-stats.html`, `admin/banners-ui/banners.js`, `admin/common-ui/api.js`·`notice.js`, `src/main/tailwind/site.css`, `static/site-ui/rich.css`, 다시 빌드한 `admin.css`·`site.css`
+- 테스트: `PopupTest`(새, 4개), `V11SplitAuditLogsTest`(`POPUP_*`), `AdminScreensBrowserTest`(팝업 단계 추가, 배너 상태 뱃지 선택자), `src/test/resources/config/application.yml`(팝업 캐시 0초·자동 반영 끔)
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`, `docs/DB_DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/COMMON_CODE.md`, `INSTALL.md`, `docs/prompts/README.md`, 이 기록
+
+## 테스트
+- `PopupTest` 4 PASS(보일 곳·사람·기간, 잘못된 값 거부, 웹편집기 본문·자기 이미지만·배경·수정 때 정리, 팝업 창·미리보기·일별 집계·삭제)
+- 전체 `./gradlew test` 첫 실행 557개 중 실패 1(`HomePageWebTest`: 사이트 화면 컨트롤러는 `@SitePage`여야 한다는 규칙 — 팝업 창은 Turnstile 화면처럼 레이아웃·방문 집계가 없는 단독 화면이라 예외로 추가) → 고친 뒤 `HomePageWebTest` 10 PASS
+- 전체 `./gradlew test` 다시 실행: 558개 중 518개 통과, 40개 SKIP, 실패 0
+- `PostgresFlywayMigrationTest` 9 PASS(실제 PostgreSQL에 V41 적용)
+- 브라우저: `AdminScreensBrowserTest` 21(팝업 단계 새로 추가: 웹편집기로 작성·위치·배경 → 사이트에서 레이어가 그 위치·크기로 열리고 "오늘 하루 보지 않기" 뒤 다시 안 보임)·`BoardScreensBrowserTest` 2·`MemberScreensBrowserTest` 2 PASS
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 직접 확인(새 창 팝업이 실제 브라우저에서 열리는지·막혔을 때 레이어로 바뀌는지, 휴대폰 화면, 배경 이미지 위 글자)
+- 새 창 팝업은 대부분의 브라우저가 사용자 동작 없이 연 창을 막으므로 실제로는 레이어로 열리는 경우가 많음(이 점은 관리자 화면에 따로 적지 않음)
+- 새 창 팝업 브라우저 테스트 없음(레이어만 브라우저 테스트)
+- 팝업 통계 반영 주기는 설정 화면 없이 `javaboard.popup.stats-flush-seconds`(기본 60초)
+- 편집기 이미지 크기 제한은 배너 이미지와 같은 2MB

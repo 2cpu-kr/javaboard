@@ -37,6 +37,11 @@ public class PublicImageStore {
         this.urlPrefix = urlPrefix;
     }
 
+    /** The largest image the store takes. */
+    public long maxBytes() {
+        return maxBytes;
+    }
+
     /** Where the site serves a stored image ({@code null} for none). */
     public String urlOf(String imageFile) {
         return imageFile == null ? null : urlPrefix + imageFile;

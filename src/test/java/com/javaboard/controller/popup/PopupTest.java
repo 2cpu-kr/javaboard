@@ -1,0 +1,251 @@
+package com.javaboard.controller.popup;
+
+import com.javaboard.controller.board.BoardWebTest;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.popup.PopupCounter;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Popup notices: the admin API and screens (V41), what site pages draw for whom and where, the popup window and the
+ * administrator's preview, web editor bodies with their own images, and the daily counts the popup script reports.
+ * Popups show on every site page of the shared context, so each test removes its popups. Usernames start with "pop-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class PopupTest extends BoardWebTest {
+
+    private static final String ADMIN = "pop-admin";
+    private static final String MEMBER = "pop-member";
+    private static final String POPUPS = "/api/admin/popups";
+    private static final String ROBOT = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+    /** The smallest valid PNG start: the signature, then anything. */
+    private static final byte[] PNG_HEAD = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private PopupCounter counter;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of(MEMBER, "팝업회원"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(userRepository.save(
+                new User(ADMIN, passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+    }
+
+    @AfterEach
+    void removePopups() {
+        counter.flush();
+        jdbcTemplate.update("DELETE FROM popup_daily_stats");
+        jdbcTemplate.update("DELETE FROM popup_images");
+        jdbcTemplate.update("DELETE FROM popups");
+    }
+
+    private HttpResponse<String> call(String method, String path, String body) throws Exception {
+        return sendJson(method, path, ADMIN, PASSWORD, body);
+    }
+
+    private static String popup(String name, String extra) {
+        return """
+                {"name":"%s","type":"LAYER","width":420,"height":360,"contentFormat":"TEXT","content":"%s 내용",
+                 "hideDays":1,"sortOrder":0,"active":true%s}""".formatted(name, name, extra);
+    }
+
+    private long create(String body) throws Exception {
+        var response = call("POST", POPUPS, body);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+        return JsonPath.parse(response.body()).read("$.id", Long.class);
+    }
+
+    private String visitorPage(String path) throws Exception {
+        return page(browser(), path);
+    }
+
+    private HttpClient admin() throws Exception {
+        var client = browser();
+        login(client, ADMIN, PASSWORD);
+        return client;
+    }
+
+    private HttpResponse<String> post(String path, String userAgent) throws Exception {
+        return send(request(path).setHeader(HttpHeaders.USER_AGENT, userAgent).POST(HttpRequest.BodyPublishers.noBody()));
+    }
+
+    private Map<String, Object> stats(long id) {
+        return jdbcTemplate.queryForMap("SELECT COALESCE(SUM(impressions), 0) AS impressions, COALESCE(SUM(clicks), 0) AS clicks, "
+                + "COALESCE(SUM(hides), 0) AS hides FROM popup_daily_stats WHERE popup_id = ?", id);
+    }
+
+    private static long number(Object value) {
+        return ((Number) value).longValue();
+    }
+
+    private static byte[] realPng(int width, int height) throws Exception {
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB), "png", out);
+        return out.toByteArray();
+    }
+
+    @Test
+    void popupsShowWhereWhenAndToWhomTheyAreMeantFor() throws Exception {
+        long home = create(popup("zqpophome", ""));
+        long everywhere = create(popup("zqpopall", ",\"placement\":\"ALL\",\"positionTop\":40,\"positionLeft\":60,\"hideDays\":7"));
+        long members = create(popup("zqpopmember", ",\"placement\":\"ALL\",\"audience\":\"MEMBER\""));
+        long visitors = create(popup("zqpopvisitor", ",\"audience\":\"VISITOR\",\"hideDays\":0"));
+        long ended = create(popup("zqpopended", ",\"startsAt\":\"2020-01-01T00:00\",\"endsAt\":\"2020-02-01T00:00\""));
+        long later = create(popup("zqpoplater", ",\"startsAt\":\"2999-01-01T00:00\""));
+        long off = create(popup("zqpopoff", ",\"active\":false"));
+        assertThat(lastAudit("POPUP_CREATE")).containsEntry("target_id", String.valueOf(off));
+
+        var visitorHome = visitorPage("/");
+        assertThat(visitorHome).contains("data-popup=\"" + home + "\"", "zqpophome 내용", "오늘 하루 보지 않기",
+                        "data-popup=\"" + everywhere + "\"", "data-top=\"40\"", "data-left=\"60\"", "7일 동안 보지 않기",
+                        "data-popup=\"" + visitors + "\"", "site-ui/popup", "data-report=\"/popups/" + home + "\"")
+                .doesNotContain("zqpopmember", "zqpopended", "zqpoplater", "zqpopoff", "style=");
+        var visitorBox = visitorHome.substring(visitorHome.indexOf("data-popup=\"" + visitors + "\""));
+        assertThat(visitorBox.substring(0, visitorBox.indexOf("</dialog>"))).as("no box for 0 days")
+                .doesNotContain("popup-hide");
+        var memberHome = page(member(MEMBER), "/");
+        assertThat(memberHome).contains("zqpophome", "zqpopall", "zqpopmember").doesNotContain("zqpopvisitor");
+
+        var search = visitorPage("/search?q=x");
+        assertThat(search).contains("zqpopall").doesNotContain("zqpophome", "zqpopvisitor");
+        assertThat(visitorPage("/login")).as("narrow pages too").contains("zqpopall");
+
+        var list = page(admin(), "/admin/popups");
+        assertThat(list).contains("zqpophome", "게시 중", "예정", "종료", "꺼짐", "/admin/popups/" + home + "/edit",
+                "/admin/popups/" + home + "/preview");
+        assertThat(page(admin(), "/admin/popups/" + home + "/edit")).contains("zqpophome 내용", "data-rich-editor",
+                "data-upload-url=\"/admin/popup-images\"", "site-ui/rich");
+        assertThat(page(admin(), "/admin/popups/new")).contains("popup-form", "data-rich-editor");
+        assertThat(members).isPositive();
+        assertThat(ended).isPositive();
+        assertThat(later).isPositive();
+    }
+
+    @Test
+    void wrongValuesAreRefused() throws Exception {
+        assertThat(call("POST", POPUPS, popup("x", ",\"startsAt\":\"2026-12-10T00:00\",\"endsAt\":\"2026-12-09T00:00\""))
+                .statusCode()).isEqualTo(400);
+        assertThat(call("POST", POPUPS, popup("x", ",\"linkUrl\":\"javascript:alert(1)\"")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", POPUPS, popup("x", "").replace("\"width\":420", "\"width\":50")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", POPUPS, popup("x", "").replace("\"hideDays\":1", "\"hideDays\":400")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", POPUPS, popup("x", ",\"positionTop\":-1")).statusCode()).isEqualTo(400);
+        assertThat(call("POST", POPUPS, popup("x", ",\"backgroundImage\":\"0123456789abcdef0123456789abcdef.png\""))
+                .statusCode()).as("not uploaded").isEqualTo(400);
+        assertThat(call("PUT", POPUPS + "/999999", popup("x", "")).statusCode()).isEqualTo(404);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM popups", Integer.class)).isZero();
+    }
+
+    @Test
+    void editorBodiesShowWithTheirOwnImagesAndBackgrounds() throws Exception {
+        assertThat(uploadFile("/admin/popup-images", ADMIN, PASSWORD, "head.png", "image/png", PNG_HEAD).statusCode())
+                .as("a picture whose size cannot be read").isEqualTo(400);
+        var uploaded = uploadFile("/admin/popup-images", ADMIN, PASSWORD, "event.png", "image/png", realPng(30, 20));
+        assertThat(uploaded.statusCode()).as(uploaded.body()).isEqualTo(200);
+        long image = JsonPath.parse(uploaded.body()).read("$.id", Long.class);
+        assertThat(JsonPath.parse(uploaded.body()).read("$.width", Integer.class)).isEqualTo(30);
+        long stranger = JsonPath.parse(uploadFile("/admin/popup-images", ADMIN, PASSWORD, "other.png", "image/png",
+                realPng(5, 5)).body()).read("$.id", Long.class);
+        jdbcTemplate.update("UPDATE popup_images SET popup_id = ? WHERE id = ?", create(popup("zqpopother", "")), stranger);
+        var background = uploadFile(POPUPS + "/backgrounds", ADMIN, PASSWORD, "bg.png", "image/png", PNG_HEAD);
+        assertThat(background.statusCode()).as(background.body()).isEqualTo(201);
+        var backgroundFile = JsonPath.parse(background.body()).read("$.imageFile", String.class);
+
+        var doc = """
+                {"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"굵은 안내","marks":[{"type":"bold"}]}]},
+                 {"type":"image","attrs":{"id":%d,"alt":"행사"}},{"type":"image","attrs":{"id":%d}},
+                 {"type":"script","content":[{"type":"text","text":"zqpopscript"}]}]}""".formatted(image, stranger);
+        long id = create(popup("zqpoprich", ",\"contentFormat\":\"RICH\",\"backgroundImage\":\"" + backgroundFile
+                + "\",\"contentDoc\":\"" + doc.replace("\"", "\\\"").replace("\n", " ") + "\""));
+        var stored = jdbcTemplate.queryForMap("SELECT content, content_format FROM popups WHERE id = ?", id);
+        assertThat(stored).containsEntry("content_format", "RICH");
+        assertThat((String) stored.get("content")).contains("굵은 안내").doesNotContain("<");
+        assertThat(jdbcTemplate.queryForObject("SELECT popup_id FROM popup_images WHERE id = ?", Long.class, image))
+                .isEqualTo(id);
+
+        var home = visitorPage("/");
+        var storedName = jdbcTemplate.queryForObject("SELECT stored_name FROM popup_images WHERE id = ?", String.class, image);
+        assertThat(home).contains("<strong>굵은 안내</strong>", "src=\"/popup-images/" + storedName + "\"",
+                        "width=\"30\"", "data-background=\"/popup-images/" + backgroundFile + "\"")
+                .doesNotContain("<script>zqpopscript", "/admin/popup-images");
+        var strangerName = jdbcTemplate.queryForObject("SELECT stored_name FROM popup_images WHERE id = ?", String.class, stranger);
+        assertThat(home).as("only the popup's own images, not another popup's").doesNotContain(strangerName);
+        assertThat(send(request("/popup-images/" + storedName).GET()).statusCode()).isEqualTo(200);
+        assertThat(send(request("/popup-images/" + backgroundFile).GET()).statusCode()).isEqualTo(200);
+        assertThat(send(request("/admin/popup-images/" + image, ADMIN, PASSWORD).GET()).statusCode()).isEqualTo(200);
+
+        var window = visitorPage("/popups/" + id);
+        assertThat(window).contains("popup-window", "<strong>굵은 안내</strong>", "data-preview=\"false\"", "noindex");
+
+        String key = jdbcTemplate.queryForObject("SELECT updated_at FROM popups WHERE id = ?", String.class, id);
+        Thread.sleep(5);
+        var updated = call("PUT", POPUPS + "/" + id, popup("zqpoprich", ""));
+        assertThat(updated.statusCode()).as(updated.body()).isEqualTo(200);
+        assertThat(lastAudit("POPUP_UPDATE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(jdbcTemplate.queryForObject("SELECT updated_at FROM popups WHERE id = ?", String.class, id))
+                .as("a new key, so a hide kept for the old version no longer applies").isNotEqualTo(key);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM popup_images WHERE id = ?", Integer.class, image))
+                .as("an image the body no longer shows is deleted").isZero();
+        assertThat(send(request("/popup-images/" + backgroundFile).GET()).statusCode()).as("old background deleted")
+                .isEqualTo(404);
+    }
+
+    @Test
+    void theWindowPageAndPreviewAndTheDailyCounts() throws Exception {
+        long id = create(popup("zqpopcount", ",\"type\":\"WINDOW\",\"linkUrl\":\"https://example.com/event?from=popup\""));
+        long off = create(popup("zqpopcountoff", ",\"active\":false"));
+        assertThat(get(browser(), "/popups/" + off).statusCode()).isEqualTo(404);
+        assertThat(page(admin(), "/admin/popups/" + off + "/preview")).contains("zqpopcountoff 내용", "data-preview=\"true\"");
+        assertThat(get(browser(), "/admin/popups/" + off + "/preview").statusCode()).as("administrators only").isNotEqualTo(200);
+        assertThat(visitorPage("/")).contains("data-type=\"WINDOW\"", "data-click=\"/popups/" + id + "/click\"");
+
+        assertThat(post("/popups/" + id + "/seen", "Mozilla/5.0").statusCode()).as("no CSRF token needed").isEqualTo(204);
+        post("/popups/" + id + "/seen", "Mozilla/5.0");
+        post("/popups/" + id + "/seen", ROBOT);
+        post("/popups/" + off + "/seen", "Mozilla/5.0");
+        post("/popups/" + id + "/hidden", "Mozilla/5.0");
+        post("/popups/" + id + "/hidden", "Mozilla/5.0");
+        var click = send(request("/popups/" + id + "/click").GET());
+        assertThat(click.statusCode()).isEqualTo(302);
+        assertThat(click.headers().firstValue(HttpHeaders.LOCATION)).hasValue("https://example.com/event?from=popup");
+        send(request("/popups/" + id + "/click").GET());
+        assertThat(send(request("/popups/" + off + "/click").GET()).statusCode()).as("no link").isEqualTo(404);
+        assertThat(number(stats(id).get("impressions"))).as("kept in memory until the batch").isZero();
+
+        counter.flush();
+        var counts = stats(id);
+        assertThat(number(counts.get("impressions"))).isEqualTo(2);
+        assertThat(number(counts.get("clicks"))).as("once a day per visitor").isEqualTo(1);
+        assertThat(number(counts.get("hides"))).isEqualTo(1);
+        assertThat(number(stats(off).get("impressions"))).as("not shown now").isZero();
+
+        var statsPage = page(admin(), "/admin/popup-stats?popup=" + id);
+        assertThat(statsPage).contains("zqpopcount", "popup-daily", "50.00%");
+
+        assertThat(call("DELETE", POPUPS + "/" + id, "").statusCode()).isEqualTo(204);
+        assertThat(lastAudit("POPUP_DELETE")).containsEntry("target_id", String.valueOf(id));
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM popup_daily_stats WHERE popup_id = ?", Integer.class, id))
+                .isZero();
+        assertThat(call("DELETE", POPUPS + "/" + id, "").statusCode()).isEqualTo(404);
+    }
+}

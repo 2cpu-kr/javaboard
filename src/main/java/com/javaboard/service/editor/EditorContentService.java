@@ -6,19 +6,16 @@ import com.javaboard.dto.board.ArticleForm;
 import com.javaboard.dto.editor.EditorFormView;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.editor.EditorImageRepository;
-import com.javaboard.service.attachment.AttachmentNames;
 import com.javaboard.service.board.ArticleCopiedEvent;
 import com.javaboard.service.board.ArticleDeletingEvent;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleSavedEvent;
-import com.javaboard.service.editor.parts.EditorColor;
 import jakarta.validation.Validator;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Set;
@@ -101,10 +98,8 @@ public class EditorContentService {
             return new EditorFormView(false, null, List.of(), List.of(), null, 0, null, rich);
         }
         long max = imageService.maxBytes(board);
-        return new EditorFormView(true, startingDocument(form, article == null ? null : article.getContentDoc()),
-                List.copyOf(features.allowed()),
-                Arrays.stream(EditorColor.values()).map(color -> color.key() + ":" + color.label()).toList(),
-                "/boards/" + board.getCode() + "/images", max, AttachmentNames.size(max), false);
+        return features.form(startingDocument(form, article == null ? null : article.getContentDoc()),
+                "/boards/" + board.getCode() + "/images", max);
     }
 
     private String startingDocument(ArticleForm form, String stored) {

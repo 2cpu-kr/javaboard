@@ -1,0 +1,18 @@
+package com.javaboard.repository.popup;
+
+import com.javaboard.domain.popup.Popup;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+
+import java.util.List;
+
+public interface PopupRepository extends JpaRepository<Popup, Long> {
+
+    /** Every popup in display order. */
+    @Query("select p from Popup p order by p.sortOrder, p.id")
+    List<Popup> findAllInOrder();
+
+    /** The active popups in display order (their period is checked when shown). */
+    @Query("select p from Popup p where p.active = true order by p.sortOrder, p.id")
+    List<Popup> findLive();
+}

@@ -1,5 +1,8 @@
 package com.javaboard.service.editor;
 
+import com.javaboard.dto.editor.EditorFormView;
+import com.javaboard.service.attachment.AttachmentNames;
+import com.javaboard.service.editor.parts.EditorColor;
 import com.javaboard.service.settings.CachedSetting;
 import com.javaboard.service.settings.SettingLines;
 import com.javaboard.service.settings.SiteSettingChangedEvent;
@@ -12,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -66,6 +70,16 @@ public class EditorFeatures implements SiteSettingDefinitions {
     @Transactional(readOnly = true)
     public Set<String> allowed() {
         return new LinkedHashSet<>(allowed.get());
+    }
+
+    /**
+     * The editor of a form starting from {@code doc} (checked JSON), with the features allowed now and the colors,
+     * uploading images to {@code uploadUrl} up to {@code imageMaxBytes}.
+     */
+    public EditorFormView form(String doc, String uploadUrl, long imageMaxBytes) {
+        return new EditorFormView(true, doc, List.copyOf(allowed()),
+                Arrays.stream(EditorColor.values()).map(color -> color.key() + ":" + color.label()).toList(),
+                uploadUrl, imageMaxBytes, AttachmentNames.size(imageMaxBytes), false);
     }
 
     @TransactionalEventListener

@@ -795,7 +795,7 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("#banner-submit").click();
         expectNotice("배너 '브라우저 배너'을(를) 등록했습니다.");
         var row = page.locator("tr.banner-row:has-text('브라우저 배너')");
-        assertThat(row.locator(".banner-status")).hasText("게시 중");
+        assertThat(row.locator(".showing-status")).hasText("게시 중");
 
         // Editing keeps the uploaded image.
         row.locator(".edit-banner").click();
@@ -824,6 +824,46 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("tr.banner-group-row:has-text('browser_banner') .delete-group").click();
         page.locator("#delete-confirm").click();
         expectNotice("배너 그룹 '브라우저 배너 그룹'을(를) 삭제했습니다.");
+    }
+
+    @Test
+    void aPopupIsWrittenWithTheEditorAndOpensAsALayerUntilHiddenForToday() {
+        page.navigate("/admin/popups");
+        page.locator("#open-create").click();
+        var form = page.locator("#popup-form");
+        form.locator("input[name=name]").fill("브라우저 팝업");
+        assertThat(page.locator("#rich-fields")).isHidden();
+        form.locator("input[name=contentFormat][value=RICH]").check();
+        assertThat(page.locator("#text-fields")).isHidden();
+        page.locator("#rich-fields .ProseMirror").click();
+        page.keyboard().type("브라우저 팝업 본문");
+        form.locator("input[name=positionTop]").fill("30");
+        form.locator("input[name=positionLeft]").fill("40");
+        form.locator("input[name=backgroundUpload]").setInputFiles(new FilePayload("bg.png", "image/png", ONE_PIXEL_PNG));
+        assertThat(page.locator("#background-preview")).isVisible();
+        screenshot("admin-popup-create");
+        page.locator("#popup-submit").click();
+        expectNotice("팝업 '브라우저 팝업'을(를) 등록했습니다.");
+        assertThat(page.locator("tr.popup-row:has-text('브라우저 팝업') .showing-status")).hasText("게시 중");
+
+        page.navigate("/");
+        var layer = page.locator("dialog.site-popup:has-text('브라우저 팝업 본문')");
+        assertThat(layer).isVisible();
+        assertThat(layer).hasCSS("top", "30px");
+        assertThat(layer).hasCSS("left", "40px");
+        assertThat(layer).hasCSS("width", "400px");
+        assertThat(layer.locator(".popup-close")).isFocused();
+        screenshot("site-popup-layer");
+        layer.locator(".popup-hide").check();
+        layer.locator(".popup-close").click();
+        assertThat(layer).isHidden();
+        page.reload();
+        assertThat(page.locator("dialog.site-popup:has-text('브라우저 팝업 본문')")).isHidden();
+
+        page.navigate("/admin/popups");
+        page.locator("tr.popup-row:has-text('브라우저 팝업') .delete-popup").click();
+        page.locator("#delete-confirm").click();
+        expectNotice("팝업 '브라우저 팝업'을(를) 삭제했습니다.");
     }
 
     private void expectNotice(String message) {

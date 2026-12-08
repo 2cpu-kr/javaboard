@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'popups')}">
+<head>
+    <title>팝업 공지 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/popups-ui/popups.js}"></script>
+    </th:block>
+</head>
+<body>
+<!--/* Popup notices (PopupAdminService): each opens as a window or a layer on the home page or every page, inside its
+       period (service time zone). Preview opens the popup window as visitors would see it, without counting. */-->
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl space-y-6">
+        <header class="flex flex-wrap items-end justify-between gap-3">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">팝업 공지</h1>
+            <a th:href="@{/admin/popups/new}" id="open-create"
+               class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                팝업 등록
+            </a>
+        </header>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="팝업 목록">
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="팝업 목록 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">팝업</th>
+                        <th scope="col" class="px-4 py-3">보일 곳</th>
+                        <th scope="col" class="px-4 py-3">크기·위치</th>
+                        <th scope="col" class="px-4 py-3">게시 기간</th>
+                        <th scope="col" class="px-4 py-3 text-right">순서</th>
+                        <th scope="col" class="px-4 py-3">상태</th>
+                        <th scope="col" class="px-4 py-3 text-right">관리</th>
+                    </tr>
+                    </thead>
+                    <tbody id="popups" class="divide-y divide-slate-100">
+                    <tr th:each="popup : ${popups}" class="popup-row" th:attr="data-id=${popup.id}">
+                        <td class="px-4 py-3">
+                            <p class="font-medium text-slate-900" th:text="${popup.name}">설 연휴 안내</p>
+                            <p class="text-xs text-slate-500" th:text="|${popup.typeLabel} · ${popup.formatLabel}${popup.hideDays > 0 ? ' · ' + popup.hideDays + '일 보지 않기' : ''}|">레이어 · 텍스트</p>
+                        </td>
+                        <td class="px-4 py-3 text-slate-700"><span th:text="${popup.placementLabel}">메인</span>
+                            <span class="block text-xs text-slate-500" th:text="${popup.audienceLabel}">모두</span></td>
+                        <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
+                            <span class="block tabular-nums" th:text="|${popup.width} × ${popup.height}|">400 × 400</span>
+                            <span class="block tabular-nums" th:text="${popup.positionTop == null and popup.positionLeft == null} ? '가운데'
+                                  : |위 ${popup.positionTop ?: '가운데'} · 왼쪽 ${popup.positionLeft ?: '가운데'}|">가운데</span>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap text-xs text-slate-600">
+                            <span class="block" th:text="${popup.startsAt} ?: '바로'">시작</span>
+                            <span class="block" th:text="'~ ' + (${popup.endsAt} ?: '계속')">~ 종료</span>
+                        </td>
+                        <td class="px-4 py-3 text-right tabular-nums text-slate-600" th:text="${popup.sortOrder}">0</td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span th:replace="~{admin/badges :: showing(${popup.status})}"></span>
+                        </td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <a th:href="@{/admin/popups/{id}/preview(id=${popup.id})}" target="_blank" rel="noopener"
+                               class="preview-popup mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">미리보기</a>
+                            <a th:href="@{/admin/popup-stats(popup=${popup.id})}"
+                               class="mr-1 inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">통계</a>
+                            <a th:href="@{/admin/popups/{id}/edit(id=${popup.id})}"
+                               class="edit-popup mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">수정</a>
+                            <button type="button"
+                                    class="delete-popup inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                    th:attr="data-id=${popup.id},data-name=${popup.name}">삭제</button>
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(popups)}">
+                        <td colspan="7" class="px-4 py-8 text-center text-slate-500">등록된 팝업이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title"
+            class="w-full max-w-sm rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="p-6">
+            <h2 id="delete-title" class="text-lg font-semibold text-slate-900">팝업 삭제</h2>
+            <p class="mt-2 text-sm text-slate-600"><strong id="delete-name" class="font-semibold text-slate-900"></strong> 팝업과 그 통계, 이미지를 삭제할까요? 되돌릴 수 없습니다.</p>
+            <div th:replace="~{admin/dialogs :: errors('delete-errors')}"></div>
+            <div th:replace="~{admin/dialogs :: confirmActions('delete-confirm', '삭제')}"></div>
+        </div>
+    </dialog>
+</main>
+</body>
+</html>

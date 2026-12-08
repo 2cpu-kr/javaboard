@@ -91,7 +91,7 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 | `SPRING_PROFILES_ACTIVE` | | 운영 서버는 `prod`. 세션 쿠키를 Secure로 두고, 프록시의 `X-Forwarded-*`를 믿고, Swagger를 끕니다 |
 | `JAVABOARD_STORAGE_TIME_ZONE` | `Asia/Seoul` | DB에 저장하는 시각의 시간대입니다. 서버 시간대와 무관합니다. **데이터가 생긴 뒤에는 바꾸지 마세요**(기존 행 변환 필요) |
 | `JAVABOARD_ATTACHMENT_UPLOAD_DIR` | `./data/attachments` | 첨부 파일·편집기 이미지 폴더 |
-| `JAVABOARD_BANNER_UPLOAD_DIR` | `./data/banners` | 배너 이미지 폴더 |
+| `JAVABOARD_BANNER_UPLOAD_DIR` | `./data/banners` | 배너·팝업 이미지 폴더 |
 | `JAVABOARD_LEVEL_ICON_DIR` | `./data/level-icons` | 회원 레벨 아이콘 폴더 |
 | `JAVABOARD_ATTACHMENT_MAX_FILE_SIZE` | `20MB` | 첨부 파일 하나의 서버 한도 |
 | `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE` | `100MB` | 한 번에 올리는 전체 크기 한도 |

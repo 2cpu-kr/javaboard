@@ -71,13 +71,7 @@
                         </td>
                         <td class="px-4 py-3 text-right tabular-nums text-slate-600" th:text="${banner.sortOrder}">0</td>
                         <td class="px-4 py-3 whitespace-nowrap">
-                            <span class="banner-status inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset"
-                                  th:classappend="${banner.status == 'LIVE'} ? 'bg-green-50 text-green-700 ring-green-200'
-                                      : (${banner.status == 'SCHEDULED'} ? 'bg-blue-50 text-blue-700 ring-blue-200'
-                                      : (${banner.status == 'ENDED'} ? 'bg-slate-100 text-slate-600 ring-slate-200'
-                                      : 'bg-amber-50 text-amber-800 ring-amber-200'))"
-                                  th:text="${banner.status == 'LIVE'} ? '게시 중' : (${banner.status == 'SCHEDULED'} ? '예정'
-                                      : (${banner.status == 'ENDED'} ? '종료' : '꺼짐'))">게시 중</span>
+                            <span th:replace="~{admin/badges :: showing(${banner.status})}"></span>
                         </td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             <a th:href="@{/admin/banner-stats(banner=${banner.id})}"

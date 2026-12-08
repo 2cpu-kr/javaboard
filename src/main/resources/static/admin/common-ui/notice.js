@@ -1,7 +1,8 @@
 "use strict";
 
 // One notice slot in the header for every admin page.
-// adminNotice.show(message) displays it now; adminNotice.reloadWith(message) shows it after a reload.
+// adminNotice.show(message) displays it now; adminNotice.reloadWith(message) shows it after a reload, and
+// adminNotice.goWith(url, message) on the page it goes to.
 (() => {
     const storageKey = "admin-notice";
     const hideAfterMs = 8000;
@@ -28,6 +29,11 @@
         window.location.reload();
     }
 
+    function goWith(url, message) {
+        sessionStorage.setItem(storageKey, message);
+        window.location.assign(url);
+    }
+
     close.addEventListener("click", hide);
     box.addEventListener("mouseenter", () => clearTimeout(timer));
     box.addEventListener("mouseleave", () => { if (!box.hidden) timer = setTimeout(hide, hideAfterMs); });
@@ -38,5 +44,5 @@
         show(saved);
     }
 
-    window.adminNotice = { show, hide, reloadWith };
+    window.adminNotice = { show, hide, reloadWith, goWith };
 })();

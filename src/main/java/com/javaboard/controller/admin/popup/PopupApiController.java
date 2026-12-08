@@ -1,0 +1,68 @@
+package com.javaboard.controller.admin.popup;
+
+import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.dto.popup.PopupAdminView;
+import com.javaboard.dto.popup.PopupImageView;
+import com.javaboard.dto.popup.PopupRequest;
+import com.javaboard.security.menu.AdminMenu;
+import com.javaboard.service.popup.PopupAdminService;
+import com.javaboard.service.popup.PopupImageStore;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+@AdminMenu(PopupAdminService.MENU)
+@RestController
+@RequestMapping("/api/admin/popups")
+@PreAuthorize(AdminRoles.HAS_ADMIN_ROLE)
+@Tag(name = "Admin - Popups", description = "팝업 공지 API")
+public class PopupApiController {
+
+    private final PopupAdminService service;
+    private final PopupImageStore images;
+
+    public PopupApiController(PopupAdminService service, PopupImageStore images) {
+        this.service = service;
+        this.images = images;
+    }
+
+    @PostMapping(value = "/backgrounds", consumes = MediaType.MULTIPART_FORM_DATA_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "팝업 배경 이미지 올리기", description = "PNG·JPEG·GIF·WebP(내용으로 확인)만 받고 새 이름으로 저장합니다. 돌려준 imageFile을 팝업 저장 때 backgroundImage로 보냅니다. CSRF 토큰이 필요합니다.")
+    public PopupImageView upload(@RequestPart("file") MultipartFile file) {
+        return images.upload(file);
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "팝업 등록", description = "CSRF 토큰이 필요하고 POPUP_CREATE로 감사 기록됩니다.")
+    public PopupAdminView create(@Valid @RequestBody PopupRequest request) {
+        return service.create(request);
+    }
+
+    @PutMapping(value = "/{id}", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "팝업 수정", description = "배경 이미지를 바꾸면 이전 파일은 지우고, 본문에서 뺀 편집기 이미지도 지웁니다. 수정하면 방문자가 고른 '다시 보지 않기'는 풀립니다. CSRF 토큰이 필요하고 POPUP_UPDATE로 감사 기록됩니다.")
+    public PopupAdminView update(@PathVariable Long id, @Valid @RequestBody PopupRequest request) {
+        return service.update(id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "팝업 삭제", description = "통계와 이미지도 함께 지웁니다. CSRF 토큰이 필요하고 POPUP_DELETE로 감사 기록됩니다.")
+    public void delete(@PathVariable Long id) {
+        service.delete(id);
+    }
+}

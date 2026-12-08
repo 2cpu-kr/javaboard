@@ -2,6 +2,7 @@ package com.javaboard.service.attachment;
 
 import com.javaboard.domain.attachment.StoredFile;
 import com.javaboard.domain.common.ImageType;
+import com.javaboard.service.storage.ImageDimensions;
 import com.javaboard.service.storage.LocalFiles;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,7 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
@@ -60,7 +60,7 @@ public class AttachmentStore {
         LocalFiles.write(file, target);
         try {
             var type = imageType(file).orElse(null);
-            Dimension size = type == null ? null : dimensions(target).orElse(null);
+            Dimension size = type == null ? null : ImageDimensions.of(target).orElse(null);
             String thumbnail = null;
             if (size != null && size.width > maxWidth && (long) size.width * size.height <= MAX_PIXELS) {
                 thumbnail = thumbnail(target, name + "-t", maxWidth);
@@ -121,34 +121,6 @@ public class AttachmentStore {
 
     private Path path(String storedName) {
         return directory.resolve(storedName.substring(0, 2)).resolve(storedName);
-    }
-
-    /** The picture's size read from its header without decoding it (WebP from its own header); empty when unknown. */
-    private static Optional<Dimension> dimensions(Path path) {
-        try (InputStream in = Files.newInputStream(path)) {
-            var webp = ImageType.webpSize(in.readNBytes(ImageType.WEBP_HEAD_LENGTH));
-            if (webp.isPresent()) {
-                return webp.filter(size -> size[0] > 0 && size[1] > 0).map(size -> new Dimension(size[0], size[1]));
-            }
-        } catch (IOException e) {
-            return Optional.empty();
-        }
-        try (var input = ImageIO.createImageInputStream(path.toFile())) {
-            var readers = input == null ? null : ImageIO.getImageReaders(input);
-            if (readers == null || !readers.hasNext()) {
-                return Optional.empty();
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(input, true, true);
-                return Optional.of(new Dimension(reader.getWidth(0), reader.getHeight(0)));
-            } finally {
-                reader.dispose();
-            }
-        } catch (IOException | RuntimeException e) {
-            log.debug("Could not read an image's size: {}", e.toString());
-            return Optional.empty();
-        }
     }
 
     /** Writes a copy {@code width} pixels wide; null when the picture cannot be decoded (it is then shown as it is). */

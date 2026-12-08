@@ -114,6 +114,11 @@ public enum AuditAction {
     BANNER_UPDATE("PUT", "/api/admin/banners/{id}", "BANNER"),
     BANNER_DELETE("DELETE", "/api/admin/banners/{id}", "BANNER"),
 
+    /** Popup notices; detail {@code type=WINDOW|LAYER}. */
+    POPUP_CREATE("POST", "/api/admin/popups", "POPUP"),
+    POPUP_UPDATE("PUT", "/api/admin/popups/{id}", "POPUP"),
+    POPUP_DELETE("DELETE", "/api/admin/popups/{id}", "POPUP"),
+
     /** Posts by members (actor: the member; target: the post; detail: {@code board=<code>}). */
     ARTICLE_CREATE(AuditLogKind.BOARD, "POST", "/boards/{code}/write", "ARTICLE"),
     ARTICLE_REPLY(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/reply", "ARTICLE"),
