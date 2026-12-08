@@ -8,6 +8,7 @@
             <a th:href="@{/boards/{code}/{id}(code=${widget.board.code},id=${row.id})}"
                class="flex items-center gap-2 py-1.5 text-sm hover:text-indigo-700">
                 <span class="min-w-0 flex-1 truncate text-slate-700" th:text="${row.title}">제목</span>
+                <th:block th:if="${row.secret}"><span th:replace="~{fragments/board :: secretMark}"></span></th:block>
                 <span class="shrink-0 text-xs tabular-nums text-slate-400" th:text="${row.date}">날짜</span>
             </a>
         </li>

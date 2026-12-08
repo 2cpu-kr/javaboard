@@ -56,8 +56,9 @@ public class ArticleService {
     public Long write(Board board, Long authorId, ArticleForm form, BoardPermissions permissions) {
         var author = member(authorId);
         limits.check(PostingKind.ARTICLE, authorId, permissions.manage());
-        var article = articles.saveAndFlush(Article.post(board, author, form.getTitle(), form.getContent(),
-                form.isNotice() && permissions.manage()));
+        var article = Article.post(board, author, form.getTitle(), form.getContent(), form.isNotice() && permissions.manage());
+        article.markSecret(board.getSecretMode().secret(form.isSecret()));
+        article = articles.saveAndFlush(article);
         article.startThread();
         events.publishEvent(new ArticleSavedEvent(board, article.getId(), authorId, form, true));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_CREATE, author, board.getId(), article.getId(), detail(board, article));
@@ -67,14 +68,16 @@ public class ArticleService {
     /** A reply right under its parent's other replies; the thread is locked while its place is picked. */
     @Transactional
     public Long reply(Board board, Long parentId, Long authorId, ArticleForm form, BoardPermissions permissions) {
-        var parent = query.find(board, parentId);
+        var parent = query.findVisible(board, parentId, authorId, permissions.manage());
         BoardAccess.require(ArticleQueryService.canReply(parent, permissions), "이 글에는 답글을 쓸 수 없습니다.");
         limits.check(PostingKind.ARTICLE, authorId, permissions.manage());
         articles.lockThread(parent.getThreadNo());
         var path = ReplyPath.nextChild(parent.getReplyPath(), articles.findReplyPaths(parent.getThreadNo()))
                 .orElseThrow(() -> new BusinessException(HttpStatus.CONFLICT, "더 이상 답글을 달 수 없는 글입니다."));
         var author = member(authorId);
-        var reply = articles.saveAndFlush(Article.reply(parent, author, form.getTitle(), form.getContent(), path));
+        var reply = Article.reply(parent, author, form.getTitle(), form.getContent(), path);
+        reply.markSecret(board.getSecretMode().secret(form.isSecret()));
+        reply = articles.saveAndFlush(reply);
         events.publishEvent(new ArticleSavedEvent(board, reply.getId(), authorId, form, true));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_REPLY, author, board.getId(), reply.getId(),
                 "board=" + board.getCode() + ", parent=" + parentId);
@@ -89,6 +92,9 @@ public class ArticleService {
         var article = query.find(board, id);
         BoardAccess.require(article.isWrittenBy(editorId), "직접 쓴 글만 수정할 수 있습니다.");
         article.edit(form.getTitle(), form.getContent());
+        if (board.getSecretMode().authorChooses()) {
+            article.markSecret(form.isSecret());
+        }
         if (permissions.manage()) {
             article.markNotice(form.isNotice());
         }
@@ -144,6 +150,19 @@ public class ArticleService {
         article.markNotice(notice);
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_NOTICE, member(managerId), board.getId(), id,
                 "board=" + board.getCode() + ", notice=" + notice);
+    }
+
+    /**
+     * A board manager or an administrator ({@code moderator}) makes someone's post secret or not, whatever the board's
+     * setting (e.g. to hide it); not an edit, so the post's change time stays.
+     */
+    @Transactional
+    public void markSecret(Board board, Long id, Long moderatorId, boolean secret, boolean moderator) {
+        BoardAccess.require(moderator, "게시판 관리자만 비밀글로 바꿀 수 있습니다.");
+        query.find(board, id);
+        articles.markSecret(id, secret);
+        auditRecorder.recordBoardAction(AuditAction.ARTICLE_SECRET, member(moderatorId), board.getId(), id,
+                "board=" + board.getCode() + ", secret=" + secret);
     }
 
     /** Counts a reading (the caller counts each post once per session); does not touch the post's change time. */

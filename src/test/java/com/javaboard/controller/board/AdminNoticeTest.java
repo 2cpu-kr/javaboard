@@ -52,7 +52,10 @@ class AdminNoticeTest extends BoardWebTest {
         var admin = browser();
         login(admin, ADMIN, PASSWORD);
         assertThat(page(admin, "/admin/boards/" + board.getId() + "/notices")).contains("공지 게시판", "boards-ui/board-notices-", "알릴 글", "공지쓴이",
-                "data-id=\"" + post + "\"").doesNotContain("data-id=\"" + reply + "\"");
+                "data-id=\"" + post + "\"").containsPattern("data-switch=\"notice\"[^>]*data-id=\"" + post + "\"")
+                .as("replies get the secret switch only")
+                .doesNotContainPattern("data-switch=\"notice\"[^>]*data-id=\"" + reply + "\"")
+                .containsPattern("data-switch=\"secret\"[^>]*data-id=\"" + reply + "\"");
         assertThat(page(admin, "/admin/boards")).contains("href=\"/admin/boards/" + board.getId() + "/notices\"");
 
         var marked = sendJson("PUT", path(post), ADMIN, PASSWORD, "{\"notice\":true}");

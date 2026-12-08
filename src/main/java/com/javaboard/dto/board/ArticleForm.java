@@ -35,6 +35,9 @@ public class ArticleForm {
 
     private boolean notice;
 
+    /** Asked for by the author; counts only where the board lets authors choose ({@code SecretMode}). */
+    private boolean secret;
+
     private List<MultipartFile> files = new ArrayList<>();
 
     private List<Long> removeFiles = new ArrayList<>();
@@ -55,6 +58,8 @@ public class ArticleForm {
     public String getContentDoc() { return contentDoc; }
     public void setContentDoc(String contentDoc) { this.contentDoc = contentDoc; }
     public boolean isNotice() { return notice; }
+    public boolean isSecret() { return secret; }
+    public void setSecret(boolean secret) { this.secret = secret; }
     public void setNotice(boolean notice) { this.notice = notice; }
     /** The new files actually chosen. */
     public List<MultipartFile> getFiles() {

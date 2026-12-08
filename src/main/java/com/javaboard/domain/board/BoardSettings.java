@@ -14,10 +14,19 @@ package com.javaboard.domain.board;
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
                             BoardAttachments attachments, BoardEditor editor, NewMark newMark,
-                            String skin, String latestSkin, boolean scraps) {
+                            String skin, String latestSkin, boolean scraps, SecretMode secretMode) {
 
     /** The skin a board has unless one is chosen. */
     public static final String DEFAULT_SKIN = "basic";
+
+    /** Without secret posts. */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                         BoardAttachments attachments, BoardEditor editor, NewMark newMark, String skin,
+                         String latestSkin, boolean scraps) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
+                editor, newMark, skin, latestSkin, scraps, SecretMode.OFF);
+    }
 
     /** Without scraps. */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
@@ -92,5 +101,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
         newMark = newMark == null ? NewMark.DEFAULT : newMark;
         skin = skin == null || skin.isBlank() ? DEFAULT_SKIN : skin;
         latestSkin = latestSkin == null || latestSkin.isBlank() ? DEFAULT_SKIN : latestSkin;
+        secretMode = secretMode == null ? SecretMode.OFF : secretMode;
     }
 }

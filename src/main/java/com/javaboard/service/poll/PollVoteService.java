@@ -48,7 +48,7 @@ public class PollVoteService {
     public String vote(Board board, Long articleId, Long memberId, List<Long> optionIds, BoardPermissions permissions) {
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         levels.requireMember(memberId);
-        articles.find(board, articleId);
+        articles.findVisible(board, articleId, memberId, permissions.manage());
         var poll = polls.findByArticleId(articleId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "투표를 찾을 수 없습니다."));
         var now = Instant.now();

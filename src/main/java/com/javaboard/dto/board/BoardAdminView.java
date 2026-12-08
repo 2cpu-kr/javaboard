@@ -4,6 +4,7 @@ import com.javaboard.domain.board.BoardAttachments;
 import com.javaboard.domain.board.BoardEditor;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import com.javaboard.domain.board.NewMark;
+import com.javaboard.domain.board.SecretMode;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
@@ -15,7 +16,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 public record BoardAdminView(Long id, Long groupId, String groupName, String code, String name, String description,
                              int pageRows, DeletedCommentDisplay deletedCommentDisplay, int sortOrder, boolean active,
                              boolean useRecommend, boolean useDisrecommend, boolean showVotesInList, boolean useReport,
-                             boolean usePoll, boolean useScrap, BoardAttachments attachments, BoardEditor editor, NewMark newMark,
+                             boolean usePoll, boolean useScrap, SecretMode secretMode, BoardAttachments attachments, BoardEditor editor, NewMark newMark,
                              String skin, String latestSkin, boolean ownRules, String createdAt) {
 
     /** The per-file limit in whole MB, as the dialog asks for it. */

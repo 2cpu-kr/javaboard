@@ -21,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Writing comments: new comments and replies (COMMENT permission), edits (author only) and deletions (author or a
  * board manager). A comment deleted while it has replies stays as a deleted row; otherwise it is removed, and so is
  * a deleted comment whose last reply goes. New comments are limited against spam ({@link PostingLimits}). Every change is audited in the same transaction with the member as actor.
+ * A comment is secret as the board's {@link com.javaboard.domain.board.SecretMode} says; a reply does not take its
+ * parent's secrecy, and nobody replies to a secret comment they cannot see.
  */
 @Service
 public class CommentService {
@@ -47,9 +49,10 @@ public class CommentService {
 
     /** A comment on the post, or a reply when the form names a comment. Returns the new comment's id. */
     @Transactional
-    public Long write(Board board, Long articleId, Long authorId, CommentForm form, BoardPermissions permissions) {
+    public Long write(Board board, Long articleId, Long authorId, CommentForm form, BoardPermissions permissions,
+                      boolean moderator) {
         BoardAccess.require(permissions.comment(), "이 게시판에 댓글을 쓸 권한이 없습니다.");
-        var article = articles.find(board, articleId);
+        var article = articles.findVisible(board, articleId, authorId, moderator);
         var author = member(authorId);
         limits.check(PostingKind.COMMENT, authorId, permissions.manage());
         ArticleComment comment;
@@ -61,15 +64,33 @@ public class CommentService {
             if (to.isDeleted()) {
                 throw new BusinessException(HttpStatus.CONFLICT, "삭제된 댓글에는 답글을 달 수 없습니다.");
             }
+            BoardAccess.require(SecretAccess.sees(to, authorId, moderator), "비밀 댓글에는 답글을 달 수 없습니다.");
             comment = ArticleComment.replyTo(to, author, form.getContent());
         }
+        comment.markSecret(board.getSecretMode().secret(form.isSecret()));
         comment = comments.save(comment);
         auditRecorder.recordBoardAction(AuditAction.COMMENT_CREATE, author, board.getId(), comment.getId(), detail(board, articleId)
                 + (comment.getParentId() == null ? "" : ", parent=" + comment.getParentId()));
         events.publishEvent(new CommentWrittenEvent(board.getId(), comment.getId(), board.getCode(), articleId,
                 article.getAuthorId(), to != null,
-                to == null ? null : to.getAuthorId(), authorId, form.getContent()));
+                to == null ? null : to.getAuthorId(), authorId,
+                comment.isSecret() ? SecretAccess.HIDDEN_COMMENT : form.getContent()));
         return comment.getId();
+    }
+
+    /**
+     * Makes the comment secret or not: its author while the board lets authors choose, a moderator (administrator or
+     * board manager) always. Not an edit, so the comment's change time stays.
+     */
+    @Transactional
+    public void markSecret(Board board, Long articleId, Long commentId, Long memberId, boolean secret, boolean moderator) {
+        articles.findVisible(board, articleId, memberId, moderator);
+        var comment = live(articleId, commentId);
+        BoardAccess.require(moderator || (comment.isWrittenBy(memberId) && board.getSecretMode().authorChooses()),
+                "이 댓글은 비밀 댓글로 바꿀 수 없습니다.");
+        comments.markSecret(commentId, secret);
+        auditRecorder.recordBoardAction(AuditAction.COMMENT_SECRET, member(memberId), board.getId(), commentId,
+                detail(board, articleId) + ", secret=" + secret);
     }
 
     @Transactional

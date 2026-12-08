@@ -45,6 +45,6 @@ class GalleryLatestSkin implements LatestSkin {
 
     @Override
     public Map<String, Object> widgetExtras(Board board, List<ArticleRow> rows, boolean canRead) {
-        return Map.of("thumbnails", canRead ? thumbnails.of(board, rows.stream().map(ArticleRow::id).toList()) : Map.of());
+        return Map.of("thumbnails", canRead ? thumbnails.of(board, rows.stream().filter(row -> !row.secret()).map(ArticleRow::id).toList()) : Map.of());
     }
 }

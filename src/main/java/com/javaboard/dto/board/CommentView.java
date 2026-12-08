@@ -12,7 +12,9 @@ package com.javaboard.dto.board;
  * @param mine      written by the viewer (who may edit it)
  * @param canReply  the viewer may reply to it
  * @param canDelete the viewer may delete it (its author or a board manager)
+ * @param secret    a secret comment (비밀 댓글)
+ * @param hidden    secret and not the viewer's to see: shown as "비밀 댓글입니다." without text or actions
  */
 public record CommentView(Long id, boolean reply, boolean deleted, String author, Integer authorLevel, String writtenAt, boolean fresh, boolean edited,
-                          String content, boolean mine, boolean canReply, boolean canDelete) {
+                          String content, boolean mine, boolean canReply, boolean canDelete, boolean secret, boolean hidden) {
 }

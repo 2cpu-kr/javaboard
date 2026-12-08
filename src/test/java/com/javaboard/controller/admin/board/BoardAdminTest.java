@@ -193,11 +193,12 @@ class BoardAdminTest extends WebIntegrationTest {
         long id = createBoard(group, "vote_board");
         assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list, use_scrap FROM boards WHERE id = ?", id))
                 .as("off by default").containsValues(false, false, false, false);
+        assertThat(jdbcTemplate.queryForObject("SELECT secret_mode FROM boards WHERE id = ?", String.class, id)).isEqualTo("OFF");
 
         var saved = call("PUT", BOARDS + "/" + id, """
                 {"groupId":%d,"name":"추천 게시판","pageRows":20,"deletedCommentDisplay":"SHOW_TEXT","sortOrder":0,
                  "active":true,"useRecommend":true,"useDisrecommend":false,"showVotesInList":true,"useReport":true,
-                 "useScrap":true}
+                 "useScrap":true,"secretMode":"OPTIONAL"}
                 """.formatted(group));
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
         var json = JsonPath.parse(saved.body());
@@ -206,11 +207,13 @@ class BoardAdminTest extends WebIntegrationTest {
         assertThat(json.read("$.showVotesInList", Boolean.class)).isTrue();
         assertThat(json.read("$.useReport", Boolean.class)).isTrue();
         assertThat(json.read("$.useScrap", Boolean.class)).isTrue();
+        assertThat(json.read("$.secretMode", String.class)).isEqualTo("OPTIONAL");
         assertThat(lastAudit("BOARD_UPDATE")).containsEntry("target_id", String.valueOf(id));
         assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list FROM boards WHERE id = ?", id))
                 .containsEntry("USE_RECOMMEND", true).containsEntry("USE_DISRECOMMEND", false).containsEntry("SHOW_VOTES_IN_LIST", true);
         assertThat(jdbcTemplate.queryForObject("SELECT use_report FROM boards WHERE id = ?", Boolean.class, id)).isTrue();
         assertThat(jdbcTemplate.queryForObject("SELECT use_scrap FROM boards WHERE id = ?", Boolean.class, id)).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT secret_mode FROM boards WHERE id = ?", String.class, id)).isEqualTo("OPTIONAL");
     }
 
     @Test

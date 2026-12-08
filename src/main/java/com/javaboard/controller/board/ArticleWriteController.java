@@ -67,11 +67,14 @@ public class ArticleWriteController {
     }
 
     @GetMapping("/boards/{code}/{id}/reply")
-    public String replyForm(@PathVariable String code, @PathVariable Long id, Authentication authentication, Model model) {
+    public String replyForm(@PathVariable String code, @PathVariable Long id,
+                            @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication,
+                            Model model) {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.reply(), "이 게시판에 답글을 쓸 권한이 없습니다.");
-        var parent = articles.find(board, id);
+        var parent = articles.findVisible(board, id, BoardPages.memberId(principal),
+                BoardPages.isAdministrator(principal) || permissions.manage());
         model.addAttribute("parentTitle", parent.getTitle());
         return form(model, board, permissions, Mode.REPLY, id, false, new ArticleForm(replyTitle(parent.getTitle()), "", false));
     }
@@ -94,8 +97,9 @@ public class ArticleWriteController {
         var board = readable(code, authentication);
         var article = articles.find(board, id);
         BoardAccess.require(article.isWrittenBy(principal.getUserId()), "직접 쓴 글만 수정할 수 있습니다.");
-        return form(model, board, access.permissions(authentication, board), Mode.EDIT, id, article.isFirstPost(),
-                new ArticleForm(article.getTitle(), article.getContent(), article.isNotice()));
+        var form = new ArticleForm(article.getTitle(), article.getContent(), article.isNotice());
+        form.setSecret(article.isSecret());
+        return form(model, board, access.permissions(authentication, board), Mode.EDIT, id, article.isFirstPost(), form);
     }
 
     @PostMapping("/boards/{code}/{id}/edit")
@@ -123,6 +127,16 @@ public class ArticleWriteController {
                          @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication) {
         var board = readable(code, authentication);
         service.markNotice(board, id, principal.getUserId(), notice, access.permissions(authentication, board));
+        return "redirect:/boards/" + board.getCode() + "/" + id;
+    }
+
+    /** A board manager makes the post secret or not (the 비밀글로 / 비밀글 해제 button). */
+    @PostMapping("/boards/{code}/{id}/secret")
+    public String secret(@PathVariable String code, @PathVariable Long id, @RequestParam boolean secret,
+                         @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication) {
+        var board = access.open(code);
+        service.markSecret(board, id, principal.getUserId(), secret,
+                BoardPages.isAdministrator(principal) || access.permissions(authentication, board).manage());
         return "redirect:/boards/" + board.getCode() + "/" + id;
     }
 

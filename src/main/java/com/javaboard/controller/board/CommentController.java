@@ -14,6 +14,7 @@ import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.function.Supplier;
@@ -42,7 +43,8 @@ public class CommentController {
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         return save(result, flash, code, id, form, null,
-                () -> service.write(board, id, principal.getUserId(), form, permissions));
+                () -> service.write(board, id, principal.getUserId(), form, permissions,
+                        BoardPages.isAdministrator(principal) || permissions.manage()));
     }
 
     @PostMapping("/boards/{code}/{id}/comments/{commentId}/edit")
@@ -66,6 +68,19 @@ public class CommentController {
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         service.delete(board, id, commentId, principal.getUserId(), permissions);
         return "redirect:" + BoardPages.postPath(code, id) + "#comments";
+    }
+
+    /** Makes a comment secret or not (its author on a board that lets authors choose, or a moderator). */
+    @PostMapping("/boards/{code}/{id}/comments/{commentId}/secret")
+    public String secret(@PathVariable String code, @PathVariable Long id, @PathVariable Long commentId,
+                         @RequestParam boolean secret, @AuthenticationPrincipal DatabaseUserPrincipal principal,
+                         Authentication authentication) {
+        var board = access.open(code);
+        var permissions = access.permissions(authentication, board);
+        BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        service.markSecret(board, id, commentId, principal.getUserId(), secret,
+                BoardPages.isAdministrator(principal) || permissions.manage());
+        return "redirect:" + BoardPages.postPath(code, id) + "#comment-" + commentId;
     }
 
     /** Saves and shows the comment, or goes back to the form that was sent with the reason. */

@@ -2,6 +2,7 @@ package com.javaboard.controller.admin.board;
 
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.board.NoticeRequest;
+import com.javaboard.dto.board.SecretRequest;
 import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.service.board.ArticleNoticeAdminService;
 import com.javaboard.service.board.BoardAdminService;
@@ -32,5 +33,12 @@ public class BoardNoticeApiController {
     @Operation(summary = "게시글 공지 지정·해제", description = "첫 글만 공지로 정할 수 있습니다(답글은 409). CSRF 토큰이 필요하고 BOARD_NOTICE_UPDATE로 감사 기록됩니다.")
     public NoticeRequest mark(@PathVariable Long id, @PathVariable Long articleId, @Valid @RequestBody NoticeRequest request) {
         return new NoticeRequest(notices.mark(id, articleId, request.notice()));
+    }
+
+    @PutMapping(value = "/api/admin/boards/{id}/articles/{articleId}/secret",
+            consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "게시글 비밀글 지정·해제", description = "게시판의 비밀글 설정과 관계없이 바꿀 수 있습니다. CSRF 토큰이 필요하고 BOARD_SECRET_UPDATE로 감사 기록됩니다.")
+    public SecretRequest markSecret(@PathVariable Long id, @PathVariable Long articleId, @Valid @RequestBody SecretRequest request) {
+        return new SecretRequest(notices.markSecret(id, articleId, request.secret()));
     }
 }

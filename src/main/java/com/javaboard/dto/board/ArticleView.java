@@ -10,11 +10,12 @@ package com.javaboard.dto.board;
  * @param canReply the viewer may answer it (permission, not a notice, not too deep)
  * @param previous the post before it in the board's list, or {@code null}
  * @param next     the post after it in the board's list, or {@code null}
+ * @param secret   seen only by its author, administrators and board managers
  */
 public record ArticleView(Long id, String title, String content, String contentHtml, String author, Integer authorLevel,
                           String writtenAt, String editedAt,
                           int views, int depth, boolean notice, boolean firstPost, boolean mine, boolean canReply,
-                          Neighbour previous, Neighbour next) {
+                          Neighbour previous, Neighbour next, boolean secret) {
 
     public record Neighbour(Long id, String title) {
     }

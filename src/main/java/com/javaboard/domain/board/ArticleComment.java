@@ -36,6 +36,10 @@ public class ArticleComment {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
+    /** Seen only by its author, administrators and board managers (V39). */
+    @Column(name = "is_secret", nullable = false)
+    private Boolean secret = false;
+
     @Column(name = "is_deleted", nullable = false)
     private Boolean deleted = false;
 
@@ -73,6 +77,7 @@ public class ArticleComment {
     public ArticleComment copyTo(Article article, ArticleComment parent) {
         var copy = new ArticleComment(article, parent, author, content);
         copy.deleted = deleted;
+        copy.secret = secret;
         copy.createdAt = createdAt;
         copy.updatedAt = updatedAt;
         return copy;
@@ -114,6 +119,12 @@ public class ArticleComment {
     public Long getAuthorId() { return author == null ? null : author.getId(); }
     public String getContent() { return content; }
     public boolean isDeleted() { return Boolean.TRUE.equals(deleted); }
+    public boolean isSecret() { return Boolean.TRUE.equals(secret); }
+
+    /** Makes the comment secret or not (its author on a board that lets them choose, or a board manager). */
+    public void markSecret(boolean secret) {
+        this.secret = secret;
+    }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

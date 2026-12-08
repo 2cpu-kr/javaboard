@@ -26,6 +26,7 @@ import java.util.Map;
  * Reading comments: a post's comments in display order (each comment followed by its replies, oldest first) with
  * what the viewer may do on each, and comment counts for lists. Deleted comments that still have replies are shown
  * as "삭제된 댓글입니다." or left out as the board's {@link DeletedCommentDisplay} says; their replies stay either way.
+ * A secret comment shows its text only to its author and moderators ({@link SecretAccess}).
  */
 @Service
 public class CommentQueryService {
@@ -41,7 +42,7 @@ public class CommentQueryService {
     }
 
     @Transactional(readOnly = true)
-    public ArticleComments of(Board board, Long articleId, Long viewerId, BoardPermissions permissions) {
+    public ArticleComments of(Board board, Long articleId, Long viewerId, boolean moderator, BoardPermissions permissions) {
         var all = comments.findByArticle(articleId);
         var authors = names.authors(all.stream().map(ArticleComment::getAuthorId).toList());
         boolean hideDeleted = board.getDeletedCommentDisplay() == DeletedCommentDisplay.HIDE;
@@ -49,7 +50,8 @@ public class CommentQueryService {
         var now = Instant.now();
         for (var comment : inDisplayOrder(all)) {
             if (!(comment.isDeleted() && hideDeleted)) {
-                items.add(view(comment, authors, viewerId, permissions, board.getNewMark().shows(comment.getCreatedAt(), now)));
+                items.add(view(comment, authors, viewerId, moderator, permissions,
+                        board.getNewMark().shows(comment.getCreatedAt(), now)));
             }
         }
         return new ArticleComments(List.copyOf(items), (int) all.stream().filter(comment -> !comment.isDeleted()).count());
@@ -90,15 +92,18 @@ public class CommentQueryService {
         return threads.values().stream().flatMap(List::stream).toList();
     }
 
-    private CommentView view(ArticleComment comment, Map<Long, MemberDisplayNames.Author> authors, Long viewerId, BoardPermissions permissions,
-                             boolean fresh) {
+    private CommentView view(ArticleComment comment, Map<Long, MemberDisplayNames.Author> authors, Long viewerId, boolean moderator,
+                             BoardPermissions permissions, boolean fresh) {
         boolean mine = viewerId != null && comment.isWrittenBy(viewerId);
         if (comment.isDeleted()) {
-            return new CommentView(comment.getId(), false, true, null, null, null, false, false, null, false, false, false);
+            return new CommentView(comment.getId(), false, true, null, null, null, false, false, null, false, false, false,
+                    false, false);
         }
         boolean edited = comment.getUpdatedAt().isAfter(comment.getCreatedAt().plusSeconds(1));
         var author = MemberDisplayNames.Author.of(authors, comment.getAuthorId());
+        boolean hidden = !SecretAccess.sees(comment, viewerId, moderator);
         return new CommentView(comment.getId(), comment.getParentId() != null, false, author.name(), author.level(), displayTime.formatShort(comment.getCreatedAt()),
-                fresh, edited, comment.getContent(), mine, permissions.comment(), mine || permissions.manage());
+                fresh, edited, hidden ? null : comment.getContent(), mine, !hidden && permissions.comment(),
+                mine || permissions.manage(), comment.isSecret(), hidden);
     }
 }

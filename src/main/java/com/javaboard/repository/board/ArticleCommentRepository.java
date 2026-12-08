@@ -49,4 +49,9 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
     @Query("select c from ArticleComment c join fetch c.article where c.author.id = :authorId and c.deleted = false "
             + "and c.boardId in :boardIds order by c.createdAt desc, c.id desc")
     List<ArticleComment> findByAuthor(Long authorId, Collection<Long> boardIds, Pageable page);
+
+    /** Makes a comment secret or not without touching its change time (not an edit). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update ArticleComment c set c.secret = :secret where c.id = :id")
+    void markSecret(Long id, boolean secret);
 }

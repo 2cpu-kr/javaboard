@@ -18,6 +18,12 @@ public class CommentForm {
 
     private Long parentId;
 
+    /** Asked for by the author; counts only where the board lets authors choose ({@code SecretMode}). */
+    private boolean secret;
+
+    public boolean isSecret() { return secret; }
+    public void setSecret(boolean secret) { this.secret = secret; }
+
     public String getContent() { return content; }
     public void setContent(String content) { this.content = content == null ? null : content.strip(); }
     public Long getParentId() { return parentId; }

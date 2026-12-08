@@ -5,11 +5,13 @@ import com.javaboard.domain.editor.EditorImage;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.dto.editor.UploadedImage;
 import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.editor.EditorImageRepository;
 import com.javaboard.service.attachment.AttachmentLimits;
 import com.javaboard.service.attachment.AttachmentNames;
 import com.javaboard.service.attachment.AttachmentStore;
 import com.javaboard.service.board.BoardAccess;
+import com.javaboard.service.board.SecretAccess;
 import com.javaboard.service.storage.FileToSend;
 import com.javaboard.service.storage.LocalFiles;
 import org.springframework.http.HttpStatus;
@@ -28,7 +30,8 @@ import java.util.Optional;
  * that uses the editor while images are allowed; only PNG, JPEG, GIF and WebP recognized by their content are taken
  * (any other file, a .doc for instance, is refused), at most the board's size. Files are kept like attachments (outside
  * the web folders, random names, a smaller copy of wide images) and sent only here: an image of a post to those who
- * may read the board, an image not yet in a post only to its uploader.
+ * may read the board (a secret post's only to those who see the post), an image not yet in a post only to its uploader.
+ * Reads posts through the repository, since the post page's body renderer depends on this service.
  */
 @Service
 public class EditorImageService {
@@ -41,9 +44,11 @@ public class EditorImageService {
     private final AttachmentStore store;
     private final AttachmentLimits limits;
     private final EditorFeatures features;
+    private final ArticleRepository articles;
 
     public EditorImageService(EditorImageRepository images, AttachmentStore store, AttachmentLimits limits,
-                              EditorFeatures features) {
+                              EditorFeatures features, ArticleRepository articles) {
+        this.articles = articles;
         this.images = images;
         this.store = store;
         this.limits = limits;
@@ -91,9 +96,12 @@ public class EditorImageService {
         }
     }
 
-    /** The image to show: an image in a post to readers of its board, a loose one only to its uploader. */
+    /**
+     * The image to show: an image in a post to readers of its board who may see the post ({@code moderator}: an
+     * administrator or a board manager), a loose one only to its uploader.
+     */
     @Transactional(readOnly = true)
-    public FileToSend send(Board board, Long imageId, Long viewerId, BoardPermissions permissions) {
+    public FileToSend send(Board board, Long imageId, Long viewerId, boolean moderator, BoardPermissions permissions) {
         var image = images.findById(imageId).filter(found -> found.getBoardId().equals(board.getId()))
                 .orElseThrow(EditorImageService::missing);
         if (image.getArticleId() == null) {
@@ -102,6 +110,8 @@ public class EditorImageService {
             }
         } else {
             BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
+            var article = articles.findById(image.getArticleId()).orElseThrow(EditorImageService::missing);
+            SecretAccess.require(article, viewerId, moderator);
         }
         var name = image.getThumbnailName() == null ? image.getStoredName() : image.getThumbnailName();
         var path = store.find(name).orElseThrow(EditorImageService::missing);

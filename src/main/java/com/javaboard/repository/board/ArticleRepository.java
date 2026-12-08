@@ -49,6 +49,11 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
     @Query("update Article a set a.viewCount = a.viewCount + 1 where a.id = :id")
     void incrementViews(Long id);
 
+    /** Makes a post secret or not without touching its change time (a board manager's step, not an edit). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update Article a set a.secret = :secret where a.id = :id")
+    void markSecret(Long id, boolean secret);
+
     /** Adds to a post's recommend ({@code up}) and not-recommend ({@code down}) counts (negative to take away). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Article a set a.recommendCount = a.recommendCount + :up, "

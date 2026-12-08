@@ -299,6 +299,11 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("tr.notice-article:has-text('알릴 글') .notice-toggle").click();
         expectNotice("공지를 해제했습니다.");
         assertThat(page.locator("tr.notice-article:has-text('알릴 글') .notice-toggle")).hasText("공지로");
+        page.locator("tr.notice-article:has-text('알릴 글') .secret-toggle").click();
+        expectNotice("비밀글로 바꿨습니다.");
+        assertThat(page.locator("tr.notice-article:has-text('알릴 글') .secret-toggle")).hasText("비밀글 해제");
+        page.locator("tr.notice-article:has-text('알릴 글') .secret-toggle").click();
+        expectNotice("비밀글을 해제했습니다.");
     }
 
     @Test

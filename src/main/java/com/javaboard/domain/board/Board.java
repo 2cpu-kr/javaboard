@@ -57,6 +57,10 @@ public class Board {
     @Column(name = "use_scrap", nullable = false)
     private Boolean useScrap = false;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "secret_mode", nullable = false, length = 10)
+    private SecretMode secretMode = SecretMode.OFF;
+
     @Column(name = "use_poll", nullable = false)
     private Boolean usePoll = false;
 
@@ -142,6 +146,7 @@ public class Board {
         this.useReport = settings.reports();
         this.usePoll = settings.polls();
         this.useScrap = settings.scraps();
+        this.secretMode = settings.secretMode();
         var attachments = settings.attachments();
         this.useAttachment = attachments.enabled();
         this.attachmentMaxCount = attachments.maxCount();
@@ -177,6 +182,8 @@ public class Board {
     public boolean isReportable() { return Boolean.TRUE.equals(useReport); }
     /** Members may scrap its posts (existing scraps stay when it is switched off). */
     public boolean allowsScraps() { return Boolean.TRUE.equals(useScrap); }
+    /** Whether its posts and comments may be secret. */
+    public SecretMode getSecretMode() { return secretMode == null ? SecretMode.OFF : secretMode; }
     /** Authors may add a poll to their posts (existing polls stay when it is switched off). */
     public boolean allowsPolls() { return Boolean.TRUE.equals(usePoll); }
     /** Its attachment rules (posts carry files only when {@code enabled}; existing files stay when switched off). */

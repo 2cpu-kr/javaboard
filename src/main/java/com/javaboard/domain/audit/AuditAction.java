@@ -96,6 +96,8 @@ public enum AuditAction {
     BOARD_POINT_UPDATE("PUT", "/api/admin/boards/{id}/points", "BOARD"),
     /** An administrator marking or unmarking a notice (detail {@code board=<code>, notice=true|false}). */
     BOARD_NOTICE_UPDATE("PUT", "/api/admin/boards/{id}/articles/{articleId}/notice", "ARTICLE"),
+    /** An administrator making a post secret or not (detail {@code board=<code>, secret=true|false}). */
+    BOARD_SECRET_UPDATE("PUT", "/api/admin/boards/{id}/articles/{articleId}/secret", "ARTICLE"),
 
     /** An administrator gives a member points (negative: takes them); detail {@code points=<n>}, never the reason. */
     POINT_GRANT("POST", "/api/admin/points/grants", "MEMBER"),
@@ -126,12 +128,16 @@ public enum AuditAction {
      */
     ARTICLE_COPY(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/copy", "ARTICLE"),
     ARTICLE_MOVE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/copy", "ARTICLE"),
+    /** A board manager or administrator making someone's post secret or not (detail {@code secret=true|false}). */
+    ARTICLE_SECRET(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/secret", "ARTICLE"),
 
     /** Comments by members (target: the comment; detail: {@code board=<code>, article=<id>}, {@code parent=<id>} for a reply). */
     COMMENT_CREATE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/comments", "COMMENT"),
     COMMENT_UPDATE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/comments/{commentId}/edit", "COMMENT"),
     /** Also by a board manager ({@code moderated=true}); {@code kept=replies} when the row stays for its replies. */
-    COMMENT_DELETE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/comments/{commentId}/delete", "COMMENT");
+    COMMENT_DELETE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/comments/{commentId}/delete", "COMMENT"),
+    /** A board manager or administrator making someone's comment secret or not (detail {@code secret=true|false}). */
+    COMMENT_SECRET(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/comments/{commentId}/secret", "COMMENT");
 
     private final AuditLogKind kind;
     private final String httpMethod;

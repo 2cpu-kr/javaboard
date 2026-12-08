@@ -34,6 +34,10 @@ public class Article {
     @Column(name = "is_notice", nullable = false)
     private Boolean notice = false;
 
+    /** Seen only by its author, administrators and board managers (V39). */
+    @Column(name = "is_secret", nullable = false)
+    private Boolean secret = false;
+
     @Column(nullable = false, length = 200)
     private String title;
 
@@ -97,6 +101,7 @@ public class Article {
         article.viewCount = source.viewCount;
         article.recommendCount = source.recommendCount;
         article.disrecommendCount = source.disrecommendCount;
+        article.secret = source.secret;
         article.createdAt = source.createdAt;
         article.updatedAt = source.updatedAt;
         article.keepTimes = true;
@@ -163,6 +168,12 @@ public class Article {
     public String getReplyPath() { return replyPath; }
     public int getDepth() { return ReplyPath.depth(replyPath); }
     public boolean isNotice() { return Boolean.TRUE.equals(notice); }
+    public boolean isSecret() { return Boolean.TRUE.equals(secret); }
+
+    /** Makes the post secret or not (its author on a board that lets them choose, or a board manager). */
+    public void markSecret(boolean secret) {
+        this.secret = secret;
+    }
     public String getTitle() { return title; }
     public String getContent() { return content; }
     /** The author's user id, {@code null} once the author is purged. */

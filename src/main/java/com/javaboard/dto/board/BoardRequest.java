@@ -7,6 +7,7 @@ import com.javaboard.domain.board.ContentFormat;
 import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.domain.board.ImagePosition;
 import com.javaboard.domain.board.NewMark;
+import com.javaboard.domain.board.SecretMode;
 import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -57,6 +58,8 @@ public record BoardRequest(
         Boolean usePoll,
         @Schema(description = "회원의 글 스크랩 허용. 없으면 false.", example = "false")
         Boolean useScrap,
+        @Schema(description = "비밀글: OFF(안 씀), OPTIONAL(작성자 선택), ALWAYS(항상 비밀글). 없으면 OFF.", example = "OFF")
+        SecretMode secretMode,
         @Schema(description = "글에 파일 첨부 허용. 없으면 false.", example = "true")
         Boolean useAttachment,
         @Min(value = 1, message = "첨부 파일 수는 1~20개여야 합니다.") @Max(value = BoardAttachments.MAX_COUNT, message = "첨부 파일 수는 1~20개여야 합니다.")
@@ -106,6 +109,7 @@ public record BoardRequest(
         useReport = Boolean.TRUE.equals(useReport);
         usePoll = Boolean.TRUE.equals(usePoll);
         useScrap = Boolean.TRUE.equals(useScrap);
+        secretMode = secretMode == null ? SecretMode.OFF : secretMode;
         var off = BoardAttachments.OFF;
         useAttachment = Boolean.TRUE.equals(useAttachment);
         attachmentMaxCount = attachmentMaxCount == null ? off.maxCount() : attachmentMaxCount;
@@ -127,6 +131,6 @@ public record BoardRequest(
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
                         attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
-                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin, useScrap);
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin, useScrap, secretMode);
     }
 }

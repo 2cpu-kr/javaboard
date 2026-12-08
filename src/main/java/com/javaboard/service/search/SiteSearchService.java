@@ -8,6 +8,7 @@ import com.javaboard.dto.search.SiteSearch;
 import com.javaboard.dto.search.SiteSearchView;
 import com.javaboard.repository.board.ArticleSearchRepository;
 import com.javaboard.repository.board.ArticleTextMatch;
+import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentQueryService;
 import com.javaboard.service.member.MemberDisplayNames;
@@ -55,7 +56,11 @@ public class SiteSearchService {
         }
         var words = search.words();
         Specification<Article> onReadable = (root, query, cb) -> root.get("board").get("id").in(readable.keySet());
-        var where = onReadable.and(ArticleTextMatch.of(ArticleSearch.Field.ALL, words));
+        var principal = authentication != null && authentication.getPrincipal() instanceof DatabaseUserPrincipal user ? user : null;
+        boolean staff = principal != null && principal.getAdminUserId() != null;
+        Long viewerId = principal == null || staff ? null : principal.getUserId();
+        var where = onReadable.and(ArticleTextMatch.of(ArticleSearch.Field.ALL, words, viewerId, staff))
+                .and(ArticleTextMatch.visibleTo(viewerId, staff));
         var counts = articles.countByBoard(where);
         var tabs = readable.values().stream().filter(item -> counts.containsKey(item.id()))
                 .map(item -> new SiteSearchView.Tab(item.id(), item.name(), counts.get(item.id()))).toList();

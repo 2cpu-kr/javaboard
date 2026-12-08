@@ -14,6 +14,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.BoardReportRepository;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.BoardAccess;
+import com.javaboard.service.board.SecretAccess;
 import com.javaboard.service.board.CommentQueryService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -90,9 +91,10 @@ public class BoardReportService {
         }
         levels.requireMember(memberId);
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
-        var article = articles.find(board, articleId);
+        var article = articles.findVisible(board, articleId, memberId, permissions.manage());
         var target = new Target(article, commentId == null ? null : comments.find(articleId, commentId));
-        if (target.comment() != null && target.comment().isDeleted()) {
+        if (target.comment() != null && (target.comment().isDeleted()
+                || !SecretAccess.sees(target.comment(), memberId, permissions.manage()))) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");
         }
         boolean own = target.comment() == null ? article.isWrittenBy(memberId) : target.comment().isWrittenBy(memberId);

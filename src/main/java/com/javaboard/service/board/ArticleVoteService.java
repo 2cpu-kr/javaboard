@@ -59,7 +59,7 @@ public class ArticleVoteService {
         }
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         levels.requireMember(memberId);
-        Article article = query.find(board, articleId);
+        Article article = query.findVisible(board, articleId, memberId, permissions.manage());
         if (article.isWrittenBy(memberId)) {
             throw new BusinessException(HttpStatus.FORBIDDEN, "내 글에는 " + type.label() + "할 수 없습니다.");
         }

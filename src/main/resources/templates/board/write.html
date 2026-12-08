@@ -45,6 +45,11 @@
             </div>
             <th:block th:if="${attachments.enabled() or !#lists.isEmpty(attachments.existing()) or #fields.hasErrors('files')}"><fieldset
                     th:replace="~{fragments/attachment :: form(${attachments})}"></fieldset></th:block>
+            <label th:if="${board.secretMode.authorChooses()}" class="secret-choice flex min-h-11 items-center gap-3 text-sm text-slate-700">
+                <input type="checkbox" th:field="*{secret}" class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                비밀글
+            </label>
+            <p th:if="${board.secretMode.name() == 'ALWAYS'}" class="secret-always text-sm text-slate-500">비밀글로 올라갑니다.</p>
             <label th:if="${canNotice}" class="flex min-h-11 items-center gap-3 text-sm text-slate-700">
                 <input type="checkbox" th:field="*{notice}" class="h-5 w-5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                 공지로 올리기 <span class="text-xs text-slate-500">(목록 맨 위에 보입니다)</span>

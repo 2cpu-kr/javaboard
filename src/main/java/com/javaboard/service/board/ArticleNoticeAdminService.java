@@ -6,6 +6,7 @@ import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardNoticePage;
 import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import org.springframework.http.HttpStatus;
@@ -14,7 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Administrators' notices (게시판 관리 → 공지, menu {@value BoardAdminService#MENU}): a board's list as members see it,
- * inactive boards included, and marking a first post as a notice or no longer. Members with the board's MANAGE do
+ * inactive boards included, marking a first post as a notice or no longer, and making any post secret or not
+ * (비밀글, also as discipline whatever the board's setting). Members with the board's MANAGE do
  * the same on the post ({@link ArticleService#markNotice}); administrators do not sign in to the site.
  */
 @Service
@@ -23,8 +25,11 @@ public class ArticleNoticeAdminService {
     private final BoardRepository boards;
     private final ArticleQueryService query;
     private final AuditRecorder auditRecorder;
+    private final ArticleRepository articles;
 
-    public ArticleNoticeAdminService(BoardRepository boards, ArticleQueryService query, AuditRecorder auditRecorder) {
+    public ArticleNoticeAdminService(BoardRepository boards, ArticleQueryService query, AuditRecorder auditRecorder,
+                                     ArticleRepository articles) {
+        this.articles = articles;
         this.boards = boards;
         this.query = query;
         this.auditRecorder = auditRecorder;
@@ -34,7 +39,7 @@ public class ArticleNoticeAdminService {
     @Transactional(readOnly = true)
     public BoardNoticePage page(Long boardId, int page, ArticleSearch search) {
         var board = find(boardId);
-        return new BoardNoticePage(BoardSummary.of(board), query.list(board, page, search));
+        return new BoardNoticePage(BoardSummary.of(board), query.list(board, page, search, null, true));
     }
 
     /** Marks a first post as a notice ({@code true}) or no longer; recorded as {@code BOARD_NOTICE_UPDATE}. */
@@ -49,6 +54,20 @@ public class ArticleNoticeAdminService {
         auditRecorder.recordAdminAction(AuditAction.BOARD_NOTICE_UPDATE, String.valueOf(articleId),
                 "board=" + board.getCode() + ", notice=" + notice);
         return article.isNotice();
+    }
+
+    /**
+     * Makes a post secret ({@code true}) or not; recorded as {@code BOARD_SECRET_UPDATE}. Not an edit, so the post's
+     * change time stays.
+     */
+    @Transactional
+    public boolean markSecret(Long boardId, Long articleId, boolean secret) {
+        var board = find(boardId);
+        query.find(board, articleId);
+        articles.markSecret(articleId, secret);
+        auditRecorder.recordAdminAction(AuditAction.BOARD_SECRET_UPDATE, String.valueOf(articleId),
+                "board=" + board.getCode() + ", secret=" + secret);
+        return secret;
     }
 
     private Board find(Long id) {

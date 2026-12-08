@@ -58,13 +58,15 @@ public class ArticleQueryService {
 
     /**
      * One page of the board. Without a search, notices are listed above the posts (on every page) and left out
-     * of them; a search looks through every post, notices included.
+     * of them; a search looks through every post, notices included, but not others' secret posts unless
+     * {@code moderator}.
      */
     @Transactional(readOnly = true)
-    public ArticleListView list(Board board, int page, ArticleSearch search) {
+    public ArticleListView list(Board board, int page, ArticleSearch search, Long viewerId, boolean moderator) {
         var notices = search.active() ? List.<Article>of() : articles.findByBoardAndNoticeTrueOrderByThreadNoAscReplyPathAsc(board);
         Specification<Article> where = (root, query, cb) -> cb.equal(root.get("board"), board);
-        where = where.and(search.active() ? matching(search) : (root, query, cb) -> cb.isFalse(root.get("notice")));
+        where = where.and(search.active() ? matching(search, viewerId, moderator).and(ArticleTextMatch.visibleTo(viewerId, moderator))
+                : (root, query, cb) -> cb.isFalse(root.get("notice")));
         var requested = Math.max(page, 1);
         Page<Article> result = articles.findAll(where, PageRequest.of(requested - 1, board.getPageRows(), LIST_ORDER));
         if (result.getContent().isEmpty() && requested > 1 && result.getTotalPages() > 0) {
@@ -87,6 +89,17 @@ public class ArticleQueryService {
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "글을 찾을 수 없습니다."));
     }
 
+    /**
+     * The post, when the viewer may see it: 403 for a secret post of someone else unless {@code moderator} (an
+     * administrator or a board manager) — for everything done to a post, not only reading it.
+     */
+    @Transactional(readOnly = true)
+    public Article findVisible(Board board, Long id, Long viewerId, boolean moderator) {
+        var article = find(board, id);
+        SecretAccess.require(article, viewerId, moderator);
+        return article;
+    }
+
     @Transactional(readOnly = true)
     public ArticleView view(Board board, Long id, Long viewerId, BoardPermissions permissions) {
         var article = find(board, id);
@@ -100,7 +113,8 @@ public class ArticleQueryService {
                 displayTime.format(article.getCreatedAt()), edited ? displayTime.format(article.getUpdatedAt()) : null,
                 article.getViewCount(), article.getDepth(), article.isNotice(), article.isFirstPost(),
                 viewerId != null && article.isWrittenBy(viewerId), canReply(article, permissions),
-                previous.map(ArticleQueryService::neighbour).orElse(null), next.map(ArticleQueryService::neighbour).orElse(null));
+                previous.map(ArticleQueryService::neighbour).orElse(null), next.map(ArticleQueryService::neighbour).orElse(null),
+                article.isSecret());
     }
 
     /** The newest posts of the given boards, at most {@code limit}. */
@@ -123,9 +137,9 @@ public class ArticleQueryService {
         return permissions.reply() && !article.isNotice() && article.getDepth() < ReplyPath.MAX_DEPTH;
     }
 
-    private Specification<Article> matching(ArticleSearch search) {
+    private Specification<Article> matching(ArticleSearch search, Long viewerId, boolean moderator) {
         if (search.field() != ArticleSearch.Field.AUTHOR) {
-            return ArticleTextMatch.of(search.field(), search.words());
+            return ArticleTextMatch.of(search.field(), search.words(), viewerId, moderator);
         }
         return names.idOf(search.query())
                 .<Specification<Article>>map(id -> (root, query, cb) -> cb.equal(root.get("author").get("id"), id))
@@ -149,7 +163,7 @@ public class ArticleQueryService {
         return new ArticleRow(article.getId(), number, article.getTitle(), author.name(), author.level(), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
                 newMark.shows(article.getCreatedAt(), shown.now), shown.commentCounts.getOrDefault(article.getId(), 0),
-                article.getRecommendCount(), article.getDisrecommendCount());
+                article.getRecommendCount(), article.getDisrecommendCount(), article.isSecret());
     }
 
     private static ArticleView.Neighbour neighbour(Article article) {

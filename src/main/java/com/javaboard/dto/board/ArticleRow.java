@@ -10,7 +10,9 @@ package com.javaboard.dto.board;
  * @param authorLevel the author's member level, {@code null} once they are gone
  * @param recommends    its recommendations (추천)
  * @param disrecommends its not-recommendations (비추천)
+ * @param secret  marked 🔒; the title is listed, the post opens only for its author and moderators
  */
 public record ArticleRow(Long id, Long number, String title, String author, Integer authorLevel, String date, int views, int depth,
-                         boolean notice, boolean fresh, int comments, int recommends, int disrecommends) {
+                         boolean notice, boolean fresh, int comments, int recommends, int disrecommends,
+                         boolean secret) {
 }

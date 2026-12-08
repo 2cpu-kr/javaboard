@@ -45,7 +45,7 @@ public class ArticleScrapService {
         if (!permissions.read()) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "글을 찾을 수 없습니다.");
         }
-        var article = articles.find(board, articleId);
+        var article = articles.findVisible(board, articleId, memberId, permissions.manage());
         if (!board.allowsScraps()) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, NOT_ALLOWED);
         }
