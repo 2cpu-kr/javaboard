@@ -11,6 +11,7 @@ import com.javaboard.security.SignInForms;
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
 import com.javaboard.security.LoginAttemptLimiter;
 import com.javaboard.security.MemberAuthorizationManager;
+import com.javaboard.security.ExpiredSignInFormHandler;
 import com.javaboard.security.ProblemAccessDeniedHandler;
 import com.javaboard.security.ProblemAuthenticationEntryPoint;
 import com.javaboard.security.RecentAuthenticationCache;
@@ -243,7 +244,8 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .defaultAuthenticationEntryPointFor(signInForms.loginPage(AccountKind.MEMBER),
                                 new AndRequestMatcher(signInFirst, htmlRequests()))
-                        .accessDeniedHandler(auditor.accessDenied(new AccessDeniedHandlerImpl())))
+                        .accessDeniedHandler(auditor.accessDenied(new ExpiredSignInFormHandler(
+                                AccountKind.MEMBER.loginPage(), htmlRequests(), new AccessDeniedHandlerImpl()))))
                 // Cloudflare Turnstile on the member sign-in form, when administrators chose it.
                 .addFilterBefore(turnstile.loginFilter(TurnstilePlace.LOGIN, AccountKind.MEMBER.loginPage()),
                         UsernamePasswordAuthenticationFilter.class)

@@ -18,6 +18,7 @@ import com.javaboard.support.BrowserTestSupport;
 import com.microsoft.playwright.Browser;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -65,7 +66,7 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
             }
         });
         var group = groupRepository.save(new BoardGroup("brw_group", "브라우저 그룹", 0, true));
-        for (var code : new String[]{"brw_mobile", "brw_desktop"}) {
+        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep"}) {
             boardRepository.save(new Board(group, code,
                     new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
                             new BoardVoting(true, true, true), true)));
@@ -234,5 +235,46 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         page.locator(".delete-all-button").click();
         page.waitForURL("**/notifications?cleared");
         assertThat(page.locator(".notification-list")).containsText("알림이 없습니다.");
+    }
+
+    /**
+     * A post sent after the sign-in ran out does not go up, and is not lost: the login page says the sign-in ran out,
+     * the home page after signing in links back to the form, which gets the title and text again; once the post is
+     * up the copy is gone.
+     */
+    @Test
+    void aPostSentAfterTheSignInRanOutComesBackToTheForm() {
+        signIn("desktop", "browser-board-desktop");
+        page.navigate("/boards/brw_keep/write");
+        page.locator("#title").fill("세션이 끊긴 글");
+        page.locator("#article-body").fill("오래 쓴 본문\n둘째 줄");
+        context.clearCookies();
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/login?expired");
+        assertThat(page.locator(".login-notice")).hasText("로그인이 만료되었습니다. 다시 로그인하세요.");
+        assertThat(page.locator(".post-unsent")).hasCount(0);
+        page.locator("#username").fill("browser-board-desktop");
+        page.locator("#password").fill(PASSWORD);
+        page.locator("#content button[type=submit]").click();
+        page.waitForURL(url -> url.endsWith(":" + port + "/"));
+        var unsent = page.locator(".post-unsent");
+        assertThat(unsent).isVisible();
+        screenshot("desktop-post-unsent");
+
+        unsent.locator("a").click();
+        page.waitForURL("**/boards/brw_keep/write");
+        assertThat(page.locator(".post-restored")).isVisible();
+        assertThat(page.locator("#title")).hasValue("세션이 끊긴 글");
+        assertThat(page.locator("#article-body")).hasValue("오래 쓴 본문\n둘째 줄");
+        screenshot("desktop-post-restored");
+
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/brw_keep/*");
+        assertThat(page.locator("#article-title")).containsText("세션이 끊긴 글");
+        page.navigate("/boards/brw_keep/write");
+        assertThat(page.locator("#title")).hasValue("");
+        assertThat(page.locator(".post-restored")).hasCount(0);
+        page.navigate("/");
+        assertThat(page.locator(".post-unsent")).hasCount(0);
     }
 }

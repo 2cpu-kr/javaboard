@@ -82,8 +82,8 @@ class ArticleScrapTest extends BoardWebTest {
 
         submitForm(keeper, post(plain, notAllowed), post(plain, notAllowed) + "/scrap", Map.of());
         assertThat(scraps("scrap-keeper")).as("a board that does not allow it").isEqualTo(1);
-        assertThat(postForm(browser(), post(allowed, kept) + "/scrap", Map.of()).statusCode())
-                .as("visitors cannot scrap").isEqualTo(403);
+        assertThat(location(postForm(browser(), post(allowed, kept) + "/scrap", Map.of())))
+                .as("visitors cannot scrap").isEqualTo("/login?expired");
 
         assertThat(location(submitForm(keeper, post(allowed, kept), post(allowed, kept) + "/scrap/delete", Map.of())))
                 .isEqualTo(post(allowed, kept) + "#scrap");

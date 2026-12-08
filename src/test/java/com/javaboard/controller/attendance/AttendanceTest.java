@@ -119,8 +119,8 @@ class AttendanceTest extends BoardWebTest {
         var visitor = page(browser(), "/attendance");
         assertThat(visitor).contains("attendance-login", "주간 출석 랭킹", "출석일등", "운").doesNotContain("attendance-form", "greeting-delete");
         assertThat(visitor).containsSubsequence("ranking-row", "출석일등", "115점", "ranking-row", "출석이등", "65점");
-        assertThat(postForm(browser(), "/attendance", Map.of("greeting", "복")).statusCode()).as("visitors cannot attend")
-                .isEqualTo(403);
+        assertThat(location(postForm(browser(), "/attendance", Map.of("greeting", "복")))).as("visitors cannot attend")
+                .isEqualTo("/login?expired");
         assertThat(page(browser(), "/")).contains("id=\"attendance-link\"");
 
         set("point.enabled", "false");

@@ -113,6 +113,20 @@ class BoardArticleTest extends BoardWebTest {
                 .isZero();
     }
 
+    /** A form sent after its session ran out goes to the login page (the page's script keeps the post), never posted. */
+    @Test
+    void aFormSentAfterTheSessionRanOutGoesToTheLoginPage() throws Exception {
+        long before = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles", Long.class);
+        var expired = postForm(browser(), "/boards/art_free/write", Map.of("title", "만료", "content", "본문", "_csrf", "old"));
+        assertThat(location(expired)).isEqualTo("/login?expired");
+        assertThat(page(browser(), "/login?expired")).contains("로그인이 만료되었습니다. 다시 로그인하세요.");
+        assertThat(lastAudit("ACCESS_DENIED")).containsEntry("DETAIL", "CSRF_REJECTED");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles", Long.class)).isEqualTo(before);
+        var json = send(request("/boards/art_free/write").header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString("title=x")));
+        assertThat(json.statusCode()).isEqualTo(403);
+    }
+
     @Test
     void otherMembersCanMessageAPostsAuthorFromThePost() throws Exception {
         long id = write(member("art-writer"), free, "쪽지 링크", "본문");

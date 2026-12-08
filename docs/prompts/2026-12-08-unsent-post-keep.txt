@@ -1,0 +1,50 @@
+게시글 임시 저장: 쓰는 중에 Turnstile 통과 기록이 만료되거나 PC가 꺼지거나 브라우져 문제가 생기면 글을 잃는 문제도 같이 해결할 수 있어요. 회원이 저장 버튼을 눌렀을때만 임시 저장하고, 자동저장은 하지 않음. 브라우져만 많이 열어두는 문제가 있을 수 있슴. 수정하거나 보완할 내용이 있으면 알려줘. 저장 버튼은 등록의 위치말고, 다른 위치에 넣어줘. 등록 부근에 있으면 오해를 많이 함. 댓글은 임시저장이 없고,
+임시저장을 할지 말지 여부는 관리자가 게시판 설정에서 지정. 1줄 게시판, 겔러리 게시판 등의 다양한 케이스가 있어서 게시판별로 임시저장할지를 정의 하는게 맞는지 사이트 전체로 통일하고, 회원이 쓰는 게시글의 본문에 대해서만 저장 버튼을 넣는게 맞는건지? 실제로 뭐라 하는 사람들이 많지 않으니 안만드는게 나은건지. 의견을 줘
+(제안: 1단계 등록 실패 때 글 지키기(브라우저 탭에 보관·되살림), 2단계 서버 임시 저장 버튼(사이트 전체 설정, 새 글만, V44 필요). 어떤 범위로 진행할까요? → 1단계만)
+
+사용자 결정:
+- 1단계만: 등록하지 못한 글을 지키는 기능만 만들고, 서버 임시 저장 버튼은 만들지 않음
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 확인해 보니 글쓰기 화면을 오래 열어 두고 등록하면 Turnstile 통과 기록 만료(확인 화면 후 글쓰기 화면으로 돌아오며 내용 사라짐)나 로그인 만료(세션 30분)로 글이 사라짐. 임시 저장 버튼도 같은 요청이라 이 문제는 버튼으로 해결되지 않아, 등록 때 브라우저 탭에 글을 보관하는 방식을 먼저 제안
+- 로그인이 만료된 뒤 등록하면 영문 403 오류 화면(Whitelabel)이 나오던 것을 로그인 화면("로그인이 만료되었습니다. 다시 로그인하세요.")으로 보냄
+- 내용을 바꾼 글쓰기 화면을 벗어나려 하면 브라우저가 먼저 물음
+- 서버 임시 저장(PC가 꺼진 경우, 다른 PC에서 이어 쓰기)은 하지 않음(사용자 결정)
+
+## 변경 내용
+- 글쓰기·답글·수정 폼(`data-keep-post`)을 보낼 때 제목·본문·웹편집기 문서·비밀글/공지 선택을 이 탭의 sessionStorage에 보관(`site-ui/post-keep.js`, 모든 공개 화면에서 웹편집기보다 먼저 실행)
+  - 등록되지 않고 같은 폼으로 돌아오면 다시 채우고 "등록하지 못한 글을 되살렸습니다."(첨부 파일이 있는 폼은 "첨부 파일은 다시 넣어 주세요." 덧붙임)
+  - 로그인 뒤 홈처럼 다른 화면으로 가면 "등록하지 못한 글이 있습니다. 이어서 쓰기" 링크(로그인·확인 화면에서는 표시 안 함)
+  - 글 화면이 열리면(등록 성공), 되살린 뒤, 6시간 뒤, 탭을 닫으면 지움. 서버가 오류와 함께 돌려준 폼은 덮어쓰지 않음
+- 회원 사이트에서 세션이 끝난 뒤 보낸 화면 폼(CSRF 거부, 로그인 안 됨, HTML 요청)은 `/login?expired`로 보냄(`security/ExpiredSignInFormHandler`, 감사 `ACCESS_DENIED`/`CSRF_REJECTED`는 그대로). 로그인한 회원의 잘못된 토큰(위조 요청)은 그대로 403
+- 새 마이그레이션·설정 없음
+
+## 재사용한 공통 코드
+- `SecurityFailureAuditor.accessDenied`(거부 감사), `fragments/head.html`(모든 공개 화면 스크립트), 웹편집기의 폼 채우기(`contentDoc`·`content`)
+- 테스트: `BrowserTestSupport`, `WebIntegrationTest.postForm`·`location`·`lastAudit`
+
+## 새로 분리한 공통 코드
+- `static/site-ui/post-keep.js`: 폼에 `data-keep-post`를 붙이면 보낼 때 보관하고 돌아오면 되살림
+- `security/ExpiredSignInFormHandler`: 세션이 끝난 뒤 보낸 화면 폼을 로그인 화면으로
+
+## 변경 파일
+- 새 파일: `src/main/resources/static/site-ui/post-keep.js`, `src/main/java/com/javaboard/security/ExpiredSignInFormHandler.java`
+- 고친 파일
+  - `config/SecurityConfig`, `templates/fragments/head.html`, `templates/board/write.html`, `templates/login.html`
+  - 테스트: `BoardArticleTest`(세션 만료 폼 → 로그인 화면), `AttendanceTest`·`ArticleScrapTest`(방문자의 토큰 없는 폼은 로그인 화면으로), `BoardScreensBrowserTest`(만료 → 로그인 → 이어서 쓰기 → 되살림 → 등록 뒤 지움, 게시판 `brw_keep`), `EditorBrowserTest`(웹편집기 문서·사진 되살림)
+  - 문서: `docs/FEATURES.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `BoardArticleTest`·`AdminSecurityFailureTest`·`TemplateContentSecurityPolicyTest`·`TemplateLanguageTest`·`SeparateLoginPagesTest` 36 PASS
+- 브라우저: `BoardScreensBrowserTest` 3·`EditorBrowserTest` 2 PASS(처음엔 새 테스트가 기존 테스트 게시판에 글을 남겨 실패 → 전용 게시판으로, 웹편집기의 숨은 알림 칸을 서버 오류로 오인해 되살리지 않던 문제 수정), `GalleryBrowserTest`·`HomeScreensBrowserTest` 포함 6 PASS(수정 전 실행)
+- 전체(`./gradlew test`): 590개 중 541 통과·47 SKIP·실패 2(AttendanceTest·ArticleScrapTest — 방문자가 토큰 없이 보낸 폼에 403을 기대했는데 이제 `/login?expired`로 감). 두 테스트를 새 동작에 맞춰 고친 뒤 6 PASS, 전체는 다시 돌리지 않음
+
+## 남은 일·확인하지 못한 것
+- Turnstile 통과 기록 만료 경로는 자동 테스트 없음(확인 화면이 글쓰기 화면으로 돌려보내므로 같은 되살림 동작, 개발 서버에서 직접 확인 필요)
+- 로그인 뒤에는 홈으로 가고 "이어서 쓰기" 링크로 돌아감(글쓰기 화면으로 바로 돌아가지 않음)
+- PC가 꺼지거나 브라우저가 죽은 경우, 다른 PC에서 이어 쓰기는 해결되지 않음(서버 임시 저장, 사용자 결정으로 보류)
+- 휴대폰 브라우저가 백그라운드 탭을 정리하면 sessionStorage가 사라질 수 있음
+- 토큰 없이 폼을 보낸 방문자(로그인한 적 없음)도 "로그인이 만료되었습니다" 화면으로 감(정상 화면의 폼에는 토큰이 있어 실제로는 오래된 화면이나 위조 요청만 해당)
+- 사이트에 따로 오류 화면이 없어 다른 403·404는 여전히 영문 기본 화면(작업 범위 밖, README "3. 다음 진행 작업"에 남김)

@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <!--/* The head element of every site page (layouts/default.html, layouts/narrow.html): the page's title, the site stylesheet,
-       the header script, the shared site script (confirm forms, the message window) and the page's own assets. */-->
+       the header script, the shared site script (confirm forms, the message window), keeping an unsent post
+       (before the page's own assets, so the web editor starts from a restored post) and the page's own assets. */-->
 <head th:fragment="head(title, assets)">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -12,6 +13,7 @@
     <script defer th:src="@{/site-ui/header.js}"></script>
     <script defer th:src="@{/site-ui/common.js}"></script>
     <script defer th:src="@{/site-ui/banner.js}"></script>
+    <script defer th:src="@{/site-ui/post-keep.js}"></script>
     <th:block th:replace="${assets}"></th:block>
 </head>
 <body></body>

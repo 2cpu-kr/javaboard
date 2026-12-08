@@ -147,6 +147,22 @@ class EditorBrowserTest extends BrowserTestSupport {
         screenshot(screen + "-editor-write");
         expectNoSidewaysScroll(screen + "-editor-write");
 
+        if (screen.equals("desktop")) {
+            // Sent after the sign-in ran out: back on the form after signing in, the editor holds the same document.
+            context.clearCookies();
+            page.locator("main form[method=post] button[type=submit]").last().click();
+            page.waitForURL("**/login?expired");
+            page.locator("#username").fill("browser-editor-" + screen);
+            page.locator("#password").fill(PASSWORD);
+            page.locator("#content button[type=submit]").click();
+            page.waitForURL(url -> url.endsWith(":" + port + "/"));
+            page.locator(".post-unsent a").click();
+            page.waitForURL("**/boards/bre_" + screen + "/write");
+            assertThat(page.locator(".post-restored")).isVisible();
+            assertThat(page.locator("#title")).hasValue("편집기로 쓴 글");
+            assertThat(surface.locator("h2")).hasText("큰 제목");
+            assertThat(surface.locator("img.rich-image")).hasCount(1);
+        }
         page.locator("main form[method=post] button[type=submit]").last().click();
         page.waitForURL("**/boards/bre_" + screen + "/*");
         var content = page.locator(".rich-content").first();
