@@ -27,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import com.javaboard.service.board.skin.SkinFields;
+
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -47,9 +49,11 @@ public class ArticleQueryService {
     private final MemberDisplayNames names;
     private final CommentQueryService comments;
     private final DisplayTime displayTime;
+    private final SkinFields skinFields;
 
     public ArticleQueryService(ArticleRepository articles, MemberDisplayNames names, CommentQueryService comments,
-                               DisplayTime displayTime, ArticleBodyRenderer bodyRenderer) {
+                               DisplayTime displayTime, ArticleBodyRenderer bodyRenderer, SkinFields skinFields) {
+        this.skinFields = skinFields;
         this.bodyRenderer = bodyRenderer;
         this.articles = articles;
         this.comments = comments;
@@ -124,7 +128,7 @@ public class ArticleQueryService {
                 article.getViewCount(), article.getDepth(), article.isNotice(), article.isFirstPost(),
                 viewerId != null && article.isWrittenBy(viewerId), canReply(board, article, permissions),
                 previous.map(ArticleQueryService::neighbour).orElse(null), next.map(ArticleQueryService::neighbour).orElse(null),
-                article.isSecret());
+                article.isSecret(), skinFields.shown(board, article.getExtras()));
     }
 
     /** The newest posts of the given boards, at most {@code limit}. */

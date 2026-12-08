@@ -1,5 +1,9 @@
 package com.javaboard.dto.board;
 
+import com.javaboard.service.board.skin.SkinFields;
+
+import java.util.List;
+
 /**
  * One post as read.
  *
@@ -11,11 +15,12 @@ package com.javaboard.dto.board;
  * @param previous the post before it in the board's list, or {@code null}
  * @param next     the post after it in the board's list, or {@code null}
  * @param secret   seen only by its author, administrators and board managers
+ * @param extras   the values its board skin keeps (label and shown value), only those set
  */
 public record ArticleView(Long id, String title, String content, String contentHtml, String author, Integer authorLevel,
                           String writtenAt, String editedAt,
                           int views, int depth, boolean notice, boolean firstPost, boolean mine, boolean canReply,
-                          Neighbour previous, Neighbour next, boolean secret) {
+                          Neighbour previous, Neighbour next, boolean secret, List<SkinFields.Shown> extras) {
 
     public record Neighbour(Long id, String title) {
     }

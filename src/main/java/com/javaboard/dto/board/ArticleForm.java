@@ -7,14 +7,16 @@ import jakarta.validation.constraints.Size;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The post form (new post, reply, edit). {@code notice} counts only for board managers on a first post. {@code files}
  * are new attachments (empty parts are left out) and {@code removeFiles} the ids of attachments to take off on edit;
  * the attachment module checks them against the board's rules. On a board with the web editor {@code contentDoc} is the
  * editor's document (JSON) and {@code content} its plain text as the browser saw it; the editor module checks the
- * document and sets the text the server derives from it.
+ * document and sets the text the server derives from it. {@code extras} holds the board skin's own fields.
  */
 public class ArticleForm {
 
@@ -42,6 +44,9 @@ public class ArticleForm {
 
     private List<Long> removeFiles = new ArrayList<>();
 
+    /** The values of the board skin's own fields by field name ({@code extras[price]}), checked by {@code SkinFields}. */
+    private Map<String, String> extras = new LinkedHashMap<>();
+
     public ArticleForm() {
     }
 
@@ -66,6 +71,8 @@ public class ArticleForm {
         return files.stream().filter(file -> file != null && !file.isEmpty()).toList();
     }
     public void setFiles(List<MultipartFile> files) { this.files = files == null ? new ArrayList<>() : new ArrayList<>(files); }
+    public Map<String, String> getExtras() { return extras; }
+    public void setExtras(Map<String, String> extras) { this.extras = extras == null ? new LinkedHashMap<>() : new LinkedHashMap<>(extras); }
     public List<Long> getRemoveFiles() { return removeFiles; }
     public void setRemoveFiles(List<Long> removeFiles) {
         this.removeFiles = removeFiles == null ? new ArrayList<>() : new ArrayList<>(removeFiles);

@@ -9,6 +9,7 @@ import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.attachment.AttachmentQueryService;
+import com.javaboard.service.board.skin.SkinFields;
 import com.javaboard.service.editor.EditorContentService;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
@@ -41,9 +42,11 @@ public class ArticleWriteController {
     private final ArticleService service;
     private final AttachmentQueryService attachments;
     private final EditorContentService editor;
+    private final SkinFields skinFields;
 
     public ArticleWriteController(BoardAccess access, ArticleQueryService articles, ArticleService service,
-                                  AttachmentQueryService attachments, EditorContentService editor) {
+                                  AttachmentQueryService attachments, EditorContentService editor, SkinFields skinFields) {
+        this.skinFields = skinFields;
         this.editor = editor;
         this.attachments = attachments;
         this.access = access;
@@ -100,6 +103,7 @@ public class ArticleWriteController {
         service.requireEditable(board, article, principal.getUserId());
         var form = new ArticleForm(article.getTitle(), article.getContent(), article.isNotice());
         form.setSecret(article.isSecret());
+        form.setExtras(skinFields.formValues(board, article.getExtras()));
         return form(model, board, access.permissions(authentication, board), Mode.EDIT, id, article.isFirstPost(), form);
     }
 
@@ -196,6 +200,7 @@ public class ArticleWriteController {
         model.addAttribute("canNotice", permissions.manage() && firstPost);
         model.addAttribute("attachments", attachments.form(board, mode == Mode.EDIT ? id : null));
         model.addAttribute("editor", editor.form(board, mode == Mode.EDIT ? id : null, form));
+        model.addAttribute("skinFields", skinFields.of(board));
         return FORM;
     }
 

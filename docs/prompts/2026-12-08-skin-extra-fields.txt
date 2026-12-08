@@ -1,0 +1,59 @@
+장터 게시판 스킨, Q&A 게시판 스킨, 구인 스킨처럼 게시판의 게시글마다 특화된 정보를 저장해야 하는 스킨을 위해서, 3개의 여분 필드를 게시판 테이블에 5개 추가 합니다. extra_1, extra_2, extra_3, extra_4, extra_5 이렇게. 그리고 게시판 스킨의 개발 과정에서 필드를 추가해야 하는 상황이 되면 게시판 테이블의 여분 필드를 우선해서 사용하고, 게시판 테이블에 필드 추가는 최소로.
+이렇게 하는 것이 어때?
+(제안: 글마다 다른 값이라 boards가 아니라 articles에, 글자 extra_1~5 + 정수 extra_num_1·2 + 날짜 extra_date_1, 게시판 단위 스킨 설정은 boards.skin_options, 스킨이 칸의 뜻을 선언. 어떤 안으로 만들까요? → 추천안으로)
+
+사용자 결정:
+- 추천안: `articles`에 글자 칸 5개(`extra_1`~`extra_5`), 정수 칸 2개(`extra_num_1`·`extra_num_2`), 날짜 칸 1개(`extra_date_1`), `boards`에 `skin_options`
+- 스킨 개발 때 글마다 값이 필요하면 여분 칸을 먼저 쓰고 테이블 칸 추가는 최소로
+- V44 스키마 진행 동의(추천안 선택)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 글마다 달라지는 값이므로 게시판 테이블이 아니라 게시글 테이블에 둠. 요청의 "3개/5개"는 5개로 이해
+- 모두 글자 칸이면 가격 정렬·범위 검색이 안 되므로 정수 2·날짜 1 칸을 섞음
+- 사람에게는 `extra_1` 같은 이름을 보이지 않고, 스킨이 칸마다 이름·종류·필수·목록·길이·범위를 선언(`SkinField`)
+- 여분 칸으로 안 되는 경우(외래 키, 한 글에 여러 값, 칸이 모자람)만 칸·테이블 추가 — 규칙을 AGENTS.md·FEATURES.md·DB_DESIGN.md에 적음
+- 다른 스킨 게시판으로 복사·이동하면 값을 비움(같은 스킨이면 유지)
+
+## 변경 내용
+- V44: `articles.extra_1`~`extra_5` VARCHAR(255), `extra_num_1`·`extra_num_2` BIGINT, `extra_date_1` DATE(모두 NULL 허용, 부모 테이블에 추가해 PostgreSQL 파티션 모두에 생김), `boards.skin_options` TEXT
+- 엔티티: `domain/board/ExtraColumn`(칸 8개와 종류), `ArticleExtras`(@Embeddable), `Article.getExtras`·`useExtras`, `Board.getSkinOptions`·`useSkinOptions`
+- 스킨 칸 틀: `BoardSkin.fields()`(기본 없음), `SkinField.text`·`number`·`date` + `mandatory()`·`maxLength(n)`·`choices(...)`·`range(min, max)`, 스킨 안에서 이름·칸이 겹치면 기동 실패(`BoardSkins`)
+- `SkinFields`: 글 저장 이벤트(`ArticleSavedEvent`, 같은 트랜잭션)에서 검사·저장(필수, 목록, 길이, 제어 문자, 금지어, 숫자 범위(쉼표 허용), 날짜), 거부하면 그 칸 옆에 오류(409, `extras[이름]`)·저장 안 함. 수정 폼 값, 글 화면 표시(숫자는 천 단위 쉼표)
+- 글쓰기 폼 제목 아래에 스킨 칸(`fragments/skin :: fields`), 글 화면 제목 아래에 값 목록(`fragments/skin :: values`). 기본·갤러리·1:1 문의 스킨은 칸이 없어 화면 변화 없음
+- 등록하지 못한 글 지키기(`post-keep.js`)가 스킨 칸 값도 함께 보관
+- `FormErrors.reject`가 `extras[price]` 같은 칸의 오류를 폼의 그 칸 옆에 표시
+- 장터·Q&A·구인 스킨 자체는 만들지 않음(다음 작업)
+
+## 재사용한 공통 코드
+- `ArticleSavedEvent`(첨부 파일과 같은 방식, 글 서비스 의존성 8개 유지), `WordFilter.findInContent`, `FormErrors`, `BoardSkins`·`SkinRegistry`, `fragments/form :: requiredMark`, `ArticleView`, `Article.copyOf`
+- 테스트: `BoardWebTest`(회원·게시판·권한 시드, 글쓰기·복사 도우미)
+
+## 새로 분리한 공통 코드
+- `service/board/skin/SkinField`·`SkinFields`, `domain/board/ExtraColumn`·`ArticleExtras`, `templates/fragments/skin.html`
+
+## 변경 파일
+- 새 파일
+  - `src/main/resources/db/migration/V44__Skin_extra_fields.sql`
+  - `domain/board/{ExtraColumn, ArticleExtras}`, `service/board/skin/{SkinField, SkinFields}`, `templates/fragments/skin.html`
+  - 테스트: `controller/board/SkinFieldTest`, `service/board/skin/SkinFieldDeclarationTest`
+- 고친 파일
+  - `domain/board/{Article, Board}`, `dto/board/{ArticleForm, ArticleView}`, `service/board/ArticleQueryService`, `service/board/skin/{BoardSkin, BoardSkins}`, `controller/board/ArticleWriteController`, `controller/FormErrors`
+  - `templates/board/{write.html, view.html}`, `static/site-ui/post-keep.js`, `static/site-ui/site.css`
+  - 테스트: `PostgresFlywayMigrationTest`(V44 검사 추가)
+  - 문서: `AGENTS.md`(여분 칸 우선 규칙), `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `SkinFieldTest` 3·`SkinFieldDeclarationTest` 2 PASS(처음 실행에서 복사 테스트 1개 실패 — 테스트 게시판 코드에 숫자가 있어 글 번호를 못 읽음, 코드 바꾼 뒤 PASS), `FlywayMigrationTest` PASS
+- `PostgresFlywayMigrationTest` 12 PASS(실제 PostgreSQL)
+- 브라우저: `BoardScreensBrowserTest` 3·`EditorBrowserTest` 2·`GalleryBrowserTest` 2 PASS
+- 전체(`./gradlew test`): 596개 중 548 통과·48 SKIP·실패 0
+- 개발 서버(PostgreSQL) 재시작에서 V44 적용 확인(0.014초)
+
+## 남은 일·확인하지 못한 것
+- 장터·Q&A·구인 스킨(다음 작업). 목록에 값을 보이는 것은 각 스킨의 목록 조각에서(목록 조회에 여분 칸 추가 필요)
+- `boards.skin_options`를 넣는 관리자 화면 없음(스킨이 필요할 때 게시판 관리 창에 추가)
+- 글이 있는 게시판의 스킨을 바꾸는 것을 막지 않음(새 스킨이 같은 칸을 다르게 읽음) — 막을지, 경고만 할지 결정 필요
+- 개인정보 칸(구인 연락처 등)이 있는 스킨은 비회원에게 감추고 회원 완전 삭제 때 지우는 처리를 그 스킨에서 해야 함
+- 사이트 전체 검색에 여분 칸을 넣을지 미정

@@ -1,0 +1,83 @@
+package com.javaboard.service.board.skin;
+
+import com.javaboard.domain.board.ExtraColumn;
+
+import java.util.List;
+
+/**
+ * A value a board skin keeps for each post (a market price, a job's closing date), stored in one of the post's spare
+ * columns ({@link ExtraColumn}) and declared by the skin ({@link BoardSkin#fields()}): shown on the post form under
+ * {@code label} and on the post page, checked by the server ({@link SkinFields}).
+ *
+ * @param name      the form key ({@code extras[name]}), lower camel case
+ * @param column    where it is stored: a text column for {@link #text}, a number column for {@link #number}, the date
+ *                  column for {@link #date}
+ * @param maxLength the longest text (1–255)
+ * @param choices   the only texts allowed, offered as a list; empty for free text
+ * @param min       the smallest number allowed
+ * @param max       the largest number allowed
+ */
+public record SkinField(String name, String label, ExtraColumn column, boolean required, int maxLength,
+                        List<String> choices, long min, long max) {
+
+    public static final int DEFAULT_MAX_LENGTH = 100;
+
+    public SkinField {
+        if (name == null || !name.matches("[a-z][a-zA-Z0-9]{0,29}")) {
+            throw new IllegalArgumentException("A skin field name is lower camel case: " + name);
+        }
+        if (label == null || label.isBlank()) {
+            throw new IllegalArgumentException("A skin field needs a label: " + name);
+        }
+        if (maxLength < 1 || maxLength > ExtraColumn.MAX_TEXT_LENGTH || min > max) {
+            throw new IllegalArgumentException("Bad limits for skin field " + name);
+        }
+        choices = List.copyOf(choices);
+    }
+
+    /** Free text, at most {@value #DEFAULT_MAX_LENGTH} characters, kept in a text column. */
+    public static SkinField text(String name, String label, ExtraColumn column) {
+        return new SkinField(name, label, of(column, ExtraColumn.Kind.TEXT), false, DEFAULT_MAX_LENGTH, List.of(), 0, 0);
+    }
+
+    /** A whole number, 0 or more, kept in a number column. */
+    public static SkinField number(String name, String label, ExtraColumn column) {
+        return new SkinField(name, label, of(column, ExtraColumn.Kind.NUMBER), false, DEFAULT_MAX_LENGTH, List.of(),
+                0, Long.MAX_VALUE);
+    }
+
+    /** A date (yyyy-MM-dd), kept in the date column. */
+    public static SkinField date(String name, String label, ExtraColumn column) {
+        return new SkinField(name, label, of(column, ExtraColumn.Kind.DATE), false, DEFAULT_MAX_LENGTH, List.of(), 0, 0);
+    }
+
+    /** Must be filled in. */
+    public SkinField mandatory() {
+        return new SkinField(name, label, column, true, maxLength, choices, min, max);
+    }
+
+    public SkinField maxLength(int length) {
+        return new SkinField(name, label, column, required, length, choices, min, max);
+    }
+
+    /** Only these texts (a list to pick from). */
+    public SkinField choices(String... allowed) {
+        return new SkinField(name, label, column, required, maxLength, List.of(allowed), min, max);
+    }
+
+    /** Numbers from {@code smallest} to {@code largest}. */
+    public SkinField range(long smallest, long largest) {
+        return new SkinField(name, label, column, required, maxLength, choices, smallest, largest);
+    }
+
+    public ExtraColumn.Kind kind() {
+        return column.kind();
+    }
+
+    private static ExtraColumn of(ExtraColumn column, ExtraColumn.Kind kind) {
+        if (column == null || column.kind() != kind) {
+            throw new IllegalArgumentException("A " + kind + " field needs a " + kind + " column, not " + column);
+        }
+        return column;
+    }
+}

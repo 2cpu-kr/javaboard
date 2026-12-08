@@ -1,0 +1,145 @@
+package com.javaboard.service.board.skin;
+
+import com.javaboard.domain.board.Article;
+import com.javaboard.domain.board.ArticleExtras;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ExtraColumn;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.service.board.ArticleSavedEvent;
+import com.javaboard.service.wordfilter.WordFilter;
+import jakarta.persistence.EntityManager;
+import org.springframework.context.event.EventListener;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The values a post's board skin keeps ({@link BoardSkin#fields()}, stored in the post's spare columns): the fields
+ * of a board for its post form, the typed values checked and stored when a post is saved ({@link ArticleSavedEvent},
+ * in the same transaction; a refusal shows on the form next to the field and nothing is saved), and the values shown
+ * on the post page. Columns a skin does not declare are left as they are.
+ */
+@Component
+public class SkinFields {
+
+    /** A value as shown on the post page. */
+    public record Shown(String label, String value) {
+    }
+
+    private final BoardSkins skins;
+    private final WordFilter wordFilter;
+    private final EntityManager entityManager;
+
+    public SkinFields(BoardSkins skins, WordFilter wordFilter, EntityManager entityManager) {
+        this.skins = skins;
+        this.wordFilter = wordFilter;
+        this.entityManager = entityManager;
+    }
+
+    /** The fields of the board's skin, in form order. */
+    public List<SkinField> of(Board board) {
+        return skins.of(board.getSkin()).fields();
+    }
+
+    /** The stored values as the post form shows them, by field name. */
+    public Map<String, String> formValues(Board board, ArticleExtras extras) {
+        var values = new LinkedHashMap<String, String>();
+        for (var field : of(board)) {
+            var value = extras.get(field.column());
+            values.put(field.name(), value == null ? "" : value.toString());
+        }
+        return values;
+    }
+
+    /** The values that are set, as the post page shows them (numbers with thousands separators). */
+    public List<Shown> shown(Board board, ArticleExtras extras) {
+        return of(board).stream().filter(field -> extras.get(field.column()) != null)
+                .map(field -> new Shown(field.label(), display(extras.get(field.column())))).toList();
+    }
+
+    @EventListener
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onSaved(ArticleSavedEvent event) {
+        var fields = of(event.board());
+        if (fields.isEmpty()) {
+            return;
+        }
+        var article = entityManager.find(Article.class, event.articleId());
+        article.useExtras(read(fields, event.form().getExtras(), article.getExtras()));
+    }
+
+    /** The typed values checked against the fields; 409 on {@code extras[name]} for the first one refused. */
+    ArticleExtras read(List<SkinField> fields, Map<String, String> typed, ArticleExtras current) {
+        var values = new EnumMap<ExtraColumn, Object>(ExtraColumn.class);
+        for (var field : fields) {
+            var raw = Objects.requireNonNullElse(typed.get(field.name()), "").strip();
+            if (raw.isEmpty()) {
+                if (field.required()) {
+                    throw refused(field, field.label() + " 칸을 입력하세요.");
+                }
+                values.put(field.column(), null);
+                continue;
+            }
+            values.put(field.column(), switch (field.kind()) {
+                case TEXT -> text(field, raw);
+                case NUMBER -> number(field, raw);
+                case DATE -> date(field, raw);
+            });
+        }
+        return current.with(values);
+    }
+
+    private String text(SkinField field, String value) {
+        if (value.codePoints().anyMatch(Character::isISOControl)) {
+            throw refused(field, field.label() + " 칸에 줄바꿈이나 제어 문자는 넣을 수 없습니다.");
+        }
+        if (!field.choices().isEmpty() && !field.choices().contains(value)) {
+            throw refused(field, field.label() + " 칸은 목록에서 고르세요.");
+        }
+        if (value.length() > field.maxLength()) {
+            throw refused(field, field.label() + " 칸은 " + field.maxLength() + "자 이하로 입력하세요.");
+        }
+        wordFilter.findInContent(value).ifPresent(word -> {
+            throw refused(field, "금지어가 들어 있어 저장할 수 없습니다: " + word);
+        });
+        return value;
+    }
+
+    private static Long number(SkinField field, String value) {
+        try {
+            long number = Long.parseLong(value.replace(",", ""));
+            if (number >= field.min() && number <= field.max()) {
+                return number;
+            }
+        } catch (NumberFormatException e) {
+            // Refused below.
+        }
+        throw refused(field, field.label() + " 칸에는 " + String.format("%,d", field.min()) + " 이상 "
+                + String.format("%,d", field.max()) + " 이하의 숫자를 입력하세요.");
+    }
+
+    private static LocalDate date(SkinField field, String value) {
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw refused(field, field.label() + " 칸에는 날짜를 입력하세요(예: 2026-12-31).");
+        }
+    }
+
+    private static String display(Object value) {
+        return value instanceof Long number ? String.format("%,d", number) : value.toString();
+    }
+
+    private static BusinessException refused(SkinField field, String message) {
+        return new BusinessException(HttpStatus.CONFLICT, "extras[" + field.name() + "]", message);
+    }
+}

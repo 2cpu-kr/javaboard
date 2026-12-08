@@ -328,6 +328,29 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
+    void v44GivesEveryPostPartitionTheSkinsSpareColumns() {
+        var group = jdbcTemplate.queryForObject("insert into board_groups (code, name, created_at, updated_at) "
+                + "values ('pg_extra', 'pg', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class);
+        var board = jdbcTemplate.queryForObject("insert into boards (board_group_id, code, name, skin_options, created_at, "
+                + "updated_at) values (?, 'pg_extra', 'pg', '{\"regions\":[]}', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id",
+                Long.class, group);
+        boardPartitions.onBoardCreated(new BoardCreatedEvent(board));
+        var article = jdbcTemplate.queryForObject("insert into articles (board_id, thread_no, title, content, extra_1, "
+                + "extra_5, extra_num_1, extra_num_2, extra_date_1, created_at, updated_at) values (?, 0, 't', 'c', '판매중', "
+                + "?, 9000000000, -1, DATE '2026-12-31', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class, board,
+                "가".repeat(255));
+        assertThat(jdbcTemplate.queryForMap("select extra_1, extra_num_1, extra_date_1 from articles where id = ?", article))
+                .containsEntry("extra_1", "판매중").containsEntry("extra_num_1", 9_000_000_000L);
+        assertThatThrownBy(() -> jdbcTemplate.update("update articles set extra_2 = ? where id = ?", "가".repeat(256), article))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbcTemplate.update("delete from articles where id = ?", article);
+        boardPartitions.onBoardDeleting(new BoardDeletingEvent(board));
+        jdbcTemplate.update("delete from boards where id = ?", board);
+        jdbcTemplate.update("delete from board_groups where id = ?", group);
+    }
+
+    @Test
     void v26PartitionsPostsByBoardAndLogsByMonth() {
         assertThat(jdbcTemplate.queryForList("select c.relname || ':' || p.partstrat::text from pg_partitioned_table p "
                 + "join pg_class c on c.oid = p.partrelid join pg_namespace n on n.oid = c.relnamespace "

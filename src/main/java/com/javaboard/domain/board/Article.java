@@ -51,6 +51,10 @@ public class Article {
     @Column(name = "content_doc", columnDefinition = "TEXT")
     private String contentDoc;
 
+    /** Values its board skin keeps in the spare columns (V44); see {@link ArticleExtras}. */
+    @Embedded
+    private ArticleExtras extras = ArticleExtras.empty();
+
     @Column(name = "view_count", nullable = false)
     private Integer viewCount = 0;
 
@@ -91,7 +95,8 @@ public class Article {
 
     /**
      * A copy of {@code source} on {@code board} as a new first post (a board manager copying or moving it): the same
-     * author, text, times, views and vote counts, never a notice. Its thread number is set by {@link #startThread()}.
+     * author, text, times, views and vote counts, never a notice. The skin's values go along only when both boards use
+     * the same skin (another skin reads the spare columns differently). Its thread number is set by {@link #startThread()}.
      */
     public static Article copyOf(Article source, Board board) {
         var article = new Article(board, source.author, source.title, source.content);
@@ -102,6 +107,7 @@ public class Article {
         article.recommendCount = source.recommendCount;
         article.disrecommendCount = source.disrecommendCount;
         article.secret = source.secret;
+        article.extras = source.board.getSkin().equals(board.getSkin()) ? source.getExtras() : ArticleExtras.empty();
         article.createdAt = source.createdAt;
         article.updatedAt = source.updatedAt;
         article.keepTimes = true;
@@ -147,6 +153,16 @@ public class Article {
     public void useFormat(ContentFormat format, String doc) {
         this.contentFormat = format == null ? ContentFormat.TEXT : format;
         this.contentDoc = this.contentFormat == ContentFormat.RICH ? doc : null;
+    }
+
+    /** The values its board skin keeps; empty values when none. */
+    public ArticleExtras getExtras() {
+        return extras == null ? ArticleExtras.empty() : extras;
+    }
+
+    /** Sets the values its board skin checked. */
+    public void useExtras(ArticleExtras extras) {
+        this.extras = extras;
     }
 
     public void markNotice(boolean notice) {

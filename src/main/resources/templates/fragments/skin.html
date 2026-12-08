@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The values a board skin keeps for each post (service/board/skin/SkinField, stored in the post's spare columns).
+       Text fields with choices are a list, numbers take digits (commas allowed), dates a date picker; the server checks
+       them again (SkinFields). Use fields inside the post form (th:object ArticleForm). */-->
+<th:block th:fragment="fields(fields)">
+    <div th:each="field : ${fields}" class="skin-field space-y-1.5"
+         th:with="key=${'extras[' + field.name() + ']'}, id=${'extra-' + field.name()}, hasError=${#fields.hasErrors('extras[__${field.name()}__]')},
+                  value=${form.extras[field.name()]}">
+        <label th:for="${id}" class="block text-sm font-medium text-slate-700">
+            <span th:text="${field.label()}">항목</span><th:block th:if="${field.required()}"><span th:replace="~{fragments/form :: requiredMark}"></span></th:block>
+        </label>
+        <select th:if="${!field.choices().isEmpty()}" th:id="${id}" th:name="${key}"
+                th:attr="aria-required=${field.required()} ? 'true', aria-invalid=${hasError}, aria-describedby=${hasError} ? ${id + '-error'}"
+                class="block w-full rounded-lg border px-3 py-3 text-base text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+                th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+            <option value="" th:selected="${value == null or value.isEmpty()}">선택</option>
+            <option th:each="choice : ${field.choices()}" th:value="${choice}" th:text="${choice}" th:selected="${choice == value}">값</option>
+        </select>
+        <input th:if="${field.choices().isEmpty()}" th:id="${id}" th:name="${key}" th:value="${value}" autocomplete="off"
+               th:type="${field.kind().name() == 'DATE'} ? 'date' : 'text'"
+               th:attr="inputmode=${field.kind().name() == 'NUMBER'} ? 'numeric', maxlength=${field.kind().name() == 'TEXT'} ? ${field.maxLength()},
+                        aria-required=${field.required()} ? 'true', aria-invalid=${hasError}, aria-describedby=${hasError} ? ${id + '-error'}"
+               class="block w-full rounded-lg border px-3 py-3 text-base text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+               th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'">
+        <ul th:if="${hasError}" th:id="${id + '-error'}" class="space-y-0.5 text-sm text-rose-700">
+            <li th:each="message : ${#fields.errors('extras[__${field.name()}__]')}" th:text="${message}">오류</li>
+        </ul>
+    </div>
+</th:block>
+
+<!--/* The values that are set, on the post page under its title (ArticleView.extras). */-->
+<dl th:fragment="values(extras)" th:unless="${#lists.isEmpty(extras)}"
+    class="skin-values grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-b border-slate-200 px-4 py-4 text-sm sm:px-6">
+    <th:block th:each="extra : ${extras}">
+        <dt class="font-medium text-slate-500" th:text="${extra.label()}">항목</dt>
+        <dd class="skin-value break-words text-slate-800" th:text="${extra.value()}">값</dd>
+    </th:block>
+</dl>
+</body>
+</html>

@@ -116,6 +116,10 @@ public class Board {
     @Column(nullable = false, length = 30)
     private String skin = BoardSettings.DEFAULT_SKIN;
 
+    /** Its settings for its skin (V44), written and checked by the skin; {@code null} for none. */
+    @Column(name = "skin_options", columnDefinition = "TEXT")
+    private String skinOptions;
+
     /** The built-in look of its home page widget (V36), e.g. {@code basic} or {@code gallery}. */
     @Column(name = "latest_skin", nullable = false, length = 30)
     private String latestSkin = BoardSettings.DEFAULT_SKIN;
@@ -183,6 +187,9 @@ public class Board {
     public Long getId() { return id; }
     public String getSkin() { return skin; }
     public String getLatestSkin() { return latestSkin; }
+    public String getSkinOptions() { return skinOptions; }
+    /** Stores the skin's settings as the skin checked them ({@code null} for none). */
+    public void useSkinOptions(String options) { this.skinOptions = options; }
     public BoardGroup getGroup() { return group; }
     public String getCode() { return code; }
     public String getName() { return name; }
