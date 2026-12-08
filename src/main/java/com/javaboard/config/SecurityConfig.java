@@ -221,6 +221,8 @@ public class SecurityConfig {
                         .requestMatchers(TurnstileGate.CHALLENGE).permitAll()
                         .requestMatchers(swaggerUi).permitAll()
                         // Members only: administrators manage their account in the admin area.
+                        // One's own points: administrator accounts earn and spend them like members.
+                        .requestMatchers(HttpMethod.GET, "/my/points").authenticated()
                         .requestMatchers(memberPages).access(memberAuthorization)
                         .requestMatchers(boardWriting).authenticated()
                         .requestMatchers(HttpMethod.GET, "/boards/**").permitAll()

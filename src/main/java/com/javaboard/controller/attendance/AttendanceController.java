@@ -45,8 +45,7 @@ public class AttendanceController {
         if (!model.containsAttribute("form")) {
             model.addAttribute("form", new AttendanceForm());
         }
-        var view = query.page(principal == null ? null : principal.getUserId(),
-                principal != null && principal.getAdminUserId() != null, month, page);
+        var view = query.page(principal == null ? null : principal.getUserId(), month, page);
         model.addAttribute("attendance", view);
         model.addAttribute("nav", PageNavigation.of(view.greetings().getNumber() + 1, view.greetings().getTotalPages()));
         model.addAttribute("noSearch", ArticleSearch.NONE);
@@ -58,7 +57,7 @@ public class AttendanceController {
                          @AuthenticationPrincipal DatabaseUserPrincipal principal, Model model) {
         if (!result.hasErrors()) {
             try {
-                attendance.attend(principal.getUserId(), principal.getAdminUserId() != null, form.getGreeting());
+                attendance.attend(principal.getUserId(), form.getGreeting());
                 return "redirect:/attendance?attended";
             } catch (BusinessException e) {
                 if (e.getStatus() == HttpStatus.NOT_FOUND || e.getStatus() == HttpStatus.FORBIDDEN) {

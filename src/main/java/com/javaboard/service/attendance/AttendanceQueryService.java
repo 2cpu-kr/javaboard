@@ -55,14 +55,14 @@ public class AttendanceQueryService {
     }
 
     /**
-     * The page for a member ({@code userId}, null for visitors; administrators see it without attending) on a month
+     * The page for a signed-in account ({@code userId}, administrators too; null for visitors) on a month
      * (null or unreadable = this month) and a page of greetings.
      */
-    public AttendancePage page(Long userId, boolean administrator, String month, int page) {
+    public AttendancePage page(Long userId, String month, int page) {
         var today = attendance.today();
         var shown = month(month).orElse(YearMonth.from(today));
         var mine = userId == null ? null : checks.findByUser_IdAndCheckDate(userId, today).orElse(null);
-        var attend = userId == null || administrator ? null : new AttendancePage.Attend(mine == null, result(mine));
+        var attend = userId == null ? null : new AttendancePage.Attend(mine == null, result(mine));
         return new AttendancePage(calendar(userId, shown, today), attend, rules(), greetings(userId, page),
                 ranking(today));
     }

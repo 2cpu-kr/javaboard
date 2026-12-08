@@ -24,7 +24,7 @@ public class PointAdvice {
     @ModelAttribute
     public void points(Authentication authentication, Model model) {
         if (authentication != null && authentication.getPrincipal() instanceof DatabaseUserPrincipal principal
-                && principal.getAdminUserId() == null && settings.enabled()) {
+                && settings.enabled()) {
             points.balance(principal.getUserId()).ifPresent(balance -> model.addAttribute("memberPoints", balance));
         }
     }

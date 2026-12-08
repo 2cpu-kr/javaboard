@@ -161,6 +161,25 @@ class AttendanceTest extends BoardWebTest {
     }
 
     @Test
+    void administratorAccountsAttendAndSeeTheirPointsLikeMembers() throws Exception {
+        var admin = browser();
+        login(admin, ADMIN, PASSWORD);
+        try {
+            assertThat(page(admin, "/attendance")).contains("name=\"greeting\"");
+            long before = points(ADMIN);
+            assertThat(attend(admin, "덕")).isEqualTo("/attendance?attended");
+            assertThat(points(ADMIN)).isGreaterThan(before);
+            assertThat(page(admin, "/")).contains("point-balance");
+            assertThat(page(admin, "/my/points")).contains("출석");
+            assertThat(get(admin, "/my/profile").statusCode()).as("the rest of the member page stays members only")
+                    .isEqualTo(403);
+        } finally {
+            // Keep the day's arrival ranks for the other tests.
+            jdbcTemplate.update("DELETE FROM attendance_checks WHERE user_id = (SELECT id FROM users WHERE username = ?)", ADMIN);
+        }
+    }
+
+    @Test
     void administratorsSetItUpAndDeleteGreetingsWithoutTakingPoints() throws Exception {
         var admin = browser();
         login(admin, ADMIN, PASSWORD);

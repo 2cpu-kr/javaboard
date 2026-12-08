@@ -204,14 +204,16 @@ class PointTest extends BoardWebTest {
     }
 
     @Test
-    void signingInGivesPointsOnceADayToMembersOnly() throws Exception {
+    void signingInGivesPointsOnceADayToMembersAndAdministrators() throws Exception {
         long before = points("pt-login");
         member("pt-login");
         member("pt-login");
         assertThat(points("pt-login")).isEqualTo(before + 10);
-        var admin = browser();
-        login(admin, ADMIN, PASSWORD);
-        assertThat(points(ADMIN)).isZero();
+        login(browser(), ADMIN, PASSWORD);
+        login(browser(), ADMIN, PASSWORD);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM point_histories h JOIN users u ON u.id = h.user_id "
+                + "WHERE u.username = ? AND h.ref_action = 'LOGIN'", Integer.class, ADMIN))
+                .as("administrator accounts earn it once a day too").isEqualTo(1);
     }
 
     @Test

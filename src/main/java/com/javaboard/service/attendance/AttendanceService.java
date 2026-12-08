@@ -21,7 +21,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 /**
- * Attending (once a day per member, storage time zone) and deleting a greeting. The arrival rank is the day's count
+ * Attending (once a day per account, administrators like members, storage time zone) and deleting a greeting. The arrival rank is the day's count
  * so far plus one (deleted greetings keep their slot); two members arriving together collide on the unique rank and
  * the later one simply tries again. Days in a row continue from yesterday's attendance unless its greeting was
  * deleted. A member deleting their greeting loses all its points (the balance may go negative); an administrator's
@@ -32,7 +32,6 @@ public class AttendanceService {
 
     public static final String OFF = "출석체크를 쓰지 않습니다.";
     public static final String ALREADY = "오늘은 이미 출석했습니다.";
-    public static final String ADMINS_DO_NOT_ATTEND = "관리자 계정은 출석하지 않습니다.";
     public static final String BUSY = "출석하는 사람이 많습니다. 다시 시도하세요.";
     public static final String NOT_FOUND = "덕담을 찾을 수 없습니다.";
     private static final int ATTEMPTS = 5;
@@ -65,12 +64,9 @@ public class AttendanceService {
     }
 
     /** Records today's attendance with its points; 409 when the member already attended today. */
-    public AttendanceCheck attend(Long userId, boolean administrator, String input) {
+    public AttendanceCheck attend(Long userId, String input) {
         if (!settings.enabled()) {
             throw new BusinessException(HttpStatus.NOT_FOUND, OFF);
-        }
-        if (administrator) {
-            throw new BusinessException(HttpStatus.FORBIDDEN, ADMINS_DO_NOT_ATTEND);
         }
         rules.requirePointsOn();
         var greeting = rules.greeting(input);

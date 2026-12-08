@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko" xmlns:th="http://www.thymeleaf.org">
 <body>
-<!--/* The link to /my/points with the member's points (memberPoints from PointAdvice; members, point system on). */-->
+<!--/* The link to /my/points with the member's points (memberPoints from PointAdvice; signed-in accounts, administrators too, point system on). */-->
 <a th:fragment="link(linkClass)" th:if="${memberPoints != null}" th:href="@{/my/points}"
    th:class="${linkClass} + ' point-link inline-flex items-center gap-1.5 text-slate-700 hover:bg-slate-100'"
    th:aria-label="|포인트 ${memberPoints}점|">

@@ -183,6 +183,7 @@ EOF
 - [x] 스크랩: 게시판 설정 "스크랩 가능"(V38 `boards.use_scrap`·`article_scraps`), 글 화면 스크랩·스크랩 취소, 마이페이지 `/my/scraps`(최신순·게시판 탭·삭제), 글 삭제·회원 완전 삭제 때 정리
 - [x] 비밀글: 게시판 설정 비밀글 안 씀·작성자 선택·항상 비밀글(V39 `boards.secret_mode`, `articles.is_secret`, `article_comments.is_secret`), "내 것만 본다"(작성자·관리자·게시판 관리자만, 답글·답댓글은 따르지 않음, 원글 작성자도 남의 비밀 댓글 못 봄), 목록 🔒·403, 검색·첨부·편집기 이미지·추천·투표·스크랩·신고 제외, 징계용 전환(게시판 관리자는 글·댓글에서, 관리자는 게시판 관리 → 공지 목록), 공지도 비밀글 가능
 - [x] 관리자 계정의 게시판 글쓰기와 1:1 문의: 관리자 계정이 사이트 게시판에서 글·답글·댓글을 쓰고 모든 게시판의 모든 권한을 가짐, 목록 범위 설정(V40 `boards.list_scope` 전체·본인 글만), 1:1 문의 스킨(답변 대기·완료, 고르면 항상 비밀글·본인 글만 등 제안), 답변은 댓글(비밀 아님), 답변 뒤 수정 잠금, 홈·검색·이전/다음 글에서 남의 문의 제외
+- [x] 관리자 계정의 포인트·출석: 관리자 계정도 로그인·글·댓글·출석 포인트를 받고, 로그인 상자에서 포인트를 보고 `/my/points` 내역을 봄, 출석체크도 회원처럼
 
 ## 2. 현재 상태 (Current Architecture State)
 - DB: PostgreSQL (`app_db`), Flyway V40까지 적용(V40: 목록 범위 `boards.list_scope`(1:1 문의), V39: 비밀글 `boards.secret_mode`·`articles.is_secret`·`article_comments.is_secret`, V38: 스크랩, V37: 출석체크, V36: 최신글 스킨 `boards.latest_skin` 기본 'basic', V35(PostgreSQL): 검색용 pg_trgm GIN 인덱스, V34: `search_logs` 검색 대상 확장(ALL·COMMENT·SITE), V33: 게시판 스킨 `boards.skin` 기본 'basic', V32: 회원 레벨 `member_levels`·`users.member_level` 2·ACL 주체 LEVEL·권한 LIST, V31: `board_audit_logs` 작성 제한용 인덱스, V29: 포인트 `point_once`·`board_point_settings`·`point_histories.remaining_points`·`board_id`, V30(PostgreSQL): `point_histories` 월별 파티션, V2: `users.last_login_ip`, V3: `users.password_hash` NULL 허용·`users.username_generated`, V4: `users.terms_agreed_at`·`privacy_agreed_at`, V5: 기존 일반 관리자의 관리자 메뉴 권한 시드(Java 마이그레이션, 스키마 변경 없음), V6: `acl_policies` 주체 기준 인덱스, V7: `acl_policies` 값 CHECK 제약·삭제된 관리자 규칙 정리, V8: `board_groups`·`boards`, ACL 작업 `REPLY`·`COMMENT`, V9: `articles`, V10: `article_comments`, V11: 감사 로그 목적별 4개 테이블, V12: `banner_groups`·`banners`·`banner_daily_stats`, V13: `messages`·`message_blocks`, V14: `current_visitors`, V15: `search_logs`·`daily_search_stats`, V16: `article_votes`·게시판 추천 설정·글 추천 수, V17: `board_reports`·게시판 신고 설정, V18: `notifications`·`notification_channel_settings`, V19: `users.login_failed_since`, V20: `polls`·`poll_options`·`poll_votes`·`poll_vote_options`·게시판 투표 설정, V21: `user_agent_daily_stats`, V22: `article_attachments`·`attachment_downloads`·게시판 첨부 설정·DOWNLOAD 규칙 복사, V23: `editor_images`·게시판 본문 입력 방식·글 문서 형식, V24: `boards.new_mark_hours`, V25: 글에 딸린 행의 `board_id`·묶음 외래 키, V26(PostgreSQL만, `db/vendor/postgresql`): 게시판별·월별 파티션 — `docs/DB_DESIGN.md` "DB 생성 규칙: 파티셔닝", V27: `site_setting_groups`·설정 그룹·순서, V28: `admin_menu_groups`·`admin_menu_positions`). 테스트는 H2 + Hibernate 스키마 생성으로 실행, 단 `FlywayMigrationTest`는 H2(PostgreSQL 모드)에 실제 마이그레이션을 적용하고 엔티티 검증(validate)
@@ -213,7 +214,8 @@ EOF
 - 개발 환경: 작업 프롬프트는 Gemini에서 작성, 구현은 Claude Code (Claude Opus 5.5)
 
 ## 3. 다음 진행 작업 (Next Step Prompt)
-- [ ] 1:1 문의·관리자 글쓰기: 개발 서버에서 직접 확인(휴대폰 포함), 관리자 계정의 포인트 적립 여부(지금은 글·댓글 포인트가 관리자 계정에도 쌓임, 화면에는 안 보임), 문의 답변을 관리자 화면에서 모아 보는 메뉴(답변 대기 목록) 검토, 1:1 문의 브라우저 테스트, 다음 회원 기능(인기글)
+- [ ] 관리자 계정 포인트·출석: 개발 서버에서 직접 확인(로그인 상자 포인트, 출석), 전체 테스트를 마지막 코드(관리자 로그인 포인트)로 한 번 더 실행
+- [ ] 1:1 문의·관리자 글쓰기: 개발 서버에서 직접 확인(휴대폰 포함), 문의 답변을 관리자 화면에서 모아 보는 메뉴(답변 대기 목록) 검토, 1:1 문의 브라우저 테스트, 다음 회원 기능(인기글)
 - [ ] 비밀글: 개발 서버에서 직접 확인(휴대폰 화면 포함), 작성자 선택 게시판에서 관리자가 잠근 글을 작성자가 수정하며 풀 수 있는 점(누가 잠갔는지 기록하는 칸 추가 여부 협의), 관리자 계정의 비밀 댓글 전환 화면(지금은 게시판 관리 권한 회원만), 사이트 글 화면 브라우저 테스트에 비밀글 단계 추가, 다음 회원 기능(1:1 문의, 인기글)
 - [ ] 스크랩: 개발 서버에서 직접 확인, 글 이동 때 스크랩을 옮긴 글로 따라가게 할지 검토, 다음 회원 기능(비밀글·1:1 문의, 인기글)
 - [ ] 출석체크 포인트 안내·포인트 꺼짐 안내: 휴대폰 화면에서 직접 확인(사이트 출석 화면 브라우저 테스트 없음)

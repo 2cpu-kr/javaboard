@@ -1,0 +1,49 @@
+관리자 계정은 포인트가 쌓이지 않게 하는 것이 맞을까? 관리자도 회원이니 쌓이는게 맞을 것 같기도 하고?
+
+(답변: 관리자 계정은 포인트를 보지도 쓰지도 못하고 운영 업무가 보상이 되며 포인트 순위가 생기면 숫자가 비뚤어질 수 있어 쌓이지 않게 하자고 추천. 운영자가 회원으로 활동하려면 개인 회원 계정을 쓰면 된다고 설명)
+
+작은 사이트는 관리자와 회원의 구분을 막을 수 없어. 큰 사이트는 막겠지만, 그런 사이트는 javaboard를 알아서 수정하겠지
+
+(답변: 지금처럼 관리자 계정에도 포인트가 쌓이게 둠. 다만 관리자에게 포인트가 보이지 않으니 로그인 상자 포인트와 내역을 보이게 하고, 출석체크도 회원처럼 맞추자고 제안)
+
+ㅇㅇ. 관리자 계정도 포이느를 보고 출석체크도 하게 해줘.
+
+사용자 결정:
+- 관리자 계정도 포인트가 쌓임(작은 사이트는 관리자와 회원을 나눌 수 없고, 나눌 사이트는 직접 고쳐 씀)
+- 관리자 계정도 포인트를 보고 출석체크를 함
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리자 계정도 로그인 상자(사이드바 카드·헤더)에 포인트가 보이고, 눌러서 포인트 내역(`/my/points`)을 봄. 마이페이지의 다른 화면·쪽지·알림은 그대로 회원만
+- 관리자 계정도 출석체크(덕담·출석 포인트·선착순·연속 출석·랭킹)를 회원과 똑같이 함
+- 같은 원칙으로 로그인 포인트도 관리자 계정에 줌(지금까지 관리자 로그인은 포인트에서 빠져 있었음 — 진행 중 발견해 맞춤)
+
+## 변경 내용
+- `PointAdvice`: 관리자 계정에도 `memberPoints`
+- `SecurityConfig`: `GET /my/points`는 로그인한 계정이면 열림(나머지 `/my/**`는 회원만)
+- `AttendanceService.attend`·`AttendanceQueryService.page`·`AttendanceController`: 관리자 구분 인자와 "관리자 계정은 출석하지 않습니다." 거부 제거
+- `ActivityPointListener`: 로그인 포인트에서 관리자 계정 제외 조건 제거(의존성 `AdminUserRepository` 제거)
+- 문서: FEATURES(포인트·출석), DOMAIN_RULES(포인트·출석, 관리자 계정 포인트 원칙), `fragments/point.html` 주석
+
+## 재사용한 공통 코드
+- `fragments/point :: link`, `PointQueryService.memberPage`, 기존 출석 흐름(`AttendanceRules`·`AttendanceService`)
+
+## 새로 분리한 공통 코드
+- 없음(조건을 지우는 변경)
+
+## 변경 파일
+- Java: `SecurityConfig`, `PointAdvice`, `ActivityPointListener`, `AttendanceService`, `AttendanceQueryService`, `AttendanceController`
+- 화면: `fragments/point.html`(주석)
+- 테스트: `AttendanceTest`(관리자 계정 출석·포인트 표시·`/my/points` 열림·`/my/profile`은 403), `PointTest`(관리자 계정 로그인 포인트 하루 한 번)
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`, `docs/prompts/README.md`, 이 기록
+
+## 테스트
+- 관련 테스트 50개 PASS(`AttendanceTest` 4, `AttendancePageRulesTest` 2, `WordFilterWebTest` 5, `PointTest` 9, `SessionAccountGuardTest` 6, `TemplateContentSecurityPolicyTest` 3, `MyBoardActivityTest` 3, `MessageWebTest` 12, `NotificationTest` 6)
+- 전체 `./gradlew test`(보안 설정 변경): 553개 중 514 통과, 39 SKIP, 실패 0 — 로그인 포인트 변경 전 코드로 실행
+- 로그인 포인트 변경 뒤 `PointTest` 9·`AttendanceTest` 4 PASS(전체는 다시 돌리지 않아 README Total Quality Gate는 고치지 않음)
+- 브라우저: `AdminScreensBrowserTest` 20, `BoardScreensBrowserTest` 2, `MemberScreensBrowserTest` 2 PASS
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 직접 확인하지 않음(관리자 계정 로그인 상자 포인트, 출석)
+- 마지막 코드로 전체 테스트를 한 번 더 돌리지 않음

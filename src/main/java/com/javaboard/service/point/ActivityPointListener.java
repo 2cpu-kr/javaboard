@@ -3,7 +3,6 @@ package com.javaboard.service.point;
 import com.javaboard.config.StorageTimeZone;
 import com.javaboard.domain.point.PointReason;
 import com.javaboard.repository.point.PointHistoryRepository;
-import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.member.MemberSignedInEvent;
 import com.javaboard.service.message.MessageSentEvent;
 import org.slf4j.Logger;
@@ -18,7 +17,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.time.LocalDate;
 
 /**
- * Everyday points: signing in (once per day of the storage time zone, members only; after the sign-in is recorded,
+ * Everyday points: signing in (once per day of the storage time zone, administrator accounts too; after the sign-in is recorded,
  * in a transaction of its own, so a failure never blocks signing in) and sending a message (per receiver; earned
  * never for messages to oneself and only for the first {@code point.message_daily_limit} a day, while a negative score
  * is charged for every message, to oneself too, and refused when the member cannot pay, which stops the message). Off
@@ -32,15 +31,13 @@ public class ActivityPointListener {
     private final PointLedger ledger;
     private final PointSettings settings;
     private final PointHistoryRepository histories;
-    private final AdminUserRepository admins;
     private final StorageTimeZone storageTimeZone;
 
     public ActivityPointListener(PointLedger ledger, PointSettings settings, PointHistoryRepository histories,
-                                 AdminUserRepository admins, StorageTimeZone storageTimeZone) {
+                                 StorageTimeZone storageTimeZone) {
         this.ledger = ledger;
         this.settings = settings;
         this.histories = histories;
-        this.admins = admins;
         this.storageTimeZone = storageTimeZone;
     }
 
@@ -48,7 +45,7 @@ public class ActivityPointListener {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onSignedIn(MemberSignedInEvent event) {
         try {
-            if (!settings.enabled() || admins.findByUser_Id(event.userId()).isPresent()) {
+            if (!settings.enabled()) {
                 return;
             }
             ledger.apply(PointChange.once(event.userId(), settings.login(), PointReason.LOGIN,
