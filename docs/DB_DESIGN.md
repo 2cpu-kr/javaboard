@@ -1,6 +1,6 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (38개)
+## 테이블 구성 (39개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`, `member_levels`(V32)
   - `email_verifications.purpose`: `FIND_USERNAME`(아이디 안내 메일 발송 기록, 1분 뒤 만료), `PASSWORD_RESET`(재설정 링크, 토큰의 SHA-256만 저장, 1시간, `verified_at` = 사용한 때)
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
@@ -28,6 +28,7 @@
 - 비밀글(V39): `boards.secret_mode`, `articles.is_secret`, `article_comments.is_secret`
 - 목록 범위(V40, 1:1 문의): `boards.list_scope`
 - 팝업 공지(V41): `popups`, `popup_images`, `popup_daily_stats`
+- 인기글(V43): `popular_articles`, `boards.popular_enabled`·`popular_min_recommends`·`popular_min_views`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -73,6 +74,7 @@
 - V40: 목록 범위(1:1 문의). `boards.list_scope` VARCHAR(10) NOT NULL DEFAULT 'ALL'(CHECK `ck_boards_list_scope`: `ALL`·`OWN`, 기존 게시판은 모두 전체). 테이블 수는 그대로
 - V41: 팝업 공지. `popups`(`popup_type` WINDOW/LAYER·`content_format` TEXT/RICH·`placement` HOME/ALL·`audience` ALL/VISITOR/MEMBER CHECK, 크기 100~2000 `ck_popups_size`, 위치 0 이상 또는 NULL(가운데) `ck_popups_position`, `hide_days` 0~365, 게시 기간 `starts_at`·`ends_at`, 배경 이미지는 서버가 준 파일 이름만 `background_image`, 웹편집기 문서 `content_doc`(TEXT)와 일반 텍스트 `content`, 정렬 인덱스 `idx_popups_order`), `popup_images`(편집기 이미지: 팝업 FK `fk_popup_images_popup` NULL 허용 — 저장 전에는 NULL, 파일 이름 UNIQUE, 크기), `popup_daily_stats`(팝업·날짜 PK, 노출·클릭·다시 보지 않기 수). 팝업 삭제 때 이미지·통계는 서비스가 먼저 지움(ON DELETE 없음). 테이블 3개 추가
 - V42: 검색 결과 건수. `search_logs.result_count` INTEGER NULL(그 전 기록은 NULL), CHECK `ck_search_logs_result_count`(NULL 또는 0 이상). PostgreSQL에서는 월별 파티션 부모에 추가해 모든 파티션에 적용
+- V43: 인기글. `boards.popular_enabled` BOOLEAN NOT NULL DEFAULT FALSE, `popular_min_recommends`·`popular_min_views` INT NOT NULL DEFAULT 0(0 = 그 기준 안 씀, CHECK `ck_boards_popular_minimums` 둘 다 0 이상). `popular_articles`(`id` IDENTITY, `article_id`·`board_id` — 글 FK `fk_popular_articles_article (article_id, board_id)` → `articles (id, board_id)`, `reason` RECOMMEND/VIEW(CHECK `ck_popular_articles_reason`), `blocked_at`·`blocked_by`(차단한 관리자, FK `fk_popular_articles_blocked_by` → `users`) NULL이면 노출, `created_at` = 선정 시각, `updated_at`). 유일 `uq_popular_articles_article (article_id)`(글당 한 줄 — 차단된 줄이 남아 있어 다시 등록되지 않음), 인덱스 `idx_popular_articles_recent (created_at, id)`·`idx_popular_articles_board (board_id, created_at)`. 파티션하지 않음. 글을 지우면 앱이 그 줄을 지우고, 글을 옮기면 줄(선정 시각·차단 포함)이 새 글로 옮겨감
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 이메일 도메인 차단도 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `EMAIL_DOMAIN`, `block_value` = 소문자 ASCII 도메인(한글 도메인은 퓨니코드, 최대 100자), `reason`, `expires_at`은 IP 차단과 같음
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)

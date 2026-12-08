@@ -17,7 +17,8 @@ window.adminDialogs.editor({
         useAttachment: "첨부 사용", attachmentMaxCount: "글당 파일 수", attachmentMaxMb: "파일당 최대 크기",
         attachmentExtensions: "허용 확장자", attachmentImagesOnly: "이미지만 첨부", attachmentImagePosition: "이미지 표시 위치",
         attachmentImageWidth: "이미지 최대 너비", attachmentOriginalView: "원본 보기 허용",
-        contentEditor: "본문 입력 방식", editorImageMaxMb: "편집기 이미지 최대 크기", newMarkHours: "새 글 표시", skin: "스킨", latestSkin: "최신글 스킨"
+        contentEditor: "본문 입력 방식", editorImageMaxMb: "편집기 이미지 최대 크기", newMarkHours: "새 글 표시", skin: "스킨", latestSkin: "최신글 스킨",
+        popularEnabled: "인기글 선정", popularMinRecommends: "인기글 추천 수", popularMinViews: "인기글 조회 수", popularMinimums: "인기글 기준"
     },
     readonlyWhenEditing: ["code"],
     fill(fields, data) {
@@ -51,6 +52,9 @@ window.adminDialogs.editor({
             fields.newMarkHours.value = data.newMarkHours;
             fields.skin.value = data.skin;
             fields.latestSkin.value = data.latestSkin;
+            fields.popularEnabled.checked = data.popularEnabled === "true";
+            fields.popularMinRecommends.value = data.popularMinRecommends;
+            fields.popularMinViews.value = data.popularMinViews;
         }
     },
     save: (id, fields) => request(id ? encodeURIComponent(id) : "", {
@@ -70,7 +74,8 @@ window.adminDialogs.editor({
             attachmentOriginalView: fields.attachmentOriginalView.checked,
             contentEditor: fields.contentEditor.value, editorImageMaxMb: fields.editorImageMaxMb.value,
             newMarkHours: fields.newMarkHours.value, skin: fields.skin.value,
-            latestSkin: fields.latestSkin.value
+            latestSkin: fields.latestSkin.value, popularEnabled: fields.popularEnabled.checked,
+            popularMinRecommends: fields.popularMinRecommends.value || 0, popularMinViews: fields.popularMinViews.value || 0
         }
     }),
     doneMessage: (fields, adding) => `게시판 '${fields.name.value.trim()}'을(를) ${adding ? "만들었" : "수정했"}습니다.`

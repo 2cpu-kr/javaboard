@@ -12,15 +12,25 @@ package com.javaboard.domain.board;
  * @param latestSkin  the built-in look of its home page widget (최신글 스킨), {@value #DEFAULT_SKIN} when not given
  * @param secretMode  whether posts and comments may be secret (비밀글)
  * @param listScope   whose posts the list shows (1:1 문의: only the viewer's own)
+ * @param popular     whether and when its posts become popular posts (인기글)
  */
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
                             BoardAttachments attachments, BoardEditor editor, NewMark newMark,
                             String skin, String latestSkin, boolean scraps, SecretMode secretMode,
-                            ListScope listScope) {
+                            ListScope listScope, BoardPopular popular) {
 
     /** The skin a board has unless one is chosen. */
     public static final String DEFAULT_SKIN = "basic";
+
+    /** Without popular posts. */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                         BoardAttachments attachments, BoardEditor editor, NewMark newMark, String skin,
+                         String latestSkin, boolean scraps, SecretMode secretMode, ListScope listScope) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
+                editor, newMark, skin, latestSkin, scraps, secretMode, listScope, BoardPopular.OFF);
+    }
 
     /** Without secret posts. */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
@@ -106,5 +116,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
         latestSkin = latestSkin == null || latestSkin.isBlank() ? DEFAULT_SKIN : latestSkin;
         secretMode = secretMode == null ? SecretMode.OFF : secretMode;
         listScope = listScope == null ? ListScope.ALL : listScope;
+        popular = popular == null ? BoardPopular.OFF : popular;
     }
 }

@@ -70,6 +70,8 @@
                             <span class="secret-setting block text-xs" th:classappend="${board.secretMode.name() != 'OFF'} ? 'font-medium text-slate-800' : 'text-slate-400'"
                                   th:text="${board.secretMode.name() == 'OFF'} ? '비밀글 안 씀' : |비밀글 ${board.secretMode.label()}|">비밀글 안 씀</span>
                             <span th:if="${board.listScope.name() == 'OWN'}" class="list-scope-setting block text-xs font-medium text-slate-800">목록 본인 글만</span>
+                            <span th:if="${board.popular.enabled()}" class="popular-setting block text-xs font-medium text-orange-700"
+                                  th:text="|인기글${board.popular.minRecommends() > 0 ? ' · 추천 ' + board.popular.minRecommends() : ''}${board.popular.minViews() > 0 ? ' · 조회 ' + board.popular.minViews() : ''}|">인기글</span>
                             <span class="attachment-setting block text-xs" th:classappend="${board.attachments.enabled()} ? 'font-medium text-sky-700' : 'text-slate-400'"
                                   th:text="${board.attachments.enabled()} ? |첨부 ${board.attachments.maxCount()}개 · ${board.attachmentMaxMb()}MB${board.attachments.imagesOnly() ? ' · 이미지만' : ''}| : '첨부 안 씀'">첨부 안 씀</span>
                             <span class="editor-setting block text-xs" th:classappend="${board.editor.isRich()} ? 'font-medium text-violet-700' : 'text-slate-400'"
@@ -92,7 +94,7 @@
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 포인트|">포인트</button>
                             <button type="button"
                                     class="edit-board mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                                    th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-scrap=${board.useScrap},data-secret-mode=${board.secretMode},data-list-scope=${board.listScope},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()},data-skin=${board.skin},data-latest-skin=${board.latestSkin}">수정</button>
+                                    th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-scrap=${board.useScrap},data-secret-mode=${board.secretMode},data-list-scope=${board.listScope},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()},data-skin=${board.skin},data-latest-skin=${board.latestSkin},data-popular-enabled=${board.popular.enabled()},data-popular-min-recommends=${board.popular.minRecommends()},data-popular-min-views=${board.popular.minViews()}">수정</button>
                             <button type="button"
                                     class="delete-board inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}">삭제</button>
@@ -244,6 +246,26 @@
                     </select>
                     <span class="mt-1 block text-xs text-slate-500">본인 글만이면 회원은 자기 글만 보고(1:1 문의), 관리자·게시판 관리자는 모두 봅니다.</span>
                 </label>
+                <fieldset class="sm:col-span-2">
+                    <legend class="text-sm font-medium text-slate-700">인기글</legend>
+                    <p class="mt-0.5 text-xs text-slate-500">추천 수나 조회 수가 기준에 닿는 즉시 인기글로 등록합니다(0이면 그 기준은 안 씀). 비밀글·공지글·목록 범위가 본인 글만인 게시판의 글은 등록하지 않습니다.</p>
+                    <div class="mt-2 grid gap-3 text-sm sm:grid-cols-2">
+                        <label class="flex items-start gap-2 sm:col-span-2">
+                            <input type="checkbox" name="popularEnabled" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <span class="font-medium text-slate-700">인기글 선정</span>
+                        </label>
+                        <label class="block">
+                            <span class="font-medium text-slate-700">추천 수</span>
+                            <input type="number" name="popularMinRecommends" min="0" max="1000000000" value="0"
+                                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                        </label>
+                        <label class="block">
+                            <span class="font-medium text-slate-700">조회 수</span>
+                            <input type="number" name="popularMinViews" min="0" max="1000000000" value="0"
+                                   class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">
+                        </label>
+                    </div>
+                </fieldset>
                 <fieldset class="sm:col-span-2">
                     <legend class="text-sm font-medium text-slate-700">첨부 파일</legend>
                     <p class="mt-0.5 text-xs text-slate-500">파일은 웹 경로 밖에 저장되고 권한을 확인한 뒤에만 내려줍니다. 받으려면 게시판 권한의 "다운로드"가 필요하고, 받을 때마다 다운로드 기록에 남습니다.

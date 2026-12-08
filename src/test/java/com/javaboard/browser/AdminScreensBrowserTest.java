@@ -708,6 +708,53 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         expectNoSidewaysScroll("admin-partitions");
     }
 
+    /**
+     * A board's popular post criteria are set in its dialog (one is needed); saving them registers a post already over
+     * them, which 인기글 removes (blocks) and puts back.
+     */
+    @Test
+    void popularPostsAreChosenOnTheBoardAndRemovedAndPutBackOnTheirScreen() {
+        var now = java.sql.Timestamp.from(java.time.Instant.now());
+        jdbc.update("INSERT INTO board_groups (code, name, sort_order, is_active, created_at, updated_at) "
+                + "VALUES ('popular_group', '인기 브라우저 그룹', 0, true, ?, ?)", now, now);
+        page.navigate("/admin/boards");
+        page.locator("#open-create").click();
+        var board = page.locator("#board-dialog");
+        board.locator("select[name=groupId]").selectOption(new SelectOption().setLabel("인기 브라우저 그룹"));
+        board.locator("input[name=code]").fill("popular_browser");
+        board.locator("input[name=name]").fill("인기 브라우저");
+        page.locator("#board-submit").click();
+        expectNotice("게시판 '인기 브라우저'을(를) 만들었습니다.");
+        var boardId = jdbc.queryForObject("SELECT id FROM boards WHERE code = 'popular_browser'", Long.class);
+        jdbc.update("INSERT INTO articles (board_id, thread_no, reply_path, is_notice, is_secret, title, content, "
+                + "content_format, view_count, recommend_count, disrecommend_count, created_at, updated_at) "
+                + "VALUES (?, 1, '', false, false, '브라우저 인기글', '본문', 'TEXT', 150, 0, 0, ?, ?)", boardId, now, now);
+
+        page.locator("tr.board-row:has-text('popular_browser') .edit-board").click();
+        board.locator("input[name=popularEnabled]").check();
+        page.locator("#board-submit").click();
+        assertThat(page.locator("#board-errors")).containsText("인기글 추천 수나 조회 수를 하나 이상 입력하세요.");
+        board.locator("input[name=popularMinViews]").fill("100");
+        page.locator("#board-submit").click();
+        expectNotice("게시판 '인기 브라우저'을(를) 수정했습니다.");
+        assertThat(page.locator("tr.board-row:has-text('popular_browser') .popular-setting")).hasText("인기글 · 조회 100");
+
+        page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/popular-articles']").click();
+        page.waitForURL("**/admin/popular-articles");
+        var row = page.locator("tr.popular-row:has-text('브라우저 인기글')");
+        assertThat(row.locator(".popular-reason")).hasText("조회");
+        expectNoSidewaysScroll("admin-popular-articles");
+        row.locator(".block-popular").click();
+        page.locator("#block-confirm").click();
+        expectNotice("'브라우저 인기글' 글을 인기글에서 뺐습니다.");
+        assertThat(row.locator(".popular-state")).hasText("차단");
+
+        row.locator(".unblock-popular").click();
+        page.locator("#unblock-confirm").click();
+        expectNotice("'브라우저 인기글' 글을 인기글로 돌려놓았습니다.");
+        assertThat(row.locator(".popular-state")).hasText("인기글");
+    }
+
     @Test
     void reportReasonsAreSavedAndShownAsStored() {
         try {

@@ -24,7 +24,8 @@ import java.util.Set;
 /**
  * Boards ({@code boards}), on the admin menu {@value #MENU}. The code (the board's address) is fixed once created; a
  * board can move to another group. A new board has no permissions of its own and follows its group's. A board with
- * posts cannot be deleted (it can be switched off); deleting one drops its permissions. Every change is audited in the same transaction.
+ * posts cannot be deleted (it can be switched off); deleting one drops its permissions. Every change is audited in the same
+ * transaction; a change publishes {@link BoardUpdatedEvent} (e.g. popular posts register the posts that meet new criteria).
  */
 @Service
 public class BoardAdminService {
@@ -82,6 +83,7 @@ public class BoardAdminService {
         var board = find(id);
         skins.require(request.settings());
         board.change(group(request), request.settings());
+        events.publishEvent(new BoardUpdatedEvent(id));
         auditRecorder.recordAdminAction(AuditAction.BOARD_UPDATE, String.valueOf(id));
         return toView(board, aclRules.keysWithOwnRules(BoardAcl.BOARD, List.of(String.valueOf(id))));
     }
@@ -121,7 +123,7 @@ public class BoardAdminService {
                 board.getDescription(), board.getPageRows(), board.getDeletedCommentDisplay(), board.getSortOrder(),
                 board.isActive(), board.getVoting().recommend(), board.getVoting().disrecommend(),
                 board.getVoting().showInList(), board.isReportable(), board.allowsPolls(), board.allowsScraps(), board.getSecretMode(), board.getListScope(), board.getAttachments(), board.getEditor(), board.getNewMark(),
-                board.getSkin(), board.getLatestSkin(), withOwnRules.contains(String.valueOf(board.getId())),
+                board.getSkin(), board.getLatestSkin(), board.getPopular(), withOwnRules.contains(String.valueOf(board.getId())),
                 displayTime.format(board.getCreatedAt()));
     }
 }

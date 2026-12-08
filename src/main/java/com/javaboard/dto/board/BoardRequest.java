@@ -3,6 +3,7 @@ package com.javaboard.dto.board;
 import com.javaboard.dto.common.Codes;
 import com.javaboard.domain.board.BoardAttachments;
 import com.javaboard.domain.board.BoardEditor;
+import com.javaboard.domain.board.BoardPopular;
 import com.javaboard.domain.board.ContentFormat;
 import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.domain.board.ImagePosition;
@@ -12,6 +13,7 @@ import com.javaboard.domain.board.SecretMode;
 import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -97,8 +99,18 @@ public record BoardRequest(
         String skin,
         @Pattern(regexp = "^[a-z][a-z0-9_]{1,29}$", message = "최신글 스킨을 다시 고르세요.")
         @Schema(description = "홈 화면 최신글 스킨: basic(기본) 또는 gallery(갤러리). 없으면 basic.", example = "basic")
-        String latestSkin
+        String latestSkin,
+        @Schema(description = "인기글 선정 사용(비밀글·공지글·1:1 문의 게시판 글은 제외). 없으면 false.", example = "false")
+        Boolean popularEnabled,
+        @Min(value = 0, message = "인기글 추천 수는 0 이상이어야 합니다.") @Max(value = MAX_POPULAR, message = "인기글 추천 수가 너무 큽니다.")
+        @Schema(description = "추천 수가 이 값 이상이 되면 바로 인기글로 등록(0이면 안 씀). 없으면 0.", example = "10")
+        Integer popularMinRecommends,
+        @Min(value = 0, message = "인기글 조회 수는 0 이상이어야 합니다.") @Max(value = MAX_POPULAR, message = "인기글 조회 수가 너무 큽니다.")
+        @Schema(description = "조회 수가 이 값 이상이 되면 바로 인기글로 등록(0이면 안 씀). 없으면 0.", example = "500")
+        Integer popularMinViews
 ) {
+    public static final int MAX_POPULAR = 1_000_000_000;
+
     public static final int MAX_FILE_MB = 100;
 
     public BoardRequest {
@@ -128,6 +140,16 @@ public record BoardRequest(
         newMarkHours = newMarkHours == null ? NewMark.DEFAULT_HOURS : newMarkHours;
         skin = skin == null || skin.isBlank() ? BoardSettings.DEFAULT_SKIN : skin.strip();
         latestSkin = latestSkin == null || latestSkin.isBlank() ? BoardSettings.DEFAULT_SKIN : latestSkin.strip();
+        popularEnabled = Boolean.TRUE.equals(popularEnabled);
+        popularMinRecommends = popularMinRecommends == null ? 0 : popularMinRecommends;
+        popularMinViews = popularMinViews == null ? 0 : popularMinViews;
+    }
+
+    /** Taking part in popular posts needs at least one criterion. */
+    @AssertTrue(message = "인기글 추천 수나 조회 수를 하나 이상 입력하세요.")
+    @Schema(hidden = true)
+    public boolean isPopularMinimums() {
+        return !popularEnabled || popularMinRecommends > 0 || popularMinViews > 0;
     }
 
     public BoardSettings settings() {
@@ -135,6 +157,7 @@ public record BoardRequest(
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
                         attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
-                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin, useScrap, secretMode, listScope);
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin, useScrap, secretMode, listScope,
+                new BoardPopular(popularEnabled, Math.max(popularMinRecommends, 0), Math.max(popularMinViews, 0)));
     }
 }

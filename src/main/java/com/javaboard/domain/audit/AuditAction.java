@@ -110,6 +110,11 @@ public enum AuditAction {
     EMAIL_DOMAIN_BLOCK_UPDATE("PUT", "/api/admin/email-domain-blocks/{id}", "ACCESS_BLOCK"),
     EMAIL_DOMAIN_BLOCK_DELETE("DELETE", "/api/admin/email-domain-blocks/{id}", "ACCESS_BLOCK"),
 
+    /** An administrator removing a post from the popular posts: blocked, never registered again (detail {@code board=<board id>}). */
+    POPULAR_ARTICLE_BLOCK("PUT", "/api/admin/popular-articles/{id}/block", "ARTICLE"),
+    /** An administrator putting a blocked popular post back (detail {@code board=<board id>}). */
+    POPULAR_ARTICLE_UNBLOCK("DELETE", "/api/admin/popular-articles/{id}/block", "ARTICLE"),
+
     /** A past month's partition dropped with its rows (target: the partition name; detail {@code rows=, bytes=}). */
     PARTITION_DROP("DELETE", "/api/admin/partitions/{table}/{month}", "PARTITION"),
 

@@ -103,6 +103,15 @@ public class Board {
     @Column(name = "new_mark_hours", nullable = false)
     private Integer newMarkHours = NewMark.DEFAULT_HOURS;
 
+    @Column(name = "popular_enabled", nullable = false)
+    private Boolean popularEnabled = false;
+
+    @Column(name = "popular_min_recommends", nullable = false)
+    private Integer popularMinRecommends = 0;
+
+    @Column(name = "popular_min_views", nullable = false)
+    private Integer popularMinViews = 0;
+
     /** The built-in look of its list (V33), e.g. {@code basic} or {@code gallery}. */
     @Column(nullable = false, length = 30)
     private String skin = BoardSettings.DEFAULT_SKIN;
@@ -166,6 +175,9 @@ public class Board {
         this.newMarkHours = settings.newMark().hours();
         this.skin = settings.skin();
         this.latestSkin = settings.latestSkin();
+        this.popularEnabled = settings.popular().enabled();
+        this.popularMinRecommends = settings.popular().minRecommends();
+        this.popularMinViews = settings.popular().minViews();
     }
 
     public Long getId() { return id; }
@@ -207,6 +219,10 @@ public class Board {
     /** How long its posts and comments are marked new. */
     public NewMark getNewMark() {
         return new NewMark(newMarkHours);
+    }
+    /** Whether and when its posts become popular posts. */
+    public BoardPopular getPopular() {
+        return new BoardPopular(Boolean.TRUE.equals(popularEnabled), popularMinRecommends, popularMinViews);
     }
     public Instant getCreatedAt() { return createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

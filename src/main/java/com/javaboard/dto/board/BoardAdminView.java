@@ -2,6 +2,7 @@ package com.javaboard.dto.board;
 
 import com.javaboard.domain.board.BoardAttachments;
 import com.javaboard.domain.board.BoardEditor;
+import com.javaboard.domain.board.BoardPopular;
 import com.javaboard.domain.board.DeletedCommentDisplay;
 import com.javaboard.domain.board.NewMark;
 import com.javaboard.domain.board.ListScope;
@@ -18,7 +19,7 @@ public record BoardAdminView(Long id, Long groupId, String groupName, String cod
                              int pageRows, DeletedCommentDisplay deletedCommentDisplay, int sortOrder, boolean active,
                              boolean useRecommend, boolean useDisrecommend, boolean showVotesInList, boolean useReport,
                              boolean usePoll, boolean useScrap, SecretMode secretMode, ListScope listScope, BoardAttachments attachments, BoardEditor editor, NewMark newMark,
-                             String skin, String latestSkin, boolean ownRules, String createdAt) {
+                             String skin, String latestSkin, BoardPopular popular, boolean ownRules, String createdAt) {
 
     /** The per-file limit in whole MB, as the dialog asks for it. */
     public int attachmentMaxMb() {

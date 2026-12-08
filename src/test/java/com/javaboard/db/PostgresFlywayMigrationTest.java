@@ -20,6 +20,7 @@ import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.session.jdbc.JdbcIndexedSessionRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Runs the Flyway migrations on a real PostgreSQL and has Hibernate validate the entities against the result,
@@ -292,6 +294,37 @@ class PostgresFlywayMigrationTest {
         assertThat(pointGuard.refusal(points, oldPoints)).isEmpty();
         monthlyPartitions.drop(points, old);
         assertThat(exists(oldPoints)).isFalse();
+    }
+
+    @Test
+    void v43KeepsPopularPostsPointingAtPostsOfTheirBoard() {
+        assertThat(constraint("ck_boards_popular_minimums"))
+                .isEqualTo("CHECK (((popular_min_recommends >= 0) AND (popular_min_views >= 0)))");
+        assertThat(constraint("ck_popular_articles_reason")).contains("'RECOMMEND'", "'VIEW'");
+        var group = jdbcTemplate.queryForObject("insert into board_groups (code, name, created_at, updated_at) "
+                + "values ('pg_popular', 'pg', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class);
+        var board = jdbcTemplate.queryForObject("insert into boards (board_group_id, code, name, popular_enabled, "
+                + "popular_min_views, created_at, updated_at) values (?, 'pg_popular', 'pg', true, 10, LOCALTIMESTAMP, "
+                + "LOCALTIMESTAMP) returning id", Long.class, group);
+        boardPartitions.onBoardCreated(new BoardCreatedEvent(board));
+        var article = jdbcTemplate.queryForObject("insert into articles (board_id, thread_no, title, content, created_at, "
+                + "updated_at) values (?, 0, 't', 'c', LOCALTIMESTAMP, LOCALTIMESTAMP) returning id", Long.class, board);
+        assertThatThrownBy(() -> jdbcTemplate.update("insert into boards (board_group_id, code, name, popular_min_views, "
+                + "created_at, updated_at) values (?, 'pg_popular_bad', 'pg', -1, LOCALTIMESTAMP, LOCALTIMESTAMP)", group))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbcTemplate.update("insert into popular_articles (article_id, board_id, reason, created_at, "
+                + "updated_at) values (?, ?, 'VIEW', LOCALTIMESTAMP, LOCALTIMESTAMP)", article, board + 1000))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        jdbcTemplate.update("insert into popular_articles (article_id, board_id, reason, created_at, updated_at) "
+                + "values (?, ?, 'VIEW', LOCALTIMESTAMP, LOCALTIMESTAMP)", article, board);
+        assertThatThrownBy(() -> jdbcTemplate.update("delete from articles where id = ?", article))
+                .isInstanceOf(DataIntegrityViolationException.class);
+
+        jdbcTemplate.update("delete from popular_articles where article_id = ?", article);
+        jdbcTemplate.update("delete from articles where id = ?", article);
+        boardPartitions.onBoardDeleting(new BoardDeletingEvent(board));
+        jdbcTemplate.update("delete from boards where id = ?", board);
+        jdbcTemplate.update("delete from board_groups where id = ?", group);
     }
 
     @Test

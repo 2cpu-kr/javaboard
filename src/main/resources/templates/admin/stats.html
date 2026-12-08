@@ -26,7 +26,11 @@
 </form>
 
 <!--/* A list's board filter: "전체 게시판" or one board (BoardAdminView: group › name), sent as "board". */-->
-<form th:fragment="boardFilter(action, selectId, boards, boardId)" method="get" th:action="@{${action}}" class="flex items-end gap-2">
+<form th:fragment="boardFilter(action, selectId, boards, boardId)"
+      th:replace="~{admin/stats :: boardFilterKeeping(${action}, ${selectId}, ${boards}, ${boardId}, null, null)}"></form>
+<!--/* The same, keeping one other parameter of the list (keepName=keepValue, none when keepName is null). */-->
+<form th:fragment="boardFilterKeeping(action, selectId, boards, boardId, keepName, keepValue)" method="get" th:action="@{${action}}" class="flex items-end gap-2">
+    <input th:if="${keepName}" type="hidden" th:name="${keepName}" th:value="${keepValue}">
     <label class="text-sm"><span class="block text-xs font-medium text-slate-600">게시판</span>
         <select name="board" th:id="${selectId}"
                 class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30">

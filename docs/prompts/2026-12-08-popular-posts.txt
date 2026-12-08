@@ -1,0 +1,75 @@
+관리자가 정한 게시글의 추천수나 조회수로 인기글을 선정. 인기글 게시판을 만들고 그곳에서 가져옴. 인기글 게시판에 등록된 인기글의 삭제(실제 삭제하면 추후에 또 등록이 가능하니 실제는 블럭)은 관리자만. 인기글 노출과 스킨은 나중에 작업 합니다.
+(선정 기준은 어디서 정하나요? → 게시판마다)
+(인기글 게시판은 어떤 형태로? → 인기글 목록 표 + 관리자 메뉴)
+(언제 등록하나요? → 기준을 넘는 즉시)
+(제외할 글은? → 댓글, 비밀글, 1:1 문의 게시판 글, 공지글)
+(V43 스키마와 규칙으로 진행할까요? → 답글은 인기글에 넣어두고, 댓글은 진짜 댓글이었어. 그리고 차단을 해제하면 인기글을 돌려줘)
+
+사용자 결정:
+- 인기글 기준은 게시판마다(추천 수·조회 수, 둘 중 하나만 넘어도 등록)
+- 인기글 표(`popular_articles`)와 관리자 "인기글" 메뉴
+- 기준을 넘는 즉시 등록
+- 제외: 비밀글, 1:1 문의 게시판 글, 공지글. 답글은 포함. 댓글은 원래 대상이 아님
+- 관리자 삭제는 차단(다시 등록되지 않음), 차단 해제하면 인기글로 돌아옴
+- V43 스키마 진행 동의
+- 인기글 노출과 스킨은 다음 작업
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 게시판 저장 때 이미 기준을 넘은 글도 바로 등록
+- 등록은 조회·추천이 커밋된 뒤 별도 트랜잭션에서 처리해, 동시에 두 요청이 등록하려 해도 읽기·추천이 실패하지 않게 함
+- 글을 다른 게시판으로 옮기면 인기글 줄(선정 시각·차단 상태 포함)이 옮긴 글로 따라감. 복사한 글은 인기글 없이 시작
+- 인기글을 켜면 추천 수나 조회 수 중 하나는 꼭 입력(둘 다 0이면 400)
+
+## 변경 내용
+- V43: `boards.popular_enabled`·`popular_min_recommends`·`popular_min_views`(0 = 그 기준 안 씀, 0 이상 CHECK), `popular_articles`(글 FK `(article_id, board_id)` → `articles`, 등록 이유 RECOMMEND/VIEW, `blocked_at`·`blocked_by`, 글당 한 줄 UNIQUE)
+- 게시판 관리 창에 "인기글" 칸(사용·추천 수·조회 수), 목록에 "인기글 · 추천 n · 조회 n" 표시
+- 조회 수 증가(`ArticleService.countView`)와 추천·비추천(`ArticleVoteService`)이 `ArticleCountedEvent`를, 게시판 수정이 `BoardUpdatedEvent`를 발행하고 `PopularArticleSelector`가 커밋 뒤 기준을 검사해 등록(추천 기준 먼저, 그다음 조회)
+- 등록하지 않는 글: 공지글, 비밀글, 목록 범위가 본인 글만(1:1 문의)인 게시판의 글, 인기글을 쓰지 않는 게시판의 글
+- 관리자 "인기글" 메뉴(`/admin/popular-articles`, 게시판 그룹): 선정 시각·게시판·글·추천·조회·선정 기준·상태, 게시판과 상태(전체·인기글·차단) 필터, "삭제"(차단, `PUT /api/admin/popular-articles/{id}/block`)와 "차단 해제"(`DELETE …/block`), 감사 `POPULAR_ARTICLE_BLOCK`·`POPULAR_ARTICLE_UNBLOCK`
+- 글을 지우면 인기글 줄도 지움(`ArticleDeletingEvent`), 이동하면 따라감(`ArticleCopiedEvent`에 `move` 추가)
+
+## 재사용한 공통 코드
+- `AdminListPage`·`admin/pagination`·`AdminListSettings`(목록·페이지), `MemberDisplayNames`(글쓴이 이름), `DisplayTime`, `CurrentAdmin`, `AuditRecorder`
+- `adminDialogs.confirmEach`·`admin/dialogs :: errors|confirmActions`, `adminApi.client`
+- 글에 딸린 행의 `(article_id, board_id)` FK 방식(V25·V38), `ArticleDeletingEvent`·`ArticleCopiedEvent`
+- 커밋 뒤 새 트랜잭션 방식(`TransactionTemplate` + `REQUIRES_NEW`, `BoardSearchLogs`와 같음)
+
+## 새로 분리한 공통 코드
+- `admin/stats :: boardFilterKeeping(주소, id, boards, boardId, 이름, 값)`: 게시판 고르기에 목록의 다른 조건 하나를 함께 보냄. 기존 `boardFilter`는 이 조각을 부름
+- `domain/board/BoardPopular`(게시판 인기글 기준과 선정 이유 판단)
+
+## 변경 파일
+- 새 파일
+  - `src/main/resources/db/migration/V43__Popular_articles.sql`
+  - `domain/popular/{PopularArticle, PopularReason}`, `domain/board/BoardPopular`
+  - `repository/popular/{PopularArticleRepository, PopularCandidate}`
+  - `service/popular/{PopularArticleSelector, PopularArticleAdminService}`
+  - `service/board/{ArticleCountedEvent, BoardUpdatedEvent}`
+  - `dto/popular/PopularArticleView`
+  - `controller/admin/popular/{PopularArticlePageController, PopularArticleApiController}`
+  - `templates/admin/popular-articles.html`, `static/admin/popular-articles-ui/popular-articles.js`
+  - `src/test/java/com/javaboard/controller/admin/popular/PopularArticleTest.java`
+- 고친 파일
+  - `domain/board/{Board, BoardSettings}`, `dto/board/{BoardRequest, BoardAdminView}`
+  - `service/board/{BoardAdminService, ArticleService, ArticleVoteService, ArticleCopyService, ArticleCopiedEvent}`
+  - `domain/audit/AuditAction`, `controller/admin/audit/AuditActionBadges`
+  - `templates/admin/{boards.html, stats.html}`, `static/admin/boards-ui/boards.js`
+  - 테스트: `V11SplitAuditLogsTest`, `PostgresFlywayMigrationTest`(V43 검사 추가), `AdminScreensBrowserTest`(인기글 화면 추가)
+  - 문서: `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `PopularArticleTest` 4 PASS
+- 관련 테스트 묶음 68개 중 58 통과·10 SKIP·실패 0(BoardAdmin·BoardVote·ArticleCopy·V11SplitAuditLogs·TemplateContentSecurityPolicy·MemberDataCleanerCoverage·AdminMenuLayout·AdminMenuPermission·FlywayMigration·BoardReport·InquiryBoard·SecretArticle·AdminNotice·TemplateLanguage·ServerTimeZoneUsage·PopularArticle; 처음 실행에서 PopularArticleTest 3개가 테스트 준비 문제로 실패, 고친 뒤 4 PASS)
+- `PostgresFlywayMigrationTest` 11 PASS(실제 PostgreSQL)
+- `AdminScreensBrowserTest` 24 PASS
+- 전체(`./gradlew test`): 575개 중 529 통과·45 SKIP·실패 1(PopupTest 초기화 — 같은 컨텍스트에서 테스트 아이디 `pop-admin`이 겹침). 테스트 아이디를 `hot-`로 바꾼 뒤 PopularArticle 4·Popup 4 PASS. 고친 뒤 전체는 다시 돌리지 않음
+
+## 남은 일·확인하지 못한 것
+- 사이트에 인기글 노출과 스킨(다음 작업)
+- 개발 서버에서 직접 확인하지 못함(게시판 관리 인기글 기준 저장, 조회·추천으로 등록, 인기글 메뉴 삭제·차단 해제)
+- 인기글이 된 뒤 비밀글·공지로 바뀐 글은 줄이 남음. 노출 때 뺄지 결정 필요
+- 글 복사 때 인기글을 따라가게 할지 검토
+- 게시판 저장 때 일괄 등록 중 다른 요청과 겹치면 그 묶음은 건너뛰고, 남은 글은 다음 조회·추천 때 등록됨
+- `TransactionTemplate(REQUIRES_NEW)` 생성 코드가 여러 곳에 반복됨(작업 범위 밖, README "3. 다음 진행 작업"에 남김)

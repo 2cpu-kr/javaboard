@@ -11,6 +11,7 @@ import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.board.ArticleVoteRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,7 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Recommending (추천) and not recommending (비추천) posts on boards that use them: one vote per member and post, kept
  * in {@code article_votes} with who and when. Pressing the same vote again takes it back, pressing the other turns it
- * around; the post's counts change in the same transaction. Members may not vote on their own posts.
+ * around; the post's counts change in the same transaction ({@link ArticleCountedEvent}). Members may not vote on their
+ * own posts.
  */
 @Service
 public class ArticleVoteService {
@@ -28,10 +30,12 @@ public class ArticleVoteService {
     private final ArticleQueryService query;
 
     private final MemberLevelGuard levels;
+    private final ApplicationEventPublisher events;
 
     public ArticleVoteService(ArticleVoteRepository votes, ArticleRepository articles, ArticleQueryService query,
-                              MemberLevelGuard levels) {
+                              MemberLevelGuard levels, ApplicationEventPublisher events) {
         this.levels = levels;
+        this.events = events;
         this.votes = votes;
         this.articles = articles;
         this.query = query;
@@ -87,5 +91,6 @@ public class ArticleVoteService {
 
     private void count(Long articleId, VoteType type, int change) {
         articles.addVotes(articleId, type == VoteType.UP ? change : 0, type == VoteType.DOWN ? change : 0);
+        events.publishEvent(new ArticleCountedEvent(articleId));
     }
 }

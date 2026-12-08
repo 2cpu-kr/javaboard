@@ -184,6 +184,7 @@ public class ArticleService {
     @Transactional
     public void countView(Long id) {
         articles.incrementViews(id);
+        events.publishEvent(new ArticleCountedEvent(id));
     }
 
     private User member(Long id) {
