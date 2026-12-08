@@ -11,7 +11,7 @@
 - 배너(V12): `banner_groups`, `banners`, `banner_daily_stats`
 - 쪽지(V13): `messages`, `message_blocks`
 - 현재 접속자(V14): `current_visitors`
-- 검색어 통계(V15): `search_logs`, `daily_search_stats`
+- 검색어 통계(V15, V42 결과 건수): `search_logs`, `daily_search_stats`
 - 알림(V18): `notifications`, `notification_channel_settings`
 - 로그인 실패 시간 창(V19): `users.login_failed_since`
 - 게시글 투표(V20): `polls`, `poll_options`, `poll_votes`, `poll_vote_options`, `boards.use_poll`
@@ -72,6 +72,7 @@
 - V39: 비밀글. `boards.secret_mode` VARCHAR(10) NOT NULL DEFAULT 'OFF'(CHECK `ck_boards_secret_mode`: `OFF`·`OPTIONAL`·`ALWAYS`, 기존 게시판은 모두 안 씀), `articles.is_secret`·`article_comments.is_secret` BOOLEAN NOT NULL DEFAULT FALSE(PostgreSQL에서는 파티션 부모에 추가해 모든 파티션에 적용). 테이블 수는 그대로
 - V40: 목록 범위(1:1 문의). `boards.list_scope` VARCHAR(10) NOT NULL DEFAULT 'ALL'(CHECK `ck_boards_list_scope`: `ALL`·`OWN`, 기존 게시판은 모두 전체). 테이블 수는 그대로
 - V41: 팝업 공지. `popups`(`popup_type` WINDOW/LAYER·`content_format` TEXT/RICH·`placement` HOME/ALL·`audience` ALL/VISITOR/MEMBER CHECK, 크기 100~2000 `ck_popups_size`, 위치 0 이상 또는 NULL(가운데) `ck_popups_position`, `hide_days` 0~365, 게시 기간 `starts_at`·`ends_at`, 배경 이미지는 서버가 준 파일 이름만 `background_image`, 웹편집기 문서 `content_doc`(TEXT)와 일반 텍스트 `content`, 정렬 인덱스 `idx_popups_order`), `popup_images`(편집기 이미지: 팝업 FK `fk_popup_images_popup` NULL 허용 — 저장 전에는 NULL, 파일 이름 UNIQUE, 크기), `popup_daily_stats`(팝업·날짜 PK, 노출·클릭·다시 보지 않기 수). 팝업 삭제 때 이미지·통계는 서비스가 먼저 지움(ON DELETE 없음). 테이블 3개 추가
+- V42: 검색 결과 건수. `search_logs.result_count` INTEGER NULL(그 전 기록은 NULL), CHECK `ck_search_logs_result_count`(NULL 또는 0 이상). PostgreSQL에서는 월별 파티션 부모에 추가해 모든 파티션에 적용
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 이메일 도메인 차단도 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `EMAIL_DOMAIN`, `block_value` = 소문자 ASCII 도메인(한글 도메인은 퓨니코드, 최대 100자), `reason`, `expires_at`은 IP 차단과 같음
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
@@ -85,6 +86,7 @@
 - 월별(RANGE `created_at`, `visit_logs`는 `visit_date`): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`, `visit_logs`, `search_logs`, `attachment_downloads`, `point_histories`(V30)
   - 달마다 `<테이블>_pYYYYMM`. 서버가 시작할 때와 매일 03시(저장 시간대)에 이번 달부터 12개월 뒤까지 없는 달만 만듦(`service/partition/MonthlyPartitions`). 기록하는 코드는 파티션을 모름
   - 기본 파티션은 두지 않음(기본 파티션에 그달 행이 들어가면 그달 파티션을 만들 수 없음)
+  - 지난 달 파티션은 슈퍼 관리자가 "DB 파티션" 화면에서 떼어 내고(DETACH) 삭제(`MonthlyPartitions.drop`, `PartitionAdminService`). 모듈마다 지우면 안 되는 달은 `PartitionDropGuard` 빈으로 막음(포인트 내역: 남은 포인트가 있는 달)
 - 파티션 대상은 코드 목록이 아니라 DB 카탈로그(`pg_partitioned_table`)에서 읽음(`service/partition/PartitionedTables`): 새 테이블을 마이그레이션에서 파티션으로 만들면 서버가 그대로 관리
 - 키 규칙: 파티션 테이블의 기본 키·유일 키에는 파티션 기준 칸이 들어감(`(id, board_id)`, `(id, created_at)`, 첨부 `(stored_name, board_id)`), 글·댓글을 가리키는 테이블은 `board_id`를 함께 가짐(V25). 엔티티의 `@Id`·IDENTITY는 그대로
 - 앱 DB 계정은 파티션을 만들고 지울 권한(테이블 소유자)이 있어야 함

@@ -22,6 +22,19 @@ public class PartitionedTables {
             WHERE n.nspname = current_schema() AND NOT c.relispartition
             ORDER BY c.relname""";
 
+    private static final String PARTITIONS = """
+            SELECT c.relname AS name, c.reltuples::bigint AS row_estimate, pg_total_relation_size(c.oid) AS bytes
+            FROM pg_inherits i
+            JOIN pg_class c ON c.oid = i.inhrelid
+            JOIN pg_class p ON p.oid = i.inhparent
+            JOIN pg_namespace n ON n.oid = p.relnamespace
+            WHERE n.nspname = current_schema() AND p.relname = ?
+            ORDER BY c.relname""";
+
+    /** A partition of a table: its name, the planner's row estimate (negative: not counted yet) and its size on disk. */
+    public record Partition(String name, long rowEstimate, long bytes) {
+    }
+
     private final JdbcTemplate jdbc;
     private volatile Boolean postgres;
 
@@ -43,6 +56,12 @@ public class PartitionedTables {
 
     public List<PartitionedTable> byMonth() {
         return all().stream().filter(table -> !table.byList()).toList();
+    }
+
+    /** The partitions of a partitioned table, by name. */
+    public List<Partition> partitions(PartitionedTable table) {
+        return jdbc.query(PARTITIONS, (row, n) -> new Partition(row.getString("name"), row.getLong("row_estimate"),
+                row.getLong("bytes")), table.name());
     }
 
     /** Whether the table exists in the current schema. */

@@ -91,13 +91,16 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
         return retentionDays.get();
     }
 
-    /** Records a search shown on page {@code page} of a board list; nothing for page 2 onwards or no search. */
-    public void record(Long boardId, ArticleSearch search, int page, HttpServletRequest request,
+    /**
+     * Records a search shown on page {@code page} of a board list with the {@code results} it found; nothing for page
+     * 2 onwards or no search.
+     */
+    public void record(Long boardId, ArticleSearch search, int page, long results, HttpServletRequest request,
                        Authentication authentication) {
         if (!search.active() || page > 1) {
             return;
         }
-        save(boardId, search.field().name(), search.query(), search.field() != ArticleSearch.Field.AUTHOR, request,
+        save(boardId, search.field().name(), search.query(), search.field() != ArticleSearch.Field.AUTHOR, results, request,
                 authentication);
     }
 
@@ -105,18 +108,19 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
      * Records a site search once: its first page in the default order over all boards (not the board tabs, other
      * pages or orders of the same search), as board {@value #SITE_BOARD_ID}.
      */
-    public void recordSite(SiteSearch search, int page, HttpServletRequest request, Authentication authentication) {
+    public void recordSite(SiteSearch search, int page, long results, HttpServletRequest request,
+                           Authentication authentication) {
         if (!search.active() || page > 1 || search.board() != null || search.sort() != SiteSearch.Sort.RELEVANCE) {
             return;
         }
-        save(SITE_BOARD_ID, SITE_FIELD, search.query(), true, request, authentication);
+        save(SITE_BOARD_ID, SITE_FIELD, search.query(), true, results, request, authentication);
     }
 
-    private void save(Long boardId, String field, String query, boolean countKeyword, HttpServletRequest request,
-                      Authentication authentication) {
+    private void save(Long boardId, String field, String query, boolean countKeyword, long results,
+                      HttpServletRequest request, Authentication authentication) {
         VisitorIdentity.of(request, authentication).ifPresent(visitor -> {
             try {
-                transaction.executeWithoutResult(status -> logs.save(new SearchLog(boardId, field, query, visitor.member())));
+                transaction.executeWithoutResult(status -> logs.save(new SearchLog(boardId, field, query, visitor.member(), results)));
                 if (countKeyword) {
                     count(boardId, SearchKeywords.statKey(query), visitor);
                 }

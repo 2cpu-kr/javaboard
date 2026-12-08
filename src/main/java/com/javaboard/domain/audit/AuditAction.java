@@ -110,6 +110,9 @@ public enum AuditAction {
     EMAIL_DOMAIN_BLOCK_UPDATE("PUT", "/api/admin/email-domain-blocks/{id}", "ACCESS_BLOCK"),
     EMAIL_DOMAIN_BLOCK_DELETE("DELETE", "/api/admin/email-domain-blocks/{id}", "ACCESS_BLOCK"),
 
+    /** A past month's partition dropped with its rows (target: the partition name; detail {@code rows=, bytes=}). */
+    PARTITION_DROP("DELETE", "/api/admin/partitions/{table}/{month}", "PARTITION"),
+
     BANNER_GROUP_CREATE("POST", "/api/admin/banner-groups", "BANNER_GROUP"),
     BANNER_GROUP_UPDATE("PUT", "/api/admin/banner-groups/{id}", "BANNER_GROUP"),
     BANNER_GROUP_DELETE("DELETE", "/api/admin/banner-groups/{id}", "BANNER_GROUP"),

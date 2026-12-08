@@ -1,6 +1,7 @@
 package com.javaboard.service.attachment;
 
-import java.util.Locale;
+import com.javaboard.service.common.ByteSizes;
+
 
 /** Names and sizes of attachments as people see them. */
 public final class AttachmentNames {
@@ -26,19 +27,8 @@ public final class AttachmentNames {
         return name.length() <= MAX_LENGTH ? name : name.substring(name.length() - MAX_LENGTH);
     }
 
-    /** "512B", "12.3KB", "4.5MB". */
+    /** "512B", "12.3KB", "4.5MB" ({@link ByteSizes#format}). */
     public static String size(long bytes) {
-        if (bytes < 1024) {
-            return bytes + "B";
-        }
-        if (bytes < 1024 * 1024) {
-            return trim(bytes / 1024.0) + "KB";
-        }
-        return trim(bytes / (1024.0 * 1024)) + "MB";
-    }
-
-    private static String trim(double value) {
-        var text = String.format(Locale.ROOT, "%.1f", value);
-        return text.endsWith(".0") ? text.substring(0, text.length() - 2) : text;
+        return ByteSizes.format(bytes);
     }
 }

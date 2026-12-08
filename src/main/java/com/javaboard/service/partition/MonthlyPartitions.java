@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.Optional;
 
 import static com.javaboard.service.partition.PartitionedTables.quote;
 
@@ -33,7 +35,7 @@ public class MonthlyPartitions {
     @EventListener(ApplicationReadyEvent.class)
     @Scheduled(cron = "0 0 3 * * *", zone = "${" + StorageTimeZone.PROPERTY + ":Asia/Seoul}")
     public void ensure() {
-        var first = YearMonth.now(storageTimeZone.zone());
+        var first = currentMonth();
         for (var table : tables.byMonth()) {
             for (int ahead = 0; ahead <= MONTHS_AHEAD; ahead++) {
                 create(table, first.plusMonths(ahead));
@@ -44,6 +46,34 @@ public class MonthlyPartitions {
     /** The partition name of a month: {@code security_audit_logs_p202612}. */
     public static String partition(PartitionedTable table, YearMonth month) {
         return table.name() + "_p" + month.format(SUFFIX);
+    }
+
+    /** The month of a partition named by {@link #partition}; empty for any other name. */
+    public static Optional<YearMonth> month(PartitionedTable table, String partition) {
+        var prefix = table.name() + "_p";
+        if (!partition.startsWith(prefix) || partition.length() != prefix.length() + 6) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(YearMonth.parse(partition.substring(prefix.length()), SUFFIX));
+        } catch (DateTimeParseException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The month now in the storage time zone; its partition and later ones are being written or will be. */
+    public YearMonth currentMonth() {
+        return YearMonth.now(storageTimeZone.zone());
+    }
+
+    /**
+     * Removes a month's partition and its rows for good: detached first, then dropped, in the caller's transaction.
+     * Callers decide whether the month may go ({@code PartitionAdminService}).
+     */
+    public void drop(PartitionedTable table, YearMonth month) {
+        var partition = quote(partition(table, month));
+        tables.execute("ALTER TABLE " + quote(table.name()) + " DETACH PARTITION " + partition);
+        tables.execute("DROP TABLE " + partition);
     }
 
     private void create(PartitionedTable table, YearMonth month) {

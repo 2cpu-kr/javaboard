@@ -693,8 +693,19 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.waitForURL("**/admin/search-stats?from=2020-01-01&to=2020-01-31*");
         assertThat(page.locator("#popular-title")).isVisible();
         assertThat(page.locator("#search-total")).containsText("이 기간 검색 0회");
+        assertThat(page.locator("#missing-title")).isVisible();
         screenshot("admin-search-stats");
         expectNoSidewaysScroll("admin-search-stats");
+    }
+
+    /** H2 has no partitions: the screen opens from the menu (super administrators) and says so. */
+    @Test
+    void theDbPartitionScreenOpensFromTheMenu() {
+        page.navigate("/admin/dashboard");
+        page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/partitions']").click();
+        page.waitForURL("**/admin/partitions");
+        assertThat(page.locator(".partition-empty")).isVisible();
+        expectNoSidewaysScroll("admin-partitions");
     }
 
     @Test

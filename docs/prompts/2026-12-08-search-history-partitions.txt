@@ -1,0 +1,53 @@
+검색 히스토리 저장, 검색을 하는 경우, 검색어를 저장해서 DB로 만들어서 검색을 분석. 검색히스토리를 이용해서 인기검색어를 추출 가능. 기간성이 중요하므로, 월별로 DB 파티셔닝을 해줘. 오래된 DB 파티셔닝은 삭제할 수 있게
+
+(답변: 이미 있는 것을 먼저 설명 — 검색마다 `search_logs`에 기록(V15), 사람 수 기준 일별 집계 `daily_search_stats`, 관리자 "검색어 통계"의 기간·게시판별 인기 검색어 상위 50개, PostgreSQL에서 `search_logs` 월별 파티션(V26, 12개월 앞까지 자동 생성). 없는 것은 오래된 파티션 삭제(지금은 보관 기간이 지난 행만 지움). 네 가지를 물음: 파티션 삭제 방식(자동+화면 추천), 대상(검색 기록만 추천), 인기 검색어 사이트 표시(검색 화면 추천), 분석 항목(결과 건수·급상승 추천, 회원별 최근 검색어))
+
+(사용자 선택: "오래된 DB 파티셔닝은 관리자가 판단해서 지우면 되는데, DB 파티셔닝 삭제 메뉴를 만들어서 DB 파티셔닝이 있는 테이블 정보를 보여주고, 관리자가 삭제를 할 수 있게 해줘." / 기록성 표 전부 / 관리자 화면만 / 검색 결과 건수)
+
+사용자 결정:
+- 파티션 삭제는 자동 없이 관리자가 판단: "DB 파티션" 메뉴에서 파티션이 있는 테이블 정보를 보고 직접 삭제
+- 대상은 월별 파티션인 기록성 표 전부(감사 로그 4개, 방문 기록, 검색 기록, 다운로드 기록, 포인트 내역)
+- 인기 검색어는 지금처럼 관리자 화면에만
+- 검색 기록에 검색 결과 건수를 추가로 남김(새 마이그레이션 V42)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리자 메뉴 "DB 파티션"(관리자 그룹, 슈퍼 관리자 전용 — 기록을 영구 삭제하는 기능이라 메뉴 권한으로 나눠 주지 않음): 파티션 테이블마다 종류(월별·게시판별), 파티션 수, 행 수(DB 추정값), 크기를 접었다 펴는 목록으로, 파티션마다 범위·행 수·크기·상태(지난 달·이번 달·예정·게시판)
+- 지난 달 파티션만 삭제 버튼, 확인 창("되돌릴 수 없습니다") 뒤 떼어 내고(DETACH) 삭제. 이번 달·앞으로의 달·게시판별 파티션은 지울 수 없음
+- 포인트 내역은 아직 쓰거나 만료되지 않은 포인트가 남은 달을 지우면 회원 잔액 계산이 틀어지므로 지울 수 없게 하고 목록에 이유를 표시(모듈마다 막을 수 있는 `PartitionDropGuard`)
+- 감사 `PARTITION_DROP`(대상 파티션 이름, 상세 행 수·크기)
+- 검색 결과 건수: 게시판 검색·사이트 검색 모두 실행 뒤 결과 건수와 함께 기록. 관리자 "검색어 통계"에 "결과가 없는 검색어" 상위 20개(검색 횟수순, 대소문자 무시)와 최근 검색의 결과 열 추가
+- 기존 보관 기간(기본 90일) 행 정리는 그대로 둠
+
+## 변경 내용
+- V42 `search_logs.result_count` INTEGER NULL + CHECK `ck_search_logs_result_count`
+- `SearchLog.resultCount`, `BoardSearchLogs.record`/`recordSite`에 결과 건수, `SearchQueries`는 검사(`board`·`site`)와 기록(`recordBoard`·`recordSite`)으로 나눔(컨트롤러는 검색한 뒤 기록), `SearchLogRepository.withoutResults`, `SearchStatsView.Missing`·`Search.results`, `admin/search-stats.html`
+- `PartitionedTables.partitions`(이름·추정 행 수·크기), `MonthlyPartitions.month`·`currentMonth`·`drop`, `PartitionDropGuard`, `PointHistoryPartitionGuard`, `PartitionAdminService`, `controller/admin/partition/{PartitionPageController, PartitionApiController}`(`DELETE /api/admin/partitions/{table}/{yyyyMM}`), `dto/partition/{PartitionTableView, PartitionView}`, `admin/partitions.html`, `partitions-ui/partitions.js`
+- `AuditAction.PARTITION_DROP`, 배지 색
+
+## 재사용한 공통 코드
+- `PartitionedTables`(카탈로그·DDL)·`MonthlyPartitions`(파티션 이름 규칙), `AuditRecorder`, `adminDialogs.confirmEach`, `admin/dialogs`, `adminApi.client`, `StorageTimeZone`(이번 달 판단), `SearchQueries`·`BoardSearchLogs`
+
+## 새로 분리한 공통 코드
+- `service/common/ByteSizes.format`(KB·MB·GB·TB) — `AttachmentNames.size`가 이것을 쓰도록 바꿈, 파티션 화면도 사용
+- `service/partition/PartitionDropGuard` — 모듈이 자기 표의 지우면 안 되는 달을 빈 하나로 막음
+
+## 변경 파일
+- 새 파일: `db/migration/V42__Search_log_result_count.sql`, `service/common/ByteSizes.java`, `service/partition/{PartitionDropGuard, PartitionAdminService}.java`, `service/point/PointHistoryPartitionGuard.java`, `dto/partition/{PartitionTableView, PartitionView}.java`, `controller/admin/partition/{PartitionPageController, PartitionApiController}.java`, `templates/admin/partitions.html`, `static/admin/partitions-ui/partitions.js`, `test/.../controller/admin/partition/PartitionAdminTest.java`
+- 수정: `domain/search/SearchLog.java`, `repository/search/SearchLogRepository.java`, `service/search/{BoardSearchLogs, SearchQueries, SearchStatsQueryService}.java`, `dto/search/SearchStatsView.java`, `controller/board/BoardReadController.java`, `controller/search/SiteSearchController.java`, `templates/admin/search-stats.html`, `service/partition/{PartitionedTables, MonthlyPartitions}.java`, `service/attachment/AttachmentNames.java`, `domain/audit/AuditAction.java`, `controller/admin/audit/AuditActionBadges.java`, `static/admin/common-ui/admin.css`
+- 테스트: `SearchStatsTest`(결과 건수·결과 없는 검색어), `PostgresFlywayMigrationTest`(V42·파티션 목록·삭제·포인트 보호), `AdminScreensBrowserTest`(DB 파티션 화면·결과 없는 검색어 칸), `V11SplitAuditLogsTest`, `AdminMenuLayoutTest`(관리자 그룹에 새 메뉴)
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`(새 절 "DB 파티션"), `docs/DB_DESIGN.md`(V42, 파티션 삭제), `docs/ARCHITECTURE.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `PartitionAdminTest` 3 PASS(카탈로그 대역으로 목록·지난 달 삭제 DDL·감사, 이번 달·앞 달·없는 달·게시판별·모르는 표 거부, 일반 관리자는 메뉴 권한이 다 있어도 403) — 첫 실행에서 대시보드 최근 감사 기록의 API 경로까지 잡는 테스트 실수를 고친 뒤 PASS
+- `SearchStatsTest` 5, `WordFilterWebTest` 6, `SiteSearchTest` 3, `FlywayMigrationTest` 5, `V11SplitAuditLogsTest` 1, `AdminMenuPermissionTest` 7, `TemplateContentSecurityPolicyTest` 3, `AttachmentTest` 5 PASS
+- `PostgresFlywayMigrationTest` 10 PASS(실제 PostgreSQL: V42 컬럼·제약, 30개월 전 파티션 목록·삭제, 남은 포인트가 있는 달 거부 후 다 쓰면 삭제)
+- 브라우저: `AdminScreensBrowserTest` 23·`BoardScreensBrowserTest` 2 PASS
+- 전체 `./gradlew test`: 572개 중 528개 통과, 43개 SKIP, 실패 1(`AdminMenuLayoutTest`: 관리자 그룹 메뉴 목록에 새 메뉴 `partitions`가 없던 테스트 기대값) → 고친 뒤 `AdminMenuLayoutTest` 4 PASS. 고친 뒤 전체는 다시 돌리지 않음
+
+## 남은 일·확인하지 못한 것
+- 전체 테스트를 고친 코드로 한 번 더 실행(그 뒤 README Total Quality Gate 갱신)
+- 개발 서버(PostgreSQL)에서 직접 확인: DB 파티션 화면의 표·크기, 지난 달 파티션 삭제, 검색어 통계의 결과 없는 검색어
+- 행 수는 PostgreSQL 추정값(`reltuples`)이라 ANALYZE 전에는 "-"로 보임 — 정확한 수가 필요하면 별도 버튼 검토
+- 결과 없는 검색어는 `search_logs` 보관 기간(기본 90일) 안에서만 계산됨

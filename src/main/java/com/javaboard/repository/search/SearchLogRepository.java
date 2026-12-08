@@ -20,6 +20,12 @@ public interface SearchLogRepository extends JpaRepository<SearchLog, Long> {
             + "and (:boardId is null or s.boardId = :boardId)")
     long countBetween(Instant from, Instant to, Long boardId);
 
+    /** Keywords (lower case) of searches that found nothing, most searched first ({@code [keyword, searches]}). */
+    @Query("select lower(s.keyword), count(s) from SearchLog s where s.resultCount = 0 and s.createdAt >= :from "
+            + "and s.createdAt < :to and (:boardId is null or s.boardId = :boardId) "
+            + "group by lower(s.keyword) order by count(s) desc, lower(s.keyword)")
+    List<Object[]> withoutResults(Instant from, Instant to, Long boardId, Pageable pageable);
+
     @Modifying
     @Query("delete from SearchLog s where s.createdAt < :before")
     int deleteBefore(Instant before);

@@ -27,9 +27,11 @@ public class SiteSearchController {
     public String search(@RequestParam(required = false) String q, @RequestParam(required = false) Long board,
                          @RequestParam(required = false) SiteSearch.Sort sort, @RequestParam(defaultValue = "1") int page,
                          Authentication authentication, HttpServletRequest request, Model model) {
-        var checked = searchQueries.site(q, board, sort, page, request, authentication);
+        var checked = searchQueries.site(q, board, sort);
+        var result = search.search(authentication, checked.search(), page);
         model.addAttribute("searchRefusal", checked.refusal());
-        model.addAttribute("result", search.search(authentication, checked.search(), page));
+        model.addAttribute("result", result);
+        searchQueries.recordSite(checked.search(), page, result.total(), request, authentication);
         return "search/results";
     }
 }

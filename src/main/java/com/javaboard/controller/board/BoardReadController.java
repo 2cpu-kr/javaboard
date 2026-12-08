@@ -78,7 +78,7 @@ public class BoardReadController {
             // A 1:1 문의 board lists only one's own questions: sign in first.
             return "redirect:/login";
         }
-        var checked = searchQueries.board(board.getId(), field, q, page, request, authentication);
+        var checked = searchQueries.board(field, q);
         var search = checked.search();
         model.addAttribute("searchRefusal", checked.refusal());
         model.addAttribute("board", BoardSummary.of(board));
@@ -89,6 +89,7 @@ public class BoardReadController {
         var skin = skins.of(board.getSkin());
         model.addAttribute("skinList", skin.listFragment());
         model.addAllAttributes(skin.listExtras(board, list, permissions));
+        searchQueries.recordBoard(board.getId(), search, page, list.total(), request, authentication);
         model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
         return "board/list";
     }

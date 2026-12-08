@@ -1,10 +1,14 @@
 package com.javaboard.db;
 
 import com.javaboard.config.StorageTimeZone;
+import com.javaboard.domain.member.User;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.board.BoardCreatedEvent;
 import com.javaboard.service.board.BoardDeletingEvent;
+import com.javaboard.dto.partition.PartitionTableView;
 import com.javaboard.service.partition.BoardPartitions;
+import com.javaboard.service.partition.PartitionAdminService;
+import com.javaboard.service.point.PointHistoryPartitionGuard;
 import com.javaboard.service.partition.MonthlyPartitions;
 import com.javaboard.service.partition.PartitionedTable;
 import com.javaboard.support.SessionStoreCheck;
@@ -23,6 +27,7 @@ import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,6 +74,12 @@ class PostgresFlywayMigrationTest {
 
     @Autowired
     private StorageTimeZone storageTimeZone;
+
+    @Autowired
+    private PartitionAdminService partitionAdmin;
+
+    @Autowired
+    private PointHistoryPartitionGuard pointGuard;
 
     @DynamicPropertySource
     static void datasource(DynamicPropertyRegistry registry) {
@@ -233,6 +244,54 @@ class PostgresFlywayMigrationTest {
                     + "where table_schema = current_schema() and table_name = 'boards' and column_name = ?", String.class,
                     column)).as(column).contains("'basic'");
         }
+    }
+
+    @Test
+    void v42CountsSearchResultsAndOldMonthsCanBeListedAndDropped() {
+        assertThat(jdbcTemplate.queryForList("select data_type || ':' || is_nullable from information_schema.columns "
+                + "where table_schema = ? and table_name = 'search_logs' and column_name = 'result_count'", String.class, SCHEMA))
+                .containsExactly("integer:YES");
+        assertThat(constraint("ck_search_logs_result_count")).isEqualTo("CHECK (((result_count IS NULL) OR (result_count >= 0)))");
+
+        // A month long before the ones the migrations made, in two tables partitioned by month.
+        var old = YearMonth.now(storageTimeZone.zone()).minusMonths(30);
+        var searchLogs = new PartitionedTable("search_logs", "created_at", false);
+        var points = new PartitionedTable("point_histories", "created_at", false);
+        for (var table : List.of(searchLogs, points)) {
+            jdbcTemplate.execute("CREATE TABLE " + MonthlyPartitions.partition(table, old) + " PARTITION OF " + table.name()
+                    + " FOR VALUES FROM ('" + old.atDay(1) + "') TO ('" + old.plusMonths(1).atDay(1) + "')");
+        }
+        jdbcTemplate.update("INSERT INTO search_logs (board_id, search_field, keyword, is_member, result_count, created_at) "
+                + "VALUES (0, 'SITE', '오래된 검색', false, 0, ?)", old.atDay(3).atStartOfDay());
+        var member = users.save(new User("partition-points", "{noop}x"));
+        jdbcTemplate.update("INSERT INTO point_histories (user_id, entry_type, delta_points, balance_after, description, "
+                + "remaining_points, created_at) VALUES (?, 'ADJUST', 10, 10, '오래된 지급', 10, ?)", member.getId(),
+                old.atDay(3).atStartOfDay());
+
+        var oldSearches = MonthlyPartitions.partition(searchLogs, old);
+        var oldPoints = MonthlyPartitions.partition(points, old);
+        var listed = partitionAdmin.tables();
+        assertThat(listed).extracting(PartitionTableView::name).contains("articles", "search_logs", "point_histories");
+        var searchPartition = listed.stream().filter(table -> table.name().equals("search_logs")).findFirst().orElseThrow()
+                .partitions().stream().filter(partition -> partition.name().equals(oldSearches)).findFirst().orElseThrow();
+        assertThat(searchPartition.deletable()).isTrue();
+        assertThat(searchPartition.state()).isEqualTo("지난 달");
+        var pointPartition = listed.stream().filter(table -> table.name().equals("point_histories")).findFirst().orElseThrow()
+                .partitions().stream().filter(partition -> partition.name().equals(oldPoints)).findFirst().orElseThrow();
+        assertThat(pointPartition.refusal()).isEqualTo(PointHistoryPartitionGuard.REFUSED);
+        assertThat(pointPartition.deletable()).isFalse();
+        assertThat(listed.stream().filter(table -> table.name().equals("articles")).findFirst().orElseThrow().partitions())
+                .allSatisfy(partition -> assertThat(partition.deletable()).isFalse());
+
+        monthlyPartitions.drop(searchLogs, old);
+        assertThat(exists(oldSearches)).isFalse();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs WHERE keyword = '오래된 검색'", Integer.class)).isZero();
+
+        // Once its points are spent the month may go.
+        jdbcTemplate.update("UPDATE point_histories SET remaining_points = 0 WHERE user_id = ?", member.getId());
+        assertThat(pointGuard.refusal(points, oldPoints)).isEmpty();
+        monthlyPartitions.drop(points, old);
+        assertThat(exists(oldPoints)).isFalse();
     }
 
     @Test

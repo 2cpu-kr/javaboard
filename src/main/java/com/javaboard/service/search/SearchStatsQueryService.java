@@ -27,6 +27,7 @@ public class SearchStatsQueryService {
     static final int MAX_DAYS = 366;
     static final int TOP = 50;
     static final int RECENT = 50;
+    static final int WITHOUT_RESULTS = 20;
     private static final String DELETED_BOARD = "(삭제된 게시판)";
     private static final String SITE_SEARCH = "사이트 전체";
 
@@ -71,10 +72,15 @@ public class SearchStatsQueryService {
                 .map(search -> new SearchStatsView.Search(displayTime.format(search.getCreatedAt()),
                         names.getOrDefault(search.getBoardId(), DELETED_BOARD),
                         fieldLabels.getOrDefault(search.getSearchField(), search.getSearchField()), search.getKeyword(),
-                        search.isMember()))
+                        search.isMember(), search.getResultCount()))
                 .toList();
+        var withoutResults = new ArrayList<SearchStatsView.Missing>();
+        for (var row : logs.withoutResults(start, end, boardId, PageRequest.of(0, WITHOUT_RESULTS))) {
+            withoutResults.add(new SearchStatsView.Missing(withoutResults.size() + 1, (String) row[0],
+                    ((Number) row[1]).longValue()));
+        }
         return new SearchStatsView(range.from(), range.to(), boardId, choices, logs.countBetween(start, end, boardId),
-                popular, popular.stream().mapToLong(SearchStatsView.Keyword::people).max().orElse(0), recent,
+                popular, popular.stream().mapToLong(SearchStatsView.Keyword::people).max().orElse(0), withoutResults, recent,
                 searchLogs.retentionDays());
     }
 }

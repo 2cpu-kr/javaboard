@@ -34,17 +34,22 @@ public class SearchLog {
     @Column(name = "is_member", nullable = false)
     private Boolean member;
 
+    /** Results the search found ({@code null}: recorded before V42). */
+    @Column(name = "result_count")
+    private Integer resultCount;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
     protected SearchLog() {
     }
 
-    public SearchLog(Long boardId, String searchField, String keyword, boolean member) {
+    public SearchLog(Long boardId, String searchField, String keyword, boolean member, long resultCount) {
         this.boardId = boardId;
         this.searchField = searchField;
         this.keyword = keyword;
         this.member = member;
+        this.resultCount = (int) Math.min(resultCount, Integer.MAX_VALUE);
     }
 
     @PrePersist
@@ -57,5 +62,6 @@ public class SearchLog {
     public String getSearchField() { return searchField; }
     public String getKeyword() { return keyword; }
     public boolean isMember() { return Boolean.TRUE.equals(member); }
+    public Integer getResultCount() { return resultCount; }
     public Instant getCreatedAt() { return createdAt; }
 }

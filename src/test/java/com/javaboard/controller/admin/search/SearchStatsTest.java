@@ -97,7 +97,8 @@ class SearchStatsTest extends BoardWebTest {
         var row = jdbcTemplate.queryForMap("SELECT * FROM search_logs");
         assertThat(row).containsEntry("BOARD_ID", cats.getId()).containsEntry("SEARCH_FIELD", "TITLE")
                 .containsEntry("KEYWORD", "고양이 사료").containsEntry("IS_MEMBER", false)
-                .containsOnlyKeys("ID", "BOARD_ID", "SEARCH_FIELD", "KEYWORD", "IS_MEMBER", "CREATED_AT");
+                .containsEntry("RESULT_COUNT", 0)
+                .containsOnlyKeys("ID", "BOARD_ID", "SEARCH_FIELD", "KEYWORD", "IS_MEMBER", "RESULT_COUNT", "CREATED_AT");
 
         var member = member("search-member");
         search(member, newBrowser(), dogs, "산책");
@@ -148,6 +149,31 @@ class SearchStatsTest extends BoardWebTest {
         login(plain, "search-plain-admin", PASSWORD);
         assertThat(get(plain, "/admin/search-stats").statusCode()).isEqualTo(403);
         assertThat(get(plain, "/admin/dashboard").body()).doesNotContain("/admin/search-stats");
+    }
+
+    @Test
+    void eachSearchKeepsItsResultCountAndKeywordsWithoutResultsAreListed() throws Exception {
+        var member = member("search-member");
+        write(member, dogs, "리드줄 추천", "튼튼한 리드줄");
+        write(member, dogs, "리드줄 후기", "가벼운 리드줄");
+        search(browser(), newBrowser(), dogs, "리드줄");
+        search(browser(), newBrowser(), dogs, "개껌");
+        search(browser(), newBrowser(), dogs, "개껌");
+        search(browser(), newBrowser(), cats, "Hairball");
+        var site = browser().send(htmlRequest("/search?q=" + URLEncoder.encode("리드줄", StandardCharsets.UTF_8))
+                .setHeader(HttpHeaders.USER_AGENT, newBrowser()).GET().build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(site.statusCode()).isEqualTo(200);
+        assertThat(jdbcTemplate.queryForList("SELECT keyword || ':' || result_count FROM search_logs ORDER BY id", String.class))
+                .containsExactly("리드줄:2", "개껌:0", "개껌:0", "Hairball:0", "리드줄:2");
+
+        var admin = browser();
+        login(admin, "search-admin", PASSWORD);
+        var page = get(admin, "/admin/search-stats").body();
+        assertThat(page).contains("결과가 없는 검색어", "class=\"recent-results");
+        assertThat(page.split("class=\"missing-row\"", -1)).hasSize(3);
+        assertThat(page.indexOf(">개껌<")).isPositive().isLessThan(page.indexOf(">hairball<"));
+        assertThat(get(admin, "/admin/search-stats?board=" + cats.getId()).body()).contains(">hairball<")
+                .doesNotContain(">개껌<");
     }
 
     @Test
