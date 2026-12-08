@@ -1,0 +1,155 @@
+package com.javaboard.controller.admin.mail;
+
+import com.javaboard.controller.board.BoardWebTest;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.mail.MailAdminService;
+import com.javaboard.service.mail.MailSecurity;
+import com.javaboard.service.mail.MailSettings;
+import com.javaboard.service.member.verification.EmailVerificationSettings;
+import com.javaboard.support.RecordingMail;
+import com.javaboard.support.WithRecordedMail;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 메일 설정 (super administrators only): the SMTP server saved on the screen wins over the environment (the password
+ * stays in the environment and is never shown), a test mail reports what the server answered, and the verification
+ * template must keep its link. Usernames start with "mls-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@WithRecordedMail
+class MailAdminTest extends BoardWebTest {
+
+    private static final String SERVER = "/api/admin/mail/server";
+    private static final String VERIFICATION = "/api/admin/mail/verification";
+    private static final String TEST = "/api/admin/mail/test";
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private MailAdminService mailAdminService;
+
+    @BeforeAll
+    void seed() {
+        adminUserRepository.save(new AdminUser(userRepository.save(new User("mls-super", passwordEncoder.encode(PASSWORD))),
+                AdminRole.SUPER_ADMIN));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("mls-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+    }
+
+    @BeforeEach
+    void clearMail() {
+        RecordingMail.clear();
+        ReflectionTestUtils.setField(mailAdminService, "lastTest", new AtomicReference<>(Instant.EPOCH));
+    }
+
+    @AfterEach
+    void backToTheEnvironment() {
+        for (var key : List.of(MailSettings.HOST_KEY, MailSettings.USERNAME_KEY, MailSettings.SECURITY_KEY,
+                MailSettings.FROM_KEY, MailSettings.SITE_URL_KEY)) {
+            jdbcTemplate.update("UPDATE site_settings SET setting_value = '' WHERE setting_key = ?", key);
+        }
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = '0' WHERE setting_key = ?", MailSettings.PORT_KEY);
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = 'false' WHERE setting_key = ?",
+                EmailVerificationSettings.ENABLED_KEY);
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = '24' WHERE setting_key = ?",
+                EmailVerificationSettings.HOURS_KEY);
+    }
+
+    private static String server(String host, int port, String security, String from, String siteUrl) {
+        return "{\"host\":\"%s\",\"port\":%d,\"username\":\"sender\",\"security\":\"%s\",\"from\":\"%s\",\"siteUrl\":\"%s\"}"
+                .formatted(host, port, security, from, siteUrl);
+    }
+
+    private static String verification(boolean enabled, String body) {
+        return "{\"enabled\":%s,\"hours\":12,\"dailyLimit\":100,\"subject\":\"[{사이트이름}] 확인\",\"body\":\"%s\"}"
+                .formatted(enabled, body);
+    }
+
+    private List<String> settingAudits() {
+        return jdbcTemplate.queryForList("SELECT target_id FROM admin_audit_logs WHERE action = 'SITE_SETTING_UPDATE'",
+                String.class);
+    }
+
+    @Test
+    void onlySuperAdministratorsSeeTheScreenAndTheEnvironmentShowsThroughEmptyValues() throws Exception {
+        var admin = browser();
+        login(admin, "mls-admin", PASSWORD);
+        assertThat(get(admin, "/admin/mail").statusCode()).isEqualTo(403);
+        assertThat(sendJson("POST", TEST, "mls-admin", PASSWORD, "{\"to\":\"a@example.test\"}").statusCode())
+                .isEqualTo(403);
+
+        var superAdmin = browser();
+        login(superAdmin, "mls-super", PASSWORD);
+        assertThat(get(superAdmin, "/admin/mail").body()).contains("id=\"server-form\"", "id=\"test-form\"",
+                "id=\"verification-form\"", "placeholder=\"localhost\"", "mail-ui/mail-", "href=\"/admin/mail\"")
+                .doesNotContain("name=\"password\"");
+    }
+
+    @Test
+    void theSavedServerIsUsedAndBadValuesAreRefused() throws Exception {
+        var saved = sendJson("PUT", SERVER, "mls-super", PASSWORD,
+                server("SMTP.Saved.Example.Test", 465, "ssl", "사이트 <saved@example.test>", "https://saved.example.test/"));
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(204);
+        assertThat(settingAudits()).contains(MailSettings.HOST_KEY, MailSettings.PORT_KEY, MailSettings.SITE_URL_KEY);
+
+        assertThat(sendJson("POST", TEST, "mls-super", PASSWORD, "{\"to\":\"Admin@Example.test\"}").statusCode())
+                .isEqualTo(204);
+        assertThat(RecordingMail.SERVERS).singleElement().satisfies(server -> {
+            assertThat(server.host()).isEqualTo("smtp.saved.example.test");
+            assertThat(server.port()).isEqualTo(465);
+            assertThat(server.security()).isEqualTo(MailSecurity.SSL);
+            assertThat(server.username()).isEqualTo("sender");
+        });
+        assertThat(RecordingMail.SENT).singleElement().satisfies(mail -> {
+            assertThat(mail.getTo()).containsExactly("Admin@Example.test");
+            assertThat(mail.getFrom()).contains("saved@example.test");
+        });
+        assertThat(lastAudit("MAIL_TEST")).containsEntry("TARGET_ID", null);
+
+        for (var bad : List.of(server("smtp example", 25, "", "", ""), server("", 70000, "", "", ""),
+                server("", 0, "TLS1", "", ""), server("", 0, "", "not an address", ""),
+                server("", 0, "", "", "https://saved.example.test/path"))) {
+            assertThat(sendJson("PUT", SERVER, "mls-super", PASSWORD, bad).statusCode()).as(bad).isEqualTo(400);
+        }
+    }
+
+    @Test
+    void aTestMailReportsWhatWentWrongAndWaitsBetweenTries() throws Exception {
+        sendJson("PUT", SERVER, "mls-super", PASSWORD, server(RecordingMail.FAILING_HOST, 25, "NONE", "", ""));
+        var failed = sendJson("POST", TEST, "mls-super", PASSWORD, "{\"to\":\"admin@example.test\"}");
+        assertProblem(failed, 400, TEST, "메일을 보내지 못했습니다: MailSendException — Couldn't connect to host " + RecordingMail.FAILING_HOST);
+        assertThat(sendJson("POST", TEST, "mls-super", PASSWORD, "{\"to\":\"admin@example.test\"}").statusCode())
+                .isEqualTo(429);
+        ReflectionTestUtils.setField(mailAdminService, "lastTest", new AtomicReference<>(Instant.EPOCH));
+        assertThat(sendJson("POST", TEST, "mls-super", PASSWORD, "{\"to\":\"not an address\"}").statusCode())
+                .isEqualTo(400);
+    }
+
+    @Test
+    void verificationIsSavedWithATemplateThatKeepsTheLink() throws Exception {
+        assertThat(sendJson("PUT", VERIFICATION, "mls-super", PASSWORD, verification(true, "{인증링크}"))
+                .statusCode()).isEqualTo(204);
+        assertThat(jdbcTemplate.queryForObject("SELECT setting_value FROM site_settings WHERE setting_key = ?",
+                String.class, EmailVerificationSettings.HOURS_KEY)).isEqualTo("12");
+        assertThat(settingAudits()).contains(EmailVerificationSettings.ENABLED_KEY, EmailVerificationSettings.HOURS_KEY);
+        var noLink = sendJson("PUT", VERIFICATION, "mls-super", PASSWORD, verification(true, "링크 없는 본문"));
+        assertThat(noLink.statusCode()).isEqualTo(400);
+        assertThat(noLink.body()).contains(EmailVerificationSettings.INVALID_BODY);
+    }
+}

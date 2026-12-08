@@ -1,19 +1,17 @@
 package com.javaboard.service.member.recovery;
 
 import com.javaboard.domain.audit.AuditAction;
-import com.javaboard.domain.common.Sha256;
 import com.javaboard.domain.member.EmailVerification;
 import com.javaboard.exception.BusinessException;
-import com.javaboard.repository.member.EmailVerificationRepository;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.AccountLockService;
 import com.javaboard.service.member.AccountService;
+import com.javaboard.service.member.EmailTokens;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.util.Optional;
 
 /**
@@ -26,20 +24,19 @@ import java.util.Optional;
 public class PasswordResetService {
 
     public static final String LINK_INVALID = "링크가 만료되었거나 이미 사용되었습니다. 비밀번호 찾기를 다시 하세요.";
-    private static final int MAX_TOKEN_LENGTH = 100;
 
-    private final EmailVerificationRepository verificationRepository;
+    private final EmailTokens tokens;
     private final UserProfileRepository profileRepository;
     private final AccountRecoveryService recovery;
     private final AccountService accountService;
     private final AccountLockService lockService;
     private final AuditRecorder auditRecorder;
 
-    public PasswordResetService(EmailVerificationRepository verificationRepository,
+    public PasswordResetService(EmailTokens tokens,
                                 UserProfileRepository profileRepository, AccountRecoveryService recovery,
                                 AccountService accountService, AccountLockService lockService,
                                 AuditRecorder auditRecorder) {
-        this.verificationRepository = verificationRepository;
+        this.tokens = tokens;
         this.profileRepository = profileRepository;
         this.recovery = recovery;
         this.accountService = accountService;
@@ -55,7 +52,7 @@ public class PasswordResetService {
     /** Sets the new password; 400 {@link #LINK_INVALID} when the link no longer works. */
     @Transactional
     public void reset(String token, String newPassword) {
-        var row = usable(token).filter(found -> verificationRepository.use(found.getId(), Instant.now()) == 1)
+        var row = usable(token).filter(tokens::use)
                 .orElseThrow(() -> new BusinessException(HttpStatus.BAD_REQUEST, LINK_INVALID));
         var user = row.getUser();
         accountService.changePassword(user, newPassword);
@@ -64,12 +61,7 @@ public class PasswordResetService {
     }
 
     private Optional<EmailVerification> usable(String token) {
-        if (token == null || token.isBlank() || token.length() > MAX_TOKEN_LENGTH) {
-            return Optional.empty();
-        }
-        var now = Instant.now();
-        return verificationRepository.findByTokenHashAndPurpose(Sha256.hex(token), AccountRecoveryService.PASSWORD_RESET)
-                .filter(row -> row.getVerifiedAt() == null && row.getExpiresAt().isAfter(now))
+        return tokens.usable(token, AccountRecoveryService.PASSWORD_RESET)
                 .filter(row -> recovery.recoverable(row.getUser()))
                 .filter(row -> profileRepository.findById(row.getUser().getId())
                         .map(profile -> row.getEmail().equals(profile.getEmail())).orElse(false));

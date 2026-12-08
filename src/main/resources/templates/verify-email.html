@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/narrow :: layout(~{::title}, ~{::assets}, ~{::main})}">
+<head>
+    <title>이메일 인증 | Javaboard</title>
+    <th:block th:fragment="assets"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"></th:block>
+</head>
+<body>
+<!--/* The mailed verification link (EmailVerificationService): a button confirms it, so opening the link alone verifies nothing. */-->
+<main id="content" class="mx-auto w-full max-w-md px-4 py-8 sm:px-6 sm:py-12">
+    <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
+        <h1 class="text-2xl font-bold text-slate-900">이메일 인증</h1>
+        <p th:if="${param.done != null}" class="verify-done mt-6 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800" role="status">이메일 인증을 마쳤습니다.</p>
+        <th:block th:if="${param.done == null}">
+            <p th:unless="${linkValid}" class="verify-invalid mt-6 rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800" role="alert"
+               th:text="${T(com.javaboard.service.member.verification.EmailVerificationService).LINK_INVALID}">링크가 만료되었습니다.</p>
+            <form th:if="${linkValid}" th:action="@{/verify-email}" method="post" class="mt-6">
+                <input type="hidden" name="token" th:value="${token}">
+                <button th:replace="~{fragments/form :: submit('인증하기')}"></button>
+            </form>
+        </th:block>
+        <a th:href="@{/}" class="mt-4 inline-block font-semibold text-indigo-600 hover:text-indigo-500">홈으로</a>
+    </div>
+</main>
+</body>
+</html>

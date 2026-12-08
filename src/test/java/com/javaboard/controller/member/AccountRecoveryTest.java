@@ -6,23 +6,17 @@ import com.javaboard.domain.member.UserProfile;
 import com.javaboard.domain.security.AdminRole;
 import com.javaboard.domain.security.AdminUser;
 import com.javaboard.repository.security.AdminUserRepository;
-import jakarta.mail.internet.MimeMessage;
+import com.javaboard.support.RecordingMail;
+import com.javaboard.support.WithRecordedMail;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSenderImpl;
-import org.springframework.test.context.TestPropertySource;
 
-import java.net.URI;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -32,29 +26,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  * a new password once, within its hour, ending the member's other sessions. Usernames start with "rcv-".
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@TestPropertySource(properties = {"spring.mail.host=localhost", "javaboard.mail.from=Javaboard <no-reply@example.test>",
-        "javaboard.site-url=https://board.example.test/", "javaboard.mail.async=false"})
-@Import(AccountRecoveryTest.RecordingMail.class)
+@WithRecordedMail
 class AccountRecoveryTest extends BoardWebTest {
 
     private static final String NEW_PASSWORD = "Reset!pass2";
-
-    @TestConfiguration
-    static class RecordingMail {
-        static final List<SimpleMailMessage> SENT = new CopyOnWriteArrayList<>();
-
-        @Bean
-        JavaMailSenderImpl javaMailSender() {
-            return new JavaMailSenderImpl() {
-                @Override
-                protected void doSend(MimeMessage[] mimeMessages, Object[] originalMessages) {
-                    for (var message : originalMessages) {
-                        SENT.add((SimpleMailMessage) message);
-                    }
-                }
-            };
-        }
-    }
 
     @Autowired
     private AdminUserRepository adminUserRepository;
@@ -78,7 +53,7 @@ class AccountRecoveryTest extends BoardWebTest {
 
     @BeforeEach
     void clearMail() {
-        RecordingMail.SENT.clear();
+        RecordingMail.clear();
     }
 
     private String findId(String email) throws Exception {
@@ -96,10 +71,8 @@ class AccountRecoveryTest extends BoardWebTest {
     }
 
     private static String resetPath(SimpleMailMessage mail) {
-        var link = mail.getText().lines().filter(line -> line.startsWith("https://")).findFirst().orElseThrow();
-        assertThat(link).startsWith("https://board.example.test/reset-password?token=");
-        var uri = URI.create(link);
-        return uri.getPath() + "?" + uri.getRawQuery();
+        assertThat(RecordingMail.link(mail)).startsWith("https://board.example.test/reset-password?token=");
+        return RecordingMail.path(mail);
     }
 
     private static String token(String resetPath) {

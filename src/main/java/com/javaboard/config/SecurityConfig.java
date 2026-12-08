@@ -2,6 +2,7 @@ package com.javaboard.config;
 
 import com.javaboard.security.turnstile.TurnstileGate;
 import com.javaboard.service.member.recovery.AccountRecoveryService;
+import com.javaboard.service.member.verification.EmailVerificationService;
 import com.javaboard.security.turnstile.TurnstilePlace;
 import com.javaboard.service.acl.AclPermissionEvaluator;
 import com.javaboard.security.AccountKind;
@@ -215,6 +216,8 @@ public class SecurityConfig {
                         .requestMatchers(popups).permitAll()
                         .requestMatchers("/register").permitAll()
                         .requestMatchers("/find-id", "/find-password", AccountRecoveryService.RESET_PATH).permitAll()
+                        // The mailed verification link is the proof; the member may not be signed in.
+                        .requestMatchers(EmailVerificationService.PATH).permitAll()
                         // Finishing an SNS sign-in (sign-up details, link to the account with the same email): they
                         // need the SNS account waiting in the session, see SocialSignupController.
                         .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()

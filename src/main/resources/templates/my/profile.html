@@ -50,6 +50,20 @@
         <span th:case="*">SNS 연동을 완료하지 못했습니다. 다시 시도하세요.</span>
     </p>
 
+    <p th:if="${param.verificationSent != null}" id="verification-sent" role="status"
+       class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-3 text-sm text-emerald-800">인증 메일을 보냈습니다.</p>
+    <p th:if="${param.verificationRefused != null}" id="verification-refused" role="alert" th:switch="${param.verificationRefused[0]}"
+       class="rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800">
+        <span th:case="'daily'" th:text="${T(com.javaboard.service.member.verification.EmailVerificationService).DAILY}">오늘은 더 보낼 수 없습니다.</span>
+        <span th:case="'wait'" th:text="${T(com.javaboard.service.member.verification.EmailVerificationService).WAIT}">잠시 후 다시 시도하세요.</span>
+        <span th:case="*" th:text="${T(com.javaboard.service.member.verification.EmailVerificationService).NOT_NEEDED}">인증할 이메일이 없습니다.</span>
+    </p>
+    <form th:if="${emailVerificationPending}" id="email-verification" th:action="@{/my/email-verification}" method="post"
+          class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+        <span>이메일 인증 전입니다.</span>
+        <button type="submit" class="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100">인증 메일 다시 보내기</button>
+    </form>
+
     <section th:if="${profile.usernameChangeable}" id="username-section"
              class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
         <h2 class="text-lg font-semibold text-slate-900">아이디 변경</h2>

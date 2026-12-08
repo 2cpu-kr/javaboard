@@ -11,6 +11,7 @@ import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.security.SessionSignIn;
 import com.javaboard.service.member.MemberConsentService;
 import com.javaboard.service.member.MemberSelfService;
+import com.javaboard.service.member.verification.EmailVerificationService;
 import com.javaboard.service.member.SocialAccountQueryService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,9 +42,12 @@ public class MyPageController {
     private final SocialAccountQueryService socialAccounts;
     private final SessionSignIn sessionSignIn;
     private final MemberConsentService consents;
+    private final EmailVerificationService emailVerification;
 
     public MyPageController(MemberSelfService memberSelfService, SocialAccountQueryService socialAccounts,
-                            SessionSignIn sessionSignIn, MemberConsentService consents) {
+                            SessionSignIn sessionSignIn, MemberConsentService consents,
+                            EmailVerificationService emailVerification) {
+        this.emailVerification = emailVerification;
         this.memberSelfService = memberSelfService;
         this.socialAccounts = socialAccounts;
         this.sessionSignIn = sessionSignIn;
@@ -131,6 +135,7 @@ public class MyPageController {
         }
         model.addAttribute("socialLinks", socialAccounts.links(principal.getUserId()));
         model.addAttribute("consents", consents.optional(principal.getUserId()));
+        model.addAttribute("emailVerificationPending", emailVerification.pending(principal.getUserId()));
         return VIEW;
     }
 }

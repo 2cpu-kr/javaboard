@@ -1,0 +1,186 @@
+package com.javaboard.controller.member;
+
+import com.javaboard.controller.board.BoardWebTest;
+import com.javaboard.service.member.level.MemberLevels;
+import com.javaboard.service.member.verification.EmailVerificationService;
+import com.javaboard.service.member.verification.EmailVerificationSettings;
+import com.javaboard.support.RecordingMail;
+import com.javaboard.support.WithRecordedMail;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.mail.SimpleMailMessage;
+
+import java.net.http.HttpClient;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Email verification at sign-up (a recording mail sender instead of SMTP): with it switched on a new member starts at
+ * level 1 and gets the administrators' template with a link; opening the link verifies nothing until its button is
+ * pressed, which verifies the email and raises the member to level 2, once. Changing the email drops a level-2 member
+ * back to 1, a member held at level 1 only verifies the address, and the mail can be asked for again once a minute,
+ * a few times a day. Usernames start with "evf-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@WithRecordedMail
+class EmailVerificationTest extends BoardWebTest {
+
+    @BeforeAll
+    void switchOn() {
+        setting(EmailVerificationSettings.ENABLED_KEY, "true");
+        setting(EmailVerificationSettings.HOURS_KEY, "24");
+        setting(EmailVerificationSettings.SUBJECT_KEY, "[{사이트이름}] 메일 확인");
+        setting(EmailVerificationSettings.BODY_KEY, "{사이트이름} 가입을 확인하려면 {유효시간}시간 안에 여세요.\n{인증링크}");
+    }
+
+    @AfterAll
+    void switchOff() {
+        setting(EmailVerificationSettings.ENABLED_KEY, "false");
+    }
+
+    @BeforeEach
+    void clearMail() {
+        RecordingMail.clear();
+    }
+
+    private void setting(String key, String value) {
+        assertThat(jdbcTemplate.update("UPDATE site_settings SET setting_value = ? WHERE setting_key = ?", value, key))
+                .as(key).isEqualTo(1);
+    }
+
+    private String register(String username) throws Exception {
+        return location(submitForm(browser(), "/register", "/register",
+                signUpFields(username, PASSWORD, username + "-닉", username + "@example.test")));
+    }
+
+    private Map<String, Object> state(String username) {
+        return jdbcTemplate.queryForMap("SELECT u.member_level, p.email_verified, p.email_verified_at FROM users u "
+                + "JOIN user_profiles p ON p.user_id = u.id WHERE u.username = ?", username);
+    }
+
+    /** Presses 인증하기 for the mail's link: where it redirects, or null when the link no longer works. */
+    private String confirm(SimpleMailMessage mail) throws Exception {
+        var path = RecordingMail.path(mail);
+        var response = submitForm(browser(), "/login", EmailVerificationService.PATH,
+                Map.of("token", path.substring(path.indexOf("token=") + "token=".length())));
+        if (response.statusCode() == 200) {
+            assertThat(response.body()).contains(EmailVerificationService.LINK_INVALID);
+            return null;
+        }
+        return location(response);
+    }
+
+    /** Lets the next mail of the account go out at once (one per minute otherwise). */
+    private void waitOver(String username) {
+        jdbcTemplate.update("UPDATE email_verifications SET created_at = DATEADD('MINUTE', -2, created_at) "
+                + "WHERE user_id = (SELECT id FROM users WHERE username = ?)", username);
+    }
+
+    private String changeEmail(HttpClient client, String nickname, String email) throws Exception {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("nickname", nickname);
+        fields.put("email", email);
+        fields.put("newPassword", "");
+        fields.put("newPasswordConfirm", "");
+        fields.put("currentPassword", PASSWORD);
+        return location(submitForm(client, "/my/profile", "/my/profile", fields));
+    }
+
+    @Test
+    void aNewMemberStartsAtLevelOneAndTheConfirmedLinkRaisesThemOnce() throws Exception {
+        assertThat(register("evf-new")).isEqualTo("/login?registered&verify");
+        assertThat(get(browser(), "/login?registered&verify").body()).contains("인증 링크를 열어 인증하세요.");
+        assertThat(state("evf-new")).containsEntry("MEMBER_LEVEL", MemberLevels.VISITOR)
+                .containsEntry("EMAIL_VERIFIED", false);
+        assertThat(RecordingMail.SENT).singleElement().satisfies(mail -> {
+            assertThat(mail.getTo()).containsExactly("evf-new@example.test");
+            assertThat(mail.getSubject()).isEqualTo("[Javaboard] 메일 확인");
+            assertThat(mail.getText()).startsWith("Javaboard 가입을 확인하려면 24시간 안에 여세요.\n")
+                    .doesNotContain("evf-new-닉", "{");
+            assertThat(RecordingMail.link(mail)).startsWith("https://board.example.test/verify-email?token=");
+        });
+        var mail = RecordingMail.SENT.getFirst();
+
+        var opened = get(browser(), RecordingMail.path(mail)).body();
+        assertThat(opened).contains("인증하기", "name=\"token\"", "content=\"noindex\"");
+        assertThat(state("evf-new")).containsEntry("EMAIL_VERIFIED", false);
+
+        assertThat(confirm(mail)).isEqualTo("/verify-email?done");
+        assertThat(state("evf-new")).containsEntry("MEMBER_LEVEL", MemberLevels.NEW_MEMBER)
+                .containsEntry("EMAIL_VERIFIED", true);
+        assertThat(state("evf-new").get("EMAIL_VERIFIED_AT")).isNotNull();
+        assertThat(lastAudit("MEMBER_EMAIL_VERIFY")).extractingByKey("DETAIL").asString().contains("level=2");
+
+        assertThat(get(browser(), RecordingMail.path(mail)).body()).contains("verify-invalid")
+                .doesNotContain("name=\"token\"");
+        var reused = confirm(mail);
+        assertThat(reused).isNull();
+        assertThat(get(browser(), "/verify-email?token=nonsense").body()).contains(EmailVerificationService.LINK_INVALID);
+    }
+
+    @Test
+    void changingTheEmailDropsALevelTwoMemberUntilTheNewAddressIsVerified() throws Exception {
+        register("evf-change");
+        confirm(RecordingMail.SENT.getFirst());
+        RecordingMail.clear();
+        var client = member("evf-change");
+        assertThat(get(client, "/my/profile").body()).doesNotContain("id=\"email-verification\"");
+
+        assertThat(changeEmail(client, "evf-change-닉", "evf-change2@example.test")).isEqualTo("/my/profile?updated");
+        assertThat(state("evf-change")).containsEntry("MEMBER_LEVEL", MemberLevels.VISITOR)
+                .containsEntry("EMAIL_VERIFIED", false);
+        assertThat(get(client, "/my/profile").body()).contains("id=\"email-verification\"");
+        var mail = RecordingMail.SENT.getFirst();
+        assertThat(mail.getTo()).containsExactly("evf-change2@example.test");
+
+        assertThat(changeEmail(client, "evf-change-닉", "evf-change3@example.test")).isEqualTo("/my/profile?updated");
+        assertThat(confirm(mail)).as("the link of the old address").isNull();
+        assertThat(state("evf-change")).containsEntry("EMAIL_VERIFIED", false);
+    }
+
+    @Test
+    void aMemberHeldAtLevelOneVerifiesTheAddressWithoutRising() throws Exception {
+        register("evf-held");
+        confirm(RecordingMail.SENT.getFirst());
+        jdbcTemplate.update("UPDATE users SET member_level = 1 WHERE username = 'evf-held'");
+        RecordingMail.clear();
+        var client = member("evf-held");
+        changeEmail(client, "evf-held-닉", "evf-held2@example.test");
+
+        confirm(RecordingMail.SENT.getFirst());
+        assertThat(state("evf-held")).containsEntry("MEMBER_LEVEL", MemberLevels.VISITOR)
+                .containsEntry("EMAIL_VERIFIED", true);
+        assertThat(lastAudit("MEMBER_EMAIL_VERIFY").get("DETAIL")).asString().doesNotContain("level=");
+    }
+
+    @Test
+    void theMailGoesAgainOnceAMinuteAndAFewTimesADay() throws Exception {
+        register("evf-resend");
+        var client = member("evf-resend");
+        var resend = "/my/email-verification";
+        assertThat(location(submitForm(client, "/my/profile", resend, Map.of())))
+                .isEqualTo("/my/profile?verificationRefused=wait");
+        assertThat(get(client, "/my/profile?verificationRefused=wait").body()).contains(EmailVerificationService.WAIT);
+        for (int sent = 1; sent < EmailVerificationService.MAX_SENDS_PER_DAY; sent++) {
+            waitOver("evf-resend");
+            assertThat(location(submitForm(client, "/my/profile", resend, Map.of())))
+                    .isEqualTo("/my/profile?verificationSent");
+        }
+        waitOver("evf-resend");
+        assertThat(location(submitForm(client, "/my/profile", resend, Map.of())))
+                .isEqualTo("/my/profile?verificationRefused=daily");
+        assertThat(RecordingMail.SENT).hasSize(EmailVerificationService.MAX_SENDS_PER_DAY);
+
+        var latest = RecordingMail.SENT.getLast();
+        assertThat(confirm(RecordingMail.SENT.getFirst())).as("an older link").isNull();
+        assertThat(confirm(latest)).isEqualTo("/verify-email?done");
+        assertThat(state("evf-resend")).containsEntry("MEMBER_LEVEL", MemberLevels.NEW_MEMBER);
+        assertThat(location(submitForm(client, "/my/profile", resend, Map.of())))
+                .isEqualTo("/my/profile?verificationRefused=none");
+    }
+}

@@ -98,11 +98,12 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 | `JAVABOARD_PRESENCE_STORE` | `db` | 현재 접속자 저장소: `db` 또는 `redis` |
 | `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | `127.0.0.1` / `6379` / | `redis`일 때만 |
 | `JAVABOARD_OAUTH_*` | | SNS 로그인 키. 넣은 SNS만 버튼이 나옵니다(README "SNS 로그인 설정") |
-| `JAVABOARD_MAIL_HOST` / `_PORT` | / `587` | 메일(SMTP) 서버. 아이디·비밀번호 찾기 메일을 보냅니다. 비워 두면 찾기 화면은 "준비 중"입니다 |
-| `JAVABOARD_MAIL_USERNAME` / `_PASSWORD` | | SMTP 계정. Gmail은 계정 비밀번호가 아니라 앱 비밀번호를 씁니다 |
-| `JAVABOARD_MAIL_FROM` | | 보내는 주소(예: `Javaboard <no-reply@example.com>`). SMTP 계정이 보낼 수 있는 주소여야 합니다 |
-| `JAVABOARD_MAIL_STARTTLS` / `_SSL` / `_SMTP_AUTH` | `true` / `false` / `true` | 587 포트는 STARTTLS(기본), 465 포트는 `JAVABOARD_MAIL_SSL=true`·`JAVABOARD_MAIL_STARTTLS=false` |
-| `JAVABOARD_SITE_URL` | | 사이트 주소(예: `https://example.com`, 경로 없이). 메일 안의 링크에 씁니다. 메일을 쓰려면 꼭 넣습니다 |
+| `JAVABOARD_MAIL_PASSWORD` | | SMTP 비밀번호. **여기에만** 둡니다(관리자 화면에서 넣거나 보이지 않음). Gmail은 계정 비밀번호가 아니라 앱 비밀번호를 씁니다 |
+| `JAVABOARD_MAIL_HOST` / `_PORT` | / `587` | 메일(SMTP) 서버. 관리자 **메일 설정** 화면에서 넣는 것이 기본이고, 화면에서 비워 둔 값만 이 값을 씁니다. 메일이 설정되기 전에는 아이디·비밀번호 찾기가 "준비 중"이고 가입 이메일 인증을 켤 수 없습니다 |
+| `JAVABOARD_MAIL_USERNAME` | | SMTP 아이디(화면에서 비워 둘 때). 아이디가 있으면 SMTP 인증을 씁니다 |
+| `JAVABOARD_MAIL_FROM` | | 보내는 주소(화면에서 비워 둘 때, 예: `Javaboard <no-reply@example.com>`). SMTP 계정이 보낼 수 있는 주소여야 합니다 |
+| `JAVABOARD_MAIL_STARTTLS` / `_SSL` | `true` / `false` | 연결 보안(화면에서 비워 둘 때). 587 포트는 STARTTLS(기본), 465 포트는 `JAVABOARD_MAIL_SSL=true` |
+| `JAVABOARD_SITE_URL` | | 사이트 주소(화면에서 비워 둘 때, 예: `https://example.com`, 경로 없이). 메일 안의 링크에 씁니다 |
 | `JAVABOARD_TURNSTILE_DISABLED` | `false` | `true`면 Cloudflare Turnstile 확인을 서버에서 끕니다. 잘못된 키로 관리자도 들어가지 못할 때 비상용입니다 |
 
 - 업로드 폴더는 상대 경로면 앱을 실행한 폴더 기준입니다. 운영에서는 절대 경로를 권장합니다.
@@ -166,7 +167,9 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 4. **회원 레벨**: 레벨 이름·아이콘, 최고 레벨
 5. 필요하면 SNS 로그인 키(`.env`), 배너, 금지어, 작성 제한, 포인트
 6. 필요하면 **봇 차단** (`/admin/bot-block`)의 Cloudflare Turnstile: Cloudflare 대시보드(Turnstile)에서 사이트를 추가해 받은 사이트 키·비밀 키를 넣고, 확인할 곳(사이트 첫 방문·회원가입·로그인·아이디·비밀번호 찾기·관리자 로그인·쓰기)과 다시 확인할 시간을 고른 뒤 "사용"을 켭니다. 서버가 `https://challenges.cloudflare.com`으로 나가는 HTTPS 연결이 필요합니다(막혀 있으면 확인 없이 통과시키고 보안 로그에 남깁니다)
-7. 아이디·비밀번호 찾기를 쓰려면 `.env`에 `JAVABOARD_MAIL_HOST`·`JAVABOARD_MAIL_USERNAME`·`JAVABOARD_MAIL_PASSWORD`·`JAVABOARD_MAIL_FROM`·`JAVABOARD_SITE_URL`을 넣고 재시작합니다(4장 표). 서버가 SMTP 서버로 나가는 연결(587 또는 465 포트)이 필요합니다. 사이드바의 "아이디·비밀번호 찾기"가 링크로 바뀌면 동작하는 것입니다
+7. 메일(아이디·비밀번호 찾기, 가입 이메일 인증): SMTP 비밀번호만 `.env`의 `JAVABOARD_MAIL_PASSWORD`에 넣고 재시작한 뒤, 최고 관리자가 **메일 설정** (`/admin/mail`)에서 서버 주소·포트·아이디·연결 보안·보내는 주소·사이트 주소를 저장하고 "테스트 메일"로 확인합니다(실패하면 SMTP 서버의 답이 보입니다). 서버가 SMTP 서버로 나가는 연결(587 또는 465 포트)이 필요합니다. 가입 이메일 인증을 켜면 새 회원은 레벨 1로 시작하고 메일의 링크로 인증하면 레벨 2가 됩니다. 인증 메일 제목·본문은 같은 화면에서 씁니다
+   - 메일이 스팸함으로 가지 않게 보내는 도메인에 SPF·DKIM·DMARC를 설정하고, 가능하면 개인 메일 계정 대신 거래 메일 서비스(Amazon SES, SendGrid, Mailgun 등)를 씁니다
+   - 사이트 전체 하루 발송 한도(기본 500통)를 넘으면 그날은 인증·찾기 메일을 보내지 않습니다. 가입이 많은 사이트는 메일 설정에서 늘립니다
 
 ## 8. 운영 서버 배포
 
@@ -286,6 +289,7 @@ sudo cp build/libs/javaboard-0.0.1-SNAPSHOT.jar /opt/javaboard/javaboard.jar && 
 - 이미 적용된 마이그레이션 파일은 고치지 않습니다. 고치면 기동이 실패합니다.
 - 새 환경변수나 설치 변경이 있으면 이 문서에 반영되어 있습니다. 업데이트 전에 이 문서의 변경 내역(`git log -p INSTALL.md`)을 확인하세요.
 - 새 관리자 메뉴가 생기면 슈퍼 관리자는 바로 쓸 수 있습니다. 일반 관리자에게는 메뉴 권한을 따로 줍니다.
+- 메일을 `.env`로만 설정해 두었던 설치는 그대로 동작합니다(메일 설정 화면에서 비워 둔 값은 `.env` 값). `JAVABOARD_MAIL_SMTP_AUTH`는 더 쓰지 않습니다(SMTP 아이디가 있으면 인증).
 
 ## 10. 문제 해결
 
@@ -298,6 +302,6 @@ sudo cp build/libs/javaboard-0.0.1-SNAPSHOT.jar /opt/javaboard/javaboard.jar && 
 | 운영에서 로그인이 바로 풀림 | HTTPS로 접속했는지, 프록시가 `X-Forwarded-Proto`를 보내는지 |
 | 큰 파일 업로드 실패 | nginx `client_max_body_size`, `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE`, 게시판의 첨부 크기 |
 | Turnstile 키를 잘못 넣어 로그인할 수 없음 | `.env`에 `JAVABOARD_TURNSTILE_DISABLED=true`를 넣고 재시작 → 관리자 로그인 → 봇 차단에서 키를 고치거나 "사용"을 끈 뒤 그 줄을 지우고 다시 재시작 |
-| 아이디·비밀번호 찾기가 "준비 중" | `JAVABOARD_MAIL_HOST`·`JAVABOARD_MAIL_FROM`·`JAVABOARD_SITE_URL`이 모두 있고 올바른지(기동 로그의 "Mail is off" 경고), 재시작했는지 |
-| 찾기 메일이 오지 않음 | 서버 로그의 "Sending a mail failed", SMTP 계정·앱 비밀번호, 포트·STARTTLS/SSL 설정, 스팸함. 같은 계정에는 종류별로 1분에 한 번만 보냅니다 |
+| 아이디·비밀번호 찾기가 "준비 중" | 메일 설정 화면 위의 "발송 안 됨": 서버 주소·보내는 주소·사이트 주소가 모두 있는지(화면 또는 `.env`) |
+| 찾기·인증 메일이 오지 않음 | 메일 설정의 "테스트 메일" 결과, 서버 로그의 "Sending a mail failed", SMTP 아이디·`JAVABOARD_MAIL_PASSWORD`(앱 비밀번호), 포트·연결 보안, 스팸함, 하루 발송 한도(로그의 "daily mail limit"). 같은 계정에는 종류별로 1분에 한 번만 보냅니다 |
 | SNS 버튼이 안 보임 | `.env`에 그 SNS 키가 있는지, 재시작했는지, 사이트 설정 `social.<SNS>.enabled` |

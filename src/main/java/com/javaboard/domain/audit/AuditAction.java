@@ -64,6 +64,8 @@ public enum AuditAction {
     MEMBER_USERNAME_CHANGE(AuditLogKind.MEMBER, "POST", "/my/username", "MEMBER"),
     /** A new password set through the link mailed by the password recovery page. */
     MEMBER_PASSWORD_RESET(AuditLogKind.MEMBER, "POST", "/reset-password", "MEMBER"),
+    /** A member verified their email through the mailed link (detail {@code level=<n>} when it raised the level). */
+    MEMBER_EMAIL_VERIFY(AuditLogKind.MEMBER, "POST", "/verify-email", "MEMBER"),
     /** A member deleted their own attendance greeting (its points are taken back). */
     ATTENDANCE_DELETE(AuditLogKind.MEMBER, "POST", "/attendance/{id}/delete", "ATTENDANCE"),
     /** An administrator deleted someone's attendance greeting (the points stay). */
@@ -114,6 +116,9 @@ public enum AuditAction {
     POPULAR_ARTICLE_BLOCK("PUT", "/api/admin/popular-articles/{id}/block", "ARTICLE"),
     /** An administrator putting a blocked popular post back (detail {@code board=<board id>}). */
     POPULAR_ARTICLE_UNBLOCK("DELETE", "/api/admin/popular-articles/{id}/block", "ARTICLE"),
+
+    /** An administrator sent a test mail from 메일 설정 (no address or content recorded). */
+    MAIL_TEST("POST", "/api/admin/mail/test", "SITE_SETTING"),
 
     /** A past month's partition dropped with its rows (target: the partition name; detail {@code rows=, bytes=}). */
     PARTITION_DROP("DELETE", "/api/admin/partitions/{table}/{month}", "PARTITION"),

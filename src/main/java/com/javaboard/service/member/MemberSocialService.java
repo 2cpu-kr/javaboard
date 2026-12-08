@@ -10,6 +10,7 @@ import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.security.social.SocialProfile;
 import com.javaboard.service.audit.AuditRecorder;
 import org.springframework.http.HttpStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,19 +48,19 @@ public class MemberSocialService {
     private final MemberLookup members;
     private final UserOAuthAccountRepository links;
     private final UserProfileRepository profileRepository;
-    private final SignupGroups signupGroups;
+    private final ApplicationEventPublisher events;
     private final AuditRecorder auditRecorder;
     private final MemberAccountRules rules;
     private final MemberConsentService consents;
 
     public MemberSocialService(AccountService accountService, MemberLookup members, UserOAuthAccountRepository links,
-                               UserProfileRepository profileRepository, SignupGroups signupGroups,
+                               UserProfileRepository profileRepository, ApplicationEventPublisher events,
                                AuditRecorder auditRecorder, MemberAccountRules rules, MemberConsentService consents) {
         this.accountService = accountService;
         this.members = members;
         this.links = links;
         this.profileRepository = profileRepository;
-        this.signupGroups = signupGroups;
+        this.events = events;
         this.auditRecorder = auditRecorder;
         this.rules = rules;
         this.consents = consents;
@@ -109,9 +110,9 @@ public class MemberSocialService {
         rules.requireOwnEmail(form.getEmail());
         var user = accountService.createWithGeneratedUsername(profile.provider(), form.getNickname(), form.getEmail()).user();
         consents.recordSignup(user, form);
-        signupGroups.join(user);
         links.save(new UserOAuthAccount(user, profile.provider(), profile.providerUserId(), profile.email()));
         auditRecorder.recordMemberAction(AuditAction.MEMBER_SOCIAL_REGISTER, user, detail(profile.provider()));
+        events.publishEvent(new MemberRegisteredEvent(user.getId()));
         return user;
     }
 

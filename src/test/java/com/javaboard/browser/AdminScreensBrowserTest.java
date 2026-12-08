@@ -847,6 +847,51 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("tr.email-domain-block-row")).hasCount(0);
     }
 
+    /**
+     * 메일 설정: verification cannot be switched on before a mail server is set, a test mail shows what the server
+     * answered (nothing listens on the saved port), and verification is switched on once the server is saved.
+     */
+    @Test
+    void theMailServerIsSavedTestedAndVerificationSwitchedOn() {
+        try {
+            page.navigate("/admin/dashboard");
+            page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/mail']").click();
+            page.waitForURL("**/admin/mail");
+            assertThat(page.locator("#mail-state")).hasText("발송 안 됨");
+            var verification = page.locator("#verification-form");
+            verification.locator("input[name=enabled]").check();
+            verification.locator("button[type=submit]").click();
+            assertThat(page.locator("#verification-errors")).containsText("메일 서버");
+
+            var server = page.locator("#server-form");
+            server.locator("input[name=host]").fill("127.0.0.1");
+            server.locator("input[name=port]").fill("1");
+            server.locator("select[name=security]").selectOption("NONE");
+            server.locator("input[name=from]").fill("Javaboard <no-reply@example.test>");
+            server.locator("input[name=siteUrl]").fill("https://board.example.test");
+            server.locator("button[type=submit]").click();
+            expectNotice("메일 서버 설정을 저장했습니다.");
+            assertThat(page.locator("#mail-state")).hasText("발송 가능");
+
+            var test = page.locator("#test-form");
+            test.locator("input[name=to]").fill("admin@example.test");
+            test.locator("button[type=submit]").click();
+            assertThat(page.locator("#test-errors")).containsText("메일을 보내지 못했습니다");
+
+            verification.locator("input[name=enabled]").check();
+            verification.locator("button[type=submit]").click();
+            expectNotice("가입 이메일 인증 설정을 저장했습니다.");
+            assertThat(verification.locator("input[name=enabled]")).isChecked();
+            screenshot("admin-mail");
+            expectNoSidewaysScroll("admin-mail");
+        } finally {
+            jdbc.update("UPDATE site_settings SET setting_value = 'false' WHERE setting_key = 'member.email_verification'");
+            jdbc.update("UPDATE site_settings SET setting_value = '' WHERE setting_key IN "
+                    + "('mail.host', 'mail.security', 'mail.from', 'mail.site_url')");
+            jdbc.update("UPDATE site_settings SET setting_value = '0' WHERE setting_key = 'mail.port'");
+        }
+    }
+
     private java.util.stream.Stream<String> groupCodes() {
         return groupRepository.findAllByOrderByIdAsc().stream().map(UserGroup::getCode);
     }

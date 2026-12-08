@@ -54,6 +54,7 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.MEMBER_WITHDRAW, "bg-stone-100 text-stone-700 ring-stone-300");
         CLASSES.put(AuditAction.MEMBER_USERNAME_CHANGE, "bg-blue-50 text-blue-700 ring-blue-200");
         CLASSES.put(AuditAction.MEMBER_PASSWORD_RESET, "bg-amber-50 text-amber-800 ring-amber-200");
+        CLASSES.put(AuditAction.MEMBER_EMAIL_VERIFY, "bg-emerald-50 text-emerald-800 ring-emerald-300");
         CLASSES.put(AuditAction.ATTENDANCE_DELETE, "bg-stone-100 text-stone-700 ring-stone-300");
         CLASSES.put(AuditAction.ATTENDANCE_ADMIN_DELETE, "bg-rose-50 text-rose-700 ring-rose-200");
         CLASSES.put(AuditAction.MEMBER_SOCIAL_REGISTER, "bg-emerald-50 text-emerald-800 ring-emerald-300");
@@ -84,6 +85,7 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.EMAIL_DOMAIN_BLOCK_DELETE, "bg-red-50 text-red-700 ring-red-200");
         CLASSES.put(AuditAction.POPULAR_ARTICLE_BLOCK, "bg-rose-50 text-rose-700 ring-rose-200");
         CLASSES.put(AuditAction.POPULAR_ARTICLE_UNBLOCK, "bg-emerald-50 text-emerald-700 ring-emerald-200");
+        CLASSES.put(AuditAction.MAIL_TEST, "bg-sky-50 text-sky-700 ring-sky-200");
         CLASSES.put(AuditAction.PARTITION_DROP, "bg-rose-50 text-rose-700 ring-rose-200");
         CLASSES.put(AuditAction.BANNER_GROUP_CREATE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");
         CLASSES.put(AuditAction.BANNER_GROUP_UPDATE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");

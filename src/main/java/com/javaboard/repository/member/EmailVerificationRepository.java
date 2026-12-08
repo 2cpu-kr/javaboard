@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Optional;
 
 public interface EmailVerificationRepository extends JpaRepository<EmailVerification, Long> {
@@ -18,7 +19,13 @@ public interface EmailVerificationRepository extends JpaRepository<EmailVerifica
 
     boolean existsByUserAndPurposeAndCreatedAtAfter(User user, String purpose, Instant after);
 
-    /** Drops the account's expired rows of one purpose (kept only while they count or may still be used). */
+    long countByUserAndPurposeAndCreatedAtAfter(User user, String purpose, Instant after);
+
+    long countByCreatedAtAfter(Instant after);
+
+    Optional<EmailVerification> findFirstByUserAndPurposeInOrderByCreatedAtDescIdDesc(User user, Collection<String> purposes);
+
+    /** Drops the account's rows of one purpose that expired before {@code now} (kept while they count or may still be used). */
     @Modifying
     @Query("delete from EmailVerification e where e.user = :user and e.purpose = :purpose and e.expiresAt < :now")
     int deleteExpired(@Param("user") User user, @Param("purpose") String purpose, @Param("now") Instant now);

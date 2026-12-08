@@ -11,6 +11,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.http.HttpStatus;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,19 +33,19 @@ public class MemberSelfService {
     private final AccountService accountService;
     private final MemberLookup members;
     private final MemberAccountRules rules;
-    private final SignupGroups signupGroups;
+    private final ApplicationEventPublisher events;
     private final AuditRecorder auditRecorder;
     private final DisplayTime displayTime;
     private final MemberConsentService consents;
     private final NicknameChangeLimit nicknameLimit;
 
     public MemberSelfService(AccountService accountService, MemberLookup members, MemberAccountRules rules,
-                             SignupGroups signupGroups, AuditRecorder auditRecorder, DisplayTime displayTime,
+                             ApplicationEventPublisher events, AuditRecorder auditRecorder, DisplayTime displayTime,
                              MemberConsentService consents, NicknameChangeLimit nicknameLimit) {
         this.accountService = accountService;
         this.members = members;
         this.rules = rules;
-        this.signupGroups = signupGroups;
+        this.events = events;
         this.auditRecorder = auditRecorder;
         this.displayTime = displayTime;
         this.consents = consents;
@@ -62,8 +63,8 @@ public class MemberSelfService {
         var account = rules.createOwn(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail());
         var user = account.user();
         consents.recordSignup(user, form);
-        signupGroups.join(user);
         auditRecorder.recordMemberAction(AuditAction.MEMBER_REGISTER, user);
+        events.publishEvent(new MemberRegisteredEvent(user.getId()));
         return user;
     }
 
@@ -89,6 +90,9 @@ public class MemberSelfService {
         var changed = rules.changeOwn(user, profile, form.getNickname(), form.getEmail(), form.getNewPassword());
         if (!changed.isEmpty()) {
             auditRecorder.recordMemberAction(AuditAction.MEMBER_UPDATE, user);
+        }
+        if (changed.contains("email")) {
+            events.publishEvent(new MemberEmailChangedEvent(user.getId()));
         }
     }
 

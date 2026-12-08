@@ -55,21 +55,6 @@ spring:
       # with several files at most max-request-size. Larger requests are refused before they reach a page.
       max-file-size: ${javaboard.attachment.max-file-size}
       max-request-size: ${JAVABOARD_UPLOAD_MAX_REQUEST_SIZE:100MB}
-  # Account recovery mail (MailSettings). Nothing is sent, and the recovery pages stay "준비 중", until
-  # JAVABOARD_MAIL_HOST, JAVABOARD_MAIL_FROM and JAVABOARD_SITE_URL are set. Keep the password in .env.
-  mail:
-    host: ${JAVABOARD_MAIL_HOST:}
-    port: ${JAVABOARD_MAIL_PORT:587}
-    username: ${JAVABOARD_MAIL_USERNAME:}
-    password: ${JAVABOARD_MAIL_PASSWORD:}
-    default-encoding: UTF-8
-    properties:
-      "[mail.smtp.auth]": ${JAVABOARD_MAIL_SMTP_AUTH:true}
-      "[mail.smtp.starttls.enable]": ${JAVABOARD_MAIL_STARTTLS:true}
-      "[mail.smtp.ssl.enable]": ${JAVABOARD_MAIL_SSL:false}
-      "[mail.smtp.connectiontimeout]": 5000
-      "[mail.smtp.timeout]": 10000
-      "[mail.smtp.writetimeout]": 10000
   session:
     timeout: 30m
     jdbc:
@@ -91,7 +76,16 @@ javaboard:
   # This site's public address (https://example.com), used for links in mails; taken from here, never from the
   # request's Host header, which a visitor controls.
   site-url: ${JAVABOARD_SITE_URL:}
+  # Mail (MailSettings): the SMTP server is set on the admin screen 메일 설정; these are used for what is left empty
+  # there. Nothing is sent until a host, a sender address and the site address are known. The SMTP password is only
+  # read from here: keep it in .env.
   mail:
+    host: ${JAVABOARD_MAIL_HOST:}
+    port: ${JAVABOARD_MAIL_PORT:587}
+    username: ${JAVABOARD_MAIL_USERNAME:}
+    password: ${JAVABOARD_MAIL_PASSWORD:}
+    starttls: ${JAVABOARD_MAIL_STARTTLS:true}
+    ssl: ${JAVABOARD_MAIL_SSL:false}
     # The sender address of the site's mails, e.g. "Javaboard <no-reply@example.com>".
     from: ${JAVABOARD_MAIL_FROM:}
   presence:
