@@ -2,11 +2,13 @@ package com.javaboard.service.board;
 
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.ArticleComment;
+import com.javaboard.domain.board.ArticleScrap;
 import com.javaboard.dto.board.BoardMenu;
 import com.javaboard.dto.common.PageNavigation;
 import com.javaboard.dto.member.MyBoardActivity;
 import com.javaboard.repository.board.ArticleCommentRepository;
 import com.javaboard.repository.board.ArticleRepository;
+import com.javaboard.repository.board.ArticleScrapRepository;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -14,6 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -24,7 +27,7 @@ import java.util.function.BiFunction;
 import java.util.function.Function;
 
 /**
- * The member's own posts and comments (마이페이지 내 글·내 댓글), newest first, on the open boards they may read now
+ * The member's own posts and comments (마이페이지 내 글·내 댓글) and the posts they scrapped (스크랩), newest first, on the open boards they may read now
  * (like site search: a board they can no longer read is left out, and the post page checks the permission again).
  * Deleted comments are left out; deleted posts are gone with their comments.
  */
@@ -38,9 +41,12 @@ public class MyBoardActivityService {
     private final ArticleCommentRepository comments;
     private final CommentQueryService commentCounts;
     private final DisplayTime displayTime;
+    private final ArticleScrapRepository scraps;
 
     public MyBoardActivityService(BoardAccess boards, ArticleRepository articles, ArticleCommentRepository comments,
-                                  CommentQueryService commentCounts, DisplayTime displayTime) {
+                                  CommentQueryService commentCounts, DisplayTime displayTime,
+                                  ArticleScrapRepository scraps) {
+        this.scraps = scraps;
         this.boards = boards;
         this.articles = articles;
         this.comments = comments;
@@ -58,6 +64,13 @@ public class MyBoardActivityService {
     public MyBoardActivity comments(Authentication authentication, Long userId, Long board, int page) {
         return list(authentication, board, page, ids -> comments.countByAuthor(userId, ids),
                 (ids, pageable) -> comments.findByAuthor(userId, ids, pageable), this::commentRows);
+    }
+
+    /** The member's scraps, newest scrap first; their time is when they were scrapped. */
+    @Transactional(readOnly = true)
+    public MyBoardActivity scraps(Authentication authentication, Long userId, Long board, int page) {
+        return list(authentication, board, page, ids -> scraps.countByUser(userId, ids),
+                (ids, pageable) -> scraps.findByUser(userId, ids, pageable), this::scrapRows);
     }
 
     private <T> MyBoardActivity list(Authentication authentication, Long board, int page,
@@ -92,8 +105,20 @@ public class MyBoardActivityService {
             var item = readable.get(article.getBoard().getId());
             return new MyBoardActivity.Row(item.code(), item.name(), article.getId(), null, article.getTitle(), null,
                     displayTime.formatShort(article.getCreatedAt()), counts.getOrDefault(article.getId(), 0),
-                    article.getViewCount());
+                    article.getViewCount(), null);
         }).toList();
+    }
+
+    private List<MyBoardActivity.Row> scrapRows(List<Object[]> found, Map<Long, BoardMenu.Item> readable) {
+        var articleRows = articleRows(found.stream().map(row -> (Article) row[1]).toList(), readable);
+        var rows = new ArrayList<MyBoardActivity.Row>();
+        for (int i = 0; i < found.size(); i++) {
+            var scrap = (ArticleScrap) found.get(i)[0];
+            var row = articleRows.get(i);
+            rows.add(new MyBoardActivity.Row(row.boardCode(), row.boardName(), row.articleId(), null, row.title(), null,
+                    displayTime.formatShort(scrap.getCreatedAt()), row.comments(), row.views(), scrap.getId()));
+        }
+        return rows;
     }
 
     private List<MyBoardActivity.Row> commentRows(List<ArticleComment> found, Map<Long, BoardMenu.Item> readable) {
@@ -101,7 +126,7 @@ public class MyBoardActivityService {
             var article = comment.getArticle();
             var item = readable.get(article.getBoard().getId());
             return new MyBoardActivity.Row(item.code(), item.name(), article.getId(), comment.getId(), article.getTitle(),
-                    comment.getContent(), displayTime.formatShort(comment.getCreatedAt()), 0, 0);
+                    comment.getContent(), displayTime.formatShort(comment.getCreatedAt()), 0, 0, null);
         }).toList();
     }
 }

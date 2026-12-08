@@ -1,0 +1,70 @@
+회원의 스크랩 기능을 추가해줘. 회원이 스크랩 버튼을 눌러서 글을 저장해 두고 마이페이지에서 모아서 볼 수 있게. 게시판 설정에서 스크랩 가능이 true로 체크 되어 있는 경우에만 스크랩 버튼이 나오게 설정. 모든 게시판을 스크랩 할 수 있는 것은 아니게 하려고. 마이페이지에서 스크랩된 것들은 삭제하거나 게시글에서 스크랩취소를 눌러서 삭제할 수 있게 해주고.
+
+(협의: 스키마 변경 제안 — V38 `boards.use_scrap`(기본 false), 새 테이블 `article_scraps`(id, user_id, board_id, article_id, created_at, 회원·글 유일, 글 FK `(article_id, board_id)`, 회원별 인덱스, 파티션 안 함). 스크랩 가능 게시판 글에만 버튼(관리자 계정 제외), 마이페이지 `/my/scraps`(최신순·게시판 탭·삭제), 글·게시판·회원 삭제 때 정리, 설정을 끄면 새 스크랩만 막음, 읽을 수 없는 게시판은 목록에서 숨김, 감사 기록 없음)
+
+이대로 진행
+
+사용자 결정:
+- 위 스키마와 동작으로 진행
+
+(진행 중 질문) 왜 이렇게 오래 걸려?
+(답변: 마이그레이션 변경이라 규칙대로 전체 테스트(약 20분)·실제 PostgreSQL 검사·브라우저 테스트를 돌렸고, 브라우저 테스트 중 세션이 끊겨 다시 실행)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 게시판 설정 "스크랩 가능"(관리자 게시판 수정 창, 목록에 "스크랩 가능/스크랩 안 됨" 표시), 기존 게시판은 모두 꺼짐
+- 글 화면: 스크랩 가능 게시판에서만 "스크랩"/"스크랩 취소" 버튼(`aria-pressed`). 비회원에게도 보이고 누르면 로그인 먼저, 관리자 계정에는 보이지 않음. 읽기 권한이 있는 글만, 회원·글마다 한 번(두 번 눌러도 하나)
+- 마이페이지 `/my/scraps`: 내 글·내 댓글과 같은 화면·같은 기준(최신 스크랩 순, 20개씩, 게시판별 탭, 지금 읽을 수 있는 열린 게시판의 것만), 줄마다 "삭제", 마이페이지와 내 글·내 댓글 머리에 "스크랩" 링크
+- 설정을 끄면 새 스크랩만 막고 해 둔 스크랩은 남아서 마이페이지에서 지울 수 있음
+- 글이 지워지면(이동 포함) 스크랩도 지움, 회원 완전 삭제 때 그 회원의 스크랩을 지움. 글이 있는 게시판은 지울 수 없으므로 게시판 삭제 처리는 따로 두지 않음
+- 감사 기록 없음(개인 북마크)
+
+## 변경 내용
+- 마이그레이션 `V38__Article_scraps.sql`: `boards.use_scrap`, `article_scraps`
+- 엔티티 `domain/board/ArticleScrap`, `Board.allowsScraps()`, `BoardSettings.scraps`(기존 생성자는 스크랩 꺼짐으로 유지), `BoardRequest.useScrap`, `BoardAdminView.useScrap`
+- `repository/board/ArticleScrapRepository`, `service/board/ArticleScrapService`(상태·스크랩·취소·삭제, `ArticleDeletingEvent`에서 정리), `ArticleScrapMemberCleaner`
+- `controller/board/ArticleScrapController`(POST `/boards/{code}/{id}/scrap`, `/scrap/delete`), `BoardReadController`(모델 `scrapped`)
+- `MyBoardActivityService.scraps`(기존 `list` 재사용), `MyBoardActivity.Row.scrapId`, `MyBoardActivityController`(GET `/my/scraps`, POST `/my/scraps/{id}/delete`)
+- 화면: `board/view.html`(스크랩 버튼, 오류 문구), `my/activity.html`(스크랩 종류·삭제 버튼), `my/profile.html`(링크 3개), `admin/boards.html`·`admin/boards-ui/boards.js`(설정)
+- `site.css`·`admin.css` 다시 빌드
+- 문서: FEATURES(Scraps), DOMAIN_RULES(스크랩), DB_DESIGN(V38, 테이블 38개), COMMON_CODE(`boardTabs` 사용처)
+
+## 재사용한 공통 코드
+- `MyBoardActivityService.list`(읽을 수 있는 게시판·게시판별 개수·페이지), `fragments/board :: boardTabs`·`pagination`, `my/activity.html`
+- `ArticleDeletingEvent`, `MemberDataCleaner`, `ArticleQueryService.find`, `BoardAccess.open`·`permissions`, `BoardPages.memberId`·`postPath`, `ArticleSearch.link`
+- 관리자 `adminDialogs.editor`(게시판 창)
+
+## 새로 분리한 공통 코드
+- 없음(내 글·내 댓글 화면과 서비스를 스크랩이 함께 씀)
+
+## 변경 파일
+- 새 파일
+  - src/main/resources/db/migration/V38__Article_scraps.sql
+  - src/main/java/com/javaboard/domain/board/ArticleScrap.java
+  - src/main/java/com/javaboard/repository/board/ArticleScrapRepository.java
+  - src/main/java/com/javaboard/service/board/ArticleScrapService.java, ArticleScrapMemberCleaner.java
+  - src/main/java/com/javaboard/controller/board/ArticleScrapController.java
+  - src/test/java/com/javaboard/controller/board/ArticleScrapTest.java
+- 수정
+  - src/main/java/com/javaboard/domain/board/Board.java, BoardSettings.java
+  - src/main/java/com/javaboard/dto/board/BoardRequest.java, BoardAdminView.java, dto/member/MyBoardActivity.java
+  - src/main/java/com/javaboard/service/board/BoardAdminService.java, MyBoardActivityService.java
+  - src/main/java/com/javaboard/controller/board/BoardReadController.java, controller/member/MyBoardActivityController.java
+  - src/main/resources/templates/board/view.html, my/activity.html, my/profile.html, admin/boards.html
+  - src/main/resources/static/admin/boards-ui/boards.js, static/site-ui/site.css, static/admin/common-ui/admin.css
+  - src/test/java/com/javaboard/controller/admin/board/BoardAdminTest.java(스크랩 설정 저장·기본 꺼짐)
+  - src/test/java/com/javaboard/browser/BoardScreensBrowserTest.java(스크랩·마이페이지 삭제), MemberScreensBrowserTest.java(스크랩 목록 비어 있음)
+  - docs/FEATURES.md, docs/DOMAIN_RULES.md, docs/DB_DESIGN.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- ArticleScrapTest 2 PASS(스크랩 가능 게시판만 버튼, 스크랩·두 번 눌러도 하나·안 되는 게시판 거부·비회원 거부·취소, 마이페이지 최신순·탭·글 삭제 때 정리·설정을 꺼도 남고 삭제·남의 스크랩 404·비로그인 로그인 화면·회원 완전 삭제 때 정리)
+- MyBoardActivityTest 3 PASS(1차 실행에서 화면 제목 표현식 오류로 3 실패 → 고친 뒤 PASS), BoardAdminTest 8 PASS
+- 전체 `./gradlew test`: 545개 중 506개 통과, 39개 SKIP, 실패 0(마이그레이션 변경. 브라우저 테스트 단계 추가 전 실행, 브라우저 테스트는 SKIP 상태)
+- 실제 PostgreSQL `PostgresFlywayMigrationTest` 9 PASS
+- 브라우저: BoardScreensBrowserTest 2·MemberScreensBrowserTest 2·AdminScreensBrowserTest 20 PASS
+
+## 남은 일·확인하지 못한 것
+- 글을 다른 게시판으로 옮기면 원래 글이 지워지므로 그 글의 스크랩도 사라짐(옮긴 글로 따라가지 않음)
+- 스크랩 수를 글에 보여 주거나 스크랩 안에서 검색하는 기능은 없음
+- 개발 서버 화면에서 직접 눌러 보지는 않음(개발 DB에는 서버를 켤 때 V38이 적용됨)

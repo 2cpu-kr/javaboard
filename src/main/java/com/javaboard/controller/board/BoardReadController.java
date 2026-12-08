@@ -9,6 +9,7 @@ import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleReading;
 import com.javaboard.service.board.ArticleService;
+import com.javaboard.service.board.ArticleScrapService;
 import com.javaboard.service.board.ArticleVoteService;
 import com.javaboard.service.poll.PollQueryService;
 import com.javaboard.service.board.BoardAccess;
@@ -45,11 +46,13 @@ public class BoardReadController {
     private final AttachmentQueryService attachments;
     private final ArticleReading reading;
     private final BoardSkins skins;
+    private final ArticleScrapService scraps;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
                                CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes,
                                PollQueryService polls, AttachmentQueryService attachments,
-                               ArticleReading reading, BoardSkins skins) {
+                               ArticleReading reading, BoardSkins skins, ArticleScrapService scraps) {
+        this.scraps = scraps;
         this.reading = reading;
         this.skins = skins;
         this.attachments = attachments;
@@ -102,6 +105,7 @@ public class BoardReadController {
         model.addAttribute("attachments", attachments.ofPost(board, id, BoardPages.postPath(board.getCode(), id), permissions));
         model.addAttribute("comments", comments.of(board, id, viewerId, permissions));
         model.addAttribute("votes", board.getVoting().any() ? votes.panel(board, id, viewerId) : null);
+        model.addAttribute("scrapped", scraps.state(board, id, viewerId, BoardPages.isAdministrator(principal)));
         model.addAttribute("visitor", BoardPages.isVisitor(authentication));
         model.addAttribute("search", new ArticleSearch(field, q));
         model.addAttribute("page", Math.max(page, 1));

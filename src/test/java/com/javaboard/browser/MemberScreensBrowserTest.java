@@ -106,7 +106,7 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         expectFitsTheScreen(screen + "-profile");
         assertThat(page.locator("#nickname")).hasValue(username + "-nick");
 
-        // 내 글·내 댓글 from the my page; a new member has none.
+        // 내 글·내 댓글·스크랩 from the my page; a new member has none.
         page.locator("#my-articles-link").click();
         page.waitForURL("**/my/articles");
         assertThat(page.locator(".activity-empty")).hasText("쓴 글이 없습니다.");
@@ -114,7 +114,11 @@ class MemberScreensBrowserTest extends BrowserTestSupport {
         page.waitForURL("**/my/comments");
         assertThat(page.locator(".activity-empty")).hasText("쓴 댓글이 없습니다.");
         expectFitsTheScreen(screen + "-my-comments");
+        page.locator("#my-scraps-link").click();
+        page.waitForURL("**/my/scraps");
+        assertThat(page.locator(".activity-empty")).hasText("스크랩한 글이 없습니다.");
         page.navigate("/my/profile");
+        expectNoSidewaysScroll(screen + "-profile-links");
 
         page.locator("#nickname").fill(username + "-new");
         page.locator("#newPassword").fill(NEW_PASSWORD);

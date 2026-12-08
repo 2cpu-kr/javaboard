@@ -65,6 +65,8 @@
                                   th:text="${board.useReport} ? '신고 사용' : '신고 안 씀'">신고 안 씀</span>
                             <span class="poll-setting block text-xs" th:classappend="${board.usePoll} ? 'font-medium text-emerald-700' : 'text-slate-400'"
                                   th:text="${board.usePoll} ? '투표 사용' : '투표 안 씀'">투표 안 씀</span>
+                            <span class="scrap-setting block text-xs" th:classappend="${board.useScrap} ? 'font-medium text-amber-700' : 'text-slate-400'"
+                                  th:text="${board.useScrap} ? '스크랩 가능' : '스크랩 안 됨'">스크랩 안 됨</span>
                             <span class="attachment-setting block text-xs" th:classappend="${board.attachments.enabled()} ? 'font-medium text-sky-700' : 'text-slate-400'"
                                   th:text="${board.attachments.enabled()} ? |첨부 ${board.attachments.maxCount()}개 · ${board.attachmentMaxMb()}MB${board.attachments.imagesOnly() ? ' · 이미지만' : ''}| : '첨부 안 씀'">첨부 안 씀</span>
                             <span class="editor-setting block text-xs" th:classappend="${board.editor.isRich()} ? 'font-medium text-violet-700' : 'text-slate-400'"
@@ -87,7 +89,7 @@
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 포인트|">포인트</button>
                             <button type="button"
                                     class="edit-board mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                                    th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()},data-skin=${board.skin},data-latest-skin=${board.latestSkin}">수정</button>
+                                    th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-scrap=${board.useScrap},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()},data-skin=${board.skin},data-latest-skin=${board.latestSkin}">수정</button>
                             <button type="button"
                                     class="delete-board inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}">삭제</button>
@@ -213,6 +215,11 @@
                     <input type="checkbox" name="usePoll" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                     <span><span class="font-medium text-slate-700">투표 사용</span>
                         <span class="block text-xs text-slate-500">글쓴이가 자기 글에 투표를 하나 만들 수 있습니다. 끄면 새 투표만 막고 이미 만든 투표는 그대로입니다.</span></span>
+                </label>
+                <label class="flex items-start gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" name="useScrap" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span><span class="font-medium text-slate-700">스크랩 가능</span>
+                        <span class="block text-xs text-slate-500">끄면 새 스크랩만 막고 이미 한 스크랩은 그대로입니다.</span></span>
                 </label>
                 <fieldset class="sm:col-span-2">
                     <legend class="text-sm font-medium text-slate-700">첨부 파일</legend>

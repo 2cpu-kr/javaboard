@@ -14,10 +14,19 @@ package com.javaboard.domain.board;
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
                             BoardAttachments attachments, BoardEditor editor, NewMark newMark,
-                            String skin, String latestSkin) {
+                            String skin, String latestSkin, boolean scraps) {
 
     /** The skin a board has unless one is chosen. */
     public static final String DEFAULT_SKIN = "basic";
+
+    /** Without scraps. */
+    public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
+                         int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
+                         BoardAttachments attachments, BoardEditor editor, NewMark newMark, String skin,
+                         String latestSkin) {
+        this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
+                editor, newMark, skin, latestSkin, false);
+    }
 
     /** With the basic latest-post skin. */
     public BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,

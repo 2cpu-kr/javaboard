@@ -1,6 +1,6 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (37개)
+## 테이블 구성 (38개)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`, `member_levels`(V32)
   - `email_verifications.purpose`: `FIND_USERNAME`(아이디 안내 메일 발송 기록, 1분 뒤 만료), `PASSWORD_RESET`(재설정 링크, 토큰의 SHA-256만 저장, 1시간, `verified_at` = 사용한 때)
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
@@ -24,6 +24,7 @@
 - 파티셔닝(V25 공통, V26 PostgreSQL 전용): 글에 딸린 행의 `board_id`(댓글·추천·첨부·투표), 게시판별·월별 파티션 — 아래 "DB 생성 규칙: 파티셔닝"
 - 신고(V17): `board_reports`, `boards.use_report`
 - 추천·비추천(V16): `article_votes`, `boards.use_recommend`·`use_disrecommend`·`show_votes_in_list`, `articles.recommend_count`·`disrecommend_count`
+- 스크랩(V38): `article_scraps`, `boards.use_scrap`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -64,6 +65,7 @@
 - V35(`db/vendor/postgresql`, PostgreSQL만): `CREATE EXTENSION IF NOT EXISTS pg_trgm`(PostgreSQL 13+ 신뢰 확장이라 DB 소유자가 만들 수 있음), GIN 인덱스 `idx_articles_title_trgm`(`lower(title)`)·`idx_articles_content_trgm`(`lower(content)`)·`idx_article_comments_content_trgm`(`lower(content)`), 연산자 클래스는 확장이 있는 스키마로 지정. 파티션 부모에 만들어 게시판 파티션 모두(이후 생기는 것 포함)에 적용. 검색 SQL은 표준 `LIKE`라 다른 DB에서도 동작(인덱스만 없음)
 - V36: 최신글 스킨. `boards.latest_skin` VARCHAR(30) NOT NULL DEFAULT 'basic'(코드의 `LatestSkin` id, 기존 게시판은 모두 basic; 없는 값은 앱이 기본 최신글 스킨으로 보임)
 - V37: 출석체크. `attendance_checks`(`id` IDENTITY, `user_id` FK `fk_attendance_checks_user`, `check_date` DATE(저장 시간대 날짜), `greeting` VARCHAR(200), `typed_length`·`drawn_length`·`random_points`·`multiplier`·`arrival_rank`·`arrival_bonus`·`streak_days`·`streak_bonus`·`points` INT, `created_at`, `deleted_at` NULL(지운 덕담, 행은 남겨 그날 다시 출석할 수 없게 함)). 유일 `uq_attendance_checks_user_date (user_id, check_date)`(하루 한 번)·`uq_attendance_checks_date_rank (check_date, arrival_rank)`(선착순 순번), 인덱스 `idx_attendance_checks_date (check_date, deleted_at)`
+- V38: 스크랩. `boards.use_scrap` BOOLEAN NOT NULL DEFAULT FALSE(기존 게시판은 모두 꺼짐). `article_scraps`(`id` IDENTITY, `user_id` FK `fk_article_scraps_user`, `board_id`·`article_id` — 글 FK `fk_article_scraps_article (article_id, board_id)` → `articles (id, board_id)`, `created_at` = 스크랩한 때). 유일 `uq_article_scraps_user_article (user_id, article_id)`, 인덱스 `idx_article_scraps_user (user_id, created_at)`(마이페이지)·`idx_article_scraps_article (article_id, board_id)`(글 삭제). 회원별로 읽으므로 파티션하지 않음. 글을 지우면 그 스크랩도 앱이 지우고, 회원 완전 삭제 때 그 회원의 스크랩을 지움
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
 

@@ -6,7 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The member's own posts or comments ({@code /my/articles}, {@code /my/comments}) on the boards they may read: the
+ * The member's own posts or comments ({@code /my/articles}, {@code /my/comments}) or the posts they scrapped
+ * ({@code /my/scraps}) on the boards they may read: the
  * board shown ({@code null} for all), counts per board, one page of rows and the page links.
  */
 public record MyBoardActivity(Filter filter, long total, List<Tab> tabs, List<Row> rows, PageNavigation navigation) {
@@ -20,10 +21,10 @@ public record MyBoardActivity(Filter filter, long total, List<Tab> tabs, List<Ro
 
     /**
      * A post (no {@code commentId} or {@code text}) or a comment (its text, under the post's title); {@code comments}
-     * and {@code views} are the post's, for posts.
+     * and {@code views} are the post's, for posts. A scrap carries its {@code scrapId} and the time it was scrapped.
      */
     public record Row(String boardCode, String boardName, Long articleId, Long commentId, String title, String text,
-                      String date, int comments, int views) {
+                      String date, int comments, int views, Long scrapId) {
 
         /** The post's address, at the comment for a comment. */
         public String path() {

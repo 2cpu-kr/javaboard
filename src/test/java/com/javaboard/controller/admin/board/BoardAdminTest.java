@@ -191,12 +191,13 @@ class BoardAdminTest extends WebIntegrationTest {
     void votingIsSwitchedOnPerBoard() throws Exception {
         long group = createGroup("vote_group", "추천");
         long id = createBoard(group, "vote_board");
-        assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list FROM boards WHERE id = ?", id))
-                .as("off by default").containsValues(false, false, false);
+        assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list, use_scrap FROM boards WHERE id = ?", id))
+                .as("off by default").containsValues(false, false, false, false);
 
         var saved = call("PUT", BOARDS + "/" + id, """
                 {"groupId":%d,"name":"추천 게시판","pageRows":20,"deletedCommentDisplay":"SHOW_TEXT","sortOrder":0,
-                 "active":true,"useRecommend":true,"useDisrecommend":false,"showVotesInList":true,"useReport":true}
+                 "active":true,"useRecommend":true,"useDisrecommend":false,"showVotesInList":true,"useReport":true,
+                 "useScrap":true}
                 """.formatted(group));
         assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
         var json = JsonPath.parse(saved.body());
@@ -204,10 +205,12 @@ class BoardAdminTest extends WebIntegrationTest {
         assertThat(json.read("$.useDisrecommend", Boolean.class)).isFalse();
         assertThat(json.read("$.showVotesInList", Boolean.class)).isTrue();
         assertThat(json.read("$.useReport", Boolean.class)).isTrue();
+        assertThat(json.read("$.useScrap", Boolean.class)).isTrue();
         assertThat(lastAudit("BOARD_UPDATE")).containsEntry("target_id", String.valueOf(id));
         assertThat(jdbcTemplate.queryForMap("SELECT use_recommend, use_disrecommend, show_votes_in_list FROM boards WHERE id = ?", id))
                 .containsEntry("USE_RECOMMEND", true).containsEntry("USE_DISRECOMMEND", false).containsEntry("SHOW_VOTES_IN_LIST", true);
         assertThat(jdbcTemplate.queryForObject("SELECT use_report FROM boards WHERE id = ?", Boolean.class, id)).isTrue();
+        assertThat(jdbcTemplate.queryForObject("SELECT use_scrap FROM boards WHERE id = ?", Boolean.class, id)).isTrue();
     }
 
     @Test

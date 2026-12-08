@@ -55,6 +55,8 @@ public record BoardRequest(
         Boolean useReport,
         @Schema(description = "글에 투표 만들기 허용. 없으면 false.", example = "false")
         Boolean usePoll,
+        @Schema(description = "회원의 글 스크랩 허용. 없으면 false.", example = "false")
+        Boolean useScrap,
         @Schema(description = "글에 파일 첨부 허용. 없으면 false.", example = "true")
         Boolean useAttachment,
         @Min(value = 1, message = "첨부 파일 수는 1~20개여야 합니다.") @Max(value = BoardAttachments.MAX_COUNT, message = "첨부 파일 수는 1~20개여야 합니다.")
@@ -103,6 +105,7 @@ public record BoardRequest(
         showVotesInList = Boolean.TRUE.equals(showVotesInList);
         useReport = Boolean.TRUE.equals(useReport);
         usePoll = Boolean.TRUE.equals(usePoll);
+        useScrap = Boolean.TRUE.equals(useScrap);
         var off = BoardAttachments.OFF;
         useAttachment = Boolean.TRUE.equals(useAttachment);
         attachmentMaxCount = attachmentMaxCount == null ? off.maxCount() : attachmentMaxCount;
@@ -124,6 +127,6 @@ public record BoardRequest(
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
                         attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
-                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin);
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin, useScrap);
     }
 }

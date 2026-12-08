@@ -73,6 +73,8 @@
             <p th:if="${voteError}" role="alert" class="vote-error text-sm text-rose-700" th:text="${voteError}">오류</p>
         </section>
 
+        <p th:if="${scrapError}" role="alert" class="scrap-error border-t border-rose-100 bg-rose-50 px-4 py-2.5 text-sm text-rose-700 sm:px-6"
+           th:text="${scrapError}">오류</p>
         <p th:if="${reportMessage != null and reportedComment == null}" role="status"
            class="report-message border-t border-emerald-100 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800 sm:px-6" th:text="${reportMessage}">신고했습니다.</p>
         <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 sm:px-6">
@@ -88,6 +90,14 @@
                    class="copy-link rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">복사·이동</a>
                 <a th:if="${article.canReply}" th:href="${postUrl + '/reply'}"
                    class="reply-link rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">답글</a>
+                <form th:if="${scrapped != null}" id="scrap" th:action="${postUrl + (scrapped ? '/scrap/delete' : '/scrap') + back}" method="post">
+                    <button type="submit" class="scrap-button inline-flex items-center gap-1.5 rounded-lg border px-4 py-2.5 text-sm font-medium"
+                            th:aria-pressed="${scrapped}"
+                            th:classappend="${scrapped} ? 'border-amber-500 bg-amber-50 text-amber-800 hover:bg-amber-100' : 'border-slate-300 text-slate-700 hover:bg-slate-50'">
+                        <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" th:attr="fill=${scrapped} ? 'currentColor' : 'none'" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z"/></svg>
+                        <span th:text="${scrapped} ? '스크랩 취소' : '스크랩'">스크랩</span>
+                    </button>
+                </form>
                 <a th:if="${board.reports and !article.mine and (visitor or unreadMessages != null)}" th:href="${postUrl + '/report'}"
                    class="report-link rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-500 hover:bg-slate-50">신고</a>
                 <a th:if="${board.polls and article.mine and poll == null}" th:href="${postUrl + '/poll/new'}"

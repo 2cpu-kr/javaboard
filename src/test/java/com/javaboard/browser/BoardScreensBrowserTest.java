@@ -191,6 +191,21 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         page.locator("main a.report-link").click();
         assertThat(page.locator("#report-done")).containsText("이미 신고한 게시글입니다.");
 
+        // With scraps allowed the voter keeps the post, finds it on the my page and deletes it there.
+        jdbcTemplate.update("UPDATE boards SET use_scrap = true WHERE code = ?", "brw_" + screen);
+        page.navigate("/boards/brw_" + screen);
+        page.locator(".article-row a").click();
+        page.locator("#scrap .scrap-button").click();
+        assertThat(page.locator("#scrap .scrap-button")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#scrap .scrap-button")).containsText("스크랩 취소");
+        expectNoSidewaysScroll(screen + "-board-scrap");
+        page.navigate("/my/scraps");
+        assertThat(page.locator(".activity-row")).hasCount(1);
+        screenshot(screen + "-my-scraps");
+        expectNoSidewaysScroll(screen + "-my-scraps");
+        page.locator(".activity-row .scrap-delete").click();
+        assertThat(page.locator(".activity-empty")).hasText("스크랩한 글이 없습니다.");
+
         page.navigate("/boards/brw_" + screen);
         assertThat(page.locator(".article-row .vote-down-count").first()).hasText("1");
         expectNoSidewaysScroll(screen + "-board-list-votes");

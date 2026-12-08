@@ -22,11 +22,13 @@
             <a th:replace="~{fragments/notification :: link('rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium')}"></a>
         </div>
     </div>
-    <nav class="grid grid-cols-2 gap-2" aria-label="내 활동">
+    <nav class="grid grid-cols-3 gap-2" aria-label="내 활동">
         <a id="my-articles-link" th:href="@{/my/articles}"
            class="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-50">내 글</a>
         <a id="my-comments-link" th:href="@{/my/comments}"
            class="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-50">내 댓글</a>
+        <a id="my-scraps-link" th:href="@{/my/scraps}"
+           class="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-50">스크랩</a>
     </nav>
 
     <div th:if="${param.updated != null || param.usernameChanged != null || param.linked != null || param.unlinked != null || param.consentsSaved != null}"
