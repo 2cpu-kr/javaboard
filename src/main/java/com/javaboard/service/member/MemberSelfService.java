@@ -59,7 +59,7 @@ public class MemberSelfService {
     @Transactional
     public User register(RegisterForm form) {
         accountService.requireNewSignup(form.getUsername(), form.getEmail(), form.getPassword());
-        var account = rules.create(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail());
+        var account = rules.createOwn(form.getUsername(), form.getPassword(), form.getNickname(), form.getEmail());
         var user = account.user();
         consents.recordSignup(user, form);
         signupGroups.join(user);
@@ -86,7 +86,7 @@ public class MemberSelfService {
         requireIdentity(user, form.getCurrentPassword(), "currentPassword", form.getConfirmUsername(), "confirmUsername");
         var profile = rules.profile(user);
         nicknameLimit.requireAllowed(profile, form.getNickname());
-        var changed = rules.change(user, profile, form.getNickname(), form.getEmail(), form.getNewPassword());
+        var changed = rules.changeOwn(user, profile, form.getNickname(), form.getEmail(), form.getNewPassword());
         if (!changed.isEmpty()) {
             auditRecorder.recordMemberAction(AuditAction.MEMBER_UPDATE, user);
         }

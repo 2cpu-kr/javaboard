@@ -54,15 +54,7 @@ class MemberSelfServiceWebTest extends WebIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     private static Map<String, String> signUp(String username) {
-        var fields = new LinkedHashMap<String, String>();
-        fields.put("username", username);
-        fields.put("password", PASSWORD);
-        fields.put("passwordConfirm", PASSWORD);
-        fields.put("nickname", username + "-nick");
-        fields.put("email", username + "@example.com");
-        fields.put("agreeTerms", "true");
-        fields.put("agreeCollection", "true");
-        return fields;
+        return signUpFields(username, PASSWORD, username + "-nick", username + "@example.com");
     }
 
     private HttpResponse<String> register(HttpClient client, Map<String, String> fields) throws Exception {

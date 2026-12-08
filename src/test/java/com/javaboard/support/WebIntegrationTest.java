@@ -94,6 +94,19 @@ public abstract class WebIntegrationTest {
         jdbcTemplate.update("DELETE FROM security_audit_logs WHERE action = 'LOGIN_SUCCESS'");
     }
 
+    /** The fields of the member sign-up form ({@code /register}) with the required agreements. */
+    protected static Map<String, String> signUpFields(String username, String password, String nickname, String email) {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("username", username);
+        fields.put("password", password);
+        fields.put("passwordConfirm", password);
+        fields.put("nickname", nickname);
+        fields.put("email", email);
+        fields.put("agreeTerms", "true");
+        fields.put("agreeCollection", "true");
+        return fields;
+    }
+
     /** A JSON request to this server. */
     protected HttpRequest.Builder request(String path) {
         return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))

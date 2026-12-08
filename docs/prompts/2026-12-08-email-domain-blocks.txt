@@ -1,0 +1,62 @@
+관리자가 차단을 추가하고 싶어. 회원정보에서 쓰지 못하는 이메일 도매인 주소를 지정할 수 있게 하고, 도메인의 이메일 주소가 들어올때 해당주소는 거부할 수 있게. 예를 들어서 @a.com @test.com 같은 임의 도메인의 입력 차체를 차단하고 싶고, fake email을 만들어주는 이메일 도메인도 차단하고 싶어
+
+(답변: IP 차단이 쓰는 V1 `access_blocks`(`block_type`)에 EMAIL_DOMAIN 종류를 더하면 새 마이그레이션 없이 만들 수 있다고 설명하고 세 가지를 물음 — 일회용 메일 도메인을 공개 목록(CC0 disposable-email-domains, 약 4~5천 개)으로 내장할지·짧은 목록만 내장할지·관리자가 직접 입력만 할지, 하위 도메인(mail.test.com)과 점 없는 최상위 도메인(xyz)까지 막을지, 관리자가 회원 관리에서 넣는 이메일도 막을지. 이미 가입한 회원의 이메일은 그대로 두고 새로 넣거나 바꿀 때만 검사하는 것으로 제안)
+
+(사용자 선택: 관리자가 직접 입력만 / 하위 도메인까지 / 회원 입력만, 관리자는 예외)
+
+다시 시도해 주세요
+
+(답변: 중단된 작업을 이어서 진행)
+
+사용자 결정:
+- 일회용(fake) 메일 도메인 목록은 내장하지 않고 관리자가 직접 등록
+- 등록한 도메인은 하위 도메인까지 막고, 점 없는 값은 그 최상위 도메인 전체를 막음
+- 회원이 직접 입력할 때만 거부(가입·SNS 가입·내 정보), 관리자가 회원 관리에서 넣는 이메일은 허용
+- 기존 회원의 이메일은 그대로 두고 새로 넣거나 바꿀 때만 검사
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리자 메뉴 "이메일 도메인 차단"(차단 그룹, IP 차단·봇 차단 다음): 목록(도메인, 사유, 차단 종료, 상태 차단 중·만료, 등록일, 수정·삭제)
+- 등록은 한 줄에 하나씩 여러 개를 한 번에(최대 500개, 공백·쉼표도 구분) — 일회용 메일 도메인을 직접 넣어야 하므로 제안. 이미 등록된 도메인은 건너뛰고 알림에 이름을 보여 줌, 도메인이 아닌 값이 하나라도 있으면 전체 거부(그 값을 알려 줌). 수정은 하나씩
+- 입력 정리: 앞의 `@`, `*.`, `.`과 끝의 점을 빼고 소문자로. 한글 도메인은 퓨니코드로 저장하고 화면엔 한글로(퓨니코드도 함께 표시)
+- 사유·차단 종료일은 IP 차단과 같게(종료일이 지나면 "만료"로 남고 막지 않음)
+- 회원 쪽 거부 문구 "이 이메일 도메인은 사용할 수 없습니다."(이메일 칸 아래). SNS가 준 이메일이 막힌 도메인이면 SNS 가입 폼에 미리 채우지 않음
+- 내 정보에서 이메일을 그대로 두면 이후에 막힌 도메인이어도 다른 항목은 저장됨
+- 새 마이그레이션 없음(V1 `access_blocks`, `block_type` = `EMAIL_DOMAIN`)
+
+## 변경 내용
+- `EmailDomain`: 도메인 해석(정리·IDN·라벨 검사, 100자 이하), 이메일에서 도메인 꺼내기, 자기와 상위 도메인 순회, 한글 표시
+- `BlockedEmailDomains`: 막힌 도메인 캐시(`javaboard.email-domain-block.cache-ttl`, 기본 30초, `AccessBlocksChangedEvent`로 비움), 하위 도메인까지 검사, 읽기 실패 시 막지 않음, `requireAllowed`(400, 필드 email)
+- `EmailDomainBlockAdminService`·API `POST/PUT/DELETE /api/admin/email-domain-blocks[/{id}]`·화면 `/admin/email-domain-blocks`(메뉴 권한 `email-domain-blocks`)
+- 감사 `EMAIL_DOMAIN_BLOCK_CREATE`(도메인마다 한 행)·`UPDATE`·`DELETE`, 배지 색(IP 차단과 같은 빨강)
+- 회원 입력 연결: `MemberAccountRules.createOwn`(가입)·`changeOwn`(내 정보, 이메일이 바뀔 때만)·`requireOwnEmail`(SNS 가입)·`allowsOwnEmail`(SNS 폼 미리 채우기). 관리자 회원 관리는 기존 `create`·`change` 그대로
+- `MemberSocialService`는 `WordFilter` 대신 `MemberAccountRules`를 써서 생성자 의존성 8개 유지(`requireAllowedNickname`·`allowsNickname` 추가)
+- IP 차단을 공통 코드로 옮김: `IpBlockAdminService`는 `AccessBlockStore`만 쓰고, `BlockedAddresses`는 `CachedBlocks`로 캐시
+
+## 재사용한 공통 코드
+- `access_blocks`·`AccessBlockRepository`·`AccessBlocksChangedEvent`, `AuditRecorder`, `DisplayTime`·`ServiceTimeZone`, `FormErrors`(폼 오류 표시), `admin/dialogs`·`adminDialogs.editor`·`confirmEach`, `adminApi.client`, `fragments/form`, `Codes`·`@PlainText`
+
+## 새로 분리한 공통 코드
+- `service/block/AccessBlockStore`(종류별 `Kind`: 저장·중복 409·찾기 404·감사·캐시 갱신·종료일 계산과 표시) — IP 차단과 이메일 도메인 차단이 함께 씀
+- `service/block/CachedBlocks`(차단 규칙 TTL 캐시, 읽기 실패 시 이전 규칙) — `BlockedAddresses`와 `BlockedEmailDomains`가 함께 씀
+- 테스트: `WebIntegrationTest.signUpFields`(회원가입 폼 값) — `MemberSelfServiceWebTest`와 새 테스트가 씀
+
+## 변경 파일
+- 새 파일: `service/block/{AccessBlockStore, CachedBlocks, EmailDomain, BlockedEmailDomains, EmailDomainBlockAdminService}.java`, `dto/block/{EmailDomainBlockRequest, EmailDomainBlockAdminView, EmailDomainBlockResult}.java`, `controller/admin/block/{EmailDomainBlockApiController, EmailDomainBlockPageAdminController}.java`, `templates/admin/email-domain-blocks.html`, `static/admin/email-domain-blocks-ui/email-domain-blocks.js`, `test/.../controller/admin/block/EmailDomainBlockTest.java`
+- 수정: `domain/security/AccessBlock.java`(TYPE_EMAIL_DOMAIN), `service/block/{BlockedAddresses, IpBlockAdminService}.java`, `service/member/{MemberAccountRules, MemberSelfService, MemberSocialService}.java`, `domain/audit/AuditAction.java`, `controller/admin/audit/AuditActionBadges.java`
+- 테스트·설정: `support/WebIntegrationTest.java`, `controller/member/MemberSelfServiceWebTest.java`, `browser/AdminScreensBrowserTest.java`(이메일 도메인 차단 단계), `db/migration/V11SplitAuditLogsTest.java`(새 감사 동작), 테스트 `application.yml`(캐시 0초)
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`(새 절 "이메일 도메인 차단"), `docs/DB_DESIGN.md`, `docs/ARCHITECTURE.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `EmailDomainBlockTest` 6 PASS(입력 해석·한글 도메인, 하위·최상위 도메인과 만료, 여러 개 등록·건너뛰기·전체 거부·수정·409·삭제·메뉴 권한, 가입·내 정보 거부와 기존 이메일 유지, 관리자 회원 등록 허용, SNS 가입 미리 채우기·거부) — 첫 실행에서 테스트 쪽 실수 2개(관리자 단어가 든 닉네임, 한글 도메인 퓨니코드 기대값) 고친 뒤 PASS
+- 함께 실행: `IpBlockTest` 4, `MemberSelfServiceWebTest` 14, `SocialLoginWebTest` 15, `MemberManagementTest` 25, `WordFilterWebTest` 5, `V11SplitAuditLogsTest` 1, `TemplateContentSecurityPolicyTest` 3, `AdminMenuPermissionTest` 7, `TemplateLanguageTest` 1 PASS
+- 회원 관련 묶음(`*Member*`·`*Social*`·`*PolicyConsent*`·`*Signup*`·`*AccountRules*`·`*AccountRecovery*`·`*BotBlock*`·`EmailDomainBlockTest`·`IpBlockTest`): 161개 중 151 통과, 10 SKIP(옵트인 브라우저·PostgreSQL), 실패 0
+- 브라우저: `AdminScreensBrowserTest` 22(이메일 도메인 차단 단계 새로 추가: 잘못된 값 오류 → 두 개 등록 → 수정 → 삭제)·`MemberScreensBrowserTest` 2 PASS, 스크린샷 확인
+- CSS 다시 빌드(바뀐 것 없음)
+
+## 남은 일·확인하지 못한 것
+- 전체 `./gradlew test`는 실행하지 않음(마이그레이션·보안 설정 변경 없음, 관련 테스트만 실행)
+- 개발 서버에서 직접 확인하지 않음(관리자 화면 등록, 가입·내 정보·SNS 가입 거부 문구)
+- 이미 막힌 도메인을 쓰는 기존 회원 수를 목록에 보여 줄지 검토
+- 테스트의 회원가입 폼 값 중복(`PolicyConsentWebTest`·`WordFilterWebTest`·`SocialLoginWebTest`·`MemberScreensBrowserTest`)은 범위 밖이라 그대로 둠 — `signUpFields`로 바꿀 수 있음

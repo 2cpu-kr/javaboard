@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'email-domain-blocks')}">
+<head>
+    <title>이메일 도메인 차단 | Javaboard</title>
+    <th:block th:fragment="assets">
+        <script defer th:src="@{/admin/email-domain-blocks-ui/email-domain-blocks.js}"></script>
+    </th:block>
+</head>
+<body>
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-6xl">
+        <header class="mb-6 flex flex-wrap items-end justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold tracking-tight text-slate-900">이메일 도메인 차단</h1>
+                <p class="mt-1 text-sm text-slate-500">회원이 가입·SNS 가입·내 정보에서 쓸 수 없는 이메일 도메인입니다. 하위 도메인까지 막습니다.</p>
+            </div>
+            <button type="button" id="open-create"
+                    class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
+                <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
+                도메인 등록
+            </button>
+        </header>
+
+        <section class="rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="list-title">
+            <div class="border-b border-slate-200 px-5 py-4">
+                <h2 id="list-title" class="text-base font-semibold text-slate-900">차단 목록</h2>
+                <p class="mt-0.5 text-sm text-slate-500">총 <span class="block-count" th:text="${#lists.size(blocks)}">0</span>개</p>
+            </div>
+            <div class="overflow-x-auto" tabindex="0" role="region" aria-label="이메일 도메인 차단 목록 표">
+                <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
+                    <thead class="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                    <tr>
+                        <th scope="col" class="px-4 py-3">도메인</th>
+                        <th scope="col" class="px-4 py-3">사유</th>
+                        <th scope="col" class="px-4 py-3">차단 종료</th>
+                        <th scope="col" class="px-4 py-3">상태</th>
+                        <th scope="col" class="px-4 py-3">등록일</th>
+                        <th scope="col" class="px-4 py-3 text-right">관리</th>
+                    </tr>
+                    </thead>
+                    <tbody id="email-domain-blocks" class="divide-y divide-slate-100">
+                    <tr th:each="block : ${blocks}" class="email-domain-block-row" th:attr="data-id=${block.id()}">
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span class="block-domain font-mono text-sm font-medium text-slate-900" th:text="${block.domain()}">test.com</span>
+                            <span th:if="${block.asciiDomain()}" class="block text-xs text-slate-500 font-mono" th:text="${block.asciiDomain()}">xn--</span>
+                        </td>
+                        <td class="px-4 py-3 text-slate-700" th:text="${block.reason() ?: '-'}">사유</td>
+                        <td class="px-4 py-3 whitespace-nowrap text-slate-600" th:text="${block.expiresOn() ?: '계속'}">계속</td>
+                        <td class="px-4 py-3 whitespace-nowrap">
+                            <span th:if="${block.active()}" class="block-status inline-flex items-center rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200">차단 중</span>
+                            <span th:unless="${block.active()}" class="block-status inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200">만료</span>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap tabular-nums text-slate-500" th:text="${block.createdAt()}">2026-12-08 10:00:00</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                            <button type="button"
+                                    class="edit-block mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                                    th:attr="data-id=${block.id()},data-domain=${block.domain()},data-reason=${block.reason()},data-expires-on=${block.expiresOn()}">수정</button>
+                            <button type="button"
+                                    class="delete-block inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
+                                    th:attr="data-id=${block.id()},data-name=${block.domain()}">삭제</button>
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(blocks)}">
+                        <td colspan="6" class="px-4 py-8 text-center text-slate-500">차단한 도메인이 없습니다.</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <dialog id="block-dialog" aria-labelledby="block-title"
+            class="w-full max-w-md rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="block-form" method="dialog" novalidate class="p-6">
+            <h2 id="block-title" class="text-lg font-semibold text-slate-900">도메인 등록</h2>
+            <div class="mt-2"><p th:replace="~{fragments/form :: requiredNote}"></p></div>
+            <div th:replace="~{admin/dialogs :: errors('block-errors')}"></div>
+            <div class="mt-4 space-y-4">
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">도메인<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                    <textarea name="domains" required rows="5" autocomplete="off" spellcheck="false" placeholder="test.com&#10;mailinator.com"
+                              class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 font-mono text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"></textarea>
+                    <span class="mt-1 block text-xs text-slate-500">한 줄에 하나씩 여러 개를 등록할 수 있습니다(최대 500개).</span>
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">사유</span>
+                    <input name="reason" autocomplete="off" maxlength="255"
+                           class="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+                <label class="block">
+                    <span class="text-sm font-medium text-slate-700">차단 종료일</span>
+                    <input name="expiresOn" type="date"
+                           class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                </label>
+            </div>
+            <div th:replace="~{admin/dialogs :: formActions('block-submit', '저장')}"></div>
+        </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title"
+            class="w-full max-w-sm rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <div class="p-6">
+            <h2 id="delete-title" class="text-lg font-semibold text-slate-900">이메일 도메인 차단 삭제</h2>
+            <p class="mt-2 text-sm text-slate-600"><strong id="delete-name" class="font-mono font-semibold text-slate-900"></strong> 차단을 풀까요?</p>
+            <div th:replace="~{admin/dialogs :: errors('delete-errors')}"></div>
+            <div th:replace="~{admin/dialogs :: confirmActions('delete-confirm', '삭제')}"></div>
+        </div>
+    </dialog>
+</main>
+</body>
+</html>

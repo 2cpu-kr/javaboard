@@ -79,6 +79,9 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.IP_BLOCK_CREATE, "bg-red-50 text-red-700 ring-red-200");
         CLASSES.put(AuditAction.IP_BLOCK_UPDATE, "bg-red-50 text-red-700 ring-red-200");
         CLASSES.put(AuditAction.IP_BLOCK_DELETE, "bg-red-50 text-red-700 ring-red-200");
+        CLASSES.put(AuditAction.EMAIL_DOMAIN_BLOCK_CREATE, "bg-red-50 text-red-700 ring-red-200");
+        CLASSES.put(AuditAction.EMAIL_DOMAIN_BLOCK_UPDATE, "bg-red-50 text-red-700 ring-red-200");
+        CLASSES.put(AuditAction.EMAIL_DOMAIN_BLOCK_DELETE, "bg-red-50 text-red-700 ring-red-200");
         CLASSES.put(AuditAction.BANNER_GROUP_CREATE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");
         CLASSES.put(AuditAction.BANNER_GROUP_UPDATE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");
         CLASSES.put(AuditAction.BANNER_GROUP_DELETE, "bg-fuchsia-50 text-fuchsia-700 ring-fuchsia-200");

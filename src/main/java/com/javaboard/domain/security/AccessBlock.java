@@ -13,12 +13,15 @@ public class AccessBlock {
     /** {@code block_type} of an IPv4 address or range, stored as {@code a.b.c.d/prefix} (network address). */
     public static final String TYPE_IP = "IP";
 
+    /** {@code block_type} of an email domain members may not use, stored in ASCII (punycode), lower case. */
+    public static final String TYPE_EMAIL_DOMAIN = "EMAIL_DOMAIN";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "block_type", nullable = false, length = 20)
-    private String blockType; // IP (TYPE_IP); other kinds later
+    private String blockType; // TYPE_IP, TYPE_EMAIL_DOMAIN
 
     @Column(name = "block_value", nullable = false, length = 100)
     private String blockValue;

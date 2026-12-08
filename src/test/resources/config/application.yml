@@ -35,6 +35,9 @@ javaboard:
   # User-Agent tests read the rules every time and write the statistics themselves (UserAgentCounter.flush).
   bot-block:
     cache-ttl: 0s
+  # Email domain block tests add blocks in the database and check sign-up at once.
+  email-domain-block:
+    cache-ttl: 0s
   # Attendance tests change its settings in the database and check the effect at once.
   attendance:
     cache-ttl: 0s

@@ -4,6 +4,7 @@ import com.javaboard.domain.member.User;
 import com.javaboard.domain.member.UserProfile;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
+import com.javaboard.service.block.BlockedEmailDomains;
 import com.javaboard.service.wordfilter.WordFilter;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,7 +18,9 @@ import java.util.Set;
  * The rules a member account follows whoever writes it, the member (sign-up, own page) or an administrator (member
  * management): username, email and nickname free (409), and a new nickname free of the nickname banned words. Field
  * formats are the same annotations on every form ({@code @UsernameField}, {@code @NicknameField}, {@code @EmailField}).
- * Runs inside the caller's transaction.
+ * Emails members type themselves ({@link #createOwn}, {@link #changeOwn}, {@link #requireOwnEmail}: sign-up, SNS
+ * sign-up, their own page) must also avoid the blocked email domains ({@link BlockedEmailDomains}); administrators'
+ * member management may use them. Runs inside the caller's transaction.
  */
 @Service
 @Transactional(propagation = Propagation.MANDATORY)
@@ -26,11 +29,50 @@ public class MemberAccountRules {
     private final AccountService accountService;
     private final UserProfileRepository profileRepository;
     private final WordFilter wordFilter;
+    private final BlockedEmailDomains blockedEmailDomains;
 
-    public MemberAccountRules(AccountService accountService, UserProfileRepository profileRepository, WordFilter wordFilter) {
+    public MemberAccountRules(AccountService accountService, UserProfileRepository profileRepository, WordFilter wordFilter,
+                              BlockedEmailDomains blockedEmailDomains) {
         this.accountService = accountService;
         this.profileRepository = profileRepository;
         this.wordFilter = wordFilter;
+        this.blockedEmailDomains = blockedEmailDomains;
+    }
+
+    /** {@link #create} for a member signing up: the email must not be of a blocked domain (400 on {@code email}). */
+    public AccountService.NewAccount createOwn(String username, String rawPassword, String nickname, String email) {
+        requireOwnEmail(email);
+        return create(username, rawPassword, nickname, email);
+    }
+
+    /**
+     * {@link #change} for a member's own page: a new email must not be of a blocked domain; an email kept as it was
+     * stays allowed even when its domain was blocked later.
+     */
+    public Set<String> changeOwn(User user, UserProfile profile, String nickname, String email, String newPassword) {
+        if (!email.equals(profile.getEmail())) {
+            requireOwnEmail(email);
+        }
+        return change(user, profile, nickname, email, newPassword);
+    }
+
+    /** Refuses (400 on {@code email}) an email a member types of a blocked domain. */
+    public void requireOwnEmail(String email) {
+        blockedEmailDomains.requireAllowed(email);
+    }
+
+    /** Whether a member may use the email as their own (not of a blocked domain). */
+    public boolean allowsOwnEmail(String email) {
+        return !blockedEmailDomains.isBlocked(email);
+    }
+
+    /** Refuses (400 on {@code nickname}) a nickname with a banned word. */
+    public void requireAllowedNickname(String nickname) {
+        wordFilter.requireAllowedNickname(nickname);
+    }
+
+    public boolean allowsNickname(String nickname) {
+        return wordFilter.findInNickname(nickname).isEmpty();
     }
 
     public AccountService.NewAccount create(String username, String rawPassword, String nickname, String email) {

@@ -756,6 +756,39 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("tr.ip-block-row")).hasCount(0);
     }
 
+    @Test
+    void emailDomainsAreBlockedSeveralAtOnceChangedAndRemoved() {
+        page.navigate("/admin/dashboard");
+        page.locator("nav[aria-label='관리자 메뉴'] a[href='/admin/email-domain-blocks']").click();
+        page.waitForURL("**/admin/email-domain-blocks");
+        page.locator("#open-create").click();
+        var dialog = page.locator("#block-dialog");
+        dialog.locator("textarea[name=domains]").fill("browser-fake.com\nbad_domain");
+        page.locator("#block-submit").click();
+        assertThat(page.locator("#block-errors")).containsText("bad_domain");
+        dialog.locator("textarea[name=domains]").fill("@browser-fake.com\nbrowser-temp.net");
+        dialog.locator("input[name=reason]").fill("일회용");
+        page.locator("#block-submit").click();
+        expectNotice("도메인 2개(browser-fake.com, browser-temp.net)를 차단했습니다.");
+        var row = page.locator("tr.email-domain-block-row:has-text('browser-fake.com')");
+        assertThat(row.locator(".block-status")).hasText("차단 중");
+        screenshot("admin-email-domain-blocks");
+        expectNoSidewaysScroll("admin-email-domain-blocks");
+
+        row.locator(".edit-block").click();
+        assertThat(dialog.locator("textarea[name=domains]")).hasValue("browser-fake.com");
+        dialog.locator("textarea[name=domains]").fill("browser-fake.org");
+        page.locator("#block-submit").click();
+        expectNotice("도메인 browser-fake.org 차단을 수정했습니다.");
+
+        for (var domain : new String[]{"browser-fake.org", "browser-temp.net"}) {
+            page.locator("tr.email-domain-block-row:has-text('" + domain + "') .delete-block").click();
+            page.locator("#delete-confirm").click();
+            expectNotice("도메인 " + domain + " 차단을 풀었습니다.");
+        }
+        assertThat(page.locator("tr.email-domain-block-row")).hasCount(0);
+    }
+
     private java.util.stream.Stream<String> groupCodes() {
         return groupRepository.findAllByOrderByIdAsc().stream().map(UserGroup::getCode);
     }

@@ -2,8 +2,6 @@ package com.javaboard.service.block;
 
 import com.javaboard.domain.security.AccessBlock;
 import com.javaboard.repository.security.AccessBlockRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -20,24 +18,18 @@ import java.util.List;
 @Service
 public class BlockedAddresses {
 
-    private static final Logger log = LoggerFactory.getLogger(BlockedAddresses.class);
-
-    private final AccessBlockRepository blocks;
-    private final Duration cacheTtl;
-    private volatile Cached cached = new Cached(Instant.EPOCH, null);
-
     private record Rule(IpRange range, Instant expiresAt) {
         boolean blocks(int address, Instant now) {
             return (expiresAt == null || expiresAt.isAfter(now)) && range.contains(address);
         }
     }
 
-    private record Cached(Instant readAt, List<Rule> rules) {
-    }
+    private final CachedBlocks<List<Rule>> rules;
 
     public BlockedAddresses(AccessBlockRepository blocks, @Value("${javaboard.ip-block.cache-ttl:30s}") Duration cacheTtl) {
-        this.blocks = blocks;
-        this.cacheTtl = cacheTtl;
+        this.rules = new CachedBlocks<>(blocks, AccessBlock.TYPE_IP, cacheTtl, list -> list.stream()
+                .flatMap(block -> IpRange.parse(block.getBlockValue()).map(range -> new Rule(range, block.getExpiresAt())).stream())
+                .toList(), List.of());
     }
 
     public boolean isBlocked(String clientAddress) {
@@ -46,28 +38,11 @@ public class BlockedAddresses {
             return false;
         }
         var now = Instant.now();
-        return rules(now).stream().anyMatch(rule -> rule.blocks(address.get(), now));
-    }
-
-    private List<Rule> rules(Instant now) {
-        var current = cached;
-        if (current.rules() != null && current.readAt().plus(cacheTtl).isAfter(now)) {
-            return current.rules();
-        }
-        try {
-            var rules = blocks.findByBlockTypeOrderByIdDesc(AccessBlock.TYPE_IP).stream()
-                    .flatMap(block -> IpRange.parse(block.getBlockValue()).map(range -> new Rule(range, block.getExpiresAt())).stream())
-                    .toList();
-            cached = new Cached(now, rules);
-            return rules;
-        } catch (RuntimeException e) {
-            log.warn("Could not read the IP blocks: {}", e.toString());
-            return current.rules() != null ? current.rules() : List.of();
-        }
+        return rules.get(now).stream().anyMatch(rule -> rule.blocks(address.get(), now));
     }
 
     @TransactionalEventListener
     public void onChanged(AccessBlocksChangedEvent event) {
-        cached = new Cached(Instant.EPOCH, null);
+        rules.clear();
     }
 }
