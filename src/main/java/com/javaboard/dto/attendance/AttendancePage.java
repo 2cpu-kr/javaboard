@@ -31,6 +31,29 @@ public record AttendancePage(Calendar calendar, Attend attend, Rules rules, Page
 
     public record Rules(int greetingLength, int minPoints, int maxPoints, int multiplier, List<Integer> arrivalBonuses,
                         int streakDays, int streakBonus, boolean pointsOn) {
+
+        /** The random points as people read them: "3점" or "1~10점". */
+        public String randomText() {
+            return minPoints == maxPoints ? minPoints + "점" : minPoints + "~" + maxPoints + "점";
+        }
+
+        /** The arrival bonuses with equal neighbours joined: "1등 100점, 2등 50점, 4~10등 10점"; ranks with 0 left out. */
+        public String arrivalText() {
+            var text = new StringBuilder();
+            int start = 0;
+            for (int i = 1; i <= arrivalBonuses.size(); i++) {
+                if (i < arrivalBonuses.size() && arrivalBonuses.get(i).equals(arrivalBonuses.get(start))) {
+                    continue;
+                }
+                int bonus = arrivalBonuses.get(start);
+                if (bonus > 0) {
+                    text.append(text.isEmpty() ? "" : ", ").append(start + 1)
+                            .append(i - 1 > start ? "~" + i : "").append("등 ").append(bonus).append("점");
+                }
+                start = i;
+            }
+            return text.toString();
+        }
     }
 
     public record Greeting(Long id, String nickname, Integer level, String greeting, int points, boolean matched,

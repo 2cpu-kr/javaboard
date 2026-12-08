@@ -25,7 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Banned words: administrators keep the lists; posts, comments and messages with a content-list word are sent back
  * with the word named and the text kept; nicknames are checked against their own list only (e.g. "관리자", which posts
- * may use; content words are fine in nicknames); allowed words are exceptions.
+ * may use; content words are fine in nicknames); allowed words are exceptions. Attendance greetings are checked like
+ * post titles.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class WordFilterWebTest extends BoardWebTest {
@@ -42,7 +43,7 @@ class WordFilterWebTest extends BoardWebTest {
 
     @BeforeAll
     void seed() {
-        members(Map.of("wf-writer", "금지어작성자", "wf-reader", "금지어독자", "wf-legacy", "옛관리자"));
+        members(Map.of("wf-writer", "금지어작성자", "wf-reader", "금지어독자", "wf-legacy", "옛관리자", "wf-greeter", "금지어덕담"));
         jdbcTemplate.update("UPDATE user_profiles SET email = CONCAT(nickname, '@example.com')");
         grantAllAdminMenus(adminUserRepository.save(new AdminUser(
                 userRepository.save(new User("wf-admin", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
@@ -102,7 +103,7 @@ class WordFilterWebTest extends BoardWebTest {
         var invalid = sendJson("PUT", API, "wf-admin", PASSWORD, """
                 {"lists":{"content":"정상\\n!!!"}}""");
         assertProblemAt(invalid, 400, API);
-        assertThat(invalid.body()).contains("글·댓글·쪽지 금지어: 글자나 숫자가 없는 단어");
+        assertThat(invalid.body()).contains("글·댓글·쪽지·덕담 금지어: 글자나 숫자가 없는 단어");
         assertProblemAt(sendJson("PUT", API, "wf-admin", PASSWORD, "{\"lists\":{\"unknown\":\"a\"}}"), 400, API);
         assertThat(wordFilter.words(WordFilterList.CONTENT)).containsExactly("병신", "지랄");
 
@@ -137,6 +138,39 @@ class WordFilterWebTest extends BoardWebTest {
                 .contains("금지어가 들어 있어 저장할 수 없습니다: 병신");
         assertThat(jdbcTemplate.queryForObject("SELECT content FROM articles WHERE id = ?", String.class, article))
                 .isEqualTo("시발점에서 출발합니다");
+    }
+
+    @Test
+    void attendanceGreetingsWithABannedWordAreSentBackLikePostTitles() throws Exception {
+        lists("병신", "시발점");
+        var length = "UPDATE site_settings SET setting_value = ? WHERE setting_key = 'attendance.greeting_length'";
+        var before = jdbcTemplate.queryForObject(
+                "SELECT setting_value FROM site_settings WHERE setting_key = 'attendance.greeting_length'", String.class);
+        var points = "UPDATE site_settings SET setting_value = ? WHERE setting_key = 'point.enabled'";
+        var pointsBefore = jdbcTemplate.queryForObject(
+                "SELECT setting_value FROM site_settings WHERE setting_key = 'point.enabled'", String.class);
+        jdbcTemplate.update(length, "20");
+        jdbcTemplate.update(points, "true");
+        try {
+            greetings();
+        } finally {
+            jdbcTemplate.update(length, before);
+            jdbcTemplate.update(points, pointsBefore);
+            // Other classes in this context count today's arrivals from the first.
+            jdbcTemplate.update("DELETE FROM attendance_checks WHERE user_id = (SELECT id FROM users WHERE username = 'wf-greeter')");
+        }
+    }
+
+    private void greetings() throws Exception {
+        var greeter = member("wf-greeter");
+        var refused = submitForm(greeter, "/attendance", "/attendance", Map.of("greeting", "오늘도 병.신"));
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains("금지어가 들어 있어 저장할 수 없습니다: 병신", "value=\"오늘도 병.신\"",
+                "attendance-form");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM attendance_checks c JOIN users u ON u.id = c.user_id "
+                + "WHERE u.username = 'wf-greeter'", Integer.class)).isZero();
+        assertThat(location(submitForm(greeter, "/attendance", "/attendance", Map.of("greeting", "시발점에서 출발"))))
+                .as("an allowed word is fine").isEqualTo("/attendance?attended");
     }
 
     @Test

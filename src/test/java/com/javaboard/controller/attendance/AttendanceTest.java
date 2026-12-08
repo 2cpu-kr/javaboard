@@ -89,11 +89,14 @@ class AttendanceTest extends BoardWebTest {
     @Test
     void membersAttendOnceADayWithBonuses() throws Exception {
         var first = member("attend-first");
-        assertThat(page(first, "/attendance")).contains("attendance-form", "랜덤 3~3점", "선착순 2명 보너스: 100, 50점",
-                "2일 연속 출석마다 +7점");
+        assertThat(page(first, "/attendance")).contains("attendance-form", "포인트 받는 방법",
+                "출석하면 3점 중 무작위로", "덕담 글자수가 뽑힌 수와 같으면 기본 점수가 5배", "1등 100점, 2등 50점",
+                "2일 연속으로 출석할 때마다 7점").containsPattern("class=\"attendance-rules[^\"]*\" open=\"open\"");
         assertThat(attend(first, "복")).isEqualTo("/attendance?attended");
         assertThat(points("attend-first")).as("3 × 5 + first arrival 100").isEqualTo(115);
         assertThat(attend(first, "복")).contains("오늘은 이미 출석했습니다.");
+        assertThat(page(first, "/attendance")).as("the guide folds once the member attended")
+                .containsPattern("class=\"attendance-rules[^\"]*\">");
         assertThat(page(first, "/attendance")).contains("attendance-result", "입력 1 / 예상 1 맞춤!", "1등 +100점")
                 .doesNotContain("attendance-form").containsPattern("calendar-day[^\"]*attended[^\"]*today");
 
@@ -119,6 +122,20 @@ class AttendanceTest extends BoardWebTest {
         assertThat(postForm(browser(), "/attendance", Map.of("greeting", "복")).statusCode()).as("visitors cannot attend")
                 .isEqualTo(403);
         assertThat(page(browser(), "/")).contains("id=\"attendance-link\"");
+
+        set("point.enabled", "false");
+        try {
+            var other = member("attend-other");
+            assertThat(page(other, "/attendance")).as("members cannot attend while points are off")
+                    .contains("attendance-points-off", "관리자에게 포인트 설정을 요청하세요", "주간 출석 랭킹")
+                    .doesNotContain("attendance-form", "포인트 받는 방법");
+            assertThat(page(browser(), "/attendance")).contains("attendance-points-off").doesNotContain("attendance-login");
+            assertThat(attend(other, "복")).contains("포인트 설정이 되지 않아서 출석을 할 수 없습니다.");
+            assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM attendance_checks c JOIN users u ON u.id = c.user_id "
+                    + "WHERE u.username = 'attend-other'", Integer.class)).isZero();
+        } finally {
+            set("point.enabled", "true");
+        }
     }
 
     @Test

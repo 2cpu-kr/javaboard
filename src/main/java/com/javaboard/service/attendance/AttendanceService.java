@@ -72,6 +72,7 @@ public class AttendanceService {
         if (administrator) {
             throw new BusinessException(HttpStatus.FORBIDDEN, ADMINS_DO_NOT_ATTEND);
         }
+        rules.requirePointsOn();
         var greeting = rules.greeting(input);
         var today = today();
         for (int attempt = 0; attempt < ATTEMPTS; attempt++) {

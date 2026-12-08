@@ -10,7 +10,7 @@ import java.util.Optional;
  */
 public enum WordFilterList {
 
-    CONTENT("content", "글·댓글·쪽지 금지어", "word_filter.content",
+    CONTENT("content", "글·댓글·쪽지·덕담 금지어", "word_filter.content",
             "게시판 글 제목·본문, 댓글, 쪽지 제목·내용에 들어가면 저장하지 않습니다.", ""),
     NICKNAME("nickname", "닉네임 금지어", "word_filter.nickname",
             "회원가입·SNS 가입·정보 수정 때 닉네임에 적용됩니다.",

@@ -45,7 +45,7 @@ public class WordFilterAdminController {
 
     @PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     @Operation(summary = "금지어 목록 수정",
-            description = "글·댓글·쪽지 금지어(content), 닉네임 금지어(nickname), 허용어(allowed) 중 보낸 목록을 바꿉니다. "
+            description = "글·댓글·쪽지·덕담 금지어(content), 닉네임 금지어(nickname), 허용어(allowed) 중 보낸 목록을 바꿉니다. "
                     + "띄어쓰기·특수문자·대소문자를 무시하고 단어가 포함되면 걸립니다. 쓰기 요청에는 CSRF 토큰이 필요합니다.",
             security = @SecurityRequirement(name = "basicAuth"))
     @ApiResponse(responseCode = "200", description = "수정 성공", useReturnTypeSchema = true)
