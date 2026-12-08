@@ -27,6 +27,7 @@
 
         <p th:if="${param.deleted}" role="status" class="board-notice border-b border-green-100 bg-green-50 px-5 py-2.5 text-sm text-green-800">글을 삭제했습니다.</p>
         <p th:replace="~{fragments/search :: result(${list.search}, ${list.total}, ${base})}"></p>
+        <p th:replace="~{fragments/search :: refused(${searchRefusal})}"></p>
 
         <!--/* The skin's list body (BoardSkin.listFragment, a fragment name set in code only). */-->
         <th:block th:replace="~{__${skinList}__}"></th:block>

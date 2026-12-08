@@ -23,5 +23,8 @@
     '<strong th:text="${search.query()}">검색어</strong>' 검색 결과 <span th:text="${total}">0</span>건
     · <a th:href="${all}" class="text-indigo-600 hover:underline">전체 목록</a>
 </p>
+<!--/* A search refused for a word of the search banned-word list (SearchQueries); nothing when message is null. */-->
+<p th:fragment="refused(message)" th:if="${message}" role="alert" th:text="${message}"
+   class="search-refused border-b border-amber-100 bg-amber-50 px-5 py-2.5 text-sm text-amber-800">검색할 수 없는 단어가 들어 있습니다</p>
 </body>
 </html>

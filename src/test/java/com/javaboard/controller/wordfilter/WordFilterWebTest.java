@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Banned words: administrators keep the lists; posts, comments and messages with a content-list word are sent back
  * with the word named and the text kept; nicknames are checked against their own list only (e.g. "관리자", which posts
  * may use; content words are fine in nicknames); allowed words are exceptions. Attendance greetings are checked like
- * post titles.
+ * post titles. Board and site searches are checked against the search list only.
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class WordFilterWebTest extends BoardWebTest {
@@ -109,6 +111,42 @@ class WordFilterWebTest extends BoardWebTest {
 
         assertThat(sendJson("PUT", API, "wf-no-menu", PASSWORD, "{\"lists\":{\"content\":\"\"}}").statusCode()).isEqualTo(403);
         assertThat(sendJson("PUT", API, "wf-admin", PASSWORD, "{\"lists\":{\"content\":\"\"}}").statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void searchesWithASearchListWordAreNotRunAndOnlyThatListApplies() throws Exception {
+        var saved = sendJson("PUT", API, "wf-admin", PASSWORD, """
+                {"lists":{"search":"토토","content":"병신","allowed":"토토로"}}""");
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        var writer = member("wf-writer");
+        write(writer, board, "토토 사이트 이야기", "토토로 영화와 관리자 공지");
+        write(writer, board, "다른 글", "검색어 없음");
+        var logs = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs", Long.class);
+
+        var anyone = browser();
+        for (var query : new String[]{"토토", "토 토", "TOTO 토.토"}) {
+            var list = page(anyone, "/boards/wf_free?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8));
+            assertThat(list).as(query).contains("검색할 수 없는 단어가 들어 있습니다: 토토", "다른 글")
+                    .doesNotContain("검색 결과");
+            var site = page(anyone, "/search?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8));
+            assertThat(site).as(query).contains("검색할 수 없는 단어가 들어 있습니다: 토토")
+                    .doesNotContain("토토 사이트 이야기", "검색된 글이 없습니다.");
+        }
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs", Long.class)).as("refused searches are not logged")
+                .isEqualTo(logs);
+
+        // An allowed word is an exception; the content and nickname lists do not apply to searches.
+        for (var query : new String[]{"토토로", "병신", "관리자"}) {
+            var encoded = URLEncoder.encode(query, StandardCharsets.UTF_8);
+            assertThat(page(anyone, "/boards/wf_free?q=" + encoded)).as(query).contains("검색 결과")
+                    .doesNotContain("검색할 수 없는 단어가 들어 있습니다");
+            assertThat(page(anyone, "/search?q=" + encoded)).as(query).doesNotContain("검색할 수 없는 단어가 들어 있습니다");
+        }
+        assertThat(page(anyone, "/search?q=" + URLEncoder.encode("토토로", StandardCharsets.UTF_8))).contains("토토 사이트 이야기");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs", Long.class)).isEqualTo(logs + 7);
+
+        // Writing is not checked against the search list.
+        write(writer, board, "토토 두 번째", "본문");
     }
 
     @Test

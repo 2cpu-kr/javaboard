@@ -15,7 +15,7 @@ import com.javaboard.service.board.ArticleVoteService;
 import com.javaboard.service.poll.PollQueryService;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentQueryService;
-import com.javaboard.service.search.BoardSearchLogs;
+import com.javaboard.service.search.SearchQueries;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.security.core.Authentication;
@@ -41,7 +41,7 @@ public class BoardReadController {
     private final ArticleQueryService articles;
     private final ArticleService articleService;
     private final CommentQueryService comments;
-    private final BoardSearchLogs searchLogs;
+    private final SearchQueries searchQueries;
     private final ArticleVoteService votes;
     private final PollQueryService polls;
     private final AttachmentQueryService attachments;
@@ -50,7 +50,7 @@ public class BoardReadController {
     private final ArticleScrapService scraps;
 
     public BoardReadController(BoardAccess access, ArticleQueryService articles, ArticleService articleService,
-                               CommentQueryService comments, BoardSearchLogs searchLogs, ArticleVoteService votes,
+                               CommentQueryService comments, SearchQueries searchQueries, ArticleVoteService votes,
                                PollQueryService polls, AttachmentQueryService attachments,
                                ArticleReading reading, BoardSkins skins, ArticleScrapService scraps) {
         this.scraps = scraps;
@@ -63,7 +63,7 @@ public class BoardReadController {
         this.articles = articles;
         this.articleService = articleService;
         this.comments = comments;
-        this.searchLogs = searchLogs;
+        this.searchQueries = searchQueries;
     }
 
     @GetMapping("/boards/{code}")
@@ -78,7 +78,9 @@ public class BoardReadController {
             // A 1:1 문의 board lists only one's own questions: sign in first.
             return "redirect:/login";
         }
-        var search = new ArticleSearch(field, q);
+        var checked = searchQueries.board(board.getId(), field, q, page, request, authentication);
+        var search = checked.search();
+        model.addAttribute("searchRefusal", checked.refusal());
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);
         var list = articles.list(board, page, search, BoardPages.userId(principal),
@@ -87,7 +89,6 @@ public class BoardReadController {
         var skin = skins.of(board.getSkin());
         model.addAttribute("skinList", skin.listFragment());
         model.addAllAttributes(skin.listExtras(board, list, permissions));
-        searchLogs.record(board.getId(), search, page, request, authentication);
         model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
         return "board/list";
     }

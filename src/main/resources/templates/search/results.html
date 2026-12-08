@@ -17,6 +17,7 @@
             </h1>
             <form th:replace="~{fragments/site-search :: form('page-search-query', ${search.query()}, 'flex gap-2')}"></form>
         </header>
+        <p th:replace="~{fragments/search :: refused(${searchRefusal})}"></p>
 
         <th:block th:if="${search.active() and result.total > 0}">
             <nav th:replace="~{fragments/board :: boardTabs(@{/search}, ${search}, ${result.total}, ${result.tabs}, '게시판별 결과')}"></nav>

@@ -1,0 +1,46 @@
+검색에 사용하지 못하는 단어를 금지어로 지정할 수 있게, 글쓰기와 다른 별도의 금지어로 게시판 검색, 전체 검색에서 모두 적용해줘. 다른 금지어 제한이 있으면 그것들은 모두 빼주고.
+
+사용자 결정:
+- 검색 금지어는 글쓰기 금지어와 따로 둔 목록
+- 게시판 검색과 전체 검색에 모두 적용
+- 다른 금지어 제한은 검색에서 뺌 — 지금까지 검색어에는 금지어 검사가 없었으므로, 글쓰기 금지어·닉네임 금지어를 검색어에 적용하지 않고 검색 금지어만 적용하는 것으로 반영(검색 금지어도 글쓰기에는 적용하지 않음)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리자 "금지어 관리"에 네 번째 목록 "검색 금지어"(사이트 설정 `word_filter.search`, 기본 비어 있음). 화면은 목록 4개를 2×2로 배치
+- 검색어에 검색 금지어가 있으면 검색하지 않고 "검색할 수 없는 단어가 들어 있습니다: 단어"를 보임. 게시판은 검색하지 않은 목록, 전체 검색은 결과 없음
+- 비교 방식은 다른 금지어와 같음(띄어쓰기·특수문자·대소문자 무시, 포함만 해도 걸림). 허용어(예외)는 제한이 아니라 예외라서 검색 금지어에도 적용(예: "토토" 금지 + "토토로" 허용)
+- 거부된 검색은 검색어 통계(`search_logs`)에 남기지 않음
+- 쪽지함 검색과 관리자 공지 목록 검색에는 적용하지 않음(요청 범위가 게시판 검색·전체 검색)
+- 새 마이그레이션 없음(사이트 설정 하나 추가, 시작할 때 자동 시드)
+
+## 변경 내용
+- `WordFilterList.SEARCH`, `WordFilter.findInSearch`(검색 금지어 + 허용어만)
+- 새 `service/search/SearchQueries`: 게시판·전체 검색어를 검사하고, 허용된 검색만 기록(`BoardSearchLogs`)한 뒤 실행할 검색과 거부 문구를 돌려줌. `BoardReadController`·`SiteSearchController`는 `BoardSearchLogs` 대신 이것을 씀(의존성 수 그대로)
+- 템플릿: `fragments/search :: refused(message)`(거부 문구), `board/list.html`·`search/results.html`에 표시, `admin/word-filter.html` 배치·설명
+- CSS 다시 빌드(관리자 `md:grid-cols-2`)
+
+## 재사용한 공통 코드
+- `WordMatcher`·`WordFilterText`(비교 규칙), `CachedSetting`·`SiteSettingDefinitions`(설정 시드·캐시), `WordFilterAdminService`·`word-filter.js`(목록 저장 화면은 그대로 새 목록을 보여 줌), `BoardSearchLogs`, `fragments/search`
+
+## 새로 분리한 공통 코드
+- `service/search/SearchQueries`(검색어 검사 + 기록) — 게시판 목록과 전체 검색이 함께 씀
+- `fragments/search :: refused` — 두 검색 화면이 함께 씀
+
+## 변경 파일
+- 새 파일: `src/main/java/com/javaboard/service/search/SearchQueries.java`
+- 수정: `service/wordfilter/{WordFilterList, WordFilter}.java`, `controller/board/BoardReadController.java`, `controller/search/SiteSearchController.java`, `templates/fragments/search.html`, `templates/board/list.html`, `templates/search/results.html`, `templates/admin/word-filter.html`, `static/admin/common-ui/admin.css`
+- 테스트: `controller/wordfilter/WordFilterWebTest.java`(검색 금지어 테스트 추가), `controller/admin/SiteSettingAdminControllerTest.java`(새 설정 키)
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`, `docs/ARCHITECTURE.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `WordFilterWebTest` 6 PASS(새 테스트: "토토"·"토 토"·"TOTO 토.토"는 게시판·전체 검색 모두 거부하고 기록 안 함, 허용어 "토토로"와 글쓰기 금지어 "병신"·닉네임 금지어 "관리자"는 검색됨, 검색 금지어 단어로 글쓰기는 됨) — 첫 실행에서 기록 개수 기대값을 하나 덜 센 테스트 실수를 고친 뒤 PASS
+- `SiteSettingAdminControllerTest` 23 PASS(첫 실행에서 설정 키 목록에 새 키가 없어 실패 → 테스트에 추가)
+- `SiteSearchTest` 3, `SearchStatsTest` 4, `BoardArticleTest` 12, `HomePageWebTest` 10, `GallerySkinTest` 3, `TemplateContentSecurityPolicyTest` 3 PASS
+- 브라우저: `AdminScreensBrowserTest` 22·`BoardScreensBrowserTest` 2 PASS, 금지어 화면 스크린샷 확인
+
+## 남은 일·확인하지 못한 것
+- 전체 `./gradlew test`는 실행하지 않음(마이그레이션·보안 설정 변경 없음)
+- 개발 서버에서 직접 확인하지 않음(금지어 화면 저장, 게시판·전체 검색 거부 문구)
+- 쪽지함 검색에도 적용할지 결정 필요

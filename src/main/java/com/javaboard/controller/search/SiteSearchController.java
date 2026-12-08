@@ -2,7 +2,7 @@ package com.javaboard.controller.search;
 
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.dto.search.SiteSearch;
-import com.javaboard.service.search.BoardSearchLogs;
+import com.javaboard.service.search.SearchQueries;
 import com.javaboard.service.search.SiteSearchService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.MediaType;
@@ -16,20 +16,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class SiteSearchController {
 
     private final SiteSearchService search;
-    private final BoardSearchLogs searchLogs;
+    private final SearchQueries searchQueries;
 
-    public SiteSearchController(SiteSearchService search, BoardSearchLogs searchLogs) {
+    public SiteSearchController(SiteSearchService search, SearchQueries searchQueries) {
         this.search = search;
-        this.searchLogs = searchLogs;
+        this.searchQueries = searchQueries;
     }
 
     @GetMapping(value = "/search", produces = MediaType.TEXT_HTML_VALUE)
     public String search(@RequestParam(required = false) String q, @RequestParam(required = false) Long board,
                          @RequestParam(required = false) SiteSearch.Sort sort, @RequestParam(defaultValue = "1") int page,
                          Authentication authentication, HttpServletRequest request, Model model) {
-        var query = new SiteSearch(q, board, sort);
-        model.addAttribute("result", search.search(authentication, query, page));
-        searchLogs.recordSite(query, page, request, authentication);
+        var checked = searchQueries.site(q, board, sort, page, request, authentication);
+        model.addAttribute("searchRefusal", checked.refusal());
+        model.addAttribute("result", search.search(authentication, checked.search(), page));
         return "search/results";
     }
 }

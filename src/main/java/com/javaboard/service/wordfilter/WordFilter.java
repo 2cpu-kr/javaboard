@@ -21,7 +21,8 @@ import java.util.Optional;
 
 /**
  * The banned-word check for what members type ({@link WordFilterList}): posts, comments and messages use the content
- * list ({@link NoBannedWords} on their form fields); nicknames use the nickname list and the content list. The lists
+ * list ({@link NoBannedWords} on their form fields); nicknames the nickname list; board and site searches the search
+ * list only. Allowed words are exceptions in every list. The lists
  * are read from the site settings through a short cache, emptied when one is saved.
  */
 @Component
@@ -74,6 +75,15 @@ public class WordFilter implements SiteSettingDefinitions {
     @Transactional(readOnly = true)
     public Optional<String> findInNickname(String nickname) {
         return WordMatcher.of(words(WordFilterList.NICKNAME), words(WordFilterList.ALLOWED)).find(nickname);
+    }
+
+    /** The banned word (search list only; the content and nickname lists are not for searches) in a search query. */
+    @Transactional(readOnly = true)
+    public Optional<String> findInSearch(String query) {
+        if (query == null || query.isBlank()) {
+            return Optional.empty();
+        }
+        return WordMatcher.of(words(WordFilterList.SEARCH), words(WordFilterList.ALLOWED)).find(query);
     }
 
     /** Refuses (400 on field {@code nickname}) a nickname with a banned word. */
