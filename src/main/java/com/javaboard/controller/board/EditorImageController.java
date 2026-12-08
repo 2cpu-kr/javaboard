@@ -37,7 +37,7 @@ public class EditorImageController {
     public UploadedImage upload(@PathVariable String code, @RequestParam(name = "file", required = false) MultipartFile file,
                                 @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication) {
         var board = access.open(code);
-        BoardAccess.require(BoardPages.memberId(principal) != null, "회원만 이미지를 올릴 수 있습니다.");
+        BoardAccess.require(BoardPages.userId(principal) != null, "로그인한 뒤 이미지를 올릴 수 있습니다.");
         return images.upload(board, principal.getUserId(), access.permissions(authentication, board), file);
     }
 
@@ -47,7 +47,7 @@ public class EditorImageController {
                                           Authentication authentication) {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
-        return FileResponses.send(images.send(board, imageId, BoardPages.memberId(principal),
-                BoardPages.isAdministrator(principal) || permissions.manage(), permissions), ContentDisposition.inline());
+        return FileResponses.send(images.send(board, imageId, BoardPages.userId(principal),
+                permissions.manage(), permissions), ContentDisposition.inline());
     }
 }

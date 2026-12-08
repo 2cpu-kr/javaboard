@@ -1,0 +1,70 @@
+1:1 문의 게시판 스킨 추가, , 1대1 문의는 게시판의 디폴트가 비밀글이고, 전체 목록은 관리자 게시판 관리자만 볼 수 있게 하고, 개인의 경우에는 본인의 작성글만 목록으로 볼 수 있게 하고 (내글만 보게 하는 기능), 다른 사람 작성글은 목록에 아예 나오지도 않게. 사이트들의 고객문의 게시판과 비슷. 회원으로만 작성이 가능. 수정하거나 보완할 내용이 있으면 알려줘
+
+(협의: 보완 제안 — ① "본인 글만 목록"은 스킨이 아니라 게시판 설정(목록 범위 전체/본인 글만, V40 `boards.list_scope`)으로 두고 1:1 문의 스킨은 모양만, 스킨을 고르면 항상 비밀글·본인 글만 등이 채워짐 ② 답변은 관리자·게시판 관리자의 댓글로(본인 글만 게시판에서는 댓글을 비밀로 하지 않음), 목록에 답변 대기/완료, 답글·추천·스크랩·신고 숨김 ③ 관리자 계정은 사이트에 글을 못 쓰므로 이번에는 게시판 관리 권한 회원이 답변 ④ 답변이 달리면 수정 잠금. 홈 최근 글·위젯·사이트 검색·이전/다음 글에서도 남의 문의 제외, 공지는 모두에게, 비회원은 로그인 화면으로)
+
+관리자 계정도 게시판에 글이나 댓글을 쓰게 해줘 못 쓰는 것은 지나친 권한의 제한이야. 이상한 글 쓰는 관리자는 다른 형태로 관리하는게 맞는거지, 작성을 제한하는 것은 틀림
+
+관리자 계정의 글작성권을 주면 3번은 해결이 되는거쟎아.
+
+이외에는 추천한 방식으로 해줘
+
+사용자 결정:
+- 관리자 계정도 사이트 게시판에 글·댓글을 쓸 수 있게(작성 제한은 틀림, 문제 관리자는 다른 방법으로 관리)
+- 그러면 관리자가 직접 답변하므로 3번은 해결
+- 나머지(①②④, 스키마 V40 포함)는 추천대로
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 관리자 계정의 게시판 이용: 관리자 로그인 계정이 사이트 게시판에서 글·답글·댓글·편집기 이미지를 쓰고 자기 글을 고치고 지움. 모든 열린 게시판에서 목록·읽기·쓰기·답글·댓글·다운로드·관리 권한을 모두 가짐(게시판 권한 규칙과 관계없이) — 글보기의 공지·비밀글 버튼, 복사·이동도 사이트에서 가능. 마이페이지·쪽지·알림·스크랩·신고는 그대로 회원만
+- 프로필이 없는 관리자 계정(예: 처음 만든 관리자)의 글은 "탈퇴한 회원" 대신 "관리자"로 표시
+- 게시판 관리에 "목록 범위"(전체/본인 글만, V40). 본인 글만이면 회원은 공지와 자기 글만(목록·글 수·쪽 번호), 관리자·게시판 관리자는 모두. 비회원은 로그인 화면으로
+- 스킨 "1:1 문의": 번호·제목·글쓴이·상태(답변 대기/답변 완료)·날짜. 고르면 항상 비밀글·본인 글만·추천·비추천·신고·스크랩 끔이 대화상자에 채워짐(저장 전에 바꿀 수 있음). 스킨이 설정을 제안하는 방식은 다른 스킨도 쓸 수 있게 일반화(`BoardSkin.suggestedSettings`)
+- 답변은 관리자·게시판 관리자의 댓글: 본인 글만 게시판에서는 댓글을 비밀로 만들지 않아 문의한 회원이 보고 기존 댓글 알림을 받음. 작성자가 아닌 사람의 댓글이 있으면 "답변 완료"
+- 답변이 달리면 작성자가 수정할 수 없음(409 "답변이 달린 문의는 수정할 수 없습니다.", 수정 화면도). 답글(새 글로 답하기)은 본인 글만 게시판에서 없음
+- 남의 문의가 다른 곳에 나오지 않게: 이전/다음 글 링크 없음, 홈 최근 글·위젯에서 이런 게시판 제외, 게시판·사이트 검색은 자기 글만
+- 진행 중 발견: "항상 비밀글" 게시판에서 공지가 비밀글이 되어 모두가 못 보는 문제 → 공지는 자동 비밀글에서 뺌(작성자 선택 게시판에서는 체크하면 비밀, 관리자는 잠금 버튼으로 잠글 수 있음)
+
+## 변경 내용
+- `SecurityConfig`: 게시판 쓰기 주소는 로그인한 계정이면 됨(회원 전용 → 로그인)
+- `BoardAccess`: 관리자 계정은 게시판 권한·메뉴 모두 허용
+- `BoardPages.userId`(관리자 포함 로그인 계정 id) 추가, 게시판 화면·글쓰기·편집기 이미지가 사용. 스크랩만 `memberId`(회원만) 유지. 컨트롤러의 `isAdministrator || manage` 중복을 `permissions.manage()`로 정리
+- `MemberDisplayNames`: 프로필 없는 관리자 계정은 "관리자"(`AdminUserRepository.findLiveUserIds`)
+- V40 `boards.list_scope`, `ListScope` enum, `Board`·`BoardSettings`·`BoardRequest`·`BoardAdminView`·`BoardSummary`·`BoardAdminService`, 관리자 대화상자 칸과 목록 표시 "목록 본인 글만"
+- `ArticleQueryService.list`(본인 글만), `view`(이전/다음 글), `canReply(board, article, permissions)`(공개, 답글 폼에서도 확인), `ArticleService.requireEditable`(수정 잠금, 수정 화면·저장 공통), 공지는 자동 비밀글 제외
+- `CommentService.write`(본인 글만 게시판 댓글은 비밀 아님), `CommentQueryService.answered`·`ArticleCommentRepository.findAnswered`
+- `ArticleRepository.findRecent`·`BoardHomeService`(홈 제외), `ArticleTextMatch.visibleTo`(검색에서 남의 문의 제외)
+- `InquiryBoardSkin`, `board/skins/inquiry.html`, `BoardSkin.suggestedSettings`, `boards.js` 스킨 선택 때 제안 설정 채움, 댓글 폼의 비밀 댓글 체크는 본인 글만 게시판에서 숨김
+- CSS 다시 빌드(`site.css`)
+- 문서: FEATURES(관리자 계정의 게시판 이용, 1:1 문의, 비밀글 문장 수정), DOMAIN_RULES, DB_DESIGN V40, COMMON_CODE
+
+## 재사용한 공통 코드
+- `fragments/board :: title`(🔒·답글·N 표시), `ArticleCommentRepository.countLiveByOthers`(답변 여부로 수정 잠금), `SkinRegistry`·`BoardSkin.listExtras`, `ArticleTextMatch`, `AccountKind.ADMINISTRATOR.matches`, `BoardAccess.require`, 기존 댓글 알림
+
+## 새로 분리한 공통 코드
+- `BoardPages.userId`(관리자 포함 로그인 계정 id)
+- `ArticleService.requireEditable`(수정 화면과 저장이 함께 씀)
+- `ArticleQueryService.canReply(board, article, permissions)` 공개(답글 폼·저장·글보기 공통)
+- `BoardSkin.suggestedSettings`와 `boards.js`의 제안 설정 적용(스킨이 설정을 제안하는 일반 방식)
+- `ListScope.ownOnly(moderator)`, `CommentQueryService.answered`
+
+## 변경 파일
+- 새 파일: `db/migration/V40__Board_list_scope.sql`, `domain/board/ListScope.java`, `service/board/skin/InquiryBoardSkin.java`, `templates/board/skins/inquiry.html`, 테스트 `controller/board/InquiryBoardTest.java`, 이 기록
+- Java: `SecurityConfig`, `BoardAccess`, `MemberAclService`(주석), `BoardPages`, `ArticleWriteController`, `BoardReadController`, `CommentController`, `EditorImageController`, `MemberDisplayNames`, `AdminUserRepository`, `Board`, `BoardSettings`, `BoardRequest`, `BoardAdminView`, `BoardSummary`, `BoardAdminService`, `ArticleQueryService`, `ArticleService`, `ArticleNoticeAdminService`(주석), `CommentService`, `CommentQueryService`, `ArticleCommentRepository`, `ArticleRepository`, `ArticleTextMatch`, `BoardHomeService`, `BoardSkin`
+- 화면: `admin/boards.html`, `fragments/board.html`, `boards-ui/boards.js`, `site-ui/site.css`
+- 테스트: `BoardArticleTest`(관리자가 글·댓글 쓰기, 모든 게시판 관리), `SecretArticleTest`(관리자도 글보기에서 비밀글 전환)
+- 문서: `docs/FEATURES.md`, `docs/DOMAIN_RULES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `InquiryBoardTest` 2 PASS(본인 글만 목록·관리자·게시판 관리자 전체, 비회원 로그인 화면, 남의 문의 403·이전/다음 글 없음, 답글 불가, 관리자 댓글 답변(비밀 아님)·답변 완료, 답변 뒤 수정 409, 홈·사이트 검색·게시판 검색 제외, 공지는 모두, 스킨 제안 설정·목록 범위 칸)
+- 관련 테스트 120개 PASS(`BoardArticleTest` 12, `SecretArticleTest` 5, `BoardCommentTest` 7, `BoardAdminTest` 8, `AdminNoticeTest` 1, `HomePageWebTest` 10, `SiteSearchTest` 3, `PointTest` 9, `SeparateLoginPagesTest` 4 등, PostgreSQL 9 SKIP 포함)
+- 실제 PostgreSQL 마이그레이션(`PostgresFlywayMigrationTest`) 9 PASS
+- 전체 `./gradlew test`: 552개 중 513 통과, 39 SKIP, 실패 0
+- 브라우저: `AdminScreensBrowserTest` 20, `BoardScreensBrowserTest` 2, `MemberScreensBrowserTest` 2 PASS
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 직접 확인하지 않음(휴대폰 화면 포함), 1:1 문의 화면 브라우저 테스트 없음
+- 관리자 계정도 글·댓글 포인트가 쌓임(화면에는 포인트가 안 보임) — 막을지 협의 필요
+- 관리자 계정은 모든 게시판의 관리 권한을 가짐(권한 표에서 관리자만 막는 방법은 없음)
+- 관리자 화면에서 답변 대기 문의를 모아 보는 메뉴는 없음(게시판 목록에서 상태로 확인)
+- 비회원이 1:1 문의 목록을 열어 로그인하면 홈으로 감(목록으로 돌아오지 않음, 기존 로그인 동작과 같음)

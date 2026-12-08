@@ -115,8 +115,7 @@ class SecretArticleTest extends BoardWebTest {
         assertThat(page(writer, post(optional, hidden))).contains("선택한 비밀글 본문", "secret-mark")
                 .doesNotContain("secret-button");
         assertThat(page(member("secret-manager"), post(optional, hidden))).contains("선택한 비밀글 본문", "secret-button");
-        assertThat(page(admin(), post(optional, hidden))).as("administrators lock on the admin page")
-                .contains("선택한 비밀글 본문").doesNotContain("secret-button");
+        assertThat(page(admin(), post(optional, hidden))).contains("선택한 비밀글 본문", "secret-button");
 
         submitForm(other, "/boards/" + optional.getCode(), post(optional, hidden) + "/scrap", Map.of());
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_scraps WHERE article_id = ?", Integer.class,

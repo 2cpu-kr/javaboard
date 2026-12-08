@@ -10,11 +10,14 @@ package com.javaboard.domain.board;
  * @param newMark     how long posts and comments are marked new ("N")
  * @param skin        the built-in look of its list (스킨), {@value #DEFAULT_SKIN} when not given
  * @param latestSkin  the built-in look of its home page widget (최신글 스킨), {@value #DEFAULT_SKIN} when not given
+ * @param secretMode  whether posts and comments may be secret (비밀글)
+ * @param listScope   whose posts the list shows (1:1 문의: only the viewer's own)
  */
 public record BoardSettings(String name, String description, int pageRows, DeletedCommentDisplay deletedCommentDisplay,
                             int sortOrder, boolean active, BoardVoting voting, boolean reports, boolean polls,
                             BoardAttachments attachments, BoardEditor editor, NewMark newMark,
-                            String skin, String latestSkin, boolean scraps, SecretMode secretMode) {
+                            String skin, String latestSkin, boolean scraps, SecretMode secretMode,
+                            ListScope listScope) {
 
     /** The skin a board has unless one is chosen. */
     public static final String DEFAULT_SKIN = "basic";
@@ -25,7 +28,7 @@ public record BoardSettings(String name, String description, int pageRows, Delet
                          BoardAttachments attachments, BoardEditor editor, NewMark newMark, String skin,
                          String latestSkin, boolean scraps) {
         this(name, description, pageRows, deletedCommentDisplay, sortOrder, active, voting, reports, polls, attachments,
-                editor, newMark, skin, latestSkin, scraps, SecretMode.OFF);
+                editor, newMark, skin, latestSkin, scraps, SecretMode.OFF, ListScope.ALL);
     }
 
     /** Without scraps. */
@@ -102,5 +105,6 @@ public record BoardSettings(String name, String description, int pageRows, Delet
         skin = skin == null || skin.isBlank() ? DEFAULT_SKIN : skin;
         latestSkin = latestSkin == null || latestSkin.isBlank() ? DEFAULT_SKIN : latestSkin;
         secretMode = secretMode == null ? SecretMode.OFF : secretMode;
+        listScope = listScope == null ? ListScope.ALL : listScope;
     }
 }

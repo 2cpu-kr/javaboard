@@ -2,6 +2,7 @@ package com.javaboard.repository.board;
 
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.ArticleComment;
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.common.SearchWords;
 import com.javaboard.repository.common.TextMatch;
@@ -49,9 +50,19 @@ public final class ArticleTextMatch {
         return TextMatch.everyWord(words, places);
     }
 
-    /** Posts the viewer may see: not secret, or their own, or every post for a moderator. */
+    /**
+     * Posts the viewer may see: not secret and not on a board that lists only one's own posts, or their own, or
+     * every post for a moderator.
+     */
     public static Specification<Article> visibleTo(Long viewerId, boolean moderator) {
-        return (root, query, cb) -> visible(cb, root, viewerId, moderator);
+        return (root, query, cb) -> {
+            if (moderator) {
+                return cb.conjunction();
+            }
+            var shared = cb.equal(root.get("board").get("listScope"), ListScope.ALL);
+            Predicate open = cb.and(cb.isFalse(root.get("secret")), shared);
+            return viewerId == null ? open : cb.or(open, cb.equal(root.get("author").get("id"), viewerId));
+        };
     }
 
     private static Predicate visible(CriteriaBuilder cb, Path<?> item, Long viewerId, boolean moderator) {

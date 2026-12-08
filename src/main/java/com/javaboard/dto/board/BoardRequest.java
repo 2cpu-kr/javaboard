@@ -7,6 +7,7 @@ import com.javaboard.domain.board.ContentFormat;
 import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.domain.board.ImagePosition;
 import com.javaboard.domain.board.NewMark;
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.domain.board.SecretMode;
 import com.javaboard.domain.board.BoardVoting;
 import com.javaboard.domain.board.DeletedCommentDisplay;
@@ -60,6 +61,8 @@ public record BoardRequest(
         Boolean useScrap,
         @Schema(description = "비밀글: OFF(안 씀), OPTIONAL(작성자 선택), ALWAYS(항상 비밀글). 없으면 OFF.", example = "OFF")
         SecretMode secretMode,
+        @Schema(description = "목록 범위: ALL(전체), OWN(본인 글만 — 1:1 문의, 관리자·게시판 관리자는 전체). 없으면 ALL.", example = "ALL")
+        ListScope listScope,
         @Schema(description = "글에 파일 첨부 허용. 없으면 false.", example = "true")
         Boolean useAttachment,
         @Min(value = 1, message = "첨부 파일 수는 1~20개여야 합니다.") @Max(value = BoardAttachments.MAX_COUNT, message = "첨부 파일 수는 1~20개여야 합니다.")
@@ -110,6 +113,7 @@ public record BoardRequest(
         usePoll = Boolean.TRUE.equals(usePoll);
         useScrap = Boolean.TRUE.equals(useScrap);
         secretMode = secretMode == null ? SecretMode.OFF : secretMode;
+        listScope = listScope == null ? ListScope.ALL : listScope;
         var off = BoardAttachments.OFF;
         useAttachment = Boolean.TRUE.equals(useAttachment);
         attachmentMaxCount = attachmentMaxCount == null ? off.maxCount() : attachmentMaxCount;
@@ -131,6 +135,6 @@ public record BoardRequest(
                 new BoardVoting(useRecommend, useDisrecommend, showVotesInList), useReport, usePoll,
                 new BoardAttachments(useAttachment, attachmentMaxCount, attachmentMaxMb * 1024, attachmentExtensions,
                         attachmentImagesOnly, attachmentImagePosition, attachmentImageWidth, attachmentOriginalView),
-                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin, useScrap, secretMode);
+                new BoardEditor(contentEditor, editorImageMaxMb * 1024), new NewMark(newMarkHours), skin, latestSkin, useScrap, secretMode, listScope);
     }
 }

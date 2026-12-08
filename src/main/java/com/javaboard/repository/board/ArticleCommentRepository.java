@@ -26,6 +26,11 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
             + "group by c.article.id")
     List<Object[]> countLive(Collection<Long> articleIds);
 
+    /** Of these posts, those with a comment (not deleted) by someone other than the post's author: answered. */
+    @Query("select distinct c.article.id from ArticleComment c where c.article.id in :articleIds and c.deleted = false "
+            + "and (c.author is null or c.author.id <> c.article.author.id)")
+    List<Long> findAnswered(Collection<Long> articleIds);
+
     /** Comments on the post that are not deleted and not written by this member (purged authors count as others). */
     @Query("select count(c) from ArticleComment c where c.article.id = :articleId and c.deleted = false "
             + "and (c.author is null or c.author.id <> :memberId)")

@@ -2,6 +2,7 @@ package com.javaboard.controller.board;
 
 import com.javaboard.service.board.skin.BoardSkins;
 import com.javaboard.controller.site.SitePage;
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.service.attachment.AttachmentQueryService;
@@ -73,11 +74,15 @@ public class BoardReadController {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.list(), "이 게시판의 목록을 볼 권한이 없습니다.");
+        if (board.getListScope() == ListScope.OWN && principal == null) {
+            // A 1:1 문의 board lists only one's own questions: sign in first.
+            return "redirect:/login";
+        }
         var search = new ArticleSearch(field, q);
         model.addAttribute("board", BoardSummary.of(board));
         model.addAttribute("permissions", permissions);
-        var list = articles.list(board, page, search, BoardPages.memberId(principal),
-                BoardPages.isAdministrator(principal) || permissions.manage());
+        var list = articles.list(board, page, search, BoardPages.userId(principal),
+                permissions.manage());
         model.addAttribute("list", list);
         var skin = skins.of(board.getSkin());
         model.addAttribute("skinList", skin.listFragment());
@@ -94,8 +99,8 @@ public class BoardReadController {
                        HttpSession session, Model model) {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
-        var viewerId = BoardPages.memberId(principal);
-        boolean moderator = BoardPages.isAdministrator(principal) || permissions.manage();
+        var viewerId = BoardPages.userId(principal);
+        boolean moderator = permissions.manage();
         reading.open(board, id, viewerId, BoardPages.isAdministrator(principal), permissions);
         if (firstViewInSession(session, id)) {
             articleService.countView(id);
@@ -109,7 +114,6 @@ public class BoardReadController {
         model.addAttribute("comments", comments.of(board, id, viewerId, moderator, permissions));
         model.addAttribute("votes", board.getVoting().any() ? votes.panel(board, id, viewerId) : null);
         model.addAttribute("scrapped", scraps.state(board, id, viewerId, BoardPages.isAdministrator(principal)));
-        // Board managers lock posts and comments here; administrator accounts do not post on the site (게시판 관리 → 공지).
         model.addAttribute("canLock", viewerId != null && permissions.manage());
         model.addAttribute("visitor", BoardPages.isVisitor(authentication));
         model.addAttribute("search", new ArticleSearch(field, q));

@@ -273,7 +273,14 @@ class BoardArticleTest extends BoardWebTest {
 
         var admin = browser();
         login(admin, "art-admin", PASSWORD);
-        assertThat(get(admin, "/boards/art_free/write").statusCode()).as("administrators do not post as members").isEqualTo(403);
+        long byAdmin = write(admin, free, "관리자가 쓴 글", "관리자 본문");
+        assertThat(page(admin, "/boards/art_free/" + byAdmin)).as("administrators write and own their posts")
+                .contains("관리자 본문", "/boards/art_free/" + byAdmin + "/edit");
+        assertThat(page(admin, "/boards/art_secret")).as("and manage every board").contains("글 비밀");
+        var commented = submitForm(admin, "/boards/art_free/" + byAdmin, "/boards/art_free/" + byAdmin + "/comments",
+                java.util.Map.of("content", "관리자 댓글"));
+        assertThat(location(commented)).startsWith("/boards/art_free/" + byAdmin + "#comment-");
+        assertThat(page(visitor, "/boards/art_free/" + byAdmin)).contains("관리자 댓글").doesNotContain("탈퇴한 회원");
     }
 
     @Test

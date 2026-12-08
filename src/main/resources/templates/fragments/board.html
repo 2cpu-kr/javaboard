@@ -128,7 +128,7 @@
         <button type="submit" th:text="${submit}"
                 class="min-h-11 shrink-0 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500">등록</button>
     </div>
-    <label th:if="${#strings.endsWith(action, '/comments') and board.secretMode.authorChooses()}"
+    <label th:if="${#strings.endsWith(action, '/comments') and board.secretMode.authorChooses() and board.listScope.name() == 'ALL'}"
            class="comment-secret-choice mt-1.5 inline-flex min-h-11 items-center gap-2 text-sm text-slate-600">
         <input type="checkbox" name="secret" value="true" class="h-4 w-4 rounded border-slate-300">비밀 댓글
     </label>

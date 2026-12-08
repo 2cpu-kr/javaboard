@@ -35,7 +35,15 @@ final class BoardPages {
         return principal != null && principal.getAdminUserId() != null;
     }
 
-    /** The signed-in member's id, or {@code null} for visitors and administrators. */
+    /**
+     * The signed-in account's user id, administrators included (they write, comment and own their posts like
+     * members), or {@code null} for visitors.
+     */
+    static Long userId(DatabaseUserPrincipal principal) {
+        return principal == null ? null : principal.getUserId();
+    }
+
+    /** The signed-in member's id, or {@code null} for visitors and administrators (for member-only things: scraps). */
     static Long memberId(DatabaseUserPrincipal principal) {
         return principal == null || principal.getAdminUserId() != null ? null : principal.getUserId();
     }

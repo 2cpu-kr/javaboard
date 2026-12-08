@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
  * Whether the person making a request may do something to a member resource (a board group, a board, a file...),
  * from the rules in {@code acl_policies}. Who they are comes from the {@link AclSubjectSource} beans: level 1
  * (everyone), and when signed in as an active member at level 2 or above also their levels, themselves and their
- * active groups; level-1 members and administrator sessions count as visitors only, as on {@code /my/**}. An unknown resource type is a programming error and fails. A resource with no rules at all inherits its parent's
+ * active groups; level-1 members and administrator sessions count as visitors only, as on {@code /my/**} (on boards {@code BoardAccess} gives administrators every permission). An unknown resource type is a programming error and fails. A resource with no rules at all inherits its parent's
  * ({@link AclResourceType#parentOf}, e.g. BOARD from BOARD_GROUP); once it has any rule, its own rules alone decide
  * every action, so an action left unchecked on its permission table is denied rather than taken from the parent.
  * With no rules anywhere up the chain the answer is no.

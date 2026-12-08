@@ -41,8 +41,9 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
             + "or (a.threadNo = :threadNo and a.replyPath < :replyPath)) order by a.threadNo desc, a.replyPath desc")
     List<Article> findBefore(Board board, Long threadNo, String replyPath, Pageable limit);
 
-    /** The newest posts of some boards, with their board. */
-    @Query("select a from Article a join fetch a.board where a.board.id in :boardIds order by a.createdAt desc, a.id desc")
+    /** The newest posts of some boards, with their board; never those of boards that list only one's own posts. */
+    @Query("select a from Article a join fetch a.board where a.board.id in :boardIds "
+            + "and a.board.listScope = com.javaboard.domain.board.ListScope.ALL order by a.createdAt desc, a.id desc")
     List<Article> findRecent(List<Long> boardIds, Pageable limit);
 
     @Modifying

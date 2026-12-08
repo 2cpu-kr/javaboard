@@ -1,6 +1,7 @@
 package com.javaboard.service.board;
 
 import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.dto.board.ArticleRow;
 import com.javaboard.dto.board.BoardMenu;
 import com.javaboard.repository.board.BoardRepository;
@@ -64,7 +65,9 @@ public class BoardHomeService {
         var readable = readableIds(authentication);
         var groups = new ArrayList<GroupWidgets>();
         for (var group : menu) {
+            // Boards that list only one's own posts (1:1 문의) have no widget: nothing of them is shared.
             var widgets = group.boards().stream().filter(board -> entities.containsKey(board.id()))
+                    .filter(board -> entities.get(board.id()).getListScope() == ListScope.ALL)
                     .map(board -> widget(board, entities.get(board.id()), readable.contains(board.id()))).toList();
             if (!widgets.isEmpty()) {
                 groups.add(new GroupWidgets(group.groupName(), widgets));

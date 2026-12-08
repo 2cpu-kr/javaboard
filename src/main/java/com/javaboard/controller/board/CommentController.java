@@ -44,7 +44,7 @@ public class CommentController {
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         return save(result, flash, code, id, form, null,
                 () -> service.write(board, id, principal.getUserId(), form, permissions,
-                        BoardPages.isAdministrator(principal) || permissions.manage()));
+                        permissions.manage()));
     }
 
     @PostMapping("/boards/{code}/{id}/comments/{commentId}/edit")
@@ -79,7 +79,7 @@ public class CommentController {
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         service.markSecret(board, id, commentId, principal.getUserId(), secret,
-                BoardPages.isAdministrator(principal) || permissions.manage());
+                permissions.manage());
         return "redirect:" + BoardPages.postPath(code, id) + "#comment-" + commentId;
     }
 

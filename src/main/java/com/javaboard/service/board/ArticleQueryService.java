@@ -2,6 +2,7 @@ package com.javaboard.service.board;
 
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.domain.board.NewMark;
 import com.javaboard.domain.board.ReplyPath;
 import com.javaboard.dto.board.ArticleListView;
@@ -59,7 +60,8 @@ public class ArticleQueryService {
     /**
      * One page of the board. Without a search, notices are listed above the posts (on every page) and left out
      * of them; a search looks through every post, notices included, but not others' secret posts unless
-     * {@code moderator}.
+     * {@code moderator}. On a board that lists only one's own posts (1:1 문의) members see only theirs besides
+     * notices; moderators see all.
      */
     @Transactional(readOnly = true)
     public ArticleListView list(Board board, int page, ArticleSearch search, Long viewerId, boolean moderator) {
@@ -67,6 +69,10 @@ public class ArticleQueryService {
         Specification<Article> where = (root, query, cb) -> cb.equal(root.get("board"), board);
         where = where.and(search.active() ? matching(search, viewerId, moderator).and(ArticleTextMatch.visibleTo(viewerId, moderator))
                 : (root, query, cb) -> cb.isFalse(root.get("notice")));
+        if (board.getListScope().ownOnly(moderator)) {
+            where = where.and((root, query, cb) -> viewerId == null ? cb.disjunction()
+                    : cb.equal(root.get("author").get("id"), viewerId));
+        }
         var requested = Math.max(page, 1);
         Page<Article> result = articles.findAll(where, PageRequest.of(requested - 1, board.getPageRows(), LIST_ORDER));
         if (result.getContent().isEmpty() && requested > 1 && result.getTotalPages() > 0) {
@@ -104,15 +110,19 @@ public class ArticleQueryService {
     public ArticleView view(Board board, Long id, Long viewerId, BoardPermissions permissions) {
         var article = find(board, id);
         var limit = PageRequest.of(0, 1);
-        var previous = articles.findBefore(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
-        var next = articles.findAfter(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst();
+        // Others' questions on a 1:1 문의 board are never pointed to, not even as the previous or next post.
+        boolean neighbours = !board.getListScope().ownOnly(permissions.manage());
+        var previous = neighbours ? articles.findBefore(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst()
+                : java.util.Optional.<Article>empty();
+        var next = neighbours ? articles.findAfter(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst()
+                : java.util.Optional.<Article>empty();
         var edited = Duration.between(article.getCreatedAt(), article.getUpdatedAt()).toSeconds() > 0;
         var author = MemberDisplayNames.Author.of(names.authors(Collections.singleton(article.getAuthorId())), article.getAuthorId());
         return new ArticleView(article.getId(), article.getTitle(), article.getContent(), bodyRenderer.html(board, article),
                 author.name(), author.level(),
                 displayTime.format(article.getCreatedAt()), edited ? displayTime.format(article.getUpdatedAt()) : null,
                 article.getViewCount(), article.getDepth(), article.isNotice(), article.isFirstPost(),
-                viewerId != null && article.isWrittenBy(viewerId), canReply(article, permissions),
+                viewerId != null && article.isWrittenBy(viewerId), canReply(board, article, permissions),
                 previous.map(ArticleQueryService::neighbour).orElse(null), next.map(ArticleQueryService::neighbour).orElse(null),
                 article.isSecret());
     }
@@ -133,8 +143,10 @@ public class ArticleQueryService {
     public record RecentArticle(Long boardId, String boardCode, String boardName, ArticleRow article) {
     }
 
-    static boolean canReply(Article article, BoardPermissions permissions) {
-        return permissions.reply() && !article.isNotice() && article.getDepth() < ReplyPath.MAX_DEPTH;
+    /** Replies (답글) are for READ+REPLY on first posts and replies below the deepest level, never on 1:1 문의 boards. */
+    public static boolean canReply(Board board, Article article, BoardPermissions permissions) {
+        return permissions.reply() && !article.isNotice() && article.getDepth() < ReplyPath.MAX_DEPTH
+                && board.getListScope() == ListScope.ALL;
     }
 
     private Specification<Article> matching(ArticleSearch search, Long viewerId, boolean moderator) {

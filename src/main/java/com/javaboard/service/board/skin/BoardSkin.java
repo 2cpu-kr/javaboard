@@ -20,4 +20,12 @@ public interface BoardSkin extends Skin {
     default Map<String, Object> listExtras(Board board, ArticleListView list, BoardPermissions permissions) {
         return Map.of();
     }
+
+    /**
+     * Board dialog fields set when administrators pick this skin, as {@code name=value} pairs separated by spaces
+     * (e.g. {@code listScope=OWN useReport=false}); they can still change them before saving. Empty for none.
+     */
+    default String suggestedSettings() {
+        return "";
+    }
 }

@@ -2,6 +2,7 @@ package com.javaboard.service.member;
 
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.repository.member.UserProfileRepository;
+import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.member.level.MemberLevels;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,13 +15,14 @@ import java.util.Optional;
 
 /**
  * How members are named next to what they wrote (board posts, comments): their nickname and level (administrators
- * count as the highest level), or {@value #GONE} without a level once they have withdrawn or been purged. Other
+ * count as the highest level, and one without a profile is named {@value #ADMINISTRATOR}), or {@value #GONE} without a level once they have withdrawn or been purged. Other
  * modules use this instead of reading member profiles themselves.
  */
 @Service
 public class MemberDisplayNames {
 
     public static final String GONE = "탈퇴한 회원";
+    public static final String ADMINISTRATOR = "관리자";
 
     /** A member as shown next to what they wrote; {@code level} is {@code null} once they are gone. */
     public record Author(String name, Integer level) {
@@ -35,8 +37,10 @@ public class MemberDisplayNames {
 
     private final UserProfileRepository profiles;
     private final MemberLevels levels;
+    private final AdminUserRepository admins;
 
-    public MemberDisplayNames(UserProfileRepository profiles, MemberLevels levels) {
+    public MemberDisplayNames(UserProfileRepository profiles, MemberLevels levels, AdminUserRepository admins) {
+        this.admins = admins;
         this.profiles = profiles;
         this.levels = levels;
     }
@@ -59,6 +63,10 @@ public class MemberDisplayNames {
                 boolean admin = ((Number) row[4]).longValue() > 0;
                 authors.put((Long) row[0], row[2] == MemberStatus.WITHDRAWN ? Author.NONE
                         : new Author((String) row[1], admin ? levels.highest() : (Integer) row[3]));
+            }
+            var missing = ids.stream().filter(id -> !authors.containsKey(id)).toList();
+            if (!missing.isEmpty()) {
+                admins.findLiveUserIds(missing).forEach(id -> authors.put(id, new Author(ADMINISTRATOR, levels.highest())));
             }
         }
         return authors;

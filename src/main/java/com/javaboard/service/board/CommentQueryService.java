@@ -69,6 +69,12 @@ public class CommentQueryService {
         return counts;
     }
 
+    /** Of these posts, those someone other than their author commented on (1:1 문의: answered). */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> answered(Collection<Long> articleIds) {
+        return articleIds.isEmpty() ? java.util.Set.of() : java.util.Set.copyOf(comments.findAnswered(articleIds));
+    }
+
     /** The ids of the member's comments under the post, deleted ones too. */
     @Transactional(readOnly = true)
     public List<Long> idsWrittenBy(Long articleId, Long authorId) {

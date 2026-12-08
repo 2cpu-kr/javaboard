@@ -3,6 +3,7 @@ package com.javaboard.service.board;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.domain.board.ReplyPath;
 import com.javaboard.domain.member.User;
 import com.javaboard.dto.board.ArticleForm;
@@ -57,7 +58,9 @@ public class ArticleService {
         var author = member(authorId);
         limits.check(PostingKind.ARTICLE, authorId, permissions.manage());
         var article = Article.post(board, author, form.getTitle(), form.getContent(), form.isNotice() && permissions.manage());
-        article.markSecret(board.getSecretMode().secret(form.isSecret()));
+        // Notices are for everyone: an always-secret board (1:1 문의) does not lock them; the author may still choose.
+        article.markSecret(article.isNotice() ? board.getSecretMode().authorChooses() && form.isSecret()
+                : board.getSecretMode().secret(form.isSecret()));
         article = articles.saveAndFlush(article);
         article.startThread();
         events.publishEvent(new ArticleSavedEvent(board, article.getId(), authorId, form, true));
@@ -69,7 +72,7 @@ public class ArticleService {
     @Transactional
     public Long reply(Board board, Long parentId, Long authorId, ArticleForm form, BoardPermissions permissions) {
         var parent = query.findVisible(board, parentId, authorId, permissions.manage());
-        BoardAccess.require(ArticleQueryService.canReply(parent, permissions), "이 글에는 답글을 쓸 수 없습니다.");
+        BoardAccess.require(ArticleQueryService.canReply(board, parent, permissions), "이 글에는 답글을 쓸 수 없습니다.");
         limits.check(PostingKind.ARTICLE, authorId, permissions.manage());
         articles.lockThread(parent.getThreadNo());
         var path = ReplyPath.nextChild(parent.getReplyPath(), articles.findReplyPaths(parent.getThreadNo()))
@@ -86,11 +89,23 @@ public class ArticleService {
         return reply.getId();
     }
 
+    /**
+     * Refuses an edit by anyone but the author, and on a 1:1 문의 board (own posts only) once the question is answered
+     * (someone else commented), so the answer keeps matching the question.
+     */
+    @Transactional(readOnly = true)
+    public void requireEditable(Board board, Article article, Long editorId) {
+        BoardAccess.require(article.isWrittenBy(editorId), "직접 쓴 글만 수정할 수 있습니다.");
+        if (board.getListScope() == ListScope.OWN && comments.countLiveByOthers(article.getId(), editorId) > 0) {
+            throw new BusinessException(HttpStatus.CONFLICT, "답변이 달린 문의는 수정할 수 없습니다.");
+        }
+    }
+
     /** Only the author edits a post; a board manager may also change whether a first post is a notice. */
     @Transactional
     public void edit(Board board, Long id, Long editorId, ArticleForm form, BoardPermissions permissions) {
         var article = query.find(board, id);
-        BoardAccess.require(article.isWrittenBy(editorId), "직접 쓴 글만 수정할 수 있습니다.");
+        requireEditable(board, article, editorId);
         article.edit(form.getTitle(), form.getContent());
         if (board.getSecretMode().authorChooses()) {
             article.markSecret(form.isSecret());

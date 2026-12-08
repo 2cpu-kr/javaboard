@@ -6,6 +6,7 @@ import com.javaboard.dto.board.BoardMenu;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.security.AccountKind;
 import com.javaboard.security.RequestMemo;
 import com.javaboard.service.acl.MemberAclService;
 import org.springframework.http.HttpStatus;
@@ -14,12 +15,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 
 /**
  * Which boards a visitor sees and what they may do there. Only active boards of active groups are open; what each
- * visitor may do comes from the member ACL ({@code BOARD}, following {@code BOARD_GROUP}).
+ * visitor may do comes from the member ACL ({@code BOARD}, following {@code BOARD_GROUP}). Administrator accounts
+ * may do everything on every open board (read, write, reply, comment, download and manage), whatever its rules.
  */
 @Service
 public class BoardAccess {
@@ -42,6 +45,9 @@ public class BoardAccess {
     /** Every permission on the board in one ACL lookup. */
     @Transactional(readOnly = true)
     public BoardPermissions permissions(Authentication authentication, Board board) {
+        if (AccountKind.ADMINISTRATOR.matches(authentication)) {
+            return BoardPermissions.of(EnumSet.allOf(AclPermission.class));
+        }
         return BoardPermissions.of(acl.permissionsOn(authentication, BoardAcl.BOARD, String.valueOf(board.getId())));
     }
 
@@ -81,8 +87,9 @@ public class BoardAccess {
         if (open.isEmpty()) {
             return List.of();
         }
-        var allowed = acl.allowedKeys(authentication, BoardAcl.BOARD,
-                open.stream().map(board -> String.valueOf(board.getId())).toList(), permission);
+        var keys = open.stream().map(board -> String.valueOf(board.getId())).toList();
+        var allowed = AccountKind.ADMINISTRATOR.matches(authentication) ? java.util.Set.copyOf(keys)
+                : acl.allowedKeys(authentication, BoardAcl.BOARD, keys, permission);
         var groups = new LinkedHashMap<Long, BoardMenu>();
         for (var board : open) {
             if (allowed.contains(String.valueOf(board.getId()))) {

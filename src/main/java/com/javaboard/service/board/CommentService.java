@@ -3,6 +3,7 @@ package com.javaboard.service.board;
 import com.javaboard.domain.audit.AuditAction;
 import com.javaboard.domain.board.ArticleComment;
 import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.domain.member.User;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.dto.board.CommentForm;
@@ -67,7 +68,8 @@ public class CommentService {
             BoardAccess.require(SecretAccess.sees(to, authorId, moderator), "비밀 댓글에는 답글을 달 수 없습니다.");
             comment = ArticleComment.replyTo(to, author, form.getContent());
         }
-        comment.markSecret(board.getSecretMode().secret(form.isSecret()));
+        // On a 1:1 문의 board the question is seen only by its author and moderators already, so answers stay readable.
+        comment.markSecret(board.getListScope() == ListScope.ALL && board.getSecretMode().secret(form.isSecret()));
         comment = comments.save(comment);
         auditRecorder.recordBoardAction(AuditAction.COMMENT_CREATE, author, board.getId(), comment.getId(), detail(board, articleId)
                 + (comment.getParentId() == null ? "" : ", parent=" + comment.getParentId()));

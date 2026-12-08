@@ -5,6 +5,7 @@ import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.domain.security.AdminUser;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.Collection;
 import java.util.List;
@@ -19,6 +20,11 @@ public interface AdminUserRepository extends JpaRepository<AdminUser, Long> {
     List<AdminUser> findAllByUser_StatusNotOrderByIdAsc(MemberStatus userStatus);
 
     Optional<AdminUser> findByIdAndUser_Id(Long id, Long userId);
+
+    /** Which of these users are administrator accounts that are not deleted. */
+    @Query("select a.user.id from AdminUser a where a.user.id in :userIds "
+            + "and a.user.status <> com.javaboard.domain.member.MemberStatus.WITHDRAWN")
+    List<Long> findLiveUserIds(Collection<Long> userIds);
 
     boolean existsByIdAndUser_IdAndIsActiveTrueAndUser_StatusAndAdminRoleIn(
             Long id, Long userId, MemberStatus userStatus, Collection<AdminRole> adminRoles);

@@ -61,6 +61,10 @@ public class Board {
     @Column(name = "secret_mode", nullable = false, length = 10)
     private SecretMode secretMode = SecretMode.OFF;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "list_scope", nullable = false, length = 10)
+    private ListScope listScope = ListScope.ALL;
+
     @Column(name = "use_poll", nullable = false)
     private Boolean usePoll = false;
 
@@ -147,6 +151,7 @@ public class Board {
         this.usePoll = settings.polls();
         this.useScrap = settings.scraps();
         this.secretMode = settings.secretMode();
+        this.listScope = settings.listScope();
         var attachments = settings.attachments();
         this.useAttachment = attachments.enabled();
         this.attachmentMaxCount = attachments.maxCount();
@@ -184,6 +189,9 @@ public class Board {
     public boolean allowsScraps() { return Boolean.TRUE.equals(useScrap); }
     /** Whether its posts and comments may be secret. */
     public SecretMode getSecretMode() { return secretMode == null ? SecretMode.OFF : secretMode; }
+
+    /** Whose posts it lists (1:1 문의 boards list only the viewer's own). */
+    public ListScope getListScope() { return listScope == null ? ListScope.ALL : listScope; }
     /** Authors may add a poll to their posts (existing polls stay when it is switched off). */
     public boolean allowsPolls() { return Boolean.TRUE.equals(usePoll); }
     /** Its attachment rules (posts carry files only when {@code enabled}; existing files stay when switched off). */

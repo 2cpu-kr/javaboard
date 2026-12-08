@@ -1,5 +1,6 @@
 package com.javaboard.dto.board;
 
+import com.javaboard.domain.board.ListScope;
 import com.javaboard.domain.board.SecretMode;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.board.BoardVoting;
@@ -11,12 +12,13 @@ import com.javaboard.domain.board.BoardVoting;
  * @param polls   authors may add a poll to their posts
  */
 public record BoardSummary(Long id, String code, String name, String description, Long groupId, String groupName,
-                           BoardVoting voting, boolean reports, boolean polls, SecretMode secretMode) {
+                           BoardVoting voting, boolean reports, boolean polls, SecretMode secretMode,
+                           ListScope listScope) {
 
     /** Needs the board's group loaded. */
     public static BoardSummary of(Board board) {
         return new BoardSummary(board.getId(), board.getCode(), board.getName(), board.getDescription(),
                 board.getGroup().getId(), board.getGroup().getName(), board.getVoting(),
-                board.isReportable(), board.allowsPolls(), board.getSecretMode());
+                board.isReportable(), board.allowsPolls(), board.getSecretMode(), board.getListScope());
     }
 }

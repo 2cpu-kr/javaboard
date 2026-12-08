@@ -188,8 +188,8 @@ public class SecurityConfig {
                 paths.matcher(HttpMethod.GET, "/level-icons/*"));
         RequestMatcher swaggerUi = new OrRequestMatcher(paths.matcher("/swagger-ui.html"), paths.matcher("/swagger-ui/**"),
                 paths.matcher("/v3/api-docs"), paths.matcher("/v3/api-docs/**"), paths.matcher("/v3/api-docs.yaml"));
-        // Writing on boards (form pages and every board POST) is for signed-in members; reading is open and decided
-        // per board by the member ACL (BoardAccess).
+        // Writing on boards (form pages and every board POST) is for signed-in accounts, administrators included;
+        // reading is open and decided per board by the member ACL (BoardAccess).
         RequestMatcher boardWriting = new OrRequestMatcher(paths.matcher(HttpMethod.GET, "/boards/*/write"),
                 paths.matcher(HttpMethod.GET, "/boards/*/*/reply"), paths.matcher(HttpMethod.GET, "/boards/*/*/edit"),
                 paths.matcher(HttpMethod.GET, "/boards/*/*/report"), paths.matcher(HttpMethod.GET, "/boards/*/*/comments/*/report"),
@@ -222,7 +222,7 @@ public class SecurityConfig {
                         .requestMatchers(swaggerUi).permitAll()
                         // Members only: administrators manage their account in the admin area.
                         .requestMatchers(memberPages).access(memberAuthorization)
-                        .requestMatchers(boardWriting).access(memberAuthorization)
+                        .requestMatchers(boardWriting).authenticated()
                         .requestMatchers(HttpMethod.GET, "/boards/**").permitAll()
                         .anyRequest().authenticated())
                 .csrf(csrf -> csrf.spa())
