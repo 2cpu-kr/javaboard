@@ -42,6 +42,8 @@ cd javaboard && ./gradlew bootRun
 | `SPRING_DATASOURCE_PASSWORD` | 필수 | | DB 비밀번호 |
 | `JAVABOARD_STORAGE_TIME_ZONE` | | `Asia/Seoul` | DB에 저장하는 시각의 시간대 (아래 참고) |
 | `JAVABOARD_OAUTH_*` | | | SNS 로그인 키 ([SNS 로그인 설정](#sns-로그인-설정) 참고) |
+| `JAVABOARD_OTP_ENCRYPTION_KEY` | | | 관리자 OTP 비밀값 암호화 키, `openssl rand -base64 32` ([관리자 OTP 설정](#관리자-otp-설정) 참고) |
+| `JAVABOARD_OTP_DISABLED` | | `false` | `true`면 OTP 확인을 모두 건너뜀(비상용) |
 | `JAVABOARD_BANNER_UPLOAD_DIR` | | `./data/banners` | 배너 이미지를 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
 | `JAVABOARD_LEVEL_ICON_DIR` | | `./data/level-icons` | 회원 레벨 아이콘을 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
 | `JAVABOARD_PRESENCE_STORE` | | `db` | 현재 접속자를 두는 곳: `db`(`current_visitors` 테이블) 또는 `redis` |
@@ -188,6 +190,65 @@ JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH=/home/<사용자>/secrets/AuthKey_XXXXXXX
 - 그 SNS로만 가입해 비밀번호가 없는 회원은 끄는 동안 로그인할 수 없으니 주의하세요.
 - 키가 없는 SNS는 `true`여도 나오지 않습니다.
 
+## 관리자 OTP 설정
+
+관리자 로그인에 2단계 인증(TOTP, 휴대폰 인증 앱의 30초마다 바뀌는 6자리 코드)을 더합니다.
+
+- **설치할 때는 꺼져 있습니다.** 키를 넣고, 본인 OTP를 등록하고, 필요하면 모든 관리자에게 강제합니다.
+- 서버에 따로 설치할 프로그램은 없습니다. 휴대폰은 iPhone이면 기본 **암호** 앱으로 되고, 안드로이드는 Google Authenticator 같은 인증 앱이 필요합니다.
+- OTP 비밀값은 **암호화해서 DB에**, 암호화 키는 **`.env`에만** 둡니다. DB 백업만, 또는 `.env`만 새서는 코드를 만들 수 없습니다.
+- 게시판 관리자(회원)에게 적용하는 설정은 따로 만들 예정입니다(지금은 관리자 계정만).
+- 운영 절차 전체(휴대폰 분실, 키 교체, 비상 끄기, 서버 시계)는 [INSTALL.md](INSTALL.md) "7.1 관리자 OTP"에 있습니다.
+
+### 1. `.env`에 암호화 키 추가
+
+```bash
+openssl rand -base64 32
+```
+
+출력된 값을 `.env`에 넣고 서버를 재시작합니다.
+
+```sh
+JAVABOARD_OTP_ENCRYPTION_KEY=여기에_만든_값
+```
+
+- 키 값은 README, 문서, 코드, 커밋, 채팅 어디에도 적지 마세요. 샘플 `.env.bak`의 값은 가짜입니다.
+- 32바이트 Base64가 아니면 서버가 시작되지 않습니다. 키가 없으면 OTP를 켤 수 없습니다.
+- 서버가 여러 대면 모두 같은 키를 씁니다. 한 번 정하면 바꾸지 않고, DB 백업과 다른 곳에 백업합니다.
+
+### 2. 본인 OTP 등록
+
+1. 관리자 화면 위쪽 **OTP**(`/admin/otp`)를 엽니다.
+2. QR 코드를 인증 앱으로 찍습니다(찍을 수 없으면 아래 문자열을 앱에 직접 입력).
+3. 앱의 6자리 코드를 넣고 **등록**합니다.
+4. 한 번만 보이는 **복구 코드 10개**를 따로 보관합니다(휴대폰을 잃었을 때 하나씩, 한 번만 사용).
+
+등록한 관리자는 그다음부터 로그인할 때 비밀번호 다음에 **OTP 확인** 화면에서 코드(또는 복구 코드)를 넣습니다.
+
+### 3. 모든 관리자에게 강제
+
+[사이트 설정 관리](http://localhost:8080/admin/settings)의 **로그인** 그룹에서 설정합니다.
+
+| 설정 키 | 기본값 | 설명 |
+|---|---|---|
+| `security.admin_otp_required` | `false` | `true`면 모든 관리자 계정이 로그인 때 OTP 필수 |
+
+- 서버에 키가 있고, 저장하는 관리자 본인 OTP가 등록되어 있어야 켜집니다.
+- 켜면 OTP가 없는 관리자는 다음 로그인 때 비밀번호 다음에 등록 화면으로 가고, 등록해야 들어갑니다.
+- 켜져 있는 동안은 자기 OTP를 해제할 수 없습니다.
+
+### 동작 요약
+
+| 항목 | 동작 |
+|---|---|
+| 코드 | 앞뒤 30초 오차 허용, 같은 코드는 한 번만 |
+| 틀린 코드 | 비밀번호 실패와 같이 세어 로그인 차단 한도(`login.*`) 적용, 5번 틀리면 비밀번호부터 다시 |
+| 대기 시간 | 비밀번호 다음 5분 안에 코드 입력, 그 전에는 관리자 화면이 열리지 않음 |
+| HTTP Basic | OTP를 쓰는 관리자는 Basic 인증으로 API를 부를 수 없음 |
+| 휴대폰 분실 | 복구 코드로 로그인, 또는 슈퍼 관리자가 **관리자 관리**에서 **OTP 초기화** |
+| 비상 | `.env`에 `JAVABOARD_OTP_DISABLED=true` 후 재시작하면 OTP 확인을 건너뜀(해결 뒤 지우고 재시작) |
+| 기록 | 등록·해제·초기화는 관리자 감사 로그, OTP 로그인 성공·틀린 코드는 보안 로그 |
+
 ## 게시글 첨부 파일
 
 [게시판 관리](http://localhost:8080/admin/boards)의 게시판 수정 창 "첨부 파일"에서 게시판마다 첨부 사용, 최대 개수(1~20), 파일 하나의 최대 크기(MB, 서버 한도 `JAVABOARD_ATTACHMENT_MAX_FILE_SIZE` 기본 20MB 이하), 허용 확장자(쉼표로 구분, 비우면 모두), 이미지만 허용(PNG·JPEG·GIF·WebP를 내용으로 확인), 이미지 위치(본문 위·아래), 이미지 표시 너비(100~2000px, 더 넓은 이미지는 작은 사본을 보여 줌), 원본 보기 허용을 정합니다. 파일은 웹에서 주소로 열 수 없는 `JAVABOARD_ATTACHMENT_UPLOAD_DIR`(기본 `./data/attachments`)에 무작위 이름으로 저장되고, 권한(읽기, 받기는 DOWNLOAD 권한)을 확인한 뒤에만 애플리케이션이 보냅니다. 받기와 원본 보기는 [다운로드 기록](http://localhost:8080/admin/attachment-downloads)에 회원·IP·브라우저와 함께 남습니다(보관 `attachment.download_log_retention_days` 기본 365일). 한 번에 올리는 전체 크기 한도는 `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE`(기본 100MB)입니다. 운영 서버 앞의 프록시(nginx 등)도 이보다 큰 요청을 허용해야 하며(`client_max_body_size`), 업로드 폴더는 백업 대상에 넣으세요.
@@ -282,7 +343,7 @@ User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문�
 남은 시간을 알려 줍니다. 차단 중에는 맞는 비밀번호도 거부합니다.
 
 ## 문서 안내
-- README.md: 프로젝트 소개, 기술 스택, 환경변수·실행 방법, SNS 로그인 설정, API·관리자 화면 안내(이 문서)
+- README.md: 프로젝트 소개, 기술 스택, 환경변수·실행 방법, SNS 로그인 설정, 관리자 OTP 설정, API·관리자 화면 안내(이 문서)
 - INSTALL.md: git에서 받아 설치하는 사람을 위한 설치·배포·업데이트 매뉴얼. 설치 관련 사항(환경변수, 필요 프로그램, DB 준비, 빌드·실행, 업로드 폴더, 첫 관리자)이 바뀌면 함께 고침
 - AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드(매 요청에 읽히므로 늘 지킬 규칙만)
 - docs/FEATURES.md: 기능별 규칙(테이블·주소·클래스). 해당 기능을 작업할 때만 읽고, 기능이 바뀌면 여기를 고침

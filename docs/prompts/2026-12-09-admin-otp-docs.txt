@@ -1,0 +1,34 @@
+otp 적용을 위한 내용을 INSTALL.md와 README.md에 자세히 넣어줘
+
+사용자 결정:
+- 관리자 OTP 적용 방법을 INSTALL.md와 README.md에 자세히 씀
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- INSTALL.md에는 운영 절차 전체를, README.md에는 기능 소개와 설정 요약을 두고 INSTALL.md "7.1 관리자 OTP"를 가리킴(같은 내용 반복 최소화)
+- 키를 바꾸는 절차를 쓰다가, 다른 키로 저장된 비밀값이면 OTP 확인 화면이 500 오류가 나는 것을 발견해 "OTP 코드가 올바르지 않습니다."로 처리하고 서버 로그에 경고를 남기도록 고침(키 교체·분실 절차가 그 동작을 전제로 함)
+
+## 변경 내용
+- INSTALL.md "7.1 관리자 OTP (2단계 로그인)": 보관 방식(DB 암호문·`.env` 키 분리), 1단계 키 만들기(`openssl rand -base64 32`, 운영 `.env` 권한, 여러 서버 같은 키, 형식 오류 로그, 바꾸지 않기·백업), 2단계 재시작·확인, 3단계 본인 등록(iPhone 암호 앱·안드로이드 인증 앱, QR·직접 입력, 복구 코드 10개), 4단계 모든 관리자 강제(`security.admin_otp_required`, 거부 문구, 켠 뒤 동작, 해제 불가), 로그인할 때(5분, 코드 한 번, 틀린 코드 잠금, HTTP Basic 불가), 휴대폰 교체·분실 표, 비상 끄기 순서, 키 분실·교체 순서, 서버 시계(`timedatectl`), 기록 위치. 7번 "설치 후 첫 설정"의 8번은 이 절을 가리킴
+- README.md "관리자 OTP 설정": 개요, 1. `.env`에 키, 2. 본인 등록, 3. 강제 설정 표, 동작 요약 표. 환경변수 표에 `JAVABOARD_OTP_ENCRYPTION_KEY`·`JAVABOARD_OTP_DISABLED`, 문서 안내 갱신
+- `OtpCredentials.verify`: 풀리지 않는 비밀값은 틀린 코드(경고 로그)
+
+## 재사용한 공통 코드
+- 없음(문서 작업, 코드 수정은 기존 `OtpCredentials` 안에서)
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- `INSTALL.md`, `README.md`, `docs/FEATURES.md`, `docs/prompts/README.md`
+- `src/main/java/com/javaboard/security/otp/OtpCredentials.java`
+- 테스트: `src/test/java/com/javaboard/security/otp/AdminOtpTest.java`(다른 키로 저장된 비밀값 단계)
+
+## 테스트
+- `AdminOtpTest` 5·`OtpSecretCipherTest` 3·`TotpCodesTest` 3 PASS(11개)
+- 문서 외 변경이 OTP 확인 한 곳이라 전체 테스트는 실행하지 않음
+
+## 남은 일·확인하지 못한 것
+- 문서의 iPhone 카메라·암호 앱 QR 등록 안내는 실제 기기로 확인하지 못함
+- 게시판 관리자 OTP는 다음 작업(문서에 "따로 만들 예정"으로 적음, 만들면 두 문서 함께 고침)

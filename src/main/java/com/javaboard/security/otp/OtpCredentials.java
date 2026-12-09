@@ -3,6 +3,8 @@ package com.javaboard.security.otp;
 import com.javaboard.domain.member.UserRecoveryCode;
 import com.javaboard.repository.member.UserRecoveryCodeRepository;
 import com.javaboard.repository.member.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +22,8 @@ import java.util.List;
 public class OtpCredentials {
 
     public enum Result { CODE, RECOVERY_CODE, WRONG }
+
+    private static final Logger log = LoggerFactory.getLogger(OtpCredentials.class);
 
     private final UserRepository users;
     private final UserRecoveryCodeRepository recoveryCodes;
@@ -54,7 +58,15 @@ public class OtpCredentials {
             return Result.WRONG;
         }
         if (TotpCodes.looksLikeCode(typed)) {
-            var step = totp.matchingStep(cipher.decrypt(userId, user.getTotpSecretEnc()), typed, Instant.now());
+            String secret;
+            try {
+                secret = cipher.decrypt(userId, user.getTotpSecretEnc());
+            } catch (IllegalStateException e) {
+                // Saved under another key (the key was replaced or lost): no code can match until it is reset.
+                log.warn("The OTP secret of user id {} does not decrypt with JAVABOARD_OTP_ENCRYPTION_KEY", userId);
+                return Result.WRONG;
+            }
+            var step = totp.matchingStep(secret, typed, Instant.now());
             if (step.isEmpty() || (user.getTotpLastStep() != null && step.getAsLong() <= user.getTotpLastStep())) {
                 return Result.WRONG;
             }

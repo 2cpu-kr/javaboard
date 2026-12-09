@@ -147,6 +147,17 @@ class AdminOtpTest extends WebIntegrationTest {
         assertThat(submitForm(fourth, "/admin/login/otp", "/admin/login/otp", Map.of("code", enrolled.recoveryCode())).body())
                 .contains(OtpAccounts.WRONG_CODE);
 
+        // A secret saved under another key never matches (the key was replaced): refused, not an error page.
+        var saved = jdbcTemplate.queryForObject("SELECT totp_secret_enc FROM users WHERE username = 'otp-admin'", String.class);
+        jdbcTemplate.update("UPDATE users SET totp_secret_enc = 'v1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', totp_last_step = NULL"
+                + " WHERE username = 'otp-admin'");
+        var fifth = browser();
+        assertThat(adminLoginRedirect(fifth, "otp-admin", PASSWORD)).isEqualTo("/admin/login/otp");
+        var undecryptable = submitForm(fifth, "/admin/login/otp", "/admin/login/otp", Map.of("code", code(enrolled.secret(), 0)));
+        assertThat(undecryptable.statusCode()).isEqualTo(200);
+        assertThat(undecryptable.body()).contains(OtpAccounts.WRONG_CODE);
+        jdbcTemplate.update("UPDATE users SET totp_secret_enc = ? WHERE username = 'otp-admin'", saved);
+
         // HTTP Basic has no OTP step.
         assertThat(send(request("/api/admin/users", "otp-admin", PASSWORD).GET()).statusCode()).isEqualTo(401);
     }
