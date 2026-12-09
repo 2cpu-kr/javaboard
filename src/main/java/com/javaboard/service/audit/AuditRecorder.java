@@ -119,6 +119,10 @@ public class AuditRecorder {
 
     /** The actor's username first, so the row still says who it was once the member is purged. */
     private static String actorDetail(User actor, String detail) {
+        if (actor == null) {
+            // A visitor (a 상담 문의 from someone without an account): the origin's IP says who.
+            return detail != null ? "visitor=true, " + detail : "visitor=true";
+        }
         return "username=" + actor.getUsername() + (detail != null ? ", " + detail : "");
     }
 

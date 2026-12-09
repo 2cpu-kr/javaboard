@@ -15,6 +15,9 @@ public interface BoardRepository extends JpaRepository<Board, Long> {
     @Query("select b from Board b join fetch b.group where b.code = :code")
     Optional<Board> findByCode(String code);
 
+    /** The boards using this skin. */
+    List<Board> findBySkin(String skin);
+
     boolean existsByGroup_Id(Long groupId);
 
     /** Boards in display order: by group (its order), then the board's own order. */

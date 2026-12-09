@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +20,9 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
     boolean existsByBoard_Id(Long boardId);
 
     List<Article> findByBoardAndNoticeTrueOrderByThreadNoAscReplyPathAsc(Board board);
+
+    /** A board's posts written before this time, oldest first (a 상담 문의 board's posts past its retention). */
+    List<Article> findByBoardAndCreatedAtBeforeOrderByIdAsc(Board board, Instant before, Pageable limit);
 
     /** The posts of one thread at or below {@code path} other than {@code id} (its replies, at any depth). */
     boolean existsByThreadNoAndReplyPathStartingWithAndIdNot(Long threadNo, String path, Long id);

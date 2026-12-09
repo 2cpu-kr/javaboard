@@ -23,7 +23,7 @@
             </div>
             <div class="flex items-center gap-3 text-sm text-slate-500">
                 <span class="board-total">전체 <strong class="text-slate-800" th:text="${list.total}">0</strong>건</span>
-                <a th:if="${permissions.write and postPages}" th:href="@{/boards/{code}/write(code=${board.code})}"
+                <a th:if="${permissions.write and writePath != null}" th:href="@{${writePath}}"
                    class="write-link inline-flex items-center rounded-lg bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-500">글쓰기</a>
             </div>
         </header>

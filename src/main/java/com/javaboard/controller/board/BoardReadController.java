@@ -74,9 +74,11 @@ public class BoardReadController {
         var board = access.open(code);
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.list(), "이 게시판의 목록을 볼 권한이 없습니다.");
+        var skin = skins.of(board.getSkin());
+        var base = "/boards/" + board.getCode();
         if (board.getListScope() == ListScope.OWN && principal == null) {
-            // A 1:1 문의 board lists only one's own questions: sign in first.
-            return "redirect:/login";
+            // A 1:1 문의 board lists only one's own questions: sign in first, or ask in a 상담 문의 board's own form.
+            return "redirect:" + (skin.writeForm() == null ? "/login" : base + "/" + skin.writeForm());
         }
         var checked = searchQueries.board(field, q);
         var search = checked.search();
@@ -86,9 +88,8 @@ public class BoardReadController {
         var list = articles.list(board, page, search, BoardPages.userId(principal),
                 permissions.manage());
         model.addAttribute("list", list);
-        var skin = skins.of(board.getSkin());
         model.addAttribute("skinList", skin.listFragment());
-        model.addAttribute("postPages", skin.postPages());
+        model.addAttribute("writePath", skin.writePath(base));
         model.addAllAttributes(skin.listExtras(board, list, permissions));
         searchQueries.recordBoard(board.getId(), search, page, list.total(), request, authentication);
         model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
@@ -118,6 +119,7 @@ public class BoardReadController {
         model.addAttribute("article", article);
         var skin = skins.of(board.getSkin());
         model.addAttribute("skinComment", skin.commentFragment());
+        model.addAttribute("postForm", skin.usesPostForm());
         model.addAllAttributes(skin.postExtras(board, articles.find(board, id), viewerId));
         model.addAttribute("poll", polls.panel(id, viewerId, article.mine(), permissions));
         model.addAttribute("attachments", attachments.ofPost(board, id, BoardPages.postPath(board.getCode(), id), permissions));

@@ -165,9 +165,12 @@ public class ArticleWriteController {
         }
     }
 
-    /** The post form pages are for boards whose skin has them; a 한줄 board writes in its list (404 here). */
+    /**
+     * The post form pages are for boards whose skin uses them; a 한줄 board writes in its list and a 상담 문의 board in
+     * its own form (404 here).
+     */
     private Board withPostPages(Board board) {
-        if (!skins.of(board.getSkin()).postPages()) {
+        if (!skins.of(board.getSkin()).usesPostForm()) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다.");
         }
         return board;

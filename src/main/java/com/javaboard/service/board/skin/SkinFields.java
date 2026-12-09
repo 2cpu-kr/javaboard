@@ -70,6 +70,11 @@ public class SkinFields {
                 .map(field -> new Shown(field.label(), display(extras.get(field.column())))).toList();
     }
 
+    /** The name the post's skin shows for a post without an account (a visitor's 상담 문의), or {@code null}. */
+    public String guestName(Board board, Article article) {
+        return article.getAuthorId() == null ? skins.of(board.getSkin()).guestName(article) : null;
+    }
+
     @EventListener
     @Order(ORDER)
     @Transactional(propagation = Propagation.MANDATORY)
@@ -112,6 +117,9 @@ public class SkinFields {
         }
         if (value.length() > field.maxLength()) {
             throw refused(field, field.label() + " 칸은 " + field.maxLength() + "자 이하로 입력하세요.");
+        }
+        if (field.pattern() != null && !value.matches(field.pattern())) {
+            throw refused(field, field.label() + " 칸은 " + field.example() + " 형식으로 입력하세요.");
         }
         wordFilter.findInContent(value).ifPresent(word -> {
             throw refused(field, "금지어가 들어 있어 저장할 수 없습니다: " + word);

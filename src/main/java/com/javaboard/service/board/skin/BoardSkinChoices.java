@@ -15,9 +15,13 @@ public class BoardSkinChoices {
         this.latestSkins = latestSkins;
     }
 
-    /** 400 on {@code skin} or {@code latestSkin} when the code has no such skin. */
+    /**
+     * 400 on {@code skin} or {@code latestSkin} when the code has no such skin, or on the setting the chosen skin cannot
+     * run with ({@link BoardSkin#requireSettings}).
+     */
     public void require(BoardSettings settings) {
         skins.require(settings.skin());
+        skins.of(settings.skin()).requireSettings(settings);
         latestSkins.require(settings.latestSkin());
     }
 }

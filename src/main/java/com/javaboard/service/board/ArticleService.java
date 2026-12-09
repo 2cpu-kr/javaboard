@@ -55,7 +55,8 @@ public class ArticleService {
     /** A new thread; {@code notice} is kept only for a board manager. Returns the post's id. */
     @Transactional
     public Long write(Board board, Long authorId, ArticleForm form, BoardPermissions permissions) {
-        var author = member(authorId);
+        // A visitor (null) writes only where a caller allows it (GuestInquiryService); the visitor limits apply.
+        var author = authorId == null ? null : member(authorId);
         limits.check(PostingKind.ARTICLE, authorId, permissions.manage());
         var article = Article.post(board, author, form.getTitle(), form.getContent(), form.isNotice() && permissions.manage());
         // Notices are for everyone: an always-secret board (1:1 문의) does not lock them; the author may still choose.
@@ -133,6 +134,15 @@ public class ArticleService {
         remove(board, article, memberId, own);
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_DELETE, member(memberId), board.getId(), id,
                 "board=" + board.getCode() + (own ? "" : ", moderated=true"));
+    }
+
+    /**
+     * Deletes a post the site no longer keeps (a 상담 문의 past its board's retention) with its comments; done by no
+     * one, so not audited.
+     */
+    @Transactional
+    public void purge(Board board, Article article) {
+        remove(board, article, null, false);
     }
 
     /** Refuses (409) a post that has replies under it. */

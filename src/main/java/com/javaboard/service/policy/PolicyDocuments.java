@@ -26,6 +26,8 @@ public class PolicyDocuments implements SiteSettingDefinitions {
     public static final String TERMS = "terms";
     /** The consent to collecting and using personal data: agreed to at sign-up, kept in {@code user_consents}. */
     public static final String COLLECTION = "collection";
+    /** The consent a 상담 문의 board's form asks for (name and contact, also from visitors). */
+    public static final String INQUIRY = "inquiry";
 
     private static final List<PolicyDocument> DOCUMENTS = List.of(
             new PolicyDocument(TERMS, "이용약관", "policy.terms", true, false, PolicyConsent.REQUIRED),
@@ -33,7 +35,8 @@ public class PolicyDocuments implements SiteSettingDefinitions {
             new PolicyDocument(COLLECTION, "개인정보 수집·이용 동의", "policy.collection", false, false, PolicyConsent.REQUIRED),
             new PolicyDocument("marketing", "마케팅 정보 수신 동의", "policy.marketing", false, false, PolicyConsent.OPTIONAL),
             new PolicyDocument("third_party", "개인정보 제3자 제공 동의", "policy.third_party", false, false,
-                    PolicyConsent.OPTIONAL));
+                    PolicyConsent.OPTIONAL),
+            new PolicyDocument(INQUIRY, "상담 문의 개인정보 수집·이용 동의", "policy.inquiry", false, false, PolicyConsent.FORM));
 
     public List<PolicyDocument> all() {
         return DOCUMENTS;

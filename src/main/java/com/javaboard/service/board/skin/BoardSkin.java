@@ -2,6 +2,7 @@ package com.javaboard.service.board.skin;
 
 import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardSettings;
 import com.javaboard.dto.board.ArticleListView;
 import com.javaboard.dto.board.BoardPermissions;
 
@@ -30,6 +31,37 @@ public interface BoardSkin extends Skin {
      */
     default boolean postPages() {
         return true;
+    }
+
+    /**
+     * The path segment of this skin's own write page ({@code /boards/<code>/<segment>}, e.g. a 상담 문의 board's form
+     * that visitors use too), linked from the list in place of the usual post form; the usual write, reply and edit
+     * pages are not there. {@code null} for the usual forms.
+     */
+    default String writeForm() {
+        return null;
+    }
+
+    /** Whether the usual write, reply and edit pages are there: a skin with post pages and no write page of its own. */
+    default boolean usesPostForm() {
+        return postPages() && writeForm() == null;
+    }
+
+    /** Where the list's 글쓰기 link goes on a board of this skin ({@code base} is the board's path), or {@code null}. */
+    default String writePath(String base) {
+        if (writeForm() != null) {
+            return base + "/" + writeForm();
+        }
+        return postPages() ? base + "/write" : null;
+    }
+
+    /** Refuses (400) board settings this skin cannot run with; called before a board is saved. */
+    default void requireSettings(BoardSettings settings) {
+    }
+
+    /** The name shown for a post without an account behind it (a visitor's 상담 문의); {@code null} for none. */
+    default String guestName(Article article) {
+        return null;
     }
 
     /**

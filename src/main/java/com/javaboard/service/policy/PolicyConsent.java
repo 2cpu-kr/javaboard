@@ -7,7 +7,9 @@ public enum PolicyConsent {
     /** Must be agreed to at sign-up. */
     REQUIRED("필수 동의"),
     /** Offered at sign-up and on the member page while administrators switch it on; may be refused or withdrawn. */
-    OPTIONAL("선택 동의");
+    OPTIONAL("선택 동의"),
+    /** Agreed to on the form that collects the data (a 상담 문의 board's form), never at sign-up. */
+    FORM("문의 폼 동의");
 
     private final String label;
 

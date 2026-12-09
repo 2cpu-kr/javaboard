@@ -51,7 +51,8 @@ public class PolicyDocumentService {
     /** The agreements a sign-up asks for: the required ones, then the optional ones switched on. */
     @Transactional(readOnly = true)
     public List<PolicyDocumentView> signupConsents() {
-        return documents.all().stream().filter(document -> document.consent() != PolicyConsent.NONE)
+        return documents.all().stream().filter(document -> document.consent() == PolicyConsent.REQUIRED
+                        || document.optional())
                 .map(this::view).filter(PolicyDocumentView::enabled).toList();
     }
 

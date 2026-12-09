@@ -1,0 +1,221 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardGroup;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.board.ListScope;
+import com.javaboard.domain.board.SecretMode;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.settings.SiteSetting;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.board.inquiry.GuestInquiryRetention;
+import com.javaboard.service.board.skin.BoardSkinChoices;
+import com.javaboard.service.board.skin.GuestInquiryBoardSkin;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 상담 문의 (skin "guest_inquiry"): visitors ask through the board's own form (title, name, contact, text, consent) and
+ * never see the question again; managers read it with the name shown as "(비회원)"; the consent is kept in the post and
+ * nothing personal goes to the audit log; old questions are deleted after the board's retention. Usernames start with
+ * "giq-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class GuestInquiryTest extends BoardWebTest {
+
+    private static final String LIST = "/boards/giq_desk";
+    private static final String FORM = LIST + "/" + GuestInquiryBoardSkin.FORM;
+    private static final String POLICY = "policy.inquiry";
+
+    @Autowired
+    private SiteSettingRepository settings;
+    @Autowired
+    private GuestInquiryRetention retention;
+    @Autowired
+    private BoardSkinChoices skinChoices;
+
+    private Board desk;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("giq-member", "문의회원", "giq-manager", "상담받는이"));
+        BoardGroup group = openGroup("giq_group", "문의 그룹");
+        desk = board(group, "giq_desk", "상담 문의", true);
+        grantDefaults("BOARD", desk.getId());
+        allow("BOARD", desk.getId(), AclPermission.WRITE, AclSubjectType.LEVEL, "1");
+        allow("BOARD", desk.getId(), AclPermission.MANAGE, AclSubjectType.USER, userId("giq-manager"));
+        jdbcTemplate.update("UPDATE boards SET skin = ?, secret_mode = 'ALWAYS', list_scope = 'OWN' WHERE id = ?",
+                GuestInquiryBoardSkin.ID, desk.getId());
+    }
+
+    @BeforeEach
+    void consentWritten() {
+        consentText("상담 문의에 답하려고 이름과 연락처를 받습니다.");
+    }
+
+    /** Visitor posts count toward the all-visitors writing limit of every class sharing this context. */
+    @AfterEach
+    void forgetVisitorPosts() {
+        jdbcTemplate.update("DELETE FROM board_audit_logs WHERE board_id = ? AND user_id IS NULL", desk.getId());
+    }
+
+    private void consentText(String text) {
+        transactionTemplate.executeWithoutResult(status -> {
+            var setting = settings.findById(POLICY).orElseGet(() -> new SiteSetting(POLICY, text, "STRING", null));
+            setting.setSettingValue(text);
+            settings.save(setting);
+        });
+    }
+
+    private static Map<String, String> inquiry(String title, String name, String contact, boolean agree) {
+        var fields = new LinkedHashMap<String, String>();
+        fields.put("title", title);
+        fields.put("extras[name]", name);
+        fields.put("extras[contact]", contact);
+        fields.put("content", "상담을 받고 싶습니다.");
+        if (agree) {
+            fields.put("agreeInquiry", "true");
+        }
+        return fields;
+    }
+
+    private long count() {
+        return jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE board_id = ?", Long.class, desk.getId());
+    }
+
+    private Map<String, Object> last() {
+        return jdbcTemplate.queryForMap("SELECT * FROM articles WHERE board_id = ? ORDER BY id DESC LIMIT 1", desk.getId());
+    }
+
+    @Test
+    void aVisitorAsksAndOnlyManagersReadIt() throws Exception {
+        var visitor = browser();
+        assertThat(page(visitor, FORM)).contains("name=\"extras[name]\"", "name=\"extras[contact]\"", "agreeInquiry",
+                "/site-ui/consent", "id=\"website\"");
+        assertThat(location(submitForm(visitor, FORM, FORM, inquiry("가입 상담", "홍길동", "010-1234-5678", true))))
+                .isEqualTo(FORM + "?sent");
+        assertThat(page(visitor, FORM + "?sent")).contains("문의가 접수되었습니다").doesNotContain("홍길동", "name=\"title\"");
+
+        var stored = last();
+        assertThat(stored.get("AUTHOR_ID")).isNull();
+        assertThat(stored).containsEntry("IS_SECRET", true).containsEntry("EXTRA_1", "홍길동")
+                .containsEntry("EXTRA_2", "010-1234-5678");
+        assertThat((String) stored.get("EXTRA_3")).startsWith("agreed=").contains(", policy=");
+        var id = ((Number) stored.get("ID")).longValue();
+
+        assertThat(location(get(visitor, LIST))).isEqualTo(FORM);
+        assertThat(get(visitor, LIST + "/" + id).statusCode()).isNotEqualTo(200);
+        assertThat(page(member("giq-member"), LIST)).doesNotContain("가입 상담");
+
+        var manager = member("giq-manager");
+        assertThat(page(manager, LIST)).contains("가입 상담", "홍길동 (비회원)");
+        assertThat(page(manager, LIST + "/" + id)).contains("홍길동", "010-1234-5678")
+                .doesNotContain("edit-link", "/reply\"");
+
+        var audit = lastAudit("ARTICLE_CREATE");
+        assertThat(audit).containsEntry("TARGET_ID", String.valueOf(id));
+        assertThat(audit.get("USER_ID")).isNull();
+        assertThat((String) audit.get("DETAIL")).contains("visitor=true").doesNotContain("홍길동", "010-1234-5678");
+    }
+
+    @Test
+    void refusedFormsComeBackAndRobotsAreDropped() throws Exception {
+        var visitor = browser();
+        long before = count();
+        var noConsent = submitForm(visitor, FORM, FORM, inquiry("동의 없음", "김철수", "010-1111-2222", false));
+        assertThat(noConsent.statusCode()).isEqualTo(200);
+        assertThat(noConsent.body()).contains("agreeInquiry-error", "value=\"김철수\"");
+
+        var badContact = submitForm(visitor, FORM, FORM, inquiry("연락처 틀림", "김철수", "연락주세요", true));
+        assertThat(badContact.statusCode()).isEqualTo(200);
+        assertThat(badContact.body()).contains("extra-contact-error", "010-1234-5678 또는 name@example.com");
+
+        var robot = inquiry("광고", "봇", "bot@example.com", true);
+        robot.put("website", "http://spam.example");
+        assertThat(location(submitForm(visitor, FORM, FORM, robot))).isEqualTo(FORM + "?sent");
+        assertThat(count()).isEqualTo(before);
+
+        assertThat(location(submitForm(visitor, FORM, FORM, inquiry("메일 문의", "이영희", "younghee@example.com", true))))
+                .isEqualTo(FORM + "?sent");
+        assertThat(count()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void withoutTheConsentTextTheFormIsClosed() throws Exception {
+        var visitor = browser();
+        var open = page(visitor, FORM);
+        consentText("");
+        long before = count();
+        assertThat(page(visitor, FORM)).contains("지금은 문의를 받을 수 없습니다").doesNotContain("name=\"title\"");
+        assertThat(open).contains("name=\"title\"");
+        var refused = submitForm(visitor, "/login", FORM,
+                inquiry("닫힘", "박민수", "010-3333-4444", true));
+        assertThat(refused.statusCode()).isNotIn(302, 303);
+        assertThat(count()).isEqualTo(before);
+    }
+
+    @Test
+    void aMemberStartsWithTheirNameAndSeesTheirOwnQuestion() throws Exception {
+        var member = member("giq-member");
+        assertThat(page(member, FORM)).contains("value=\"문의회원\"");
+        assertThat(page(member, LIST)).contains("href=\"" + FORM + "\"").doesNotContain(LIST + "/write");
+        assertThat(location(submitForm(member, FORM, FORM, inquiry("회원 문의", "문의회원", "010-5555-6666", true))))
+                .isEqualTo(FORM + "?sent");
+        var id = ((Number) last().get("ID")).longValue();
+        assertThat(page(member, LIST)).contains("회원 문의").doesNotContain("(비회원)");
+        assertThat(page(member, LIST + "/" + id)).contains("회원 문의").doesNotContain("edit-link");
+        for (var path : new String[] {LIST + "/write", LIST + "/" + id + "/edit", LIST + "/" + id + "/reply"}) {
+            assertThat(get(member, path).statusCode()).as(path).isEqualTo(404);
+        }
+        assertThat(get(member, "/boards/giq_group_none/" + GuestInquiryBoardSkin.FORM).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void theSkinNeedsOwnListsAndSecretPosts() {
+        var plain = new BoardSettings("문의", null, 5, DeletedCommentDisplay.SHOW_TEXT, 0, true);
+        assertThatThrownBy(() -> skinChoices.require(settings(plain, SecretMode.ALWAYS, ListScope.ALL)))
+                .isInstanceOf(BusinessException.class).hasMessageContaining("본인 글만");
+        skinChoices.require(settings(plain, SecretMode.ALWAYS, ListScope.OWN));
+    }
+
+    private static BoardSettings settings(BoardSettings b, SecretMode secret, ListScope scope) {
+        return new BoardSettings(b.name(), b.description(), b.pageRows(), b.deletedCommentDisplay(), b.sortOrder(),
+                b.active(), b.voting(), b.reports(), b.polls(), b.attachments(), b.editor(), b.newMark(),
+                GuestInquiryBoardSkin.ID, b.latestSkin(), b.scraps(), secret, scope, b.popular());
+    }
+
+    @Test
+    void oldQuestionsAreDeletedAfterTheBoardsRetention() throws Exception {
+        HttpClient visitor = browser();
+        submitForm(visitor, FORM, FORM, inquiry("오래된 문의", "최고객", "010-7777-8888", true));
+        long old = ((Number) last().get("ID")).longValue();
+        submitForm(visitor, FORM, FORM, inquiry("새 문의", "최고객", "010-7777-8888", true));
+        long fresh = ((Number) last().get("ID")).longValue();
+        jdbcTemplate.update("UPDATE boards SET skin_options = ? WHERE id = ?",
+                GuestInquiryBoardSkin.RETENTION_DAYS + "=30", desk.getId());
+        jdbcTemplate.update("UPDATE articles SET created_at = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now().minus(Duration.ofDays(40))), old);
+
+        var board = boardRepository.findById(desk.getId()).orElseThrow();
+        assertThat(retention.removeExpired(board, Instant.now())).isGreaterThanOrEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE id = ?", Long.class, old)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE id = ?", Long.class, fresh)).isOne();
+        jdbcTemplate.update("UPDATE boards SET skin_options = NULL WHERE id = ?", desk.getId());
+    }
+}

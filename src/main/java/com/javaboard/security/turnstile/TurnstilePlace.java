@@ -23,6 +23,7 @@ public enum TurnstilePlace {
             path(HttpMethod.GET, "/boards/*/write"), path(HttpMethod.POST, "/boards/*/write"),
             path(HttpMethod.GET, "/boards/*/*/reply"), path(HttpMethod.POST, "/boards/*/*/reply"),
             path(HttpMethod.POST, "/boards/*/*/comments"), path(HttpMethod.POST, "/boards/*/lines"),
+            path(HttpMethod.GET, "/boards/*/contact"), path(HttpMethod.POST, "/boards/*/contact"),
             path(HttpMethod.GET, "/messages/write"), path(HttpMethod.POST, "/messages/write"),
             path(HttpMethod.POST, "/attendance")));
 

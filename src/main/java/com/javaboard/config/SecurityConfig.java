@@ -1,5 +1,6 @@
 package com.javaboard.config;
 
+import com.javaboard.service.board.skin.GuestInquiryBoardSkin;
 import com.javaboard.security.turnstile.TurnstileGate;
 import com.javaboard.service.member.recovery.AccountRecoveryService;
 import com.javaboard.service.member.verification.EmailVerificationService;
@@ -235,6 +236,9 @@ public class SecurityConfig {
                         // One's own points: administrator accounts earn and spend them like members.
                         .requestMatchers(HttpMethod.GET, "/my/points").authenticated()
                         .requestMatchers(memberPages).access(memberAuthorization)
+                        // A 상담 문의 board's form: visitors write there too (GuestInquiryController checks the skin
+                        // and the board's WRITE permission).
+                        .requestMatchers("/boards/*/" + GuestInquiryBoardSkin.FORM).permitAll()
                         .requestMatchers(boardWriting).authenticated()
                         .requestMatchers(HttpMethod.GET, "/boards/**").permitAll()
                         .anyRequest().authenticated())

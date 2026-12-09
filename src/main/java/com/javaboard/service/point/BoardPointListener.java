@@ -40,7 +40,7 @@ public class BoardPointListener {
 
     @EventListener
     public void onArticleSaved(ArticleSavedEvent event) {
-        if (event.created()) {
+        if (event.created() && event.memberId() != null) {
             active(event.board().getId()).ifPresent(rules -> ledger.apply(PointChange.once(event.memberId(),
                     rules.write(), PointReason.ARTICLE_WRITE, String.valueOf(event.articleId()), event.board().getId())
                     .payable()));

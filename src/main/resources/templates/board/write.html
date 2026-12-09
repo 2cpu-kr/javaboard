@@ -29,22 +29,7 @@
             <div th:replace="~{fragments/form :: globalErrors}"></div>
             <div th:replace="~{fragments/form :: field('title', '제목', 'text', 'off', true, null)}"></div>
             <th:block th:replace="~{fragments/skin :: fields(${skinFields})}"></th:block>
-            <div class="space-y-1.5" th:with="hasError=${#fields.hasErrors('content')}">
-                <label for="article-body" class="block text-sm font-medium text-slate-700">내용<span th:replace="~{fragments/form :: requiredMark}"></span></label>
-                <th:block th:if="${editor.enabled()}"><div th:replace="~{fragments/editor :: box(${editor})}"></div></th:block>
-                <p th:if="${editor.losesFormat()}" class="editor-loses-format rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                    이 글은 웹편집기로 쓴 글이지만 이 게시판은 이제 텍스트만 받습니다. 저장하면 서식·이미지·동영상이 사라지고 아래 글자만 남습니다.</p>
-                <textarea id="article-body" th:field="*{content}" rows="14"
-                          th:attr="aria-required='true', aria-invalid=${hasError}, aria-describedby=${hasError} ? 'content-error' : 'content-hint'"
-                          class="block w-full rounded-lg border px-3 py-3 text-base leading-relaxed text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                          th:classappend="${hasError} ? 'border-rose-400 bg-rose-50' : 'border-slate-300 bg-white'"></textarea>
-                <p id="content-hint" class="text-xs text-slate-500" th:text="${editor.enabled()}
-                        ? '웹편집기로 서식·이미지·유튜브 동영상을 넣을 수 있습니다. 글자는 최대 20,000자.'
-                        : '일반 텍스트로 저장되며 줄바꿈은 그대로 보입니다. 최대 20,000자.'">일반 텍스트로 저장되며 줄바꿈은 그대로 보입니다. 최대 20,000자.</p>
-                <ul th:if="${hasError}" id="content-error" class="space-y-0.5 text-sm text-rose-700">
-                    <li th:each="message : ${#fields.errors('content')}" th:text="${message}">오류</li>
-                </ul>
-            </div>
+            <div th:replace="~{fragments/board :: contentBox(${editor})}"></div>
             <th:block th:if="${attachments.enabled() or !#lists.isEmpty(attachments.existing()) or #fields.hasErrors('files')}"><fieldset
                     th:replace="~{fragments/attachment :: form(${attachments})}"></fieldset></th:block>
             <label th:if="${board.secretMode.authorChooses()}" class="secret-choice flex min-h-11 items-center gap-3 text-sm text-slate-700">

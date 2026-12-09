@@ -121,7 +121,7 @@ public class ArticleQueryService {
         var next = neighbours ? articles.findAfter(board, article.getThreadNo(), article.getReplyPath(), limit).stream().findFirst()
                 : java.util.Optional.<Article>empty();
         var edited = Duration.between(article.getCreatedAt(), article.getUpdatedAt()).toSeconds() > 0;
-        var author = MemberDisplayNames.Author.of(names.authors(Collections.singleton(article.getAuthorId())), article.getAuthorId());
+        var author = author(board, article, names.authors(Collections.singleton(article.getAuthorId())));
         return new ArticleView(article.getId(), article.getTitle(), article.getContent(), bodyRenderer.html(board, article),
                 author.name(), author.level(),
                 displayTime.format(article.getCreatedAt()), edited ? displayTime.format(article.getUpdatedAt()) : null,
@@ -180,12 +180,19 @@ public class ArticleQueryService {
     }
 
     private ArticleRow row(Article article, Long number, Shown shown, NewMark newMark) {
-        var author = MemberDisplayNames.Author.of(shown.authors, article.getAuthorId());
+        var author = author(article.getBoard(), article, shown.authors);
         return new ArticleRow(article.getId(), number, article.getTitle(), author.name(), author.level(), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
                 newMark.shows(article.getCreatedAt(), shown.now), shown.commentCounts.getOrDefault(article.getId(), 0),
                 article.getRecommendCount(), article.getDisrecommendCount(), article.isSecret(),
                 shown.viewerId != null && article.isWrittenBy(shown.viewerId));
+    }
+
+    /** The post's author by name and level; a visitor's post by the name its skin keeps. */
+    private MemberDisplayNames.Author author(Board board, Article article, Map<Long, MemberDisplayNames.Author> authors) {
+        var guest = skinFields.guestName(board, article);
+        return guest != null ? new MemberDisplayNames.Author(guest, null)
+                : MemberDisplayNames.Author.of(authors, article.getAuthorId());
     }
 
     private static ArticleView.Neighbour neighbour(Article article) {
