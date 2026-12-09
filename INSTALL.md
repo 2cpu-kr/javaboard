@@ -93,6 +93,7 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 | `JAVABOARD_ATTACHMENT_UPLOAD_DIR` | `./data/attachments` | 첨부 파일·편집기 이미지 폴더 |
 | `JAVABOARD_BANNER_UPLOAD_DIR` | `./data/banners` | 배너·팝업 이미지 폴더 |
 | `JAVABOARD_LEVEL_ICON_DIR` | `./data/level-icons` | 회원 레벨 아이콘 폴더 |
+| `JAVABOARD_CUSTOM_DIR` | `./custom` | 내 사이트 화면 폴더. 같은 경로의 템플릿·`/site-ui` 파일이 기본 파일 대신 쓰입니다(관리자 화면 제외). 운영은 절대 경로 권장, 바꾼 뒤에는 재시작. [DEVELOPMENT.md](DEVELOPMENT.md) |
 | `JAVABOARD_ATTACHMENT_MAX_FILE_SIZE` | `20MB` | 첨부 파일 하나의 서버 한도 |
 | `JAVABOARD_UPLOAD_MAX_REQUEST_SIZE` | `100MB` | 한 번에 올리는 전체 크기 한도 |
 | `JAVABOARD_PRESENCE_STORE` | `db` | 현재 접속자 저장소: `db` 또는 `redis` |
@@ -390,9 +391,16 @@ server {
 
 - PostgreSQL 데이터베이스: 예) `pg_dump -Fc app_db`를 매일 받습니다.
 - 업로드 폴더: 첨부·편집기 이미지, 배너, 레벨 아이콘
+- 내 사이트 화면 폴더(`JAVABOARD_CUSTOM_DIR`, 기본 `./custom`): git에 올라가지 않으므로 따로 백업합니다(별도 저장소 권장)
 - `.env`와 애플 `.p8` 키 파일: 안전한 곳에 따로 보관합니다. 특히 `JAVABOARD_OTP_ENCRYPTION_KEY`는 DB 백업과 다른 곳에 둡니다(둘이 함께 유출되지 않게)
 
 ## 9. 업데이트
+
+업데이트 전 위치를 적어 둡니다(내 화면 폴더의 원본이 바뀌었는지 볼 때 씀).
+
+```bash
+git rev-parse HEAD > ../javaboard-before-update.txt
+```
 
 ```bash
 git pull
@@ -410,6 +418,7 @@ sudo cp build/libs/javaboard-0.0.1-SNAPSHOT.jar /opt/javaboard/javaboard.jar && 
 
 - 기동할 때 새 마이그레이션이 자동으로 적용됩니다. **업데이트 전에 DB를 백업하세요.**
 - 이미 적용된 마이그레이션 파일은 고치지 않습니다. 고치면 기동이 실패합니다.
+- 화면을 `custom/`에 복사해 고쳐 썼다면 `scripts/custom-changes.sh "$(cat ../javaboard-before-update.txt)"`로 원본이 바뀐 파일을 확인하고 옮깁니다([DEVELOPMENT.md](DEVELOPMENT.md) "6"). `src/main` 아래를 직접 고쳤다면 `git pull`이 충돌하므로 `custom/`으로 옮기세요.
 - 새 환경변수나 설치 변경이 있으면 이 문서에 반영되어 있습니다. 업데이트 전에 이 문서의 변경 내역(`git log -p INSTALL.md`)을 확인하세요.
 - 새 관리자 메뉴가 생기면 슈퍼 관리자는 바로 쓸 수 있습니다. 일반 관리자에게는 메뉴 권한을 따로 줍니다.
 - 메일을 `.env`로만 설정해 두었던 설치는 그대로 동작합니다(메일 설정 화면에서 비워 둔 값은 `.env` 값). `JAVABOARD_MAIL_SMTP_AUTH`는 더 쓰지 않습니다(SMTP 아이디가 있으면 인증).

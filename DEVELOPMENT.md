@@ -1,0 +1,177 @@
+# javaboard 개발 매뉴얼 (내 사이트로 고쳐 쓰기)
+
+git으로 javaboard를 받아 **내 사이트에 맞게 화면을 바꾸거나 기능을 더하는 사람**을 위한 문서입니다.
+설치·배포는 [INSTALL.md](INSTALL.md)를 먼저 보세요.
+
+핵심은 하나입니다. **javaboard가 배포하는 파일은 고치지 말고, 바꾸고 싶은 화면만 `custom/` 폴더에 복사해서 고칩니다.**
+이렇게 하면 `git pull`로 업데이트해도 내 화면이 덮어써지지 않고, 복사하지 않은 화면은 계속 새 버전의 개선을 받습니다.
+
+## 1. 무엇을 어디서 고치나
+
+| 하고 싶은 것 | 방법 | 업데이트(`git pull`) 때 |
+|---|---|---|
+| 색·글꼴·여백 등 디자인 조정 | `custom/static/site-ui/custom.css` | 충돌 없음 |
+| 사이트 화면 동작 추가(작은 스크립트) | `custom/static/site-ui/custom.js` | 충돌 없음 |
+| 사이트 화면(HTML) 모양 바꾸기 | 기본 템플릿을 `custom/templates/`에 같은 경로로 복사해서 고침 | 충돌 없음, 기본 화면이 바뀌었는지는 직접 비교(6절) |
+| 로고·이미지·사이트 스크립트 바꾸기·추가 | `custom/static/site-ui/`에 같은 이름으로 넣음 | 충돌 없음 |
+| 사이트 이름·메뉴·배너·팝업·약관·게시판 설정 | 관리자 화면(코드 수정 아님) | 영향 없음 |
+| 새 게시판 스킨, 새 기능, 관리자 화면 | Java 코드 수정(7절) — 내 저장소(fork)에서 | 충돌할 수 있음 |
+
+고치지 않는 것:
+
+- `src/main/**` (Java, 기본 템플릿, 기본 정적 파일, 마이그레이션) — 배포 원본입니다. 고치면 업데이트 때마다 충돌합니다.
+- 관리자 화면(`templates/admin/**`, `static/admin/**`) — `custom/`에 넣어도 **쓰이지 않습니다**(보안 화면이 섞이지 않게).
+- 관리자 화면과 함께 쓰는 조각 `fragments/form`, `fragments/editor`, `fragments/policy`와 관리자 화면이 읽는 `/site-ui/editor.js`, `/site-ui/rich.css` — 같은 이유로 `custom/`의 것은 쓰이지 않습니다. 모양은 `custom.css`로 바꾸세요.
+
+## 2. custom 폴더
+
+위치는 환경변수 `JAVABOARD_CUSTOM_DIR`(기본 `./custom`, 실행한 폴더 기준)입니다. 운영 서버에서는 절대 경로를 권장합니다(예: `/opt/javaboard/custom`). 폴더가 없으면 기본 화면만 씁니다.
+
+```text
+custom/
+├── templates/                ← src/main/resources/templates 와 같은 구조
+│   ├── index.html            ← 첫 화면을 내 것으로
+│   ├── fragments/header.html ← 머리글(로고·메뉴)
+│   └── fragments/footer.html ← 바닥글
+└── static/
+    └── site-ui/              ← src/main/resources/static/site-ui 와 같은 구조, 주소는 /site-ui/...
+        ├── custom.css        ← 있으면 모든 사이트 화면에 자동으로 붙음(기본 CSS 다음)
+        ├── custom.js         ← 있으면 모든 사이트 화면에 자동으로 붙음(defer)
+        └── logo.png          ← 새 파일은 /site-ui/logo.png 로 씀
+```
+
+- 같은 경로의 파일이 있으면 그것을 쓰고, 없으면 기본 파일을 씁니다(파일 단위). 고칠 파일만 복사하세요.
+- `custom/`은 javaboard 저장소의 `.gitignore`에 들어 있어 실수로 javaboard 쪽에 올라가지 않습니다. 내 화면은 **따로 보관**하세요(별도 git 저장소 권장, 4절).
+- **파일을 바꾸면 서버를 재시작**해야 반영됩니다. 정적 파일 주소에 내용 해시가 붙고(`custom-<해시>.css`) 브라우저가 1년간 캐시하기 때문입니다. 재시작하면 새 해시 주소가 나가므로 방문자 캐시 문제는 없습니다.
+- 시작할 때 로그에 덮어쓴 파일과 무시한 파일이 나옵니다.
+
+```text
+Custom screens from /opt/javaboard/custom: 2 template(s), 1 site file(s)
+  template index.html (overrides the shipped file)
+  /site-ui/custom.css (added)
+Custom template admin/login.html is ignored: admin screens and the fragments they share (...) always use the shipped files
+```
+
+### 처음 시작하기
+
+```bash
+mkdir -p custom/templates/fragments custom/static/site-ui
+```
+
+```bash
+cp src/main/resources/templates/fragments/footer.html custom/templates/fragments/
+```
+
+`custom/templates/fragments/footer.html`을 고치고 서버를 재시작합니다.
+
+## 3. 화면 만들 때 지켜야 할 규칙
+
+javaboard는 엄격한 Content-Security-Policy를 보냅니다. 아래를 어기면 브라우저가 막고 콘솔에 오류가 납니다.
+
+- `<script>…</script>`, `<style>…</style>` 처럼 **HTML 안에 직접 쓴 스크립트·스타일 금지**. 파일(`custom.js`, `custom.css`, 또는 `/site-ui/` 아래 새 파일)로 빼세요.
+- `style="…"`, `onclick="…"` 같은 **속성 금지**. 클래스와 스크립트 파일의 `addEventListener`로 바꿉니다.
+- **외부 CDN(다른 도메인의 스크립트·CSS·폰트) 금지**. 필요한 파일은 `custom/static/site-ui/`에 받아 두고 씁니다. (영상은 youtube-nocookie만 허용)
+- 정적 파일은 꼭 `th:src="@{/site-ui/파일}"`, `th:href="@{/site-ui/파일}"`로 씁니다. 그래야 해시 주소가 붙습니다.
+- 전체 페이지 템플릿은 `<html lang="ko" th:lang="${@siteLanguage.tag()}">`로 사이트 언어를 따릅니다(레이아웃을 쓰면 자동).
+- 화면에 시각을 직접 찍지 말고 기본 템플릿이 쓰는 값(이미 서비스 시간대로 바뀐 값)을 그대로 씁니다.
+
+### Tailwind 클래스
+
+기본 화면의 클래스는 `site.css`(Tailwind로 미리 빌드)에 들어 있습니다. **기본 템플릿에 이미 쓰인 클래스만 동작**합니다. `custom/` 템플릿에 새 Tailwind 클래스(예: 기본에 없던 `bg-emerald-700`)를 넣으면 스타일이 없습니다. 이럴 때는 내 클래스 이름을 만들고 `custom.css`에 직접 씁니다.
+
+```css
+/* custom/static/site-ui/custom.css */
+.my-brand-bar { background: #0f766e; color: #fff; }
+```
+
+### 템플릿 구조
+
+| 파일 | 역할 |
+|---|---|
+| `layouts/default.html` | 머리글 + 본문(좌 3/4) + 사이드바(우 1/4) + 바닥글. 대부분의 화면 |
+| `layouts/narrow.html` | 좁은 한 칸 화면(로그인, 회원가입, 약관 등) |
+| `fragments/head.html` | `<head>`: 제목, `site.css`, 공통 스크립트, 화면별 파일, 마지막에 `custom.css`·`custom.js`(`fragments/custom.html`) |
+| `fragments/header.html`, `footer.html`, `sidebar.html` | 머리글·바닥글·사이드바 |
+| `index.html` | 첫 화면(게시판 최신글 위젯) |
+| `board/list.html`, `view.html`, `write.html` | 게시판 목록·글·쓰기의 틀. 목록 모양은 스킨(`board/skins/*.html`) |
+| `board/latest/*.html` | 첫 화면 최신글 위젯 스킨 |
+| `login.html`, `register.html`, `my/**`, `messages/**`, `notifications/**`, `search/**` | 회원 화면 |
+
+- 화면이 받는 값(`${...}`)은 기본 템플릿에 쓰인 것이 전부입니다. 복사한 템플릿에서 값 이름을 바꾸거나 없는 값을 쓰면 오류가 납니다. 기본 템플릿을 복사해서 **지우거나 옮기는 방식**으로 고치는 것이 안전합니다.
+- 버튼·폼의 `id`, `class`, `data-*`, `name`은 스크립트(`/site-ui/*.js`)와 서버가 씁니다. 모양 클래스는 바꿔도 되지만 이 값들은 그대로 두세요.
+- 폼에는 CSRF 값이 자동으로 들어갑니다(`th:action` 사용 시). `action`을 `th:action` 없이 쓰지 마세요.
+
+## 4. 내 사이트 관리 방법(권장)
+
+```text
+/opt/javaboard/
+├── javaboard/      ← github의 javaboard (git pull 로 업데이트, 직접 고치지 않음)
+└── custom/         ← 내 화면 (내 git 저장소, JAVABOARD_CUSTOM_DIR=/opt/javaboard/custom)
+```
+
+```bash
+cd /opt/javaboard/custom && git init && git add . && git commit -m "내 사이트 화면"
+```
+
+- `custom/`은 업로드 폴더·DB와 함께 백업합니다.
+- Java 코드까지 고쳐야 하면 javaboard를 **fork**해서 내 저장소로 쓰고, 원본은 `upstream`으로 받아 합칩니다.
+
+```bash
+git remote add upstream https://github.com/2cpu-kr/javaboard.git
+```
+
+```bash
+git fetch upstream && git merge upstream/main
+```
+
+fork에서도 화면은 `custom/`에 두는 것을 권장합니다(코드 충돌을 줄임). 이때는 fork의 `.gitignore`에서 `/custom/` 줄을 지워 함께 관리해도 됩니다.
+
+## 5. 업데이트
+
+1. DB·업로드 폴더·`custom/`을 백업합니다.
+2. 업데이트 전 위치를 적어 둡니다.
+
+```bash
+git rev-parse HEAD > ../javaboard-before-update.txt
+```
+
+3. [INSTALL.md "9. 업데이트"](INSTALL.md#9-업데이트) 순서대로 받고 빌드·재시작합니다.
+4. 6절 방법으로 내가 복사한 템플릿의 원본이 바뀌었는지 확인합니다.
+5. 브라우저 개발자 도구 콘솔에 CSP 오류가 없는지, 로그인·글쓰기·댓글이 되는지 확인합니다.
+
+## 6. 기본 화면이 바뀌었는지 확인하기
+
+`custom/`에 복사한 템플릿은 업데이트되지 않습니다. 원본이 바뀌면(새 버튼, 새 값, 보안 수정) 내 복사본에도 옮겨야 할 수 있습니다.
+javaboard 폴더에서 아래를 실행하면 **내가 덮어쓴 파일 중 원본이 바뀐 것**과 원본의 바뀐 내용이 나옵니다(인수는 업데이트 전 위치, 두 번째 인수로 custom 폴더를 줄 수 있음).
+
+```bash
+scripts/custom-changes.sh "$(cat ../javaboard-before-update.txt)"
+```
+
+바뀐 내용을 보고 같은 변경을 `custom/`의 파일에 옮깁니다. 크게 바뀌었으면 새 원본을 다시 복사해 내 수정을 다시 하는 편이 쉽습니다.
+
+## 7. Java 코드로 확장하기(fork)
+
+화면이 아니라 동작을 바꾸려면 Java 코드가 필요합니다. 이때는 fork해서 작업하고, 아래 규칙을 지키면 원본 업데이트를 합치기 쉽습니다.
+
+- **게시판 스킨**: 목록 모양만 다르면 `custom/templates/board/skins/<스킨>.html`을 덮어쓰면 됩니다. 새 스킨(관리자 화면 스킨 목록에 추가)은 `service/board/skin`에 `BoardSkin` 빈 클래스와 `templates/board/skins/<이름>.html`을 더합니다. 글마다 값이 필요하면 `articles`의 여분 칸(`SkinField`), 게시판마다 값은 `SkinOption`을 씁니다(새 테이블 칸 대신). 자세한 내용은 [docs/FEATURES.md](docs/FEATURES.md) "Skins", "Skin fields", "Skin settings".
+- 새 기능은 기존 클래스에 `if`를 더하지 말고 새 클래스(빈)로 더합니다. 공통 코드는 [docs/COMMON_CODE.md](docs/COMMON_CODE.md)에서 먼저 찾습니다.
+- DB 변경은 `src/main/resources/db/migration`에 **새 번호**의 마이그레이션으로 더합니다. 원본과 번호가 겹치지 않게 내 마이그레이션은 큰 번호(예: `V1000__...`)를 쓰고, 뒤에 받는 원본 마이그레이션(작은 번호)도 적용되도록 fork의 `application.yml`에 `spring.flyway.out-of-order: true`를 둡니다. 적용된 마이그레이션은 고치지 않습니다.
+- 시각은 `Instant.now()`, 날짜는 `LocalDate.now(zone)`만 씁니다(서버 시간대 사용 금지).
+- 관리자 화면을 더하면 컨트롤러에 `@AdminMenu`가 필요합니다.
+- 코드 규칙 전체는 [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), 구조는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## 8. 빌드와 테스트
+
+```bash
+./gradlew test
+```
+
+- 테스트는 메모리 DB(H2)에서 돌아 PostgreSQL이 필요 없습니다. **`.env`를 불러온 셸에서 테스트를 돌리지 마세요**(실제 DB가 지워질 수 있음, 보호 장치가 있지만 습관으로).
+- 템플릿 규칙 검사(`TemplateContentSecurityPolicyTest`)는 기본 템플릿만 봅니다. `custom/` 화면은 브라우저 콘솔에서 CSP 오류가 없는지 직접 확인하세요.
+- Tailwind로 기본 CSS를 다시 만드는 방법(fork에서 기본 템플릿을 고친 경우): `scripts/build-admin-css.sh` 머리 주석 참고.
+- 편집기 번들: `scripts/build-editor.sh`(Node 필요).
+
+## 9. 기여하기
+
+버그 수정이나 모두에게 쓸모 있는 기능은 javaboard에 Pull Request로 보내 주세요. 내 사이트 전용 화면(`custom/`)은 보내지 않습니다. 기본 템플릿을 바꾸는 변경은 `custom/`에 복사해 쓰는 사람에게 영향을 주므로, PR 설명에 바뀐 템플릿과 이유를 적어 주세요.

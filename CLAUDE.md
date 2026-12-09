@@ -26,6 +26,8 @@
 ## Install manual
 `INSTALL.md` is the manual for people who download the source from git and install it. When a change touches installation (a new or changed environment variable, required software or versions, database preparation, build or run commands, upload folders, production profile or proxy needs, first-administrator setup, update steps), update `INSTALL.md` in the same change, keep the README "설치" section pointing to it, and mention it in the prompt log.
 
+`DEVELOPMENT.md` is the manual for people who download javaboard and adapt it to their site: their screens go in the custom folder (`JAVABOARD_CUSTOM_DIR`, default `./custom`, git-ignored; `config/custom/CustomFiles`), which replaces site templates and `/site-ui/**` files of the same path and adds `custom.css`/`custom.js` to every site page, never admin templates, the fragments admin templates include or the site files they load. When a change touches what that manual describes (site template structure or model values people copy, the layouts and fragments, `custom/` behaviour, CSP rules, skin extension, update steps), update `DEVELOPMENT.md` in the same change. Changing a site template people may have copied (renamed model values, new required `id`/`data-*`, security fixes) goes into the prompt log so `scripts/custom-changes.sh` users know what to carry over.
+
 `.env.bak` (committed) is the sample `.env` with fake values only. When a change adds, renames or removes an environment variable (in `.env`, `application*.yml` or code), update `.env.bak` in the same change (`EnvSampleTest` checks the yml variables). Never put a real password, key or token in it.
 
 ## Feature details

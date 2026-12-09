@@ -11,6 +11,7 @@
     <link rel="stylesheet" th:href="@{/site-ui/site.css}">
     <script defer th:src="@{/site-ui/challenge.js}"></script>
     <script async defer th:src="${turnstileScript}"></script>
+    <th:block th:replace="~{fragments/custom :: assets}"></th:block>
 </head>
 <body class="flex min-h-screen items-center justify-center bg-slate-100 px-4 text-slate-800 antialiased">
 <main id="content" class="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-sm ring-1 ring-slate-200">

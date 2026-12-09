@@ -17,5 +17,9 @@ build/
 # Uploaded files of a local server (banner images)
 /data/
 
+# The site's own screens (JAVABOARD_CUSTOM_DIR, DEVELOPMENT.md): kept out of the javaboard source so updates never
+# touch them; keep them in their own repository or backup
+/custom/
+
 # Packages of the post editor build (scripts/build-editor.sh)
 /src/main/editor/node_modules/

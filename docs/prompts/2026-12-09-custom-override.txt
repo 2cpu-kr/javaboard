@@ -1,0 +1,61 @@
+이제 javaboard를 open소스 배포용으로 패키징을 하려고 해. 스킨과 현대 기본 사이트 UX나 HTML의 경우에는 사용자들마다 다르게 만들기 때문에, javaboard에서 수정한 것을 사람들이 git으로 받았을때 무엇을 어떻게 해야 할지 헷갈릴 것 같아. 기본 프로그램 부분과 UX에 대한 부분을 분리해서 배포를 할 수 있게 하거나 사람들이 수정할 부분을 분리하거나 해야 할 것 같아. 뭔가 좋은 방법들을 제안해줘. 제미나이는 배포부분은 그대로 두고, 사용자가 실제 사용을 위해서 수정하는 부분은 배포부분을 copy 해서 작업하게, 물리적으로 디렉토리 구조를 다르게 하라고 하더라구. 배포용도 기준코드는 default 디렉토리에 두고, 실제 화면용은 그것을 copy 해서 작업하게. md를 그렇게 맞춰서 수정하고. 이게 가능해? 어떤 방법이 좋아?
+
+(제안: default 전체를 복사하는 방식은 복사한 순간부터 업데이트를 못 받으므로, 바꿀 파일만 custom 폴더에 같은 경로로 두고 나머지는 기본 파일을 쓰는 "덮어쓰기 폴더" 방식을 추천. 관리자 화면은 보안상 덮어쓰기 제외.)
+
+추천안으로 해주고, 다운 받아서 사용하는 사람들을 위한 개발 매뉴얼을 만들어줘. 그리고, 이런 내용은 md에 잘 반영해주고
+
+사용자 결정:
+- default 전체 복사 대신 덮어쓰기 폴더(`custom/`) 방식
+- 받아서 쓰는 사람을 위한 개발 매뉴얼을 새로 만듦
+- 관련 내용을 md 문서(README·INSTALL·규칙 문서·기능 문서)에 반영
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 배포 파일(`src/main/**`)은 그대로 두고, 사용자가 바꿀 파일만 `custom/`에 같은 경로로 넣으면 그것이 먼저 쓰이게 함(파일 단위). 복사하지 않은 화면은 업데이트를 계속 받음
+- `custom/`은 `.gitignore`에 넣어 javaboard 저장소와 섞이지 않게 하고, 매뉴얼에 별도 저장소·백업을 권장
+- 관리자 화면은 덮어쓰기에서 제외. 관리자 템플릿뿐 아니라 관리자 화면이 함께 쓰는 사이트 조각(`fragments/form`·`editor`·`policy`)과 사이트 파일(`editor.js`·`rich.css`)도 제외해야 관리자 화면이 바뀌지 않으므로, 기본 템플릿의 참조를 읽어 시작 때 자동으로 찾게 함(목록을 손으로 관리하지 않음)
+- 디자인만 바꾸는 가장 쉬운 길로 `custom.css`·`custom.js`를 두면 모든 사이트 화면에 자동으로 붙게 함(템플릿 복사 없이)
+- 정적 파일 주소의 내용 해시·1년 캐시는 그대로 유지(바꾸면 재시작 → 새 주소)
+- 업데이트 때 "내가 복사한 템플릿의 원본이 바뀌었는지"를 보여 주는 `scripts/custom-changes.sh` 추가
+- 마이그레이션 변경 없음
+
+## 변경 내용
+- `config/custom/CustomFiles`: 폴더 위치(`javaboard.custom.dir` = `JAVABOARD_CUSTOM_DIR`, 기본 `./custom`), 덮어쓰기 금지 판단(`isProtected`·`isProtectedAsset`), `custom.css`·`custom.js` 유무, 시작 로그(덮어씀·추가·무시)
+- `config/custom/ProtectedTemplates`: `admin/` 템플릿과 그것이 (조각을 거쳐) 쓰는 사이트 조각·`/site-ui` 파일을 기본 템플릿에서 찾음
+- `config/custom/CustomScreensConfig`: `custom/templates`를 먼저 보는 템플릿 해석기(순서 0, 기본 해석기는 `spring.thymeleaf.template-resolver-order: 1`), `/site-ui/**`를 `custom/static/site-ui` → 기본 순으로 보내는 정적 파일 처리(해시 주소·1년 private 캐시 유지, 보호 파일은 custom에서 찾지 않음)
+- `fragments/custom.html`(`assets` 조각): `fragments/head.html`, `challenge.html`, `popup/window.html`의 머리 끝에 넣음
+- `application.yml`: `spring.thymeleaf.template-resolver-order: 1`, `javaboard.custom.dir`
+- `.env.bak`: `# JAVABOARD_CUSTOM_DIR=./custom`, `.gitignore`: `/custom/`
+- `scripts/custom-changes.sh <업데이트 전 커밋> [폴더]`: 덮어쓴 파일 중 원본이 바뀐 것과 원본 diff
+- 새 문서 `DEVELOPMENT.md`(개발 매뉴얼): 무엇을 어디서 고치나, custom 폴더 구조와 동작, CSP·Tailwind·템플릿 구조 규칙, 내 사이트 관리(별도 저장소·fork), 업데이트 순서, 바뀐 원본 확인, Java 확장(스킨·마이그레이션 번호·규칙), 빌드·테스트, 기여
+- INSTALL.md: 환경변수 표에 `JAVABOARD_CUSTOM_DIR`, 백업에 custom 폴더, 업데이트에 업데이트 전 위치 기록과 `custom-changes.sh`
+- README: 설치 절에 DEVELOPMENT.md 안내, 환경변수 표, 문서 안내
+- CLAUDE.md·AGENTS.md: custom 폴더 규칙과 DEVELOPMENT.md를 같은 작업에서 고치는 규칙, 복사해 쓰는 사람이 옮겨야 할 템플릿 변경은 작업 기록에 적기
+- docs/FEATURES.md "Custom screens (custom folder)", docs/COMMON_CODE.md에 `CustomFiles`·`fragments/custom :: assets`
+
+## 재사용한 공통 코드
+- 기존 정적 파일 캐시·해시 설정(`spring.web.resources.chain`)과 같은 방식(`VersionResourceResolver` 내용 해시, 365일 private)
+- `WebIntegrationTest`(테스트 요청 도우미)
+
+## 새로 분리한 공통 코드
+- `fragments/custom :: assets` — head를 직접 쓰는 화면(`challenge.html`, `popup/window.html`)과 공통 head가 함께 씀
+- `CustomFiles` — 사용자 화면 폴더 위치와 보호 판단
+
+## 변경 파일
+- 새 파일: `DEVELOPMENT.md`, `scripts/custom-changes.sh`, `src/main/java/com/javaboard/config/custom/{CustomFiles,CustomScreensConfig,ProtectedTemplates}.java`, `src/main/resources/templates/fragments/custom.html`, `src/test/java/com/javaboard/config/custom/CustomFilesTest.java`, `docs/prompts/2026-12-09-custom-override.txt`
+- 고친 파일: `src/main/resources/application.yml`, `src/main/resources/templates/{fragments/head.html,challenge.html,popup/window.html}`, `.env.bak`, `.gitignore`, `INSTALL.md`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/FEATURES.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `CustomFilesTest` 4 PASS(덮어쓴 템플릿 사용·나머지 기본, custom.css 해시 주소·캐시, 관리자 템플릿·공용 조각·editor.js 덮어쓰기 무시, 보호 목록 자동 탐지)
+- `TemplateLanguageTest`·`TemplateContentSecurityPolicyTest`·`EnvSampleTest`·`ServerTimeZoneUsageTest` 포함 12 PASS
+- 모든 사이트 화면의 head와 정적 파일 처리를 바꿔 전체 테스트 실행: 645개 중 592 PASS·53 SKIP·실패 0
+- 브라우저 테스트 47 PASS(`AdminScreensBrowserTest` 26·`BoardScreensBrowserTest` 8·`SocialScreensBrowserTest` 3·`EditorBrowserTest` 2·`GalleryBrowserTest` 2·`HomeScreensBrowserTest` 2·`MemberScreensBrowserTest` 2·`MessageScreensBrowserTest` 2)
+- `scripts/custom-changes.sh`는 임시 custom 폴더로 직접 실행해 확인(원본이 바뀐 파일만 표시)
+- 개발 서버 재시작 뒤 시작 로그(`Custom screens: none`)와 `/login` 200 확인
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 실제 `custom/` 폴더를 만들어 화면을 바꿔 보지는 않음(자동 테스트로만 확인)
+- custom 템플릿은 CSP 검사 테스트 대상이 아님(브라우저 콘솔로 직접 확인하도록 매뉴얼에 적음), custom 템플릿용 Tailwind 빌드 없음(`custom.css`에 직접)
+- 배포용 jar(릴리스)·이름 붙인 테마·코드 없이 더하는 스킨은 2차
+- `scripts/custom-changes.sh`는 bash용(Windows는 Git Bash 필요)

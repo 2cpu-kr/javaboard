@@ -12,6 +12,8 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 
 소스를 받아 설치하는 방법은 **[INSTALL.md](INSTALL.md)**에 순서대로 있습니다. 환경 설정 샘플은 `.env.bak`(가짜 값)입니다.
 
+화면을 내 사이트에 맞게 바꾸는 방법(기본 파일은 고치지 않고 `custom/` 폴더에 복사해 고침)은 **[DEVELOPMENT.md](DEVELOPMENT.md)**에 있습니다.
+
 1. 준비물: JDK 25, PostgreSQL. Node.js는 필요 없습니다.
 2. DB와 `.env`를 준비합니다.
 3. `./gradlew bootRun`으로 실행합니다.
@@ -44,6 +46,7 @@ cd javaboard && ./gradlew bootRun
 | `JAVABOARD_OAUTH_*` | | | SNS 로그인 키 ([SNS 로그인 설정](#sns-로그인-설정) 참고) |
 | `JAVABOARD_OTP_ENCRYPTION_KEY` | | | 관리자 OTP 비밀값 암호화 키, `openssl rand -base64 32` ([관리자 OTP 설정](#관리자-otp-설정) 참고) |
 | `JAVABOARD_OTP_DISABLED` | | `false` | `true`면 OTP 확인을 모두 건너뜀(비상용) |
+| `JAVABOARD_CUSTOM_DIR` | | `./custom` | 내 사이트 화면 폴더: 같은 경로의 템플릿·`/site-ui` 파일이 기본 파일 대신 쓰임(관리자 화면 제외, [DEVELOPMENT.md](DEVELOPMENT.md)) |
 | `JAVABOARD_BANNER_UPLOAD_DIR` | | `./data/banners` | 배너 이미지를 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
 | `JAVABOARD_LEVEL_ICON_DIR` | | `./data/level-icons` | 회원 레벨 아이콘을 저장하는 폴더 (서버 여러 대면 공유 저장소, 백업 대상) |
 | `JAVABOARD_PRESENCE_STORE` | | `db` | 현재 접속자를 두는 곳: `db`(`current_visitors` 테이블) 또는 `redis` |
@@ -344,6 +347,7 @@ User-Agent만 남기며 계정명, 자격 증명, 요청 본문 및 쿼리 문�
 
 ## 문서 안내
 - README.md: 프로젝트 소개, 기술 스택, 환경변수·실행 방법, SNS 로그인 설정, 관리자 OTP 설정, API·관리자 화면 안내(이 문서)
+- DEVELOPMENT.md: 받아서 쓰는 사람을 위한 개발 매뉴얼(내 화면은 `custom/` 폴더에, 화면 규칙, 업데이트 때 바뀐 원본 확인, fork로 Java 확장). 사이트 화면·템플릿 구조·`custom/` 동작이 바뀌면 함께 고침
 - INSTALL.md: git에서 받아 설치하는 사람을 위한 설치·배포·업데이트 매뉴얼. 설치 관련 사항(환경변수, 필요 프로그램, DB 준비, 빌드·실행, 업로드 폴더, 첫 관리자)이 바뀌면 함께 고침
 - AGENTS.md, CLAUDE.md: 코딩/작업 원칙 및 AI 코딩 도구 협업 가이드(매 요청에 읽히므로 늘 지킬 규칙만)
 - docs/FEATURES.md: 기능별 규칙(테이블·주소·클래스). 해당 기능을 작업할 때만 읽고, 기능이 바뀌면 여기를 고침

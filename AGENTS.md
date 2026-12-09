@@ -48,9 +48,16 @@
 - README.md "설치" 절은 `INSTALL.md`를 가리키게 둡니다.
 - `.env.bak`은 배포용 샘플 `.env`(가짜 값만)입니다. `.env`·`application*.yml`·코드에서 환경변수가 생기거나 바뀌거나 없어지면 같은 작업에서 `.env.bak`도 고칩니다(`EnvSampleTest`가 yml 변수를 검사). 실제 비밀번호·키·토큰은 넣지 않습니다.
 
+## 개발 매뉴얼 (받아서 쓰는 사람용)
+- `DEVELOPMENT.md`는 javaboard를 받아 자기 사이트에 맞게 고치는 사람을 위한 매뉴얼입니다.
+- 사용자 화면은 배포 파일(`src/main/**`)이 아니라 `custom/` 폴더(`JAVABOARD_CUSTOM_DIR`, git 제외)에 같은 경로로 복사해 고칩니다. 템플릿과 `/site-ui/**` 파일은 파일 단위로 덮어쓰고, `custom.css`·`custom.js`는 모든 사이트 화면에 붙습니다(`config/custom/CustomFiles`).
+- 관리자 템플릿, 관리자 화면이 쓰는 조각(`fragments/form`·`editor`·`policy`)과 관리자 화면이 읽는 사이트 파일(`editor.js`·`rich.css`)은 덮어쓸 수 없습니다(`ProtectedTemplates`가 자동으로 찾음).
+- 사이트 템플릿 구조·화면 값·`custom/` 동작·CSP 규칙·스킨 확장·업데이트 절차가 바뀌면 같은 작업에서 `DEVELOPMENT.md`를 고치고, 복사해 쓰는 사람이 옮겨야 할 템플릿 변경(값 이름, 필수 `id`·`data-*`, 보안 수정)은 작업 기록에 적습니다.
+
 ## 참고 문서
 - README.md
 - INSTALL.md (설치·배포·업데이트)
+- DEVELOPMENT.md (받아서 쓰는 사람의 화면 고치기·확장)
 - docs/ARCHITECTURE.md
 - docs/DB_DESIGN.md
 - docs/DOMAIN_RULES.md

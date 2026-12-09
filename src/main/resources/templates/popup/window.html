@@ -9,6 +9,7 @@
     <title th:text="${popup.name}">팝업</title>
     <link rel="stylesheet" th:href="@{/site-ui/site.css}">
     <script defer th:src="@{/site-ui/popup.js}"></script>
+    <th:block th:replace="~{fragments/custom :: assets}"></th:block>
 </head>
 <body class="popup-window flex h-screen flex-col bg-white text-slate-800 antialiased"
       th:attr="data-popup=${popup.id},data-key=${popup.key},data-width=${popup.width},data-height=${popup.height},

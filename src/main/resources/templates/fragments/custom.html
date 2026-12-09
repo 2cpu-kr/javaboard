@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<!--/* The custom folder's own stylesheet and script (config/custom/CustomFiles), last in the head of every site page so
+       they win over the shipped ones: custom/static/site-ui/custom.css and custom.js, each only when the file is there. */-->
+<body>
+<th:block th:fragment="assets">
+    <link th:if="${@customFiles.hasStyle()}" rel="stylesheet" th:href="@{/site-ui/custom.css}">
+    <script th:if="${@customFiles.hasScript()}" defer th:src="@{/site-ui/custom.js}"></script>
+</th:block>
+</body>
+</html>
