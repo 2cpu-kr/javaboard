@@ -1,0 +1,62 @@
+장터게시판 스킨, 완료 버튼을 누르면 비밀글로 바꿔서, 게시글 작성자와 댓글 작성자만 볼 수 있게, 완료 여부는 여분필드 사용으로하고 DB에 추가 필드는 만들지 말아줘. 완료 버튼은 완료, 보류, 미판매로 하고 버튼을 누르면 글쓰기에 사용한 포인트의 일정비율을 돌려줌 (돌려주는 비율은 게시판 관리자가 설정)
+(제안: 장터 스킨 `market`, 상태는 `extra_1`(판매중·보류·완료·미판매). 완료·미판매 = 마감(비밀글 + 환급, 되돌릴 수 없음, 환급은 글쓰기 포인트가 차감인 게시판에서 스킨 설정 비율만큼 한 번), 보류 = 공개 유지·판매중으로 되돌릴 수 있음·환급 없음. 마감 뒤에는 작성자·게시판 관리자·댓글 단 회원만 보기, 마감한 글 삭제 때 환급 회수(삭제는 이미 글쓰기 포인트를 돌려주므로), 상태 변경 감사 기록, 새 마이그레이션 없음. 가격 칸(`extra_num_1`)을 넣을지? 세 버튼 의미를 추천안으로 할지 요청 그대로(셋 다 비밀글+환급)로 할지? → 추천대로 해주고, 가격칸은 필요 없어. 여러개 올릴 수도 있으니. 그리고 중고장터이고. 마감전에 댓글단 사람만 볼 수 있는거는 당연함)
+
+사용자 결정:
+- 추천안: 완료·미판매는 마감(비밀글 + 환급, 되돌릴 수 없음), 보류는 공개 유지·되돌릴 수 있음
+- 가격 칸 없음(한 글에 여러 물건을 올릴 수 있음), 스킨 이름은 "중고장터"
+- 마감 뒤에는 마감 전에 댓글을 단 회원만(작성자·게시판 관리자와 함께) 볼 수 있음
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 마감(완료·미판매)은 되돌릴 수 없음: 마감 → 환급 → 다시 판매중 → 마감으로 환급을 반복해 받는 것을 막음
+- 환급은 포인트 시스템이 켜져 있고 그 게시판 글쓰기 포인트가 차감(예: -100)일 때만, 게시판 스킨 설정 "마감 환급 비율(%)"(기본 50%, 0~100) 만큼 내림, 글마다 한 번
+- 작성자가 마감한 글을 지우면 환급을 회수(지우기는 이미 글쓰기에 쓴 포인트를 모두 돌려주므로, 회수하지 않으면 쓴 것보다 많이 돌려받음). 게시판 관리자가 지우면 그대로
+- 게시판 관리자도 상태를 바꿀 수 있음(환급은 글쓴이에게)
+- 마감한 글은 수정해도 비밀글로 유지(작성자가 비밀글을 고르는 게시판에서도)
+- 마감 확인 창에 돌려받을 포인트를 표시
+
+## 변경 내용
+- 스킨 `market`(`MarketBoardSkin`, 이름 "중고장터", 기본 목록): 상태는 `extra_1`(비어 있으면 판매중, `HOLD`·`SOLD`·`UNSOLD`), 목록 제목 뒤 "보류"·"완료"·"미판매", 스킨 설정 `refundPercent`
+- 글 화면 머리 아래 거래 상태와 버튼(`board/skins/market.html`): 판매중이면 완료·보류·미판매, 보류면 완료·판매중·미판매, 마감이면 버튼 없음. 완료·미판매는 확인 후
+- 상태 변경 `POST /boards/<code>/<id>/market-status`(`MarketController`·`MarketTrades`): 작성자·게시판 관리자만(다른 회원 403, 다른 스킨 게시판 404), 같은 글 동시 변경은 행 잠금으로 한 번, 마감 뒤 변경은 409(버튼 위 표시), 감사 `MARKET_STATUS_CHANGE`(게시판 기록, `from=`·`status=`·`refund=`)
+- 환급 포인트 사유 `MARKET_REFUND`("중고장터 거래 마감 환급")
+- 비밀글 보기에 스킨 확장 추가: `BoardSkin.showsSecretTo`(중고장터는 마감한 글에 댓글을 단 회원), 비밀글 열람 검사를 `SecretReaders`로 모음(글·첨부·투표·댓글·추천·스크랩·신고가 쓰는 `ArticleQueryService.findVisible`과 편집기 그림)
+- 스킨 글 화면 조각 `BoardSkin.postFragment()`
+- 새 마이그레이션 없음(포인트 사유는 코드 상수, 포인트 내역 표에 사유 제약 없음)
+
+## 재사용한 공통 코드
+- `PointLedger.apply`·`total`·`takeBack`, `PointChange.once`(글마다 한 번), `PointSettings.enabled`
+- 글 이벤트 `ArticleSavedEvent`·`ArticleDeletingEvent`, `SkinOption`·`optionValues`(관리자 "스킨 설정" 창에 자동 표시), `RowBadge`·`rowBadges`(목록 표시), `ArticleExtras.with`
+- `ArticleQueryService.findVisible`, `BoardAccess`, `FormErrors.shownOnForm`, `AuditRecorder.recordBoardAction`, `site-ui/common.js`(`data-confirm`)
+- 테스트: `BoardWebTest`, `BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `service/board/SecretReaders`: 비밀글을 볼 수 있는지(작성자·관리자 + 스킨이 더 보여 주는 사람) 한곳에서 판단
+- `BoardSkin.postFragment()`·`showsSecretTo()`
+
+## 변경 파일
+- 새 파일
+  - `service/board/skin/MarketBoardSkin`, `service/board/market/{MarketStatus, MarketTrades}`, `service/board/SecretReaders`
+  - `controller/board/MarketController`, `templates/board/skins/market.html`
+  - 테스트: `controller/board/MarketBoardTest`
+- 고친 파일
+  - `service/board/skin/BoardSkin`, `service/board/ArticleQueryService`, `service/editor/EditorImageService`, `repository/board/ArticleCommentRepository`
+  - `domain/point/PointReason`, `domain/audit/AuditAction`, `controller/admin/audit/AuditActionBadges`, `controller/board/BoardReadController`
+  - `templates/board/view.html`
+  - 테스트: `V11SplitAuditLogsTest`(새 감사 동작), `BoardScreensBrowserTest`(중고장터 보류·완료 단계)
+  - 문서: `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `MarketBoardTest` 4 PASS(처음 실행 3 실패 — 글 화면에서 환급 미리보기가 트랜잭션 없이 포인트 합계를 읽어 500, 스킨 `postExtras`를 읽기 전용 트랜잭션으로 고침. 이어 1 실패 — 테스트의 기대 문자열 오타, 고친 뒤 PASS)
+- 관련 테스트 94개 중 93 PASS·1 SKIP(브라우저): `MarketBoardTest` 4·`QnaBoardTest` 5·`GuestInquiryTest` 6·`InquiryBoardTest` 2·`BoardArticleTest` 13·`BoardCommentTest` 7·`SecretArticleTest` 5·`EditorTest` 7·`AttachmentTest` 5·`PointTest` 9·`ArticleCopyTest` 3·`SkinFieldTest` 3·`SkinFieldDeclarationTest` 3·`BoardWriteTextTest` 4·`V11SplitAuditLogsTest` 1·`TemplateContentSecurityPolicyTest` 3·`AdminMenuPermissionTest` 7·`ServerTimeZoneUsageTest` 2·`MemberDataCleanerCoverageTest` 1 등
+- 전체(`./gradlew test`): 623개 중 572 PASS·51 SKIP·실패 0
+- 브라우저: `BoardScreensBrowserTest` 7(중고장터 단계 추가)·`AdminScreensBrowserTest` 25·`EditorBrowserTest` 2·`GalleryBrowserTest` 2 PASS
+- 마이그레이션 변경이 없어 PostgreSQL 테스트는 실행하지 않음
+
+## 남은 일·확인하지 못한 것
+- 거래 마감 때 댓글 단 회원에게 알림(새 알림 종류 → 마이그레이션 협의)
+- 마감한 글은 댓글 단 회원도 사이트 검색 결과에는 나오지 않음(목록·글 주소로는 볼 수 있음)
+- 마감한 글을 다른 게시판으로 옮기거나 복사할 때 상태·환급 처리 방침(지금은 여분 칸 값이 그대로 따라감)
+- 게시판 관리자가 "비밀글 해제"로 마감한 글을 다시 공개할 수 있음(관리자 판단으로 둠)
+- 개발 서버에서 직접 확인 필요(게시판 관리에서 중고장터 스킨 선택·스킨 설정 환급 비율, 글쓰기 포인트 차감 설정 후 마감·환급)

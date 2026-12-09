@@ -21,6 +21,9 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
 
     boolean existsByParent_Id(Long parentId);
 
+    /** Whether this member has commented on the post (deleted comments too). */
+    boolean existsByArticle_IdAndAuthor_Id(Long articleId, Long authorId);
+
     /** Comments that are not deleted, per post: rows of [article id, count]. */
     @Query("select c.article.id, count(c) from ArticleComment c where c.article.id in :articleIds and c.deleted = false "
             + "group by c.article.id")

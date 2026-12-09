@@ -148,6 +148,8 @@ public enum AuditAction {
     ARTICLE_DELETE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/delete", "ARTICLE"),
     /** A Q&A question's author choosing an answer (target the comment, detail {@code article=}, {@code reward=}, {@code paid=}). */
     QNA_ANSWER_CHOOSE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/answer", "COMMENT"),
+    /** A 중고장터 post's trade status changed (detail {@code board=<code>, from=<status>, status=<status>, refund=<points>}). */
+    MARKET_STATUS_CHANGE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/market-status", "ARTICLE"),
     /** A board manager marking or unmarking a notice (detail {@code notice=true|false}). */
     ARTICLE_NOTICE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/notice", "ARTICLE"),
     /**

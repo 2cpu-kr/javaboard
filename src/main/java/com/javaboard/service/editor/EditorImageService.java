@@ -11,7 +11,7 @@ import com.javaboard.service.attachment.AttachmentLimits;
 import com.javaboard.service.attachment.AttachmentNames;
 import com.javaboard.service.attachment.AttachmentStore;
 import com.javaboard.service.board.BoardAccess;
-import com.javaboard.service.board.SecretAccess;
+import com.javaboard.service.board.SecretReaders;
 import com.javaboard.service.storage.FileToSend;
 import com.javaboard.service.storage.LocalFiles;
 import org.springframework.http.HttpStatus;
@@ -45,10 +45,12 @@ public class EditorImageService {
     private final AttachmentLimits limits;
     private final EditorFeatures features;
     private final ArticleRepository articles;
+    private final SecretReaders secretReaders;
 
     public EditorImageService(EditorImageRepository images, AttachmentStore store, AttachmentLimits limits,
-                              EditorFeatures features, ArticleRepository articles) {
+                              EditorFeatures features, ArticleRepository articles, SecretReaders secretReaders) {
         this.articles = articles;
+        this.secretReaders = secretReaders;
         this.images = images;
         this.store = store;
         this.limits = limits;
@@ -111,7 +113,7 @@ public class EditorImageService {
         } else {
             BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
             var article = articles.findById(image.getArticleId()).orElseThrow(EditorImageService::missing);
-            SecretAccess.require(article, viewerId, moderator);
+            secretReaders.require(board, article, viewerId, moderator);
         }
         var name = image.getThumbnailName() == null ? image.getStoredName() : image.getThumbnailName();
         var path = store.find(name).orElseThrow(EditorImageService::missing);

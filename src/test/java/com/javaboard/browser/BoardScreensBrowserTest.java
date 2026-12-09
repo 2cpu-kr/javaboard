@@ -14,6 +14,7 @@ import com.javaboard.repository.board.BoardGroupRepository;
 import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.board.skin.OneLineBoardSkin;
+import com.javaboard.service.board.skin.MarketBoardSkin;
 import com.javaboard.service.board.skin.QnaBoardSkin;
 import com.javaboard.support.BrowserTest;
 import com.javaboard.support.BrowserTestSupport;
@@ -72,13 +73,14 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
             }
         });
         var group = groupRepository.save(new BoardGroup("brw_group", "브라우저 그룹", 0, true));
-        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep", "brw_line_mobile", "brw_line_desktop", "brw_qna"}) {
+        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep", "brw_line_mobile", "brw_line_desktop", "brw_qna", "brw_market"}) {
             boardRepository.save(new Board(group, code,
                     new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
                             new BoardVoting(true, true, true), true)));
         }
         jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code LIKE 'brw_line_%'", OneLineBoardSkin.ID);
         jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code = 'brw_qna'", QnaBoardSkin.ID);
+        jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code = 'brw_market'", MarketBoardSkin.ID);
         for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ}) {
             aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
                     AclSubjectType.LEVEL, "1"));
@@ -357,5 +359,29 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         screenshot("desktop-qna-chosen");
         page.navigate("/boards/brw_qna");
         assertThat(page.locator(".article-row .row-badge")).hasText("채택 완료");
+    }
+
+    /** A seller holds a 중고장터 trade, puts it back on sale and closes it (confirmed); it turns secret and is marked. */
+    @Test
+    void aSellerClosesATrade() {
+        signIn("desktop", "browser-board-desktop");
+        page.navigate("/boards/brw_market/write");
+        page.locator("#title").fill("브라우저 중고 물건");
+        page.locator("#article-body").fill("팝니다");
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/brw_market/*");
+        var trade = page.url();
+        assertThat(page.locator(".market-status")).hasText("판매중");
+        page.locator(".market-hold").click();
+        assertThat(page.locator(".market-status")).hasText("보류");
+        assertThat(page.locator(".market-hold")).hasText("판매중");
+        screenshot("desktop-market-hold");
+        page.locator(".market-sold").click();
+        assertThat(page.locator(".market-status")).hasText("완료");
+        assertThat(page.locator(".market-sold")).hasCount(0);
+        assertThat(page.locator(".secret-mark").first()).isVisible();
+        page.navigate("/boards/brw_market");
+        assertThat(page.locator(".article-row .row-badge")).hasText("완료");
+        page.navigate(trade);
     }
 }

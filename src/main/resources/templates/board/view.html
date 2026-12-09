@@ -34,6 +34,7 @@
             </dl>
         </header>
         <dl th:replace="~{fragments/skin :: values(${article.extras})}"></dl>
+        <th:block th:if="${skinPost != null}"><th:block th:replace="~{__${skinPost}__}"></th:block></th:block>
 
         <th:block th:if="${postNotice != null and postNotice.top()}"><div th:replace="~{fragments/board :: postNotice(${postNotice}, 'top')}"></div></th:block>
         <th:block th:if="${attachments.imagesAt('TOP')}"><div th:replace="~{fragments/attachment :: images(${attachments})}"></div></th:block>

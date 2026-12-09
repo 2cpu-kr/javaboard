@@ -102,6 +102,22 @@ public interface BoardSkin extends Skin {
     }
 
     /**
+     * A fragment shown on a post's page under its header (e.g. a trade's status and buttons), with the model of
+     * {@link #postExtras}, {@code board}, {@code article} and {@code permissions}; {@code null} for none.
+     */
+    default String postFragment() {
+        return null;
+    }
+
+    /**
+     * Whether someone besides its author and board managers sees this secret post (e.g. who commented on a closed
+     * trade): checked wherever a secret post is opened ({@code SecretReaders}). {@code viewerId} is never null.
+     */
+    default boolean showsSecretTo(Article article, Long viewerId) {
+        return false;
+    }
+
+    /**
      * A fragment drawn under each comment on a post's page (a Q&A board's 채택 button and mark), with {@code comment}
      * (CommentView) and {@code postUrl}; {@code null} for none.
      */

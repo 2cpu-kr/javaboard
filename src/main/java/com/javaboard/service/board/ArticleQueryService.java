@@ -50,9 +50,12 @@ public class ArticleQueryService {
     private final CommentQueryService comments;
     private final DisplayTime displayTime;
     private final SkinFields skinFields;
+    private final SecretReaders secretReaders;
 
     public ArticleQueryService(ArticleRepository articles, MemberDisplayNames names, CommentQueryService comments,
-                               DisplayTime displayTime, ArticleBodyRenderer bodyRenderer, SkinFields skinFields) {
+                               DisplayTime displayTime, ArticleBodyRenderer bodyRenderer, SkinFields skinFields,
+                               SecretReaders secretReaders) {
+        this.secretReaders = secretReaders;
         this.skinFields = skinFields;
         this.bodyRenderer = bodyRenderer;
         this.articles = articles;
@@ -101,12 +104,13 @@ public class ArticleQueryService {
 
     /**
      * The post, when the viewer may see it: 403 for a secret post of someone else unless {@code moderator} (an
-     * administrator or a board manager) — for everything done to a post, not only reading it.
+     * administrator or a board manager) or the board's skin shows it to them ({@link SecretReaders}) — for everything
+     * done to a post, not only reading it.
      */
     @Transactional(readOnly = true)
     public Article findVisible(Board board, Long id, Long viewerId, boolean moderator) {
         var article = find(board, id);
-        SecretAccess.require(article, viewerId, moderator);
+        secretReaders.require(board, article, viewerId, moderator);
         return article;
     }
 

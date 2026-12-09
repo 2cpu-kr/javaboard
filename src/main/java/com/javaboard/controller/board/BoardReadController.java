@@ -120,6 +120,7 @@ public class BoardReadController {
         model.addAttribute("article", article);
         var skin = skins.of(board.getSkin());
         model.addAttribute("skinComment", skin.commentFragment());
+        model.addAttribute("skinPost", skin.postFragment());
         model.addAttribute("postForm", skin.usesPostForm());
         model.addAttribute("postNotice", PostNotice.of(board));
         model.addAllAttributes(skin.postExtras(board, articles.find(board, id), viewerId));
