@@ -374,6 +374,11 @@ WantedBy=multi-user.target
 
 - `-Xmx`는 앱이 쓸 최대 메모리입니다. 서버 메모리의 절반 정도에서 시작하고, PostgreSQL이 같은 서버에 있으면 그 몫을 남깁니다.
 - `EnvironmentFile`은 4.1의 systemd 규칙으로 읽습니다.
+- 비밀값(DB 비밀번호, OTP 키, SNS·메일 비밀번호)은 `/opt/javaboard/.env`에만 둡니다. 다음 곳에는 넣지 않습니다.
+  - 서비스 파일의 `Environment=`: 서비스 파일은 누구나 읽을 수 있고, `systemctl show`로 일반 계정도 값을 봅니다.
+  - `/etc/environment`, `~/.bashrc`: 서버의 모든 프로그램과 셸에 퍼집니다.
+  - 명령줄 `java -Dspring.datasource.password=…`: `ps`로 모든 계정이 보고 셸 기록에도 남습니다.
+- root나 실행 계정을 빼앗기면 어떤 방식이든 값을 읽을 수 있습니다. 전용 계정, 방화벽(8.5), DB를 127.0.0.1에서만 받기, 관리자 OTP로 함께 막습니다.
 
 ```bash
 sudo systemctl daemon-reload && sudo systemctl enable --now javaboard
@@ -666,7 +671,7 @@ PostgreSQL에서는 마이그레이션이 버전마다 하나의 트랜잭션으
 **어떻게 보관하나요**
 
 - 관리자마다 다른 OTP 비밀값은 AES-256-GCM으로 **암호화해서 DB에만** 저장합니다(`users.totp_secret_enc`). 평문은 어디에도 남지 않습니다.
-- 암호화 키는 **`.env`(또는 서버 환경변수) `JAVABOARD_OTP_ENCRYPTION_KEY`에만** 둡니다. DB나 관리자 화면에는 없습니다.
+- 암호화 키는 **`.env`의 `JAVABOARD_OTP_ENCRYPTION_KEY`에만** 둡니다. DB나 관리자 화면에는 없습니다.
 - 그래서 DB 백업만 새거나 `.env`만 새서는 OTP 코드를 만들 수 없습니다. **DB 백업과 `.env`는 서로 다른 곳에 보관하세요.**
 - 복구 코드는 같은 키에서 만든 별도 키로 해시한 값만 저장합니다.
 
