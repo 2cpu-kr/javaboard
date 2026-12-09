@@ -41,6 +41,7 @@
             <span class="sr-only">로그인 계정:</span>
             <span class="admin-name font-medium text-slate-800" th:text="${adminName}">admin</span>
         </span>
+        <a th:href="@{/admin/otp}" class="otp-link rounded-md px-2 py-1.5 text-sm font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">OTP</a>
         <form class="logout" method="post" th:action="@{/admin/logout}">
             <button type="submit"
                     class="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">

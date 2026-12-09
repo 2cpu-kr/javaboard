@@ -96,6 +96,17 @@ window.adminDialogs.confirmEach({
     doneMessage: username => `관리자 '${username}' 계정을 삭제했습니다.`
 });
 
+window.adminDialogs.confirmEach({
+    buttons: ".reset-otp",
+    dialog: document.querySelector("#reset-otp-dialog"),
+    name: document.querySelector("#reset-otp-username"),
+    nameKey: "username",
+    errors: document.querySelector("#reset-otp-errors"),
+    confirm: document.querySelector("#reset-otp-confirm"),
+    action: id => request(`${encodeURIComponent(id)}/otp`, { method: "DELETE" }),
+    doneMessage: username => `관리자 '${username}' 계정의 OTP를 초기화했습니다.`
+});
+
 // Menu permissions (super administrators): the dialog lists the menus granted per administrator in the sidebar's
 // groups; each group can be set at once.
 const permissionDialog = document.querySelector("#permission-dialog");

@@ -34,16 +34,18 @@ public class SiteSettingService {
     private final SiteSettingRegistry registry;
     private final SiteSettingPlacement placement;
     private final ApplicationEventPublisher events;
+    private final List<SiteSettingChangeCheck> checks;
 
     public SiteSettingService(SiteSettingRepository repository, SiteSettingGroupRepository groups,
                               AuditRecorder auditRecorder, SiteSettingRegistry registry, SiteSettingPlacement placement,
-                              ApplicationEventPublisher events) {
+                              ApplicationEventPublisher events, List<SiteSettingChangeCheck> checks) {
         this.repository = repository;
         this.groups = groups;
         this.auditRecorder = auditRecorder;
         this.registry = registry;
         this.placement = placement;
         this.events = events;
+        this.checks = checks;
     }
 
     @Transactional(readOnly = true)
@@ -70,6 +72,9 @@ public class SiteSettingService {
         String value = definition.map(known -> known.normalize(request.settingValue()).orElseThrow(() ->
                 new BusinessException(HttpStatus.BAD_REQUEST, known.invalidMessage())))
                 .orElse(request.settingValue());
+        if (definition.isPresent()) {
+            checks.forEach(check -> check.check(request.settingKey(), value));
+        }
         // A known setting keeps its own type, whatever the client sent.
         String valueType = definition.map(SiteSettingDefinition::valueType).orElse(request.valueType());
         SiteSetting setting = existing.orElseGet(() ->

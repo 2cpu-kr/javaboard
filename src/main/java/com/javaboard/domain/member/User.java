@@ -43,6 +43,10 @@ public class User {
     @Column(name = "totp_secret_enc", length = 255)
     private String totpSecretEnc;
 
+    /** The 30-second step of the last accepted OTP code (V46), so a code is never accepted twice. */
+    @Column(name = "totp_last_step")
+    private Long totpLastStep;
+
     @Column(name = "failed_login_count", nullable = false)
     private Integer failedLoginCount = 0;
 
@@ -106,6 +110,7 @@ public class User {
     public Instant getWithdrawnAt() { return withdrawnAt; }
     public Boolean getTotpEnabled() { return totpEnabled; }
     public String getTotpSecretEnc() { return totpSecretEnc; }
+    public Long getTotpLastStep() { return totpLastStep; }
     public Integer getFailedLoginCount() { return failedLoginCount; }
     public Instant getLockedUntil() { return lockedUntil; }
     public Instant getLoginFailedSince() { return loginFailedSince; }
@@ -117,6 +122,23 @@ public class User {
     public Instant getUpdatedAt() { return updatedAt; }
 
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    /** Turns OTP on with an encrypted secret ({@code OtpSecretCipher}); {@code step} is the code just checked. */
+    public void enableTotp(String encryptedSecret, long step) {
+        this.totpEnabled = true;
+        this.totpSecretEnc = encryptedSecret;
+        this.totpLastStep = step;
+    }
+
+    /** Turns OTP off and forgets the secret. */
+    public void disableTotp() {
+        this.totpEnabled = false;
+        this.totpSecretEnc = null;
+        this.totpLastStep = null;
+    }
+
+    /** Remembers the step of an accepted code; the caller checked it is later than {@link #getTotpLastStep()}. */
+    public void useTotpStep(long step) { this.totpLastStep = step; }
 
     /** Sets the member level (V32); the caller checks it is within the levels in use. */
     public void changeMemberLevel(int memberLevel) { this.memberLevel = memberLevel; }

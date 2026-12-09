@@ -40,6 +40,9 @@ public enum AuditAction {
 
     ACL_UPDATE("PUT", "/api/admin/acl/{resourceType}/{resourceKey}", "ACL"),
     ADMIN_PERMISSION_UPDATE("PUT", "/api/admin/users/{id}/menu-permissions", "ADMIN_USER"),
+    ADMIN_OTP_ENABLE("POST", "/admin/otp", "ADMIN_USER"),
+    ADMIN_OTP_DISABLE("POST", "/admin/otp/disable", "ADMIN_USER"),
+    ADMIN_OTP_RESET("DELETE", "/api/admin/users/{id}/otp", "ADMIN_USER"),
 
     MEMBER_CREATE("POST", "/api/admin/members", "MEMBER"),
     MEMBER_INFO_UPDATE("PUT", "/api/admin/members/{id}", "MEMBER"),

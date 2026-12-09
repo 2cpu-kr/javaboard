@@ -20,6 +20,6 @@ public class AdminMenuWebConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new AdminMenuInterceptor(access, menus))
                 .addPathPatterns("/admin/**", "/api/admin/**")
-                .excludePathPatterns("/admin/login");
+                .excludePathPatterns("/admin/login", "/admin/login/otp", "/admin/login/otp-setup");
     }
 }

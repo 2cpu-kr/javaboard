@@ -1,0 +1,71 @@
+관리자 otp를 하고 싶어. otp 프로그램 설치를 하지 않고 가능해?
+(답: 서버에는 설치할 것이 없음(TOTP는 Java로 계산). 휴대폰 쪽은 ① 메일 인증 코드 ② 패스키 ③ TOTP(iPhone 기본 "암호" 앱은 설치 불필요, 안드로이드는 대개 인증 앱 설치) 중에서 고르기, 추천은 TOTP + 메일 코드·복구 코드 예비)
+3번 totp로 하면 될 것 같아. 관리자가 시스템 환경설정에서 otp 사용을 체크하면, 모든 관리자, 게시판 관리자 등에게 otp 사용이 강제 되고, otp 만드는 키는 외부 유출이 안되게 db와 .env에 분리해서 넣고. 암호화 필요하면 암호화 하고. 다른 것도 추천해줘
+(제안: OTP 비밀값은 AES-256-GCM으로 암호화해 DB에, 암호화 키는 .env의 JAVABOARD_OTP_ENCRYPTION_KEY에만. 추천 — 켜는 관리자 본인이 먼저 등록해야 켜짐, 미등록 대상자는 로그인 직후 등록 화면으로만, OTP 통과 전에는 OTP 화면·로그아웃만, 코드 재사용 거부·실패는 로그인 잠금과 감사 기록, 복구 코드 10개(해시 저장), 슈퍼 관리자의 OTP 초기화, 비상 끄기 JAVABOARD_OTP_DISABLED, "이 기기 기억"은 넣지 않음. 새 마이그레이션 V46(users.totp_last_step, user_recovery_codes), ① 관리자 ② 게시판 관리자 두 번에 나눠 진행. 추천안으로 진행할까요? → 게시판 관리자에게 otp 적용하는 것은 분리를 해줘. 관리자 otp 적용, 게시판 관리자 otp 적용. 이렇게 2개로. 그리고 설치시 기본은 otp 미적용이고. 나머지 사항은 추천안대로 해줘)
+
+사용자 결정:
+- TOTP 방식
+- 설정을 "관리자 OTP 적용"과 "게시판 관리자 OTP 적용" 두 개로 나눔(이번 작업은 관리자, 게시판 관리자는 다음 작업)
+- 설치할 때 기본은 OTP 미적용
+- 나머지는 추천안대로(암호화 키 분리, 본인 등록 후 켜기, 등록 강제, 코드 재사용 거부·잠금·감사, 복구 코드, 슈퍼 관리자 초기화, 비상 끄기, 새 마이그레이션 V46)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 비밀값과 키 분리: OTP 비밀값은 AES-256-GCM으로 암호화해 DB(V1의 `users.totp_secret_enc`)에, 키는 `.env`의 `JAVABOARD_OTP_ENCRYPTION_KEY`에만 둠. 암호문은 회원 id에 묶여 다른 계정 행으로 옮겨도 풀리지 않음. 복구 코드는 같은 키에서 만든 두 번째 키로 HMAC 해시만 저장. 키가 형식에 맞지 않으면 서버가 뜨지 않고, 키가 없으면 OTP를 켤 수 없음
+- 사이트 설정 `security.admin_otp_required`(그룹 로그인, 설치 때 꺼짐): 켜려면 서버에 키가 있고 켜는 관리자 본인 OTP가 등록되어 있어야 함(혼자 켜서 모두 잠기는 일 방지). 설정을 켜지 않아도 OTP를 등록한 관리자는 로그인 때 OTP를 물음
+- 로그인: 비밀번호가 맞으면 로그인하지 않은 상태로 5분간 기다리며 OTP 화면으로, 코드가 맞아야 로그인(새 세션 id). 그 사이 다른 화면은 모두 로그인 전처럼 보임
+- 코드는 한 번만(같은 30초 코드 재사용 거부), 틀린 코드는 로그인 실패로 세어 기존 잠금이 적용되고 보안 로그에 남음, 5번 틀리면 비밀번호부터 다시
+- HTTP Basic은 OTP 단계가 없으므로 OTP를 써야 하는 관리자는 Basic으로 로그인할 수 없음
+- 휴대폰 분실: 등록 때 복구 코드 10개(한 번만 보여 줌, 각 1회), 슈퍼 관리자가 관리자 관리에서 "OTP 초기화", 최후에는 `JAVABOARD_OTP_DISABLED=true`(서버 시작 때 경고 로그)
+- 본인 OTP 해제는 현재 코드를 넣어야 하고, 필수 설정이 켜져 있으면 해제 불가
+- "이 기기 기억"은 넣지 않음
+
+## 변경 내용
+- V46 마이그레이션: `users.totp_last_step` BIGINT, `user_recovery_codes`(user_id FK ON DELETE CASCADE, code_hash, used_at, created_at)
+- 관리자 로그인: `/admin/login` 비밀번호 → `/admin/login/otp`(앱 코드 또는 복구 코드) → 대시보드. 필수인데 미등록이면 `/admin/login/otp-setup`(QR 코드·직접 입력용 키 → 코드 확인 → 복구 코드 화면)
+- 관리자 화면 위쪽 "OTP" 링크 → `/admin/otp`: 등록(QR·코드), 남은 복구 코드 수, 해제. 새 복구 코드는 `/admin/otp/codes`에 한 번만
+- 관리자 관리: OTP 배지, 슈퍼 관리자의 "OTP 초기화"(`DELETE /api/admin/users/{id}/otp`, 확인 창)
+- 감사: `ADMIN_OTP_ENABLE`·`ADMIN_OTP_DISABLE`·`ADMIN_OTP_RESET`, 로그인 성공 `ADMIN_LOGIN_SUCCESS` 세부 `otp=code`·`otp=recovery`·`otp=setup`, 틀린 코드 `LOGIN_FAILURE` 사유 `OTP_INVALID`
+- 환경변수: `JAVABOARD_OTP_ENCRYPTION_KEY`, `JAVABOARD_OTP_DISABLED`(application.yml, `.env.bak`, INSTALL.md)
+
+## 재사용한 공통 코드
+- `LoginAttemptLimiter`(틀린 코드 잠금), `SecurityFailureAuditor.recordLoginFailure`, `LastLoginSuccessHandler`·`LandingPageSuccessHandler`(OTP 뒤 로그인 마무리), `SessionAccountGuard`(비밀번호 지문), `SignInForms`·`AccountKind`, `CurrentAdmin`, `AuditRecorder.recordAdminAction`, `CachedSetting`·`SiteSettingDefinitions`, `@AdminPage`·`@AdminMenu`, `adminDialogs.confirmEach`, `fragments/form :: submit`·`loginLocked`, TOTP 라이브러리 `dev.samstevens.totp`(이미 의존성에 있던 것)
+- 테스트: `WebIntegrationTest`(`submitForm`·`lastAudit`·`grantAllAdminMenus`), `BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `service/settings/SiteSettingChangeCheck`: 다른 준비가 있어야 켤 수 있는 시스템 설정을 저장 전에 거부하는 확장점(`SiteSettingService`가 모든 구현 빈 호출)
+- `security/otp`: `OtpSignIn`(비밀번호 다음 OTP 단계, 화면 종류별 — 게시판 관리자 작업에서 회원 로그인에도 씀), `OtpPolicy`, `OtpCredentials`, `OtpAccounts`, `OtpEnrollment`, `OtpSignInAttempts`, `OtpSecretCipher`, `TotpCodes`, `RecoveryCodes`
+- `AccountKind.otpPage()`·`otpSetupPage()`, `LastLoginSuccessHandler.DETAIL_ATTRIBUTE`, `LandingPageSuccessHandler.NEXT_ATTRIBUTE`
+- `templates/admin/sign-in.html`(관리자 로그인 화면 틀 — 로그인 화면도 이것으로 바꿈), `templates/admin/sign-in-parts.html`(OTP 화면 조각)
+
+## 변경 파일
+- 새 파일
+  - `db/migration/V46__Totp_last_step_and_recovery_codes.sql`, `domain/member/UserRecoveryCode`, `repository/member/UserRecoveryCodeRepository`
+  - `security/otp/{OtpSecretCipher, TotpCodes, RecoveryCodes, OtpPolicy, OtpCredentials, OtpAccounts, OtpEnrollment, OtpSignIn, OtpSignInAttempts}`, `service/settings/SiteSettingChangeCheck`
+  - `controller/admin/login/AdminOtpSignInController`, `controller/admin/account/AdminOtpController`
+  - `templates/admin/{sign-in, sign-in-parts, otp-login, otp-setup, otp, otp-codes}.html`
+  - 테스트: `security/otp/{AdminOtpTest, OtpSecretCipherTest, TotpCodesTest}`
+- 고친 파일
+  - `domain/member/User`, `repository/member/UserRepository`, `domain/audit/AuditAction`, `controller/admin/audit/AuditActionBadges`
+  - `config/SecurityConfig`, `security/{AccountKind, SignInForms, ThrottledAuthenticationProvider, LastLoginSuccessHandler, LandingPageSuccessHandler}`, `security/menu/AdminMenuWebConfig`
+  - `service/settings/SiteSettingService`, `service/admin/AdminUserService`, `dto/admin/AdminUserView`, `controller/admin/account/AdminUserApiController`
+  - `templates/admin/{login, layout, users}.html`, `static/admin/users-ui/users.js`, `static/admin/common-ui/admin.css`
+  - `application.yml`, 테스트 설정 `config/application.yml`(테스트 전용 고정 키), `build.gradle`(주석)
+  - 테스트: `SiteSettingAdminControllerTest`(새 설정), `V11SplitAuditLogsTest`(새 감사 동작), `AdminScreensBrowserTest`(OTP 등록·초기화 단계)
+  - 문서: `.env.bak`, `INSTALL.md`, `CLAUDE.md`, `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- 새 테스트 11 PASS: `AdminOtpTest` 5(등록·코드 한 번·복구 코드·Basic 거부, 틀린 코드 5번, 필수 설정·로그인 때 등록, 본인 해제, 슈퍼 관리자 초기화)·`OtpSecretCipherTest` 3·`TotpCodesTest` 3(RFC 6238 값 포함), 처음 실행에 모두 PASS
+- 관련 테스트 166개 중 154 PASS·12 SKIP(브라우저·PostgreSQL)·실패 0: `com.javaboard.security.*` 전체, `AdminUserManagementTest`, `AdminPageConventionTest`, `AdminMenuLayoutTest`, `SiteSettingAdminControllerTest`, `AdminMenuPermissionTest`, `TemplateContentSecurityPolicyTest`, `TemplateLanguageTest`, `V11SplitAuditLogsTest`, `FlywayMigrationTest`, `MemberDataCleanerCoverageTest`, `EnvSampleTest`, `ServerTimeZoneUsageTest`, `AdminDashboardAndAuditLogTest`, `RequiredFieldMarkTest`
+- PostgreSQL 마이그레이션 테스트 12 PASS(V46 포함)
+- 브라우저 47 PASS: `AdminScreensBrowserTest` 26(OTP 단계 추가)·`BoardScreensBrowserTest` 8·`SocialScreensBrowserTest` 3·`EditorBrowserTest` 2·`GalleryBrowserTest` 2·`HomeScreensBrowserTest` 2·`MemberScreensBrowserTest` 2·`MessageScreensBrowserTest` 2
+- 전체(`./gradlew test`): 641개 중 588 PASS·53 SKIP·실패 0
+
+## 남은 일·확인하지 못한 것
+- 게시판 관리자 OTP 적용(별도 설정 `security.board_manager_otp_required`, 회원 로그인·SNS 로그인에 OTP 단계) — 다음 작업
+- 개발 서버 `.env`에는 OTP 키를 넣지 않았음(비밀값은 직접 넣어야 함): `openssl rand -base64 32`로 만든 값을 `JAVABOARD_OTP_ENCRYPTION_KEY`에 넣고 재시작해야 OTP 등록 가능
+- 실제 휴대폰 인증 앱(iPhone 암호 앱, Google Authenticator)으로 QR 스캔은 확인하지 못함(테스트는 같은 계산으로 코드를 만듦)
+- 메일 인증 코드 예비 수단은 넣지 않음(복구 코드와 슈퍼 관리자 초기화로 대신)
+- 복구 코드를 다 쓰기 전에 새로 만드는 기능은 없음(해제 후 다시 등록, 필수일 때는 슈퍼 관리자 초기화)
+- 서버 시계가 30초 이상 틀리면 코드가 맞지 않음(INSTALL.md 문제 해결에 NTP 안내)

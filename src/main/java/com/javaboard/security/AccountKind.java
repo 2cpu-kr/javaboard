@@ -42,6 +42,16 @@ public enum AccountKind {
         return lockedUrl() + "&minutes=" + minutes;
     }
 
+    /** Where a sign-in whose password passed enters its OTP code ({@code OtpSignIn}). */
+    public String otpPage() {
+        return loginPage + "/otp";
+    }
+
+    /** Where a sign-in that must use OTP but has none sets it up first. */
+    public String otpSetupPage() {
+        return loginPage + "/otp-setup";
+    }
+
     public String logoutUrl() {
         return logoutUrl;
     }

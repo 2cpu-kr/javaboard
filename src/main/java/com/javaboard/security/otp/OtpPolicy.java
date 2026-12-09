@@ -1,0 +1,113 @@
+package com.javaboard.security.otp;
+
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.security.CurrentAdmin;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.settings.CachedSetting;
+import com.javaboard.service.settings.SiteSettingChangeCheck;
+import com.javaboard.service.settings.SiteSettingChangedEvent;
+import com.javaboard.service.settings.SiteSettingDefinition;
+import com.javaboard.service.settings.SiteSettingDefinitions;
+import jakarta.annotation.PostConstruct;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Who must enter an OTP code at sign-in. Site setting {@value #ADMIN_REQUIRED_KEY} (group 로그인, off on a new install)
+ * makes it every administrator account; an administrator who set OTP up is asked anyway. It can be switched on only
+ * while the server has the encryption key and the administrator switching it has OTP, so nobody locks the site out by
+ * one click. {@code JAVABOARD_OTP_DISABLED=true} skips every OTP check (emergency, e.g. every phone lost).
+ */
+@Component
+public class OtpPolicy implements SiteSettingDefinitions, SiteSettingChangeCheck {
+
+    public static final String ADMIN_REQUIRED_KEY = "security.admin_otp_required";
+    public static final String NO_KEY = "서버에 OTP 암호화 키(JAVABOARD_OTP_ENCRYPTION_KEY)가 없습니다.";
+    public static final String ENROLL_FIRST = "먼저 본인 OTP를 등록하세요.";
+    private static final Logger log = LoggerFactory.getLogger(OtpPolicy.class);
+
+    private final CachedSetting<Boolean> adminRequired;
+    private final UserRepository users;
+    private final OtpSecretCipher cipher;
+    private final CurrentAdmin currentAdmin;
+    private final boolean disabledOnServer;
+
+    public OtpPolicy(SiteSettingRepository repository, UserRepository users, OtpSecretCipher cipher,
+                     CurrentAdmin currentAdmin, @Value("${javaboard.otp.disabled:false}") boolean disabledOnServer,
+                     @Value("${javaboard.otp.settings-cache-ttl:30s}") Duration ttl) {
+        this.adminRequired = new CachedSetting<>(repository, ADMIN_REQUIRED_KEY,
+                value -> Optional.of(Boolean.parseBoolean(value)), false, ttl);
+        this.users = users;
+        this.cipher = cipher;
+        this.currentAdmin = currentAdmin;
+        this.disabledOnServer = disabledOnServer;
+    }
+
+    @PostConstruct
+    void warnWhenDisabled() {
+        if (disabledOnServer) {
+            log.warn("JAVABOARD_OTP_DISABLED is set: nobody is asked for an OTP code at sign-in");
+        }
+    }
+
+    @Override
+    public String settingGroup() {
+        return "로그인";
+    }
+
+    @Override
+    public List<SiteSettingDefinition> siteSettings() {
+        return List.of(SiteSettingDefinition.bool(ADMIN_REQUIRED_KEY, false,
+                "관리자 OTP 필수: 모든 관리자 계정이 로그인할 때 OTP 코드 입력 (켜려면 서버의 OTP 암호화 키와 본인 OTP 등록 필요)"));
+    }
+
+    /** Whether every administrator must use OTP now. */
+    public boolean adminRequired() {
+        return !disabledOnServer && adminRequired.get();
+    }
+
+    public boolean disabledOnServer() {
+        return disabledOnServer;
+    }
+
+    /** Whether this account must pass an OTP check before it is signed in. */
+    @Transactional(readOnly = true)
+    public boolean asksFor(DatabaseUserPrincipal principal) {
+        if (disabledOnServer || principal.getAdminUserId() == null) {
+            return false;
+        }
+        return adminRequired() || users.findById(principal.getUserId())
+                .map(user -> Boolean.TRUE.equals(user.getTotpEnabled())).orElse(false);
+    }
+
+    @Override
+    public void check(String key, String value) {
+        if (!ADMIN_REQUIRED_KEY.equals(key) || !Boolean.parseBoolean(value)) {
+            return;
+        }
+        if (!cipher.available()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, NO_KEY);
+        }
+        if (!Boolean.TRUE.equals(currentAdmin.require().getUser().getTotpEnabled())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, ENROLL_FIRST);
+        }
+    }
+
+    @TransactionalEventListener
+    public void onSaved(SiteSettingChangedEvent event) {
+        if (ADMIN_REQUIRED_KEY.equals(event.key())) {
+            adminRequired.evict();
+        }
+    }
+}

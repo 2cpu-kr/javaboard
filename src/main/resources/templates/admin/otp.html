@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{admin/layout :: layout(~{::title}, ~{::assets}, ~{::main}, 'otp')}">
+<head>
+    <title>OTP | Javaboard</title>
+    <th:block th:fragment="assets"></th:block>
+</head>
+<body>
+<!--/* The signed-in administrator's own OTP (AdminOtpController). */-->
+<main id="content" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <div class="mx-auto max-w-md space-y-6">
+        <header class="flex flex-wrap items-center justify-between gap-3">
+            <h1 class="text-2xl font-bold tracking-tight text-slate-900">OTP</h1>
+            <span th:if="${enabled}" id="otp-state" class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">사용 중</span>
+            <span th:unless="${enabled}" id="otp-state" class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 ring-1 ring-inset ring-slate-200">사용 안 함</span>
+        </header>
+
+        <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div class="space-y-2 empty:hidden">
+                <p th:replace="~{admin/sign-in-parts :: noKey}"></p>
+                <p th:replace="~{admin/sign-in-parts :: wrongCode}"></p>
+                <p th:if="${disableError}" class="otp-error rounded-lg border border-rose-200 bg-rose-50 px-3 py-3 text-sm text-rose-800" role="alert" th:text="${disableError}">OTP 코드가 올바르지 않습니다.</p>
+            </div>
+
+            <th:block th:if="${enrollment != null}">
+                <div th:replace="~{admin/sign-in-parts :: qr(${enrollment})}"></div>
+                <form id="otp-enable" th:action="@{/admin/otp}" method="post" class="mt-6 space-y-5">
+                    <div th:replace="~{admin/sign-in-parts :: codeInput('OTP 코드', 'one-time-code')}"></div>
+                    <button th:replace="~{fragments/form :: submit('등록')}"></button>
+                </form>
+            </th:block>
+
+            <th:block th:if="${enabled}">
+                <p class="text-sm text-slate-700">복구 코드 <strong id="remaining-codes" th:text="${remainingCodes}">10</strong>개 남음</p>
+                <form id="otp-disable" th:unless="${required}" th:action="@{/admin/otp/disable}" method="post" class="mt-5 space-y-4">
+                    <div th:replace="~{admin/sign-in-parts :: codeInput('OTP 코드', 'one-time-code')}"></div>
+                    <button type="submit" class="w-full rounded-lg border border-rose-300 bg-white px-4 py-3 text-base font-semibold text-rose-700 hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200">해제</button>
+                </form>
+            </th:block>
+        </section>
+    </div>
+</main>
+</body>
+</html>

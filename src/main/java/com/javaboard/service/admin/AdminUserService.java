@@ -140,6 +140,6 @@ public class AdminUserService {
         boolean active = Boolean.TRUE.equals(admin.getIsActive()) && user.getStatus() == MemberStatus.ACTIVE;
         return new AdminUserView(admin.getId(), user.getUsername(), email, admin.getAdminRole().name(), active,
                 isProtected(admin), displayTime.format(admin.getCreatedAt()),
-                displayTime.format(user.getLastLoginAt()), user.getLastLoginIp());
+                displayTime.format(user.getLastLoginAt()), user.getLastLoginIp(), Boolean.TRUE.equals(user.getTotpEnabled()));
     }
 }

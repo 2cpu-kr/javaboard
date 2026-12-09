@@ -104,6 +104,8 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 | `JAVABOARD_MAIL_FROM` | | 보내는 주소(화면에서 비워 둘 때, 예: `Javaboard <no-reply@example.com>`). SMTP 계정이 보낼 수 있는 주소여야 합니다 |
 | `JAVABOARD_MAIL_STARTTLS` / `_SSL` | `true` / `false` | 연결 보안(화면에서 비워 둘 때). 587 포트는 STARTTLS(기본), 465 포트는 `JAVABOARD_MAIL_SSL=true` |
 | `JAVABOARD_SITE_URL` | | 사이트 주소(화면에서 비워 둘 때, 예: `https://example.com`, 경로 없이). 메일 안의 링크에 씁니다 |
+| `JAVABOARD_OTP_ENCRYPTION_KEY` | | 관리자 OTP 비밀값을 암호화하는 키. `openssl rand -base64 32`로 만든 값을 넣습니다. 없으면 OTP를 켤 수 없습니다. **DB와 따로 백업하세요**(키를 잃으면 등록된 OTP를 모두 다시 등록해야 합니다). 한 번 정한 뒤에는 바꾸지 않습니다 |
+| `JAVABOARD_OTP_DISABLED` | `false` | `true`면 OTP 확인을 모두 건너뜁니다. 관리자가 휴대폰과 복구 코드를 모두 잃어 들어가지 못할 때만 쓰고, 해결한 뒤 지우고 재시작합니다 |
 | `JAVABOARD_TURNSTILE_DISABLED` | `false` | `true`면 Cloudflare Turnstile 확인을 서버에서 끕니다. 잘못된 키로 관리자도 들어가지 못할 때 비상용입니다 |
 
 - 업로드 폴더는 상대 경로면 앱을 실행한 폴더 기준입니다. 운영에서는 절대 경로를 권장합니다.
@@ -170,6 +172,7 @@ SPRING_DATASOURCE_PASSWORD=여기에_DB_비밀번호
 7. 메일(아이디·비밀번호 찾기, 가입 이메일 인증): SMTP 비밀번호만 `.env`의 `JAVABOARD_MAIL_PASSWORD`에 넣고 재시작한 뒤, 최고 관리자가 **메일 설정** (`/admin/mail`)에서 서버 주소·포트·아이디·연결 보안·보내는 주소·사이트 주소를 저장하고 "테스트 메일"로 확인합니다(실패하면 SMTP 서버의 답이 보입니다). 서버가 SMTP 서버로 나가는 연결(587 또는 465 포트)이 필요합니다. 가입 이메일 인증을 켜면 새 회원은 레벨 1로 시작하고 메일의 링크로 인증하면 레벨 2가 됩니다. 인증 메일 제목·본문은 같은 화면에서 씁니다
    - 메일이 스팸함으로 가지 않게 보내는 도메인에 SPF·DKIM·DMARC를 설정하고, 가능하면 개인 메일 계정 대신 거래 메일 서비스(Amazon SES, SendGrid, Mailgun 등)를 씁니다
    - 사이트 전체 하루 발송 한도(기본 500통)를 넘으면 그날은 인증·찾기 메일을 보내지 않습니다. 가입이 많은 사이트는 메일 설정에서 늘립니다
+8. 관리자 OTP(설치 때는 꺼져 있음): `.env`에 `JAVABOARD_OTP_ENCRYPTION_KEY`를 넣고 재시작한 뒤, 관리자 화면 위쪽 **OTP**에서 본인 OTP를 등록합니다(휴대폰 인증 앱으로 QR 스캔 — iPhone은 기본 "암호" 앱, 안드로이드는 Google Authenticator 등). 등록 뒤 보이는 복구 코드 10개는 따로 보관합니다. 모든 관리자에게 강제하려면 **사이트 설정**의 `security.admin_otp_required`를 켭니다(본인 OTP가 있어야 켜짐). 켜면 OTP가 없는 관리자는 다음 로그인 때 등록부터 합니다. 휴대폰을 잃은 관리자는 슈퍼 관리자가 **관리자 관리**의 "OTP 초기화"로 풀어 줍니다
 
 ## 8. 운영 서버 배포
 
@@ -267,7 +270,7 @@ server {
 
 - PostgreSQL 데이터베이스: 예) `pg_dump -Fc app_db`를 매일 받습니다.
 - 업로드 폴더: 첨부·편집기 이미지, 배너, 레벨 아이콘
-- `.env`와 애플 `.p8` 키 파일: 안전한 곳에 따로 보관합니다
+- `.env`와 애플 `.p8` 키 파일: 안전한 곳에 따로 보관합니다. 특히 `JAVABOARD_OTP_ENCRYPTION_KEY`는 DB 백업과 다른 곳에 둡니다(둘이 함께 유출되지 않게)
 
 ## 9. 업데이트
 
@@ -297,6 +300,8 @@ sudo cp build/libs/javaboard-0.0.1-SNAPSHOT.jar /opt/javaboard/javaboard.jar && 
 |---|---|
 | 기동 중 DB 연결 오류 | `.env`의 주소·계정·비밀번호, PostgreSQL 실행 여부, `pg_hba.conf` 접속 허용 |
 | `Validate failed` / 마이그레이션 오류 | 적용된 마이그레이션 파일이 바뀌지 않았는지, 다른 버전의 DB를 쓰고 있지 않은지 |
+| OTP 키 오류로 기동 실패 | `JAVABOARD_OTP_ENCRYPTION_KEY`가 `openssl rand -base64 32`로 만든 32바이트 Base64 값인지 |
+| 관리자가 OTP로 들어가지 못함 | 서버 시계가 맞는지(NTP), 복구 코드, 다른 슈퍼 관리자의 "OTP 초기화", 최후에는 `JAVABOARD_OTP_DISABLED=true`로 재시작 |
 | 시간대 오류로 기동 실패 | `JAVABOARD_STORAGE_TIME_ZONE`이 올바른 ID(예: `Asia/Seoul`)인지 |
 | 관리자 로그인이 안 됨 | `/admin/login`으로 들어갔는지, `users.status='ACTIVE'`, `admin_users.is_active=TRUE`, 해시를 그대로 넣었는지. 여러 번 틀리면 잠시 차단됩니다(기본 15분) |
 | 운영에서 로그인이 바로 풀림 | HTTPS로 접속했는지, 프록시가 `X-Forwarded-Proto`를 보내는지 |

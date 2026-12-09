@@ -18,6 +18,7 @@ import com.javaboard.security.ProblemAuthenticationEntryPoint;
 import com.javaboard.security.RecentAuthenticationCache;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
+import com.javaboard.security.otp.OtpPolicy;
 import com.javaboard.security.social.FormPostCallbackBridge;
 import com.javaboard.security.social.SocialLoginHandler;
 import com.javaboard.security.social.SocialProperties;
@@ -99,10 +100,11 @@ public class SecurityConfig {
     /** Password check behind the sign-in attempt limit, shared by form login and HTTP Basic. */
     @Bean
     AuthenticationProvider authenticationProvider(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder,
-                                                  LoginAttemptLimiter limiter, RecentAuthenticationCache recent) {
+                                                  LoginAttemptLimiter limiter, RecentAuthenticationCache recent,
+                                                  OtpPolicy otpPolicy) {
         var passwordCheck = new DaoAuthenticationProvider(userDetailsService);
         passwordCheck.setPasswordEncoder(passwordEncoder);
-        return new ThrottledAuthenticationProvider(passwordCheck, limiter, recent);
+        return new ThrottledAuthenticationProvider(passwordCheck, limiter, recent, otpPolicy);
     }
 
     @Bean
@@ -150,6 +152,8 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // The sign-in page with any query (?error=true, ?logout); the form login only opens exact URLs.
                         .requestMatchers(HttpMethod.GET, AccountKind.ADMINISTRATOR.loginPage()).permitAll()
+                        // The OTP step after the password: the browser is not signed in yet (OtpSignIn).
+                        .requestMatchers(AccountKind.ADMINISTRATOR.otpPage(), AccountKind.ADMINISTRATOR.otpSetupPage()).permitAll()
                         .requestMatchers(adminStyles).permitAll()
                         // Page scripts and styles hold no data: any signed-in user may load them, without the
                         // per-request administrator lookup below.

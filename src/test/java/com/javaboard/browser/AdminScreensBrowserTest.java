@@ -69,6 +69,9 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private com.javaboard.security.otp.TotpCodes totp;
+
+    @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Autowired
@@ -537,6 +540,32 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("#delete-confirm").click();
         expectNotice("관리자 'browser-admin' 계정을 삭제했습니다.");
         assertThat(page.locator("tr.admin-user-row:has(.username:text-is('browser-admin'))")).hasCount(0);
+    }
+
+    @Test
+    void anAdministratorSetsUpOtpFromTheHeaderAndASuperAdminResetsIt() {
+        try {
+            page.locator("a.otp-link").click();
+            page.waitForURL("**/admin/otp");
+            assertThat(page.locator("#otp-state")).hasText("사용 안 함");
+            assertThat(page.locator(".otp-qr img")).isVisible();
+            var secret = page.locator(".otp-secret").textContent().replace(" ", "");
+            page.locator("#code").fill(totp.code(secret, com.javaboard.security.otp.TotpCodes.step(java.time.Instant.now())));
+            page.locator("#otp-enable button[type=submit]").click();
+            page.waitForURL("**/admin/otp/codes");
+            assertThat(page.locator(".recovery-codes li")).hasCount(com.javaboard.security.otp.RecoveryCodes.COUNT);
+            screenshot("admin-otp-codes");
+
+            page.navigate("/admin/users");
+            adminRow(SUPER_ADMIN).locator(".reset-otp").click();
+            assertThat(page.locator("#reset-otp-username")).hasText(SUPER_ADMIN);
+            page.locator("#reset-otp-confirm").click();
+            expectNotice("관리자 '" + SUPER_ADMIN + "' 계정의 OTP를 초기화했습니다.");
+            assertThat(adminRow(SUPER_ADMIN).locator(".otp-badge")).hasCount(0);
+        } finally {
+            jdbc.update("UPDATE users SET totp_enabled = FALSE, totp_secret_enc = NULL, totp_last_step = NULL WHERE username = ?",
+                    SUPER_ADMIN);
+        }
     }
 
     @Test

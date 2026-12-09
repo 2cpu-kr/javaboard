@@ -65,7 +65,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-session-jdbc'
     // Current visitors may be kept in Redis instead of the database (javaboard.presence.store=redis); unused otherwise.
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
-    // Kept for the planned two-factor sign-in (users.totp_enabled / totp_secret_enc); not used yet.
+    // Administrator OTP (TOTP codes and the setup QR code, security/otp/TotpCodes).
     implementation 'dev.samstevens.totp:totp:1.7.1'
     runtimeOnly 'org.postgresql:postgresql'
     runtimeOnly 'org.flywaydb:flyway-database-postgresql'

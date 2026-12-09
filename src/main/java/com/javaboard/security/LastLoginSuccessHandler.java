@@ -22,6 +22,8 @@ import java.io.IOException;
 public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
 
     private static final Logger log = LoggerFactory.getLogger(LastLoginSuccessHandler.class);
+    /** Request attribute: more about how the sign-in passed (e.g. {@code otp=code}), recorded with it. */
+    public static final String DETAIL_ATTRIBUTE = "javaboard.login.DETAIL";
 
     private final LastLoginService lastLoginService;
     private final AuditRecorder auditRecorder;
@@ -40,7 +42,8 @@ public class LastLoginSuccessHandler implements AuthenticationSuccessHandler {
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
                                         Authentication authentication) throws IOException, ServletException {
         if (authentication.getPrincipal() instanceof DatabaseUserPrincipal principal) {
-            record(lastLoginService, auditRecorder, request, principal, action, null);
+            record(lastLoginService, auditRecorder, request, principal, action,
+                    request.getAttribute(DETAIL_ATTRIBUTE) instanceof String detail ? detail : null);
         }
         delegate.onAuthenticationSuccess(request, response, authentication);
     }

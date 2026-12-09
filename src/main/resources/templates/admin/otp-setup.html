@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org" th:replace="~{admin/sign-in :: page(~{::title}, ~{::section})}">
+<head>
+    <title>OTP 등록 | Javaboard</title>
+</head>
+<!--/* OTP is required and this administrator has none: scan, then type the app's code to finish signing in. */-->
+<body>
+<section>
+    <h1 class="text-xl font-bold text-slate-900">OTP 등록</h1>
+    <div class="mt-4 space-y-2 empty:hidden">
+        <p th:replace="~{admin/sign-in-parts :: noKey}"></p>
+        <p th:replace="~{admin/sign-in-parts :: wrongCode}"></p>
+    </div>
+    <th:block th:if="${enrollment != null}">
+        <div th:replace="~{admin/sign-in-parts :: qr(${enrollment})}"></div>
+        <form th:action="@{/admin/login/otp-setup}" method="post" class="mt-6 space-y-5">
+            <div th:replace="~{admin/sign-in-parts :: codeInput('OTP 코드', 'one-time-code')}"></div>
+            <button th:replace="~{fragments/form :: submit('등록')}"></button>
+        </form>
+    </th:block>
+    <a th:replace="~{admin/sign-in-parts :: backToLogin}"></a>
+</section>
+</body>
+</html>

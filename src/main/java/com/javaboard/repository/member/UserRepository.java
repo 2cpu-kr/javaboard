@@ -14,10 +14,17 @@ import java.util.Optional;
 import java.util.List;
 import java.time.Instant;
 import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 
 public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByUsername(String username);
+
+    /** The user row locked for an OTP check, so two requests cannot both accept the same code. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findForOtp(@Param("id") Long id);
 
     boolean existsByUsername(String username);
 

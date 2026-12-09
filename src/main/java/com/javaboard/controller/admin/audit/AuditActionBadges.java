@@ -36,6 +36,9 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.ADMIN_MENU_GROUP_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");
         CLASSES.put(AuditAction.ACL_UPDATE, "bg-amber-50 text-amber-700 ring-amber-200");
         CLASSES.put(AuditAction.ADMIN_PERMISSION_UPDATE, "bg-amber-50 text-amber-700 ring-amber-200");
+        CLASSES.put(AuditAction.ADMIN_OTP_ENABLE, "bg-emerald-50 text-emerald-700 ring-emerald-200");
+        CLASSES.put(AuditAction.ADMIN_OTP_DISABLE, "bg-rose-50 text-rose-700 ring-rose-200");
+        CLASSES.put(AuditAction.ADMIN_OTP_RESET, "bg-rose-50 text-rose-700 ring-rose-200");
         CLASSES.put(AuditAction.ADMIN_USER_CREATE, "bg-sky-50 text-sky-700 ring-sky-200");
         CLASSES.put(AuditAction.ADMIN_USER_UPDATE, "bg-violet-50 text-violet-700 ring-violet-200");
         CLASSES.put(AuditAction.ADMIN_USER_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");

@@ -73,6 +73,12 @@ javaboard:
     # Time zone of the wall-clock times stored in TIMESTAMP columns (not the server's zone). Asia/Seoul matches the
     # rows written so far; changing it on a database with data needs those rows converted. See StorageTimeZone.
     time-zone: ${JAVABOARD_STORAGE_TIME_ZONE:Asia/Seoul}
+  # Two-factor sign-in (OtpSecretCipher, AdminOtpPolicy): OTP secrets are stored encrypted with this key (32 random
+  # bytes in Base64, `openssl rand -base64 32`), kept only here and never in the database. Without it OTP cannot be
+  # turned on. disabled=true skips every OTP check, for when administrators are locked out (a lost phone and codes).
+  otp:
+    encryption-key: ${JAVABOARD_OTP_ENCRYPTION_KEY:}
+    disabled: ${JAVABOARD_OTP_DISABLED:false}
   # This site's public address (https://example.com), used for links in mails; taken from here, never from the
   # request's Host header, which a visitor controls.
   site-url: ${JAVABOARD_SITE_URL:}

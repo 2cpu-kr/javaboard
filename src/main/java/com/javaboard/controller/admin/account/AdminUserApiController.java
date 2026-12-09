@@ -1,5 +1,7 @@
 package com.javaboard.controller.admin.account;
 
+import com.javaboard.security.otp.OtpAccounts;
+
 import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.domain.security.AdminRoles;
 import com.javaboard.dto.admin.AdminMenuPermissionsRequest;
@@ -39,10 +41,12 @@ public class AdminUserApiController {
 
     private final AdminUserService service;
     private final AdminPermissionService permissions;
+    private final OtpAccounts otpAccounts;
 
-    public AdminUserApiController(AdminUserService service, AdminPermissionService permissions) {
+    public AdminUserApiController(AdminUserService service, AdminPermissionService permissions, OtpAccounts otpAccounts) {
         this.service = service;
         this.permissions = permissions;
+        this.otpAccounts = otpAccounts;
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -94,6 +98,20 @@ public class AdminUserApiController {
             content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
     public void delete(@PathVariable Long id) {
         service.delete(id);
+    }
+
+    @DeleteMapping("/{id}/otp")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(AdminRoles.HAS_SUPER_ADMIN_ROLE)
+    @Operation(summary = "관리자 OTP 초기화",
+            description = "슈퍼 관리자만 호출할 수 있습니다. 휴대폰을 잃은 관리자의 OTP와 복구 코드를 지웁니다. "
+                    + "관리자 OTP 필수가 켜져 있으면 다음 로그인 때 다시 등록합니다. ADMIN_OTP_RESET으로 감사 기록됩니다. CSRF 토큰이 필요합니다.",
+            security = @SecurityRequirement(name = "basicAuth"))
+    @ApiResponse(responseCode = "204", description = "초기화 성공")
+    @ApiResponse(responseCode = "404", description = "관리자 계정 없음",
+            content = @Content(mediaType = MediaType.APPLICATION_PROBLEM_JSON_VALUE, schema = @Schema(implementation = ProblemDetail.class)))
+    public void resetOtp(@PathVariable Long id) {
+        otpAccounts.reset(id);
     }
 
     @GetMapping(value = "/{id}/menu-permissions", produces = MediaType.APPLICATION_JSON_VALUE)

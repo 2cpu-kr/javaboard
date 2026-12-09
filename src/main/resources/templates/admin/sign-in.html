@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko" th:lang="${@siteLanguage.tag()}" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="page(title, content)">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title th:replace="${title}">관리자 로그인 | Javaboard</title>
+    <link rel="stylesheet" th:href="@{/admin/common-ui/admin.css}">
+</head>
+<!--/* The administrators' sign-in pages (password, OTP code, OTP setup): one white card on the dark background,
+       apart from the admin layout since nobody is signed in yet. */-->
+<body class="flex min-h-screen flex-col items-center justify-center bg-slate-900 px-4 py-10 text-slate-800 antialiased">
+<main id="content" class="w-full max-w-sm">
+    <div class="mb-6 flex items-center justify-center gap-2 text-lg font-bold tracking-tight text-white">
+        <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-sm font-extrabold text-white">J</span>
+        <span>javaboard <span class="text-indigo-300">Admin</span></span>
+    </div>
+    <div class="rounded-2xl bg-white p-6 shadow-xl sm:p-8">
+        <th:block th:replace="${content}"></th:block>
+    </div>
+</main>
+</body>
+</html>
