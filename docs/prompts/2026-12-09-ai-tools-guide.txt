@@ -1,0 +1,39 @@
+javaboard를 다운로드 받아서, 클로드로 수정하려면 특별한 주의점은 없어?
+(답: CLAUDE.md가 AGENTS.md를 불러와 규칙은 스스로 지킴. 주의점: .env를 불러온 셸에서 테스트 금지(실제 DB 삭제 위험)·운영 DB에서 쓰지 않음, .env 읽기를 설정으로 막기, 화면은 custom/·Java는 fork와 큰 번호 마이그레이션을 먼저 말하기, 메인테이너 전용 규칙(작업 기록·매뉴얼)은 따르지 않아도 됨, Node.js(CSS·편집기 다시 빌드), 사용량)
+javaboard를 받아서 클로드로 수정할때 주의할점은 어디에 넣으면 될까?
+(답: 본문은 DEVELOPMENT.md 새 절, FAQ.md에는 질문 하나로 그 절을 가리킴. README는 문서 안내 표만, AGENTS.md·CLAUDE.md에는 넣지 않음(매 작업에 읽혀 사용량만 늘어남))
+그래. 그런 방향으로 모두 다 수정해줘
+
+사용자 결정:
+- AI 코딩 도구로 고칠 때 주의할 점은 DEVELOPMENT.md 새 절에 두고, FAQ.md는 질문 하나로 링크
+- AGENTS.md·CLAUDE.md는 바꾸지 않음
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- DEVELOPMENT.md "9. AI 코딩 도구로 고치기"(기여하기는 10절로): 실제 DB가 지워지지 않게, 비밀값을 읽히지 않게(.claude/settings.local.json의 permissions.deny 예시와 그 한계), 어디를 고칠지 먼저 말하기(custom/, fork·V1000 마이그레이션, custom-changes.sh), 따르지 않아도 되는 메인테이너 규칙(작업 기록·답변 줄·관리자 매뉴얼), 필요한 프로그램과 사용량
+- FAQ.md "고치기" 묶음에 "Claude 같은 AI 도구로 고쳐도 되나요? 주의할 점은?"(핵심 네 줄 + DEVELOPMENT 9절 링크), 목차에도 추가
+- README "문서 안내" 표의 DEVELOPMENT·FAQ 설명과 "더 볼 문서"의 FAQ 설명에 AI 도구 항목
+
+변경 내용
+- DEVELOPMENT.md 새 9절, 기여하기 번호 10
+- FAQ.md 목차와 새 질문
+- README.md 세 곳 설명
+
+재사용한 공통 코드
+- 없음(문서만)
+
+새로 분리한 공통 코드
+- 없음
+
+변경 파일
+- DEVELOPMENT.md
+- FAQ.md
+- README.md
+- docs/prompts/README.md
+
+테스트
+- 돌리지 않음(문서만 바꿈). settings.local.json의 deny 예시는 이 저장소에서 직접 적용해 보지 않음
+
+남은 일·확인하지 못한 것
+- 푸시한 뒤 GitHub에서 FAQ → DEVELOPMENT 9절 링크 확인
