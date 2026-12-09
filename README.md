@@ -41,11 +41,12 @@ DB 이관: 엔티티는 표준 JPA 매핑(`IDENTITY` 키)을 지켜 MariaDB/MySQ
 화면을 내 사이트에 맞게 바꾸는 방법(기본 파일은 고치지 않고 `custom/` 폴더에 복사해 고침)은 **[DEVELOPMENT.md](DEVELOPMENT.md)**에 있습니다.
 설치한 뒤 관리자 화면 사용법은 **[관리자 매뉴얼](https://2cpu-kr.github.io/javaboard/)**에 있습니다.
 
-1. 준비물: JDK 25, PostgreSQL. Node.js는 필요 없습니다.
-2. 빈 DB와 계정을 만들고 `.env`를 준비합니다(`cp .env.bak .env`).
-3. `./gradlew bootRun`으로 실행합니다. 처음 기동할 때 마이그레이션이 테이블과 기본 설정을 만듭니다.
-4. 첫 슈퍼 관리자를 DB에 넣고 [관리자 로그인](http://localhost:8080/admin/login)으로 들어갑니다(기본 관리자 계정은 자동으로 만들지 않습니다).
-5. 운영 서버: 배포(jar, systemd, HTTPS 프록시, 방화벽), 백업·복원, 운영 전환(Live) 절차, 업데이트와 실패 때 되돌리기
+1. 설치할 프로그램: JDK 25, PostgreSQL(13 이상, 16 권장), git. Gradle은 `gradlew`가 받아 오고, Node.js는 설치하지 않아도 됩니다(빌드한 CSS·편집기 스크립트가 저장소에 들어 있음, 화면 소스를 고칠 때만 필요).
+2. PostgreSQL에 이 프로그램이 쓸 계정과 빈 데이터베이스를 만듭니다. 테이블은 만들지 않습니다.
+3. 샘플을 복사해 `.env`를 만들고(`cp .env.bak .env`), DB 주소·계정·비밀번호 세 줄(`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`)을 2에서 만든 값으로 바꿉니다. `.env`는 git에 올라가지 않습니다.
+4. `./gradlew bootRun`으로 실행합니다. 처음 기동할 때 마이그레이션이 테이블과 기본 설정을 만듭니다.
+5. 첫 슈퍼 관리자를 DB에 넣고 [관리자 로그인](http://localhost:8080/admin/login)으로 들어갑니다(기본 관리자 계정은 자동으로 만들지 않습니다).
+6. 운영 서버: 배포(jar, systemd, HTTPS 프록시, 방화벽), 백업·복원, 운영 전환(Live) 절차, 업데이트와 실패 때 되돌리기
 
 빠른 시작(개발용, DB와 `.env`가 준비된 상태):
 
