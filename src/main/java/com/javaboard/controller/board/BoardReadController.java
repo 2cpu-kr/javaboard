@@ -3,6 +3,7 @@ package com.javaboard.controller.board;
 import com.javaboard.service.board.skin.BoardSkins;
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.domain.board.ListScope;
+import com.javaboard.dto.board.PostNotice;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.service.attachment.AttachmentQueryService;
@@ -120,6 +121,7 @@ public class BoardReadController {
         var skin = skins.of(board.getSkin());
         model.addAttribute("skinComment", skin.commentFragment());
         model.addAttribute("postForm", skin.usesPostForm());
+        model.addAttribute("postNotice", PostNotice.of(board));
         model.addAllAttributes(skin.postExtras(board, articles.find(board, id), viewerId));
         model.addAttribute("poll", polls.panel(id, viewerId, article.mine(), permissions));
         model.addAttribute("attachments", attachments.ofPost(board, id, BoardPages.postPath(board.getCode(), id), permissions));

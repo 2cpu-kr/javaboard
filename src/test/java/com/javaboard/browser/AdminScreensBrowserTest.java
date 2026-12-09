@@ -274,6 +274,23 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("#skin-options-submit").click();
         assertThat(skinOptions.locator("#skin-options-errors")).containsText("채택 수수료(%)은(는) 0 이상 100 이하로 입력하세요.");
         skinOptions.locator("[data-close]").click();
+        // The write template and post notice: switching the notice on needs its text, then both are saved and read back.
+        page.locator("tr.board-row:has-text('browser_free') .edit-write-texts").click();
+        var writeTexts = page.locator("#write-texts-dialog");
+        assertThat(writeTexts.locator("#write-texts-title")).hasText("브라우저 자유 양식·안내문");
+        writeTexts.locator("select[name=noticePosition]").selectOption("BOTTOM");
+        page.locator("#write-texts-submit").click();
+        assertThat(writeTexts.locator("#write-texts-errors")).containsText("안내문을 입력하세요.");
+        writeTexts.locator("input[name=templateEnabled]").check();
+        writeTexts.locator("textarea[name=template]").fill("■ 상품명:\n■ 가격:");
+        writeTexts.locator("textarea[name=notice]").fill("거래 전 확인하세요.");
+        screenshot("admin-board-write-texts");
+        page.locator("#write-texts-submit").click();
+        expectNotice("'브라우저 자유' 양식·안내문을 저장했습니다.");
+        page.locator("tr.board-row:has-text('browser_free') .edit-write-texts").click();
+        assertThat(writeTexts.locator("textarea[name=template]")).hasValue("■ 상품명:\n■ 가격:");
+        assertThat(writeTexts.locator("select[name=noticePosition]")).hasValue("BOTTOM");
+        writeTexts.locator("[data-close]").click();
         page.locator("tr.board-row:has-text('browser_free') .delete-board").click();
         page.locator("#delete-confirm").click();
         expectNotice("게시판 '브라우저 자유'을(를) 삭제했습니다.");

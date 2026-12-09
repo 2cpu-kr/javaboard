@@ -10,6 +10,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.attachment.AttachmentQueryService;
 import com.javaboard.service.board.skin.BoardSkins;
+import com.javaboard.service.board.text.WriteTemplates;
 import com.javaboard.service.board.skin.SkinFields;
 import com.javaboard.service.editor.EditorContentService;
 import com.javaboard.service.board.ArticleQueryService;
@@ -62,7 +63,8 @@ public class ArticleWriteController {
     @GetMapping("/boards/{code}/write")
     public String writeForm(@PathVariable String code, Authentication authentication, Model model) {
         var board = writable(code, authentication);
-        return form(model, board, access.permissions(authentication, board), Mode.WRITE, null, true, new ArticleForm());
+        return form(model, board, access.permissions(authentication, board), Mode.WRITE, null, true,
+                new ArticleForm("", WriteTemplates.startingContent(board), false));
     }
 
     @PostMapping("/boards/{code}/write")

@@ -35,6 +35,7 @@
         </header>
         <dl th:replace="~{fragments/skin :: values(${article.extras})}"></dl>
 
+        <th:block th:if="${postNotice != null and postNotice.top()}"><div th:replace="~{fragments/board :: postNotice(${postNotice}, 'top')}"></div></th:block>
         <th:block th:if="${attachments.imagesAt('TOP')}"><div th:replace="~{fragments/attachment :: images(${attachments})}"></div></th:block>
         <div th:if="${article.contentHtml == null}" class="article-content min-h-[8rem] whitespace-pre-wrap break-words px-4 py-6 text-base leading-relaxed text-slate-800 sm:px-6"
              th:text="${article.content}">내용</div>
@@ -42,6 +43,7 @@
         <div th:unless="${article.contentHtml == null}" class="article-content rich-content min-h-[8rem] break-words px-4 py-6 text-base leading-relaxed text-slate-800 sm:px-6"
              th:utext="${article.contentHtml}">내용</div>
         <th:block th:if="${attachments.imagesAt('BOTTOM')}"><div th:replace="~{fragments/attachment :: images(${attachments})}"></div></th:block>
+        <th:block th:if="${postNotice != null and postNotice.bottom()}"><div th:replace="~{fragments/board :: postNotice(${postNotice}, 'bottom')}"></div></th:block>
         <th:block th:unless="${#lists.isEmpty(attachments.files())}"><section
                 th:replace="~{fragments/attachment :: list(${attachments}, ${visitor})}"></section></th:block>
 

@@ -51,7 +51,7 @@ public class GuestInquiryController {
                        @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication, Model model) {
         var board = inquiryBoard(code, authentication);
         model.addAttribute("sent", sent != null);
-        return page(model, board, service.blank(BoardPages.userId(principal)));
+        return page(model, board, service.blank(board, BoardPages.userId(principal)));
     }
 
     @PostMapping("/boards/{code}/" + GuestInquiryBoardSkin.FORM)

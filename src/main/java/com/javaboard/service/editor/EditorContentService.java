@@ -12,6 +12,7 @@ import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleSavedEvent;
 import jakarta.validation.Validator;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +49,11 @@ public class EditorContentService {
         this.validator = validator;
     }
 
+    /** When this sets a saved post's text from its document; listeners reading the text run after it. */
+    public static final int ORDER = 50;
+
     @EventListener
+    @Order(ORDER)
     public void onArticleSaved(ArticleSavedEvent event) {
         var board = event.board();
         var article = articles.find(board, event.articleId());

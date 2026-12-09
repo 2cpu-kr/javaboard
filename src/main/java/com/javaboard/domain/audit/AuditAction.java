@@ -98,6 +98,8 @@ public enum AuditAction {
     BOARD_POINT_UPDATE("PUT", "/api/admin/boards/{id}/points", "BOARD"),
     /** Detail {@code skin=<id>} and the skin's settings ({@code name=value}). */
     BOARD_SKIN_OPTIONS_UPDATE("PUT", "/api/admin/boards/{id}/skin-options", "BOARD"),
+    /** Detail {@code template=on|off, templateLength=<n>, notice=<position>, noticeLength=<n>} (never the texts). */
+    BOARD_WRITE_TEXTS_UPDATE("PUT", "/api/admin/boards/{id}/write-texts", "BOARD"),
     /** An administrator marking or unmarking a notice (detail {@code board=<code>, notice=true|false}). */
     BOARD_NOTICE_UPDATE("PUT", "/api/admin/boards/{id}/articles/{articleId}/notice", "ARTICLE"),
     /** An administrator making a post secret or not (detail {@code board=<code>, secret=true|false}). */

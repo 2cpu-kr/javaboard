@@ -1,0 +1,63 @@
+게시판에 미리 등록할 양식, 장터 자유게시판 Q&A 게시판 같은 곳에는 게시글 쓰기를 할때, 관리자가 미리 등록한 양식을 게시글에 넣어서, 일정부분은 그 양식에 채우거나 알림을 주고자 해. 광고 목적으로 컨텐츠를 넣을수도 있는거고. 그누보드는 그런 목적으로 게시판 양식이란 것이 있는데, javaboard에도 그런 것을 넣고 싶어. 개별 게시판별로 양식 넣고, 사용여부 설정하고, 위에 넣을지 밑에 넣을지 설정하게. 다른 추천하는 방법도 제안해줘
+(제안: 두 기능으로 나눔 — ① 글쓰기 양식: 새 글 본문 칸에 미리 채우고 작성자가 고쳐 저장, 양식을 그대로 올리면 거부 ② 글 위·아래 안내문: 글에 저장하지 않고 글 화면에 표시만(위·아래·둘 다), 일반 텍스트·링크 자동 연결. 광고는 배너 자리(글 위·아래) 추가가 더 맞고, 꼭 받아야 하는 값은 스킨 칸. 저장은 V45 마이그레이션으로 `boards`에 칸 4개, 관리자 게시판 화면 "양식·안내문" 창. 추천안(글쓰기 양식 + 글 위·아래 안내문, V45)으로 진행할까요? → 추천안으로 진행해줘)
+
+사용자 결정:
+- 추천안: 글쓰기 양식(새 글 본문에 미리 채움)과 글 위·아래 안내문(표시만, 저장 안 함)으로 나눔
+- 새 마이그레이션 V45로 `boards`에 `write_template`·`write_template_enabled`·`post_notice`·`post_notice_position` 추가
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 양식(작성자가 채우는 틀)과 안내문(관리자 알림·광고)을 나눔. 안내문을 본문에 넣어 저장하면 작성자가 지울 수 있고, 바꿔도 이전 글에 옛 문구가 남고, 검색·신고·복사·이동에 관리자 문구가 따라가므로 글 화면에서 표시만 함
+- 위/아래 위치는 안내문에만 둠(양식은 빈 본문을 미리 채우므로 위치가 의미 없음). 위치 "사용 안 함"이 안내문 사용 여부
+- 양식을 고치지 않고 그대로 올리면(띄어쓰기·줄바꿈 차이는 무시) 본문 칸 옆에 "양식의 빈 곳을 채워 주세요."로 거부
+- 양식은 새 글에만(답글·수정에는 넣지 않음), 상담 문의 폼에도 적용, 웹편집기 게시판은 줄마다 문단으로
+- 양식·안내문은 일반 텍스트만(HTML 불가, CSP), 안내문의 http/https 주소는 새 창 링크(`rel=noopener nofollow ugc`)
+- 감사 기록에는 켜짐·위치·글자 수만(글 내용은 남기지 않음)
+- 기간·기기·통계가 필요한 광고는 배너 기능(글 위·아래 자리)이 맞음 → 다음 작업으로 남김
+
+## 변경 내용
+- V45 마이그레이션: `boards.write_template` TEXT, `write_template_enabled` BOOLEAN(기본 FALSE), `post_notice` TEXT, `post_notice_position` VARCHAR(10)(기본 NONE, CHECK NONE·TOP·BOTTOM·BOTH)
+- 관리자 게시판 화면: 게시판마다 "양식" 버튼, "양식·안내문" 창(글쓰기 양식 사용·양식 글, 안내문 위치·안내문 글). API `GET`/`PUT /api/admin/boards/{id}/write-texts`(양식 5,000자·안내문 3,000자 이하, 제어 문자 거부, 켜려면 글 필요 400), 감사 `BOARD_WRITE_TEXTS_UPDATE`
+- 글쓰기: 새 글 본문 칸이 양식으로 시작(`WriteTemplates.startingContent`), 저장 때 양식 그대로면 409로 거부(글 저장 이벤트, 편집기가 본문을 정한 뒤 검사)
+- 글 화면: 안내문을 글 위(위 첨부 그림 앞)·글 아래(아래 첨부 그림 뒤)·둘 다에 표시(`fragments/board :: postNotice`, `PostNotice`)
+- 편집기 저장 처리 순서를 `EditorContentService.ORDER`(50)로 고정: 저장된 글 본문을 읽는 처리가 그 뒤에 오도록
+
+## 재사용한 공통 코드
+- `ArticleSavedEvent`(같은 트랜잭션, 거부하면 함께 취소), `FormErrors`(본문 칸 옆 오류), `@PlainText`, `AuditRecorder.recordAdminAction`, `@AdminMenu`
+- 관리자: `adminApi.client`·`showErrors`·`adminNotice`, `admin/dialogs :: errors`·`formActions`
+- `RichDocuments.fromText`(웹편집기 게시판에서 양식을 문단으로), `fragments/board :: contentBox`
+- 테스트: `BoardWebTest`, `WebIntegrationTest.sendJson`, `BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `admin/common-ui/dialogs.js`의 `adminDialogs.loaded`: 행마다 서버에서 읽어 채우고 저장하는 설정 창(읽기 실패 알림·저장 중 버튼 잠금·오류 표시·완료 문구). 같은 코드가 세 번째(포인트·스킨 설정·양식)가 되어 분리하고 `board-points.js`·`board-skin-options.js`도 바꿈
+- `EditorContentService.ORDER`, `WriteTemplates.startingContent`, `PostNotice`(텍스트 속 링크 나누기)
+
+## 변경 파일
+- 새 파일
+  - `db/migration/V45__Board_write_template_and_post_notice.sql`, `domain/board/PostNoticePosition`
+  - `service/board/text/{BoardWriteTextService, WriteTemplates}`, `controller/admin/board/BoardWriteTextApiController`
+  - `dto/board/{BoardWriteTexts, PostNotice}`, `static/admin/boards-ui/board-write-texts.js`
+  - 테스트: `controller/board/BoardWriteTextTest`
+- 고친 파일
+  - `domain/board/Board`, `domain/audit/AuditAction`, `controller/admin/audit/AuditActionBadges`
+  - `controller/board/{ArticleWriteController, BoardReadController, GuestInquiryController}`, `service/board/inquiry/GuestInquiryService`, `service/editor/EditorContentService`
+  - `templates/admin/boards.html`, `templates/board/view.html`, `templates/fragments/board.html`
+  - `static/admin/common-ui/dialogs.js`, `static/admin/boards-ui/{board-points, board-skin-options}.js`, `static/admin/common-ui/admin.css`, `static/site-ui/site.css`
+  - 테스트: `V11SplitAuditLogsTest`(새 감사 동작), `AdminScreensBrowserTest`(양식·안내문 창 단계)
+  - 문서: `docs/FEATURES.md`, `docs/DB_DESIGN.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `BoardWriteTextTest` 4 PASS(처음 실행 1 실패 — 감사 기록의 안내문 글자 수 기대값을 잘못 셈, 테스트 고친 뒤 PASS)
+- 관련 테스트 73 PASS: `BoardWriteTextTest`·`GuestInquiryTest`·`BoardArticleTest`·`EditorTest`·`QnaBoardTest`·`SkinField*`·`OneLineBoardTest`·`InquiryBoardTest`·`BoardAdmin*`·`ArticleCopyTest`·`TemplateContentSecurityPolicyTest`·`TemplateLanguageTest`·`RequiredFieldMarkTest`·`AdminMenuPermissionTest`·`ServerTimeZoneUsageTest`·`MemberDataCleanerCoverageTest`, 그리고 `FlywayMigrationTest` 5·`V11SplitAuditLogsTest` 1 PASS
+- PostgreSQL 마이그레이션 테스트 12 PASS(V45 포함)
+- 전체(`./gradlew test`): 618개 중 568 PASS·50 SKIP·실패 0
+- 브라우저: `AdminScreensBrowserTest` 25(양식·안내문 창 단계 추가, 포인트·스킨 설정 창 공통 코드로 바꾼 뒤)·`BoardScreensBrowserTest` 6·`EditorBrowserTest` 2·`GalleryBrowserTest` 2 PASS
+
+## 남은 일·확인하지 못한 것
+- 광고용 배너 자리 "글 위"·"글 아래"(기간·기기·통계) 추가, 게시판별 배너 지정 여부
+- 한 게시판에 여러 양식(작성자가 고르기)·여러 게시판이 같이 쓰는 양식은 별도 테이블이 필요해 만들지 않음
+- 웹편집기 게시판에서 양식 채우기·미수정 거부를 브라우저로 확인하지 않음(서버 검사는 편집기 처리 뒤 본문으로 함)
+- 안내문은 글 화면에만(목록·글쓰기 화면·한줄 게시판에는 없음)
+- 게시판 관리에서 게시판을 복사하는 기능이 생기면 양식·안내문도 함께 복사할지 결정 필요
+- 개발 서버에서 직접 확인 필요(관리자 게시판 화면 "양식" → 글쓰기·글 화면)

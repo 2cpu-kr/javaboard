@@ -120,6 +120,21 @@ public class Board {
     @Column(name = "skin_options", columnDefinition = "TEXT")
     private String skinOptions;
 
+    /** The text put into a new post's box while {@link #writeTemplateEnabled} (V45); {@code null} for none. */
+    @Column(name = "write_template", columnDefinition = "TEXT")
+    private String writeTemplate;
+
+    @Column(name = "write_template_enabled", nullable = false)
+    private Boolean writeTemplateEnabled = false;
+
+    /** Administrators' text shown on its posts where {@link #postNoticePosition} says (V45); {@code null} for none. */
+    @Column(name = "post_notice", columnDefinition = "TEXT")
+    private String postNotice;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "post_notice_position", nullable = false, length = 10)
+    private PostNoticePosition postNoticePosition = PostNoticePosition.NONE;
+
     /** The built-in look of its home page widget (V36), e.g. {@code basic} or {@code gallery}. */
     @Column(name = "latest_skin", nullable = false, length = 30)
     private String latestSkin = BoardSettings.DEFAULT_SKIN;
@@ -190,6 +205,19 @@ public class Board {
     public String getSkinOptions() { return skinOptions; }
     /** Stores the skin's settings as the skin checked them ({@code null} for none). */
     public void useSkinOptions(String options) { this.skinOptions = options; }
+    public String getWriteTemplate() { return writeTemplate; }
+    public boolean isWriteTemplateEnabled() { return Boolean.TRUE.equals(writeTemplateEnabled); }
+    public String getPostNotice() { return postNotice; }
+    public PostNoticePosition getPostNoticePosition() {
+        return postNoticePosition == null ? PostNoticePosition.NONE : postNoticePosition;
+    }
+    /** Stores the write template and post notice as checked ({@code null} text for none). */
+    public void useWriteTexts(String template, boolean templateEnabled, String notice, PostNoticePosition position) {
+        this.writeTemplate = template;
+        this.writeTemplateEnabled = templateEnabled;
+        this.postNotice = notice;
+        this.postNoticePosition = position;
+    }
     public BoardGroup getGroup() { return group; }
     public String getCode() { return code; }
     public String getName() { return name; }

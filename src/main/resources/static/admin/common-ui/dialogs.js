@@ -7,6 +7,9 @@
 // attributes fill the form): fill(fields, data) gets null data when adding, save(id, fields) gets a null id when
 // adding, and doneMessage(fields, adding, saved) (saved: what save resolved to) is shown after the page reloads. Fields named in readonlyWhenEditing are
 // read-only while changing (e.g. a code fixed once created).
+// adminDialogs.loaded({...}) runs a form dialog for one row's settings read from the server: a row button (data-id,
+// data-name) runs load(id), fill(fields, data, name) shows it (and the title), and submitting runs save(id, fields);
+// doneMessage(name) is shown without reloading the page.
 (() => {
     for (const button of document.querySelectorAll("dialog [data-close]")) {
         button.addEventListener("click", () => button.closest("dialog").close());
@@ -76,5 +79,37 @@
         });
     }
 
-    window.adminDialogs = { confirmEach, editor };
+    function loaded({ buttons, dialog, errors, submit, labels = {}, load, fill, save, doneMessage }) {
+        const form = dialog.querySelector("form");
+        let targetId = null;
+        let targetName = "";
+        for (const button of document.querySelectorAll(buttons)) {
+            button.addEventListener("click", async () => {
+                targetId = button.dataset.id;
+                targetName = button.dataset.name;
+                errors.hidden = true;
+                try {
+                    fill(form.elements, await load(targetId), targetName);
+                    dialog.showModal();
+                } catch (error) {
+                    window.alert(error.status ? error.message : window.adminApi.connectionError);
+                }
+            });
+        }
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            submit.disabled = true;
+            try {
+                await save(targetId, form.elements);
+                dialog.close();
+                window.adminNotice.show(doneMessage(targetName));
+            } catch (error) {
+                window.adminApi.showErrors(errors, error, labels);
+            } finally {
+                submit.disabled = false;
+            }
+        });
+    }
+
+    window.adminDialogs = { confirmEach, editor, loaded };
 })();

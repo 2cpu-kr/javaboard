@@ -10,6 +10,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.skin.GuestInquiryBoardSkin;
+import com.javaboard.service.board.text.WriteTemplates;
 import com.javaboard.service.policy.PolicyDocumentService;
 import com.javaboard.service.policy.PolicyDocuments;
 import jakarta.persistence.EntityManager;
@@ -49,10 +50,11 @@ public class GuestInquiryService {
         return policies.find(PolicyDocuments.INQUIRY).filter(PolicyDocumentView::written);
     }
 
-    /** An empty form; a member's name and contact start as their nickname and email. */
+    /** An empty form (the text starts as the board's write template); a member's name and contact start as their nickname and email. */
     @Transactional(readOnly = true)
-    public GuestInquiryForm blank(Long memberId) {
+    public GuestInquiryForm blank(Board board, Long memberId) {
         var form = new GuestInquiryForm();
+        form.setContent(WriteTemplates.startingContent(board));
         if (memberId != null) {
             profiles.findById(memberId).ifPresent(profile -> {
                 form.getExtras().put("name", profile.getNickname());

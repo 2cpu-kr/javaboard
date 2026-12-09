@@ -8,6 +8,7 @@
         <script defer th:src="@{/admin/boards-ui/boards.js}"></script>
         <script defer th:src="@{/admin/boards-ui/board-points.js}"></script>
         <script defer th:src="@{/admin/boards-ui/board-skin-options.js}"></script>
+        <script defer th:src="@{/admin/boards-ui/board-write-texts.js}"></script>
     </th:block>
 </head>
 <body>
@@ -93,6 +94,9 @@
                             <button type="button"
                                     class="edit-points mr-1 inline-flex items-center rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 포인트|">포인트</button>
+                            <button type="button"
+                                    class="edit-write-texts mr-1 inline-flex items-center rounded-md border border-teal-200 bg-white px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
+                                    th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 양식·안내문|">양식</button>
                             <button th:if="${skinsWithOptions.contains(board.skin)}" type="button"
                                     class="edit-skin-options mr-1 inline-flex items-center rounded-md border border-teal-200 bg-white px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 스킨 설정|">스킨 설정</button>
@@ -405,6 +409,36 @@
                 </label>
             </template>
             <div th:replace="~{admin/dialogs :: formActions('skin-options-submit', '저장')}"></div>
+        </form>
+    </dialog>
+
+    <!--/* A board's write template (put into a new post's text box while switched on) and post notice (shown on its
+           posts, not stored in them, where the position says), board-write-texts.js. */-->
+    <dialog id="write-texts-dialog" aria-labelledby="write-texts-title"
+            class="w-full max-w-2xl rounded-xl p-0 shadow-xl backdrop:bg-slate-900/50">
+        <form id="write-texts-form" method="dialog" novalidate class="p-6">
+            <h2 id="write-texts-title" class="text-lg font-semibold text-slate-900">양식·안내문</h2>
+            <div th:replace="~{admin/dialogs :: errors('write-texts-errors')}"></div>
+            <fieldset class="mt-4 space-y-2">
+                <legend class="text-sm font-semibold text-slate-800">글쓰기 양식</legend>
+                <label class="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" id="write-template-enabled" name="templateEnabled"
+                           class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">사용
+                </label>
+                <textarea id="write-template" name="template" rows="8" maxlength="5000" aria-label="글쓰기 양식"
+                          class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"></textarea>
+            </fieldset>
+            <fieldset class="mt-5 space-y-2">
+                <legend class="text-sm font-semibold text-slate-800">안내문</legend>
+                <select id="post-notice-position" name="noticePosition" aria-label="안내문 위치"
+                        class="block rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <option th:each="position : ${T(com.javaboard.domain.board.PostNoticePosition).values()}"
+                            th:value="${position.name()}" th:text="${position.label()}">사용 안 함</option>
+                </select>
+                <textarea id="post-notice" name="notice" rows="5" maxlength="3000" aria-label="안내문"
+                          class="block w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"></textarea>
+            </fieldset>
+            <div th:replace="~{admin/dialogs :: formActions('write-texts-submit', '저장')}"></div>
         </form>
     </dialog>
 </main>
