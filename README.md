@@ -77,9 +77,11 @@ DB 이관: 엔티티는 표준 JPA 매핑(`IDENTITY` 키)을 지켜 MariaDB/MySQ
 
 6. 첫 관리자: 기본 관리자 계정은 자동으로 만들지 않습니다. `htpasswd`로 비밀번호 해시를 만들어 DB에 슈퍼 관리자를 넣은 뒤 [관리자 로그인](http://localhost:8080/admin/login)으로 들어갑니다. ([INSTALL 6](INSTALL.md#6-첫-관리자-만들기))
 
-소스를 받아 설치하는 자세한 방법과 운영 서버(배포: jar, systemd, HTTPS 프록시, 방화벽, 백업·복원, 운영 전환 절차, 업데이트와 실패 때 되돌리기)는 [INSTALL.md](INSTALL.md)에 순서대로 있습니다.
-화면을 내 사이트에 맞게 바꾸는 방법(기본 파일은 고치지 않고 `custom/` 폴더에 복사해 고침)은 [DEVELOPMENT.md](DEVELOPMENT.md)에 있습니다.
-설치한 뒤 관리자 화면 사용법은 [관리자 매뉴얼](https://2cpu-kr.github.io/javaboard/)에 있습니다.
+더 볼 문서:
+
+- 자세한 설치와 운영 서버(배포: jar, systemd, HTTPS 프록시, 방화벽, 백업·복원, 운영 전환 절차, 업데이트와 실패 때 되돌리기): [INSTALL.md](INSTALL.md)
+- 화면을 내 사이트에 맞게 바꾸기(기본 파일은 고치지 않고 `custom/` 폴더에 복사해 고침): [DEVELOPMENT.md](DEVELOPMENT.md)
+- 설치한 뒤 관리자 화면 사용법: [관리자 매뉴얼](https://2cpu-kr.github.io/javaboard/)
 
 ## 환경변수
 
