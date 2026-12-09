@@ -1,12 +1,13 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (56개: 앱 54개 + 세션 2개, Flyway 기록 테이블 제외)
+## 테이블 구성 (58개: 앱 56개 + 세션 2개, Flyway 기록 테이블 제외)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`, `member_levels`(V32), `user_recovery_codes`(V46)
   - `email_verifications.purpose`: `FIND_USERNAME`(아이디 안내 메일 발송 기록, 1분 뒤 만료), `PASSWORD_RESET`(재설정 링크, 토큰의 SHA-256만 저장, 1시간, `verified_at` = 사용한 때), `SIGNUP`(가입·이메일 변경 인증 링크, 사용하면 레벨 1→2), `EMAIL`(이메일만 인증). 만료 하루 뒤 지움(하루 발송 한도 계산에 씀). 새 마이그레이션 없음
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
 - 포인트/감사/통계/설정: `point_histories`, `point_once`(V29), `board_point_settings`(V29), `attendance_checks`(V37), `visit_logs`, `daily_visit_stats`, `site_settings`, `site_setting_groups`(V27)
 - 관리자 메뉴 배치(V28): `admin_menu_groups`, `admin_menu_positions`
 - 감사(V11, 목적별): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`
+- 오류 기록(V47): `error_logs`(서버 오류 500), `not_found_logs`(없는 주소 404, IP·달마다 한 행)
 - 게시판: `board_groups`, `boards`(V8), `articles`(V9), `article_comments`(V10)
 - 배너(V12): `banner_groups`, `banners`, `banner_daily_stats`
 - 쪽지(V13): `messages`, `message_blocks`
@@ -80,6 +81,8 @@
 - V44: 스킨 여분 칸. `articles`에 글자 `extra_1`~`extra_5` VARCHAR(255), 정수 `extra_num_1`·`extra_num_2` BIGINT(정렬·범위 검색, 예: 가격·급여), 날짜 `extra_date_1` DATE(예: 마감일), 모두 NULL 허용(부모 테이블에 추가해 모든 파티션에 생김). 칸의 뜻은 게시판 스킨이 정함(`SkinField`, 사람에게 칸 이름을 보이지 않음). `boards.skin_options` TEXT(스킨이 선언한 게시판 단위 스킨 설정 `SkinOption`, `이름=값` 줄, NULL = 기본값). **규칙: 스킨이 글마다 값을 저장해야 하면 이 여분 칸을 먼저 쓰고, 칸 추가는 여분 칸으로 안 되는 경우(다른 행을 가리키는 외래 키, 한 글에 여러 개인 값은 별도 테이블, 여분 칸보다 많은 정렬·검색용 숫자·날짜)로 최소화**. 게시판 단위 스킨 값은 `boards` 칸 대신 `boards.skin_options`(Q&A: 채택 수수료·최소/최대 포인트), Q&A는 `extra_num_1` 걸린 포인트·`extra_num_2` 채택한 댓글 id(외래 키 없음), 구인은 `extra_date_1` 마감일·`extra_1` 마감(`CLOSED`, 기본 구인 기간은 `skin_options`의 `defaultDays`), 중고장터는 `extra_1` 거래 상태(SELLING·HOLD·SOLD·UNSOLD, 마감 환급 비율은 `skin_options`의 `refundPercent`), 상담 문의는 `extra_1` 이름·`extra_2` 연락처·`extra_3` 동의 기록(동의 시각·동의서 변경일), 비회원 글은 `author_id` NULL, 스킨 설정 `retentionDays`(보관 일수) 지나면 삭제
 - V45: 게시판 글쓰기 양식·안내문. `boards`에 `write_template` TEXT(새 글 본문 칸에 미리 넣는 양식, NULL = 없음)·`write_template_enabled` BOOLEAN NOT NULL 기본 FALSE, `post_notice` TEXT(글 위·아래에 보이는 관리자 안내문, 글에는 저장하지 않음)·`post_notice_position` VARCHAR(10) NOT NULL 기본 'NONE'(`ck_boards_post_notice_position`: NONE·TOP·BOTTOM·BOTH). 둘 다 일반 텍스트(HTML 아님). 스킨 값이 아닌 일반 게시판 기능이고 긴 글이라 `skin_options` 대신 칸으로 둠
 - V46: 관리자 OTP. `users.totp_last_step` BIGINT NULL(마지막으로 받은 OTP 코드의 30초 단계, 같은 코드 재사용 거부), `user_recovery_codes`(`user_id` FK `ON DELETE CASCADE`·`code_hash` VARCHAR(64) = 환경변수 키에서 만든 HMAC-SHA-256·`used_at`·`created_at`, `idx_user_recovery_codes_user`). OTP 비밀값은 V1의 `users.totp_enabled`·`totp_secret_enc`(AES-256-GCM 암호문 `v1:`+Base64, 키는 `JAVABOARD_OTP_ENCRYPTION_KEY`에만)를 씀
+- V47: 오류 기록(테이블 2개 추가). `error_logs`(`id` IDENTITY, `status` INTEGER, `method` VARCHAR(10), `path` VARCHAR(300)(쿼리 문자열 없음), `exception_type` VARCHAR(200), `message` VARCHAR(1000), `stack_trace` TEXT(앱이 20,000자로 자름), `user_id` FK `fk_error_logs_user` NULL, `ip_address` VARCHAR(45), `user_agent` VARCHAR(300), `created_at`; 인덱스 `idx_error_logs_created`·`idx_error_logs_user`) — 예상하지 못한 서버 오류(500). `not_found_logs`(`id`, `ip_address`, `month_start` DATE(저장 시간대 달의 첫날), `hit_count` BIGINT, `last_path` VARCHAR(300), `user_agent`, `first_seen_at`, `last_seen_at`; 유일 `uq_not_found_logs_ip_month (ip_address, month_start)`, 인덱스 `idx_not_found_logs_month_count`) — 없는 주소(404)를 IP·달마다 한 행. 메모리에서 세고 1분마다 "수정 후 없으면 추가". 보관 기간 설정 없이 "DB 파티션"에서 지난 달을 지움
+- V48(`db/vendor/postgresql`, PostgreSQL만): `error_logs`(RANGE `created_at`)·`not_found_logs`(RANGE `month_start`)를 월별 파티션으로(V30과 같은 방식, 임시 함수 `pg_temp.partition_by_month`). 기본 키 `(id, created_at)`·`(id, month_start)`, 유일 키는 이미 파티션 키를 포함
 - IP 차단은 V1의 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `IP`, `block_value` = `a.b.c.d/대역`(대역의 첫 주소, 예 `192.168.1.0/24`), `reason`, `expires_at`(서비스 시간대 종료일의 다음 날 0시, NULL이면 계속), `uq_access_block`으로 같은 대역은 한 번만
 - 이메일 도메인 차단도 `access_blocks`를 그대로 사용(새 마이그레이션 없음): `block_type` = `EMAIL_DOMAIN`, `block_value` = 소문자 ASCII 도메인(한글 도메인은 퓨니코드, 최대 100자), `reason`, `expires_at`은 IP 차단과 같음
 - 일별 방문자는 V1의 `visit_logs`·`daily_visit_stats`를 그대로 사용(새 마이그레이션 없음). `visit_logs`에는 `visit_date`·`visitor_key`(회원 id 또는 비회원 IP+브라우저의 SHA-256 64자)·`user_id`만 넣고 `ip_address`·`path`·`referer`·`user_agent`는 비워 둠. `uq_visit_logs_date_visitor`로 하루 한 번만 세고, 31일 지난 행은 앱이 삭제. `daily_visit_stats`는 날짜별 `unique_visitors`·`logged_in_visitors`를 수정 후 없으면 추가(방언 upsert 없음)
@@ -90,7 +93,7 @@
   - 게시판마다 테이블별 파티션 `<테이블>_b<게시판 id>`, 빠진 게시판의 행은 `<테이블>_default`
   - 게시판을 만들 때 같은 트랜잭션에서 만들고(`BoardCreatedEvent`), 지울 때 떼어 내고 삭제(`BoardDeletingEvent`, 글이 있는 게시판은 지울 수 없어 비어 있음). 서버 시작 때 기존 게시판 파티션 확인(`service/partition/BoardPartitions`)
   - 월별로 더 나누지 않음: 글 주소에 작성 월이 없어 글 보기·최신순 목록이 여러 파티션을 읽게 되고 파티션 수만 늘어남
-- 월별(RANGE `created_at`, `visit_logs`는 `visit_date`): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`, `visit_logs`, `search_logs`, `attachment_downloads`, `point_histories`(V30)
+- 월별(RANGE `created_at`, `visit_logs`는 `visit_date`): `admin_audit_logs`, `member_audit_logs`, `board_audit_logs`, `security_audit_logs`, `visit_logs`, `search_logs`, `attachment_downloads`, `point_histories`(V30), `error_logs`(V48), `not_found_logs`(V48, RANGE `month_start`)
   - 달마다 `<테이블>_pYYYYMM`. 서버가 시작할 때와 매일 03시(저장 시간대)에 이번 달부터 12개월 뒤까지 없는 달만 만듦(`service/partition/MonthlyPartitions`). 기록하는 코드는 파티션을 모름
   - 기본 파티션은 두지 않음(기본 파티션에 그달 행이 들어가면 그달 파티션을 만들 수 없음)
   - 지난 달 파티션은 슈퍼 관리자가 "DB 파티션" 화면에서 떼어 내고(DETACH) 삭제(`MonthlyPartitions.drop`, `PartitionAdminService`). 모듈마다 지우면 안 되는 달은 `PartitionDropGuard` 빈으로 막음(포인트 내역: 남은 포인트가 있는 달)
@@ -119,5 +122,5 @@
 - 인덱스 구문: 최상위 `CREATE INDEX IF NOT EXISTS` 문법 차이 확인. 인덱스 삭제는 PostgreSQL `DROP INDEX 이름`(V6), MySQL/MariaDB `DROP INDEX 이름 ON 테이블`
 - CHECK 제약 바꾸기(V8 `DROP CONSTRAINT`): MySQL 8.0.19+는 같은 문법, MariaDB는 `DROP CONSTRAINT`(10.2.1+)
 - CHECK 제약(V7): MySQL 8.0.16+·MariaDB 10.2+에서 동작. V7의 `CAST(a.id AS VARCHAR(100))`은 MySQL에서 `CAST(a.id AS CHAR)`로 바꿔야 함
-- 파티셔닝(V26, V30)과 검색용 `pg_trgm` 확장·인덱스(V35)는 PostgreSQL 전용(`db/vendor/postgresql`). MySQL/MariaDB용은 파티션 없이(또는 외래 키 없이) 따로 쓰고, 검색 인덱스는 그 DB의 방식(예: FULLTEXT)으로 대체해야 함
+- 파티셔닝(V26, V30, V48)과 검색용 `pg_trgm` 확장·인덱스(V35)는 PostgreSQL 전용(`db/vendor/postgresql`). MySQL/MariaDB용은 파티션 없이(또는 외래 키 없이) 따로 쓰고, 검색 인덱스는 그 DB의 방식(예: FULLTEXT)으로 대체해야 함
 - DB 고유 문법(`ON CONFLICT`, 트리거 등) 사용 지양

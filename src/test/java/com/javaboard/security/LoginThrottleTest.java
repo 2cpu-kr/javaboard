@@ -296,8 +296,8 @@ class LoginThrottleTest extends WebIntegrationTest {
             assertThat(get(browser, "/admin/dashboard").statusCode()).isEqualTo(403);
             assertThat(get(browser, "/admin/common-ui/notice.js").statusCode()).isEqualTo(200);
         }
-        // Signed out, assets are not served.
-        assertThat(get(browser(), "/admin/common-ui/notice.js").statusCode()).isEqualTo(302);
+        // Signed out, assets are not served: refused files answer "not found" like any address without a page.
+        assertThat(get(browser(), "/admin/common-ui/notice.js").statusCode()).isEqualTo(404);
     }
 
     @Test

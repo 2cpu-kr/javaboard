@@ -6,7 +6,7 @@
 - 표기: "감사"는 감사 로그 기록, "메뉴"는 관리자 메뉴 권한 키, "설정"은 사이트 설정(`site_settings`) 키, 속성(`javaboard.*`)은 `application.yml` 값입니다.
 
 ## 목차
-1. 공통 규칙 — 로그인 화면, 정적 파일·CSP, 시각, 언어, 네트워크, 감사 로그
+1. 공통 규칙 — 로그인 화면, 정적 파일·CSP, 시각, 언어, 네트워크, 감사 로그, 오류 기록
 2. 회원 — 가입·동의·SNS·찾기·메일·이메일 인증·로그인 제한·관리자 OTP·화면·레벨·관리·내 글·스크랩·약관
 3. 권한(ACL)과 관리자 메뉴
 4. 사이트 기능 — 배너, 팝업, 쪽지, 알림, 금지어, 현재 접속자, 방문자, 검색어 통계, IP·이메일 도메인·봇 차단, Turnstile, User-Agent 통계
@@ -64,6 +64,20 @@
 - 보안 실패(`LOGIN_FAILURE`, `ACCESS_DENIED`)는 IP마다 1분에 30건까지만 저장하고, 넘으면 애플리케이션 로그에 한 번 경고합니다(`javaboard.security.audit.max-failures-per-ip-per-minute`).
 - 비밀번호, 자격 증명, 토큰, 요청 본문, 쿼리 문자열, 설정 값, 개인정보는 기록하지 않습니다.
 - 구성: 감사 로그(`domain/audit`, `repository/audit`, `service/audit`, `controller/admin/audit`): 목적별 4개 테이블(관리자·회원·게시판·보안, `AuditLogKind`)마다 엔티티(공통 `AuditLogEntry`)·리포지토리(공통 `AuditLogRepository`)·조회(`AuditLogReader` 하위 클래스)·관리자 화면 컨트롤러(`@AdminMenu` 메뉴별, 공통 `AuditLogScreen` + `admin/audit-logs.html`). 기록은 `AuditRecorder` 하나가 작업 상수의 `kind()`를 확인하고 해당 테이블에 씀
+
+### 오류 기록 (Error records)
+- V47 `error_logs`·`not_found_logs`, PostgreSQL은 V48(`db/vendor/postgresql`)이 둘 다 월별 파티션으로(`error_logs`는 `created_at`, `not_found_logs`는 `month_start`). 지난 달은 "DB 파티션"에서 통째로 지웁니다(자동 삭제·보관 기간 설정 없음). H2·MariaDB에는 파티션이 없습니다.
+- 서버 오류(500): `RestExceptionHandler`(범위 없는 `@RestControllerAdvice`라 화면·API 모두)가 잡은 예외와, 컨트롤러 밖(필터, 화면 템플릿을 쓰는 중)에서 난 예외(`UncaughtErrorFilter`, 모든 요청의 첫 필터)를 `ServerErrorLog`가 기록합니다. 애플리케이션 로그에는 `서버 오류 500: <메서드> <경로> user=<회원 id> ip=<주소>`와 스택 트레이스, DB에는 메서드·경로(쿼리 문자열 없음, 300자)·회원·IP·User-Agent·예외 종류·메시지(1,000자)·스택 트레이스(20,000자).
+  - 한 요청은 한 번만, 1분에 `javaboard.error-log.max-per-minute`(60)건까지만 DB에 둡니다(넘으면 애플리케이션 로그만). 브라우저가 응답 중에 떠난 것(`DisconnectedClientHelper`)은 오류가 아닙니다.
+  - 저장은 별도 트랜잭션(`ServerErrorWriter`, `REQUIRES_NEW`)이고 실패해도 응답은 그대로입니다. 완전 삭제된 회원은 `user_id`만 비웁니다(`ServerErrorMemberCleaner`).
+- 401·403은 보안 로그(`security_audit_logs`)에 이미 있어 다시 남기지 않습니다(사용자 결정). 400·409 같은 입력 오류는 남기지 않습니다.
+- 없는 주소(404): 컨트롤러도 파일도 없는 주소만 셉니다. 없는 글·게시판처럼 주소는 있는데 내용이 없는 404는 세지 않습니다.
+  - 로그인한 사람은 `NoResourceFoundException`에서(`RestExceptionHandler.handleNoResourceFoundException`), 로그인하지 않은 사람은 `security/UnknownAddresses` 필터(세 보안 체인의 인가 필터 바로 앞)에서 셉니다.
+  - `UnknownAddresses`: 체인이 이미 거부한 요청이고 그 주소에 컨트롤러 매핑이 없으면 "먼저 로그인"(로그인 화면·401) 대신 404를 줍니다(사용자 결정; 전에는 비회원의 없는 주소가 모두 로그인 화면으로 가서 크롤러가 드러나지 않았음). 거부된 요청에만 작동해 아무것도 열지 않고, 있는 화면은 지금처럼 로그인으로 보냅니다. 파일은 찾아보지 않아 거부된 파일 요청은 있든 없든 404입니다.
+  - `NotFoundCounter`가 IP·달(저장 시간대)마다 횟수·마지막 경로·User-Agent·처음·마지막 시각을 메모리에 모았다가 `javaboard.not-found.flush-interval`(60초)마다와 정상 종료 때 `UpdateOrInsert`로 더합니다(IP·달마다 한 행, `uq_not_found_logs_ip_month`). 두 번 쓰기 사이 IP가 10,000개를 넘으면 새 IP는 세지 않습니다. 화면 수는 최대 1분 늦습니다.
+- 관리자 "오류 기록"(`/admin/error-logs`, 메뉴 `error-logs`, 그룹 감사 기록): "서버 오류 (500)"(최신순, 스택 트레이스는 펼쳐 봄)와 "없는 주소 (404)"(`?view=not-found&month=yyyy-MM`, 횟수 많은 순, 지금 IP 차단에 걸리면 "차단됨"), 401·403은 보안 로그 링크.
+  - "차단"은 그 IP 하나를 IP 차단에 등록합니다(`POST /api/admin/ip-blocks`, 사유 "없는 주소(404) 반복", 기한 없음; IP 차단 메뉴의 관리 권한이 필요하고 감사 `IP_BLOCK_CREATE`). 자동 차단은 없습니다(사용자 결정).
+- 구성: `domain|repository|dto/errorlog`, `service/errorlog`(`ServerErrorLog`, `ServerErrorWriter`, `NotFoundCounter`, `RequestOrigin`, `ErrorLogQueryService`, `ServerErrorMemberCleaner`), `security/UnknownAddresses`, `security/UncaughtErrorFilter`, 관리자 `controller/admin/errorlog`, `admin/error-logs.html`, `admin/error-logs-ui/error-logs.js`.
 
 ---
 

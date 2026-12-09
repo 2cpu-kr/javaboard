@@ -297,6 +297,28 @@ class PostgresFlywayMigrationTest {
     }
 
     @Test
+    void v48PartitionsTheErrorRecordsByMonthSoPastMonthsCanBeDropped() {
+        var month = YearMonth.now(storageTimeZone.zone());
+        var listed = partitionAdmin.tables();
+        assertThat(listed).extracting(PartitionTableView::name).contains("error_logs", "not_found_logs");
+        assertThat(exists(MonthlyPartitions.partition(new PartitionedTable("error_logs", "created_at", false), month))).isTrue();
+        assertThat(exists(MonthlyPartitions.partition(new PartitionedTable("not_found_logs", "month_start", false), month))).isTrue();
+        assertThat(constraint("uq_not_found_logs_ip_month")).isEqualTo("UNIQUE (ip_address, month_start)");
+
+        jdbcTemplate.update("INSERT INTO error_logs (status, method, path, exception_type, ip_address, created_at) "
+                + "VALUES (500, 'GET', '/v48', 'java.lang.IllegalStateException', '192.0.2.48', ?)",
+                month.atDay(2).atStartOfDay());
+        jdbcTemplate.update("INSERT INTO not_found_logs (ip_address, month_start, hit_count, last_path, first_seen_at, "
+                + "last_seen_at) VALUES ('192.0.2.48', ?, 3, '/wp-admin', ?, ?)", month.atDay(1),
+                month.atDay(2).atStartOfDay(), month.atDay(2).atStartOfDay());
+        assertThatThrownBy(() -> jdbcTemplate.update("INSERT INTO not_found_logs (ip_address, month_start, hit_count, "
+                + "last_path, first_seen_at, last_seen_at) VALUES ('192.0.2.48', ?, 1, '/.env', ?, ?)", month.atDay(1),
+                month.atDay(3).atStartOfDay(), month.atDay(3).atStartOfDay()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM error_logs WHERE path = '/v48'", Integer.class)).isOne();
+    }
+
+    @Test
     void v43KeepsPopularPostsPointingAtPostsOfTheirBoard() {
         assertThat(constraint("ck_boards_popular_minimums"))
                 .isEqualTo("CHECK (((popular_min_recommends >= 0) AND (popular_min_views >= 0)))");
@@ -357,7 +379,8 @@ class PostgresFlywayMigrationTest {
                 + "where n.nspname = ? and not c.relispartition", String.class, SCHEMA)).containsExactlyInAnyOrder(
                 "articles:l", "article_comments:l", "article_votes:l", "article_attachments:l",
                 "admin_audit_logs:r", "member_audit_logs:r", "board_audit_logs:r", "security_audit_logs:r",
-                "visit_logs:r", "search_logs:r", "attachment_downloads:r", "point_histories:r");
+                "visit_logs:r", "search_logs:r", "attachment_downloads:r", "point_histories:r",
+                "error_logs:r", "not_found_logs:r");
         assertThat(constraint("articles_pkey")).isEqualTo("PRIMARY KEY (id, board_id)");
         assertThat(constraint("uk_article_attachments_stored")).isEqualTo("UNIQUE (stored_name, board_id)");
         assertThat(constraint("fk_article_comments_parent"))

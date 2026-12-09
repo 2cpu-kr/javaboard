@@ -349,6 +349,29 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
+    void anAddressThatKeepsAskingForPagesThatDoNotExistIsBlockedFromTheErrorRecords() {
+        var month = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Seoul")).withDayOfMonth(1);
+        jdbc.update("INSERT INTO not_found_logs (ip_address, month_start, hit_count, last_path, first_seen_at, last_seen_at) "
+                + "VALUES ('203.0.113.99', ?, 640, '/wp-login.php', ?, ?)", month, month.atStartOfDay(), month.atStartOfDay());
+        try {
+            page.navigate("/admin/error-logs");
+            assertThat(page.locator("nav[aria-label='기록 종류'] a[aria-current=page]")).hasText("서버 오류 (500)");
+            page.locator("nav[aria-label='기록 종류'] a").last().click();
+            var row = page.locator(".address-row", new Page.LocatorOptions().setHasText("203.0.113.99"));
+            assertThat(row.locator(".address-hits")).hasText("640");
+            row.locator(".block-address").click();
+            assertThat(page.locator("#block-name")).hasText("203.0.113.99");
+            page.locator("#block-confirm").click();
+            expectNotice("203.0.113.99을 차단했습니다.");
+            assertThat(page.locator(".address-row", new Page.LocatorOptions().setHasText("203.0.113.99"))
+                    .locator(".address-blocked")).hasText("차단됨");
+        } finally {
+            jdbc.update("DELETE FROM access_blocks WHERE block_value LIKE '203.0.113.99%'");
+            jdbc.update("DELETE FROM not_found_logs WHERE ip_address = '203.0.113.99'");
+        }
+    }
+
+    @Test
     void cloudflareTurnstileKeysAreSavedAndTheSecretIsNeverShown() {
         page.navigate("/admin/bot-block");
         var form = page.locator("#turnstile-form");
@@ -640,7 +663,7 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
 
             page.locator("section[data-group-name='브라우저 메뉴'] .move-group[data-direction=UP]").click();
             page.waitForLoadState();
-            assertThat(page.locator("nav[aria-label='관리자 메뉴'] a").last()).hasAttribute("href", "/admin/security-logs");
+            assertThat(page.locator("nav[aria-label='관리자 메뉴'] a").last()).hasAttribute("href", "/admin/error-logs");
 
             // 관리자 관리: the menus of the administrator, set a whole group at once.
             page.navigate("/admin/users");

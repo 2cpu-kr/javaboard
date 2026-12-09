@@ -1,8 +1,8 @@
 package com.javaboard.exception;
 
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.javaboard.service.errorlog.NotFoundCounter;
+import com.javaboard.service.errorlog.ServerErrorLog;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.context.request.ServletWebRequest;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,7 +31,23 @@ import java.util.Map;
 @RestControllerAdvice
 public class RestExceptionHandler extends ResponseEntityExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(RestExceptionHandler.class);
+    private final ServerErrorLog serverErrors;
+    private final NotFoundCounter notFound;
+
+    public RestExceptionHandler(ServerErrorLog serverErrors, NotFoundCounter notFound) {
+        this.serverErrors = serverErrors;
+        this.notFound = notFound;
+    }
+
+    /** An address no page or file answers (crawlers probing for weak spots): counted per client address. */
+    @Override
+    protected @Nullable ResponseEntity<Object> handleNoResourceFoundException(
+            NoResourceFoundException exception, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (request instanceof ServletWebRequest servlet) {
+            notFound.count(servlet.getRequest());
+        }
+        return super.handleNoResourceFoundException(exception, headers, status, request);
+    }
 
     @Override
     protected @Nullable ResponseEntity<Object> handleMethodArgumentNotValid(
@@ -87,7 +105,9 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
     protected @Nullable ResponseEntity<Object> handleExceptionInternal(
             Exception exception, @Nullable Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (status.value() == HttpStatus.INTERNAL_SERVER_ERROR.value()) {
-            log.error("REST 요청 처리 중 서버 오류가 발생했습니다.", exception);
+            if (request instanceof ServletWebRequest servlet) {
+                serverErrors.record(servlet.getRequest(), exception, status.value());
+            }
             body = ProblemDetail.forStatusAndDetail(status, "서버 내부 오류가 발생했습니다.");
         }
         return super.handleExceptionInternal(exception, body, headers, status, request);

@@ -7,6 +7,7 @@ import com.javaboard.service.member.verification.EmailVerificationService;
 import com.javaboard.security.turnstile.TurnstilePlace;
 import com.javaboard.service.acl.AclPermissionEvaluator;
 import com.javaboard.security.AccountKind;
+import com.javaboard.security.UnknownAddresses;
 import com.javaboard.security.SessionAccountGuard;
 import com.javaboard.security.SignInForms;
 import com.javaboard.security.DatabaseAdminAuthorizationManager;
@@ -58,6 +59,7 @@ import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationEntryPoint;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.header.writers.CacheControlHeadersWriter;
 import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 import org.springframework.security.web.util.matcher.AndRequestMatcher;
@@ -112,12 +114,15 @@ public class SecurityConfig {
     SecurityFilterChain apiSecurityFilterChain(HttpSecurity http, ProblemAuthenticationEntryPoint entryPoint,
                                               ProblemAccessDeniedHandler deniedHandler,
                                               DatabaseAdminAuthorizationManager adminAuthorization,
-                                              SecurityFailureAuditor auditor, SessionAccountGuard sessionAccountGuard)
+                                              SecurityFailureAuditor auditor, SessionAccountGuard sessionAccountGuard,
+                                              UnknownAddresses unknownAddresses)
             throws Exception {
         var auditedEntryPoint = auditor.entryPoint(entryPoint);
         return http
                 .securityMatcher("/api/**")
                 .addFilterAfter(sessionAccountGuard.filter(), SecurityContextHolderFilter.class)
+                // A visitor not signed in asking for an address no page has gets 404, counted per address.
+                .addFilterBefore(unknownAddresses.filter(), AuthorizationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/api/admin/**").access(adminAuthorization)
@@ -138,7 +143,8 @@ public class SecurityConfig {
     @Order(2)
     SecurityFilterChain adminSecurityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
                                                  SecurityFailureAuditor auditor, SessionAccountGuard sessionAccountGuard,
-                                                 SignInForms signInForms, TurnstileGate turnstile) throws Exception {
+                                                 SignInForms signInForms, TurnstileGate turnstile,
+                                                 UnknownAddresses unknownAddresses) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         // Served from src/main/resources/static, also under their content-hashed names (admin-<md5>.css).
         RequestMatcher adminAssets = paths.matcher(HttpMethod.GET, "/admin/*-ui/**");
@@ -148,6 +154,8 @@ public class SecurityConfig {
         return http
                 .securityMatcher("/admin/**")
                 .addFilterAfter(sessionAccountGuard.filter(), SecurityContextHolderFilter.class)
+                // A visitor not signed in asking for an address no page has gets 404, counted per address.
+                .addFilterBefore(unknownAddresses.filter(), AuthorizationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         // The sign-in page with any query (?error=true, ?logout); the form login only opens exact URLs.
@@ -183,7 +191,7 @@ public class SecurityConfig {
                                             SessionAccountGuard sessionAccountGuard,
                                             MemberAuthorizationManager memberAuthorization, SocialProviders socialProviders,
                                             SocialLoginHandler socialLoginHandler, SignInForms signInForms,
-                                            TurnstileGate turnstile) throws Exception {
+                                            TurnstileGate turnstile, UnknownAddresses unknownAddresses) throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         // The member's own page and messages (opened in a popup window): signed-in members only.
         RequestMatcher memberPages = new OrRequestMatcher(paths.matcher("/my/**"), paths.matcher("/messages/**"),
@@ -213,6 +221,8 @@ public class SecurityConfig {
         return http
                 // Sessions end once the account's password changes (see SessionAccountGuard).
                 .addFilterAfter(sessionAccountGuard.filter(), SecurityContextHolderFilter.class)
+                // A visitor not signed in asking for an address no page has gets 404, counted per address.
+                .addFilterBefore(unknownAddresses.filter(), AuthorizationFilter.class)
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/login").permitAll()

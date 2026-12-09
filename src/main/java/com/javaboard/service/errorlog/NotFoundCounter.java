@@ -1,0 +1,94 @@
+package com.javaboard.service.errorlog;
+
+import com.javaboard.config.StorageTimeZone;
+import com.javaboard.domain.errorlog.NotFoundLog;
+import com.javaboard.repository.common.UpdateOrInsert;
+import com.javaboard.repository.errorlog.NotFoundLogRepository;
+import jakarta.annotation.PreDestroy;
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Counts requests for addresses without any page (404) per client address and month (storage time zone) in memory,
+ * with the last path and browser, and adds them to {@code not_found_logs} every
+ * {@code javaboard.not-found.flush-interval} and when the server stops, so a crawler probing hundreds of addresses
+ * costs no write per request. Past {@value #MAX_PENDING} addresses between two writes new ones are not counted (so a
+ * flood from many addresses cannot fill memory).
+ */
+@Component
+public class NotFoundCounter {
+
+    static final int MAX_PENDING = 10_000;
+    private static final Logger log = LoggerFactory.getLogger(NotFoundCounter.class);
+
+    private record Key(String ipAddress, LocalDate monthStart) {
+    }
+
+    private record Hits(long count, String lastPath, String userAgent, Instant firstSeen, Instant lastSeen) {
+        Hits plus(Hits later) {
+            return new Hits(count + later.count, later.lastPath, later.userAgent, firstSeen, later.lastSeen);
+        }
+    }
+
+    private final ConcurrentHashMap<Key, Hits> pending = new ConcurrentHashMap<>();
+    private final NotFoundLogRepository logs;
+    private final UpdateOrInsert updateOrInsert;
+    private final StorageTimeZone storageTimeZone;
+    private final boolean scheduled;
+
+    public NotFoundCounter(NotFoundLogRepository logs, UpdateOrInsert updateOrInsert, StorageTimeZone storageTimeZone,
+                           @Value("${javaboard.not-found.scheduled-flush:true}") boolean scheduled) {
+        this.logs = logs;
+        this.updateOrInsert = updateOrInsert;
+        this.storageTimeZone = storageTimeZone;
+        this.scheduled = scheduled;
+    }
+
+    /** Counts one request of the client for an address without a page. */
+    public void count(HttpServletRequest request) {
+        var origin = RequestOrigin.of(request, NotFoundLog.MAX_PATH, NotFoundLog.MAX_USER_AGENT);
+        var key = new Key(origin.ipAddress(), LocalDate.now(storageTimeZone.zone()).withDayOfMonth(1));
+        if (pending.size() >= MAX_PENDING && !pending.containsKey(key)) {
+            return;
+        }
+        var now = Instant.now();
+        pending.merge(key, new Hits(1, origin.path(), origin.userAgent(), now, now), Hits::plus);
+    }
+
+    @Scheduled(fixedDelayString = "${javaboard.not-found.flush-interval:60s}",
+            initialDelayString = "${javaboard.not-found.flush-interval:60s}")
+    public void tick() {
+        if (scheduled) {
+            flush();
+        }
+    }
+
+    /** Writes every count kept so far; a failed write keeps the rest for the next time. */
+    @PreDestroy
+    public synchronized void flush() {
+        for (var key : pending.keySet()) {
+            var hits = pending.remove(key);
+            if (hits == null) {
+                continue;
+            }
+            try {
+                updateOrInsert.apply(() -> logs.addHits(key.ipAddress(), key.monthStart(), hits.count(), hits.lastPath(),
+                                hits.userAgent(), hits.lastSeen()),
+                        () -> new NotFoundLog(key.ipAddress(), key.monthStart(), hits.count(), hits.lastPath(),
+                                hits.userAgent(), hits.firstSeen(), hits.lastSeen()));
+            } catch (RuntimeException e) {
+                pending.merge(key, hits, (kept, failed) -> failed.plus(kept));
+                log.warn("Could not write the not-found counts, kept for the next time: {}", e.toString());
+                return;
+            }
+        }
+    }
+}

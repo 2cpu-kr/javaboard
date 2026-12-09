@@ -81,6 +81,8 @@ class AdminManualScreenshots extends BrowserTestSupport {
             new String[]{"member-audit-logs", "/admin/member-audit-logs"},
             new String[]{"board-audit-logs", "/admin/board-audit-logs"},
             new String[]{"security-logs", "/admin/security-logs"},
+            new String[]{"error-logs", "/admin/error-logs"},
+            new String[]{"error-logs-not-found", "/admin/error-logs?view=not-found"},
             new String[]{"users", "/admin/users"},
             new String[]{"menus", "/admin/menus"},
             new String[]{"partitions", "/admin/partitions"},
@@ -97,6 +99,9 @@ class AdminManualScreenshots extends BrowserTestSupport {
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private com.javaboard.config.StorageTimeZone storageTimeZone;
 
     @BeforeAll
     void seedSampleData() throws Exception {
@@ -150,6 +155,22 @@ class AdminManualScreenshots extends BrowserTestSupport {
                  "contentFormat":"TEXT","content":"12월 20일 새벽 2시부터 4시까지 점검합니다.","hideDays":1,"sortOrder":0}""");
         long bannerGroup = id(api("POST", "/api/admin/banner-groups", """
                 {"code":"home_top","name":"홈 상단","description":"메인 화면 위","slot":"HOME_TOP","sortOrder":0}"""));
+        // Error records: a server error and addresses that asked for pages that do not exist (crawlers).
+        var now = java.time.LocalDateTime.now(storageTimeZone.zone());
+        jdbc.update("""
+                INSERT INTO error_logs (status, method, path, exception_type, message, stack_trace, ip_address,
+                                        user_agent, created_at)
+                VALUES (500, 'POST', '/boards/free/write', 'java.lang.IllegalStateException', '첨부 폴더에 쓸 수 없습니다',
+                        'java.lang.IllegalStateException: 첨부 폴더에 쓸 수 없습니다\n\tat com.javaboard.service.attachment.AttachmentStore.save(AttachmentStore.java:88)',
+                        '198.51.100.23', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', ?)""", now.minusMinutes(42));
+        Object[][] probes = {{"203.0.113.77", 1832, "/wp-login.php", "Mozilla/5.0 (compatible; scanner)"},
+                {"198.51.100.5", 214, "/.env", "python-requests/2.32"}, {"192.0.2.44", 3, "/boards/fre", "Mozilla/5.0"}};
+        for (var probe : probes) {
+            jdbc.update("INSERT INTO not_found_logs (ip_address, month_start, hit_count, last_path, user_agent, "
+                    + "first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?)", probe[0], now.toLocalDate().withDayOfMonth(1),
+                    probe[1], probe[2], probe[3], now.minusDays(2), now.minusMinutes(5));
+        }
+
         var image = uploadFile("/api/admin/banners/images", ADMIN, PASSWORD, "banner.png", "image/png", bannerImage());
         assertThat(image.statusCode()).as(image.body()).isLessThan(300);
         api("POST", "/api/admin/banners", """
