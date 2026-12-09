@@ -317,7 +317,7 @@ JAVABOARD_PG_TEST_URL=... JAVABOARD_PG_TEST_USERNAME=... JAVABOARD_PG_TEST_PASSW
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 받아서 내 사이트로 고치는 사람 | `custom/` 화면 폴더, 화면 규칙(CSP), 업데이트 때 바뀐 원본 확인, fork로 Java 확장 |
 | [docs/FEATURES.md](docs/FEATURES.md) | 기능을 고치는 개발자 | 기능별 규칙(테이블·주소·클래스) |
 | [docs/COMMON_CODE.md](docs/COMMON_CODE.md) | 개발자 | 새 코드를 쓰기 전에 먼저 찾아볼 공통 코드 |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DB_DESIGN.md](docs/DB_DESIGN.md), [docs/DOMAIN_RULES.md](docs/DOMAIN_RULES.md), [docs/WORK_GUIDE.md](docs/WORK_GUIDE.md) | 개발자 | 패키지 구조, 테이블 설계와 DB 이관 기준, 도메인 규칙, 작업 단위와 완료 기준 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DB_DESIGN.md](docs/DB_DESIGN.md), [docs/DOMAIN_RULES.md](docs/DOMAIN_RULES.md) | 개발자 | 패키지 구조와 모듈 연결, 테이블·마이그레이션 이력과 DB 이관 기준, 기능별 정책(한국어) |
 | [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | 개발자·AI 코딩 도구 | 늘 지킬 작업 규칙(원본은 AGENTS.md, CLAUDE.md는 그것을 불러오고 Claude Code 전용 몇 줄만) |
 | [docs/prompts/README.md](docs/prompts/README.md) | 개발 이력을 보는 사람 | 작업 기록 규칙과 진행 현황, 작업별 기록 `YYYY-MM-DD-<작업>.txt` |
 

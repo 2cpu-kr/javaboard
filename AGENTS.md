@@ -48,7 +48,7 @@
 ## 5. 명령과 테스트
 - 실행: `./gradlew bootRun`(PostgreSQL과 `.env` 필요). `./gradlew bootRunFakeSns`는 가짜 네이버·카카오·구글·애플(127.0.0.1:8089)로 실제 키 없이 SNS 로그인을 시험합니다(개발 전용, 운영 프로필이면 거부, jar에 들어가지 않음).
 - 웹편집기 번들: `src/main/editor`를 바꾸면 `scripts/build-editor.sh`(Node 필요)로 `static/site-ui/editor.js`를 만들고 함께 커밋합니다.
-- 모든 기존 테스트는 계속 통과해야 하고, 새 동작에는 테스트를 더합니다.
+- 완료 기준: 컴파일과 관련 테스트가 통과하고, 새 동작에는 테스트를 더하며, 모든 기존 테스트가 계속 통과하고, `ddl-auto=validate`로 기동이 유지됩니다(엔티티와 마이그레이션이 맞음, `FlywayMigrationTest`).
 - 테스트 범위: 바뀐 부분만 `./gradlew test --tests ...`로 돌립니다.
   - 바뀐 클래스의 테스트, 바뀐 템플릿을 그리는 웹 테스트
   - 걸릴 수 있는 규칙 검사 테스트(예: `TemplateContentSecurityPolicyTest`, `MemberDataCleanerCoverageTest`, 새 설정이면 `SiteSettingAdminControllerTest`, 새 감사 작업이면 `V11SplitAuditLogsTest`, 환경변수면 `EnvSampleTest`)
@@ -77,4 +77,4 @@
 
 ## 참고 문서
 - README.md(소개·기능), INSTALL.md(설치·운영), DEVELOPMENT.md(화면 고치기·확장), LICENSE(Apache-2.0)
-- docs/FEATURES.md(기능별 규칙), docs/COMMON_CODE.md(공통 코드), docs/ARCHITECTURE.md(패키지 구조), docs/DB_DESIGN.md(테이블·DB 이관), docs/DOMAIN_RULES.md(도메인 규칙), docs/WORK_GUIDE.md(작업 단위·완료 기준)
+- docs/FEATURES.md(기능별 규칙), docs/COMMON_CODE.md(공통 코드), docs/ARCHITECTURE.md(패키지 구조), docs/DB_DESIGN.md(테이블·DB 이관), docs/DOMAIN_RULES.md(도메인 정책)

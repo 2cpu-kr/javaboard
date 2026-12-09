@@ -1,6 +1,6 @@
 # DB 설계 및 이관 기준
 
-## 테이블 구성 (40개)
+## 테이블 구성 (56개: 앱 54개 + 세션 2개, Flyway 기록 테이블 제외)
 - 회원/인증: `users`, `user_profiles`, `email_verifications`, `user_consents`, `user_oauth_accounts`, `member_levels`(V32), `user_recovery_codes`(V46)
   - `email_verifications.purpose`: `FIND_USERNAME`(아이디 안내 메일 발송 기록, 1분 뒤 만료), `PASSWORD_RESET`(재설정 링크, 토큰의 SHA-256만 저장, 1시간, `verified_at` = 사용한 때), `SIGNUP`(가입·이메일 변경 인증 링크, 사용하면 레벨 1→2), `EMAIL`(이메일만 인증). 만료 하루 뒤 지움(하루 발송 한도 계산에 씀). 새 마이그레이션 없음
 - 그룹/권한/차단: `user_groups`, `user_group_members`, `admin_users`, `acl_policies`, `access_blocks`
@@ -30,6 +30,7 @@
 - 팝업 공지(V41): `popups`, `popup_images`, `popup_daily_stats`
 - 인기글(V43): `popular_articles`, `boards.popular_enabled`·`popular_min_recommends`·`popular_min_views`
 - 스킨 여분 칸(V44): `articles.extra_1`~`extra_5`·`extra_num_1`·`extra_num_2`·`extra_date_1`, `boards.skin_options`
+- 글쓰기 양식·안내문(V45): `boards.write_template`·`write_template_enabled`·`post_notice`·`post_notice_position`
 - 세션: `SPRING_SESSION`, `SPRING_SESSION_ATTRIBUTES`
 
 ## 마이그레이션 이력
@@ -118,5 +119,5 @@
 - 인덱스 구문: 최상위 `CREATE INDEX IF NOT EXISTS` 문법 차이 확인. 인덱스 삭제는 PostgreSQL `DROP INDEX 이름`(V6), MySQL/MariaDB `DROP INDEX 이름 ON 테이블`
 - CHECK 제약 바꾸기(V8 `DROP CONSTRAINT`): MySQL 8.0.19+는 같은 문법, MariaDB는 `DROP CONSTRAINT`(10.2.1+)
 - CHECK 제약(V7): MySQL 8.0.16+·MariaDB 10.2+에서 동작. V7의 `CAST(a.id AS VARCHAR(100))`은 MySQL에서 `CAST(a.id AS CHAR)`로 바꿔야 함
-- 파티셔닝(V26)은 PostgreSQL 전용(`db/vendor/postgresql`). MySQL/MariaDB용은 파티션 없이(또는 외래 키 없이) 따로 써야 함
+- 파티셔닝(V26, V30)과 검색용 `pg_trgm` 확장·인덱스(V35)는 PostgreSQL 전용(`db/vendor/postgresql`). MySQL/MariaDB용은 파티션 없이(또는 외래 키 없이) 따로 쓰고, 검색 인덱스는 그 DB의 방식(예: FULLTEXT)으로 대체해야 함
 - DB 고유 문법(`ON CONFLICT`, 트리거 등) 사용 지양

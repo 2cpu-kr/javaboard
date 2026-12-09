@@ -1,0 +1,41 @@
+docs/밑의 md 파일들도 정리해줘. 필요없는 부분은 지우고, 업데이트 된거는 반영하고 중복된 것은 정리하고, prompts 밑은 실제 실행이니 정리 안해도 되고
+
+사용자 결정:
+- docs/*.md의 불필요한 부분 삭제, 최신 내용 반영, 중복 정리
+- docs/prompts/ 아래는 정리하지 않음
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 먼저 문서에 적힌 클래스 이름이 모두 코드에 있는지 자동으로 확인(없는 이름 0개) — 낡은 부분은 클래스가 아니라 수·목록·빠진 기능이었음
+- 문서마다 맨 위에 역할을 적어 무엇을 어디에 쓰는지 나눔: FEATURES.md(구현: 테이블·주소·클래스, 영어), DOMAIN_RULES.md(정책: 동작·제한, 한국어), ARCHITECTURE.md(패키지·모듈 연결), DB_DESIGN.md(테이블·마이그레이션 이력·이관), COMMON_CODE.md(재사용 목록)
+- WORK_GUIDE.md(11줄)는 AGENTS.md와 완전히 겹쳐 지우고, 그 "완료 기준"은 AGENTS.md 5절로 옮김
+- DOMAIN_RULES와 FEATURES는 같은 기능을 정책(한국어)과 구현(영어)으로 각각 적고 있어 내용 겹침이 큼. 둘을 하나로 합치는 것은 18만 바이트 규모의 결정이라 이번에는 역할만 나누고 다음 작업으로 남김
+
+## 변경 내용
+- ARCHITECTURE.md: 기술 스택(README와 중복)·운영 원칙(AGENTS와 중복) 삭제, "실행 구조"(서버 렌더링, Flyway 공통·vendor, 보안 체인 3개 — 예전 "두 개" 표기 수정, 예약 작업 13개), 실제 패키지 목록으로 갱신(domain 20, controller/admin 24, service 29), 빠진 모듈(관리자 OTP, Turnstile, 메일·찾기·인증, 작성 제한, 포인트, 출석, 인기글, 스킨, custom 폴더), "모듈 연결 방식"(서비스 메서드, 이벤트, 구현 빈 레지스트리, 모듈별 정리 빈)
+- DB_DESIGN.md: 테이블 수 40 → 56(앱 54 + 세션 2, 마이그레이션에서 셈), 목록에 V45 칸, 이관 체크리스트에 V30·V35(pg_trgm) 대체
+- DOMAIN_RULES.md: 역할 머리말, 새 절 "관리자 OTP", "게시판 스킨"(8종 각각의 정책), "인기글", "글쓰기 양식과 안내문", 섞여 있던 "포인트, 감사 로그, 방문 통계, 설정"을 포인트 / 감사 로그 / 사이트 설정·시각·언어로 나눔
+- FEATURES.md·COMMON_CODE.md: 머리말을 역할 기준으로
+- AGENTS.md: 완료 기준(컴파일·관련 테스트·기존 테스트·validate 기동), 참고 문서에서 WORK_GUIDE 삭제. README 문서 표도 갱신
+- 삭제: docs/WORK_GUIDE.md
+
+## 재사용한 공통 코드
+- 없음(문서 작업)
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- 고친 파일: `docs/ARCHITECTURE.md`, `docs/DB_DESIGN.md`, `docs/DOMAIN_RULES.md`, `docs/FEATURES.md`, `docs/COMMON_CODE.md`, `AGENTS.md`, `README.md`, `docs/prompts/README.md`
+- 삭제: `docs/WORK_GUIDE.md`
+- 새 파일: `docs/prompts/2026-12-09-docs-cleanup.txt`
+
+## 테스트
+- 코드 변경이 없어 테스트는 실행하지 않음
+- 문서의 클래스 이름을 코드와 대조(없는 이름 0개), 새로 쓴 ARCHITECTURE의 클래스 9개 존재 확인, 테이블 수는 마이그레이션의 CREATE TABLE에서 셈(V11에서 이름이 바뀐 `admin_access_logs` 제외)
+
+## 남은 일·확인하지 못한 것
+- DOMAIN_RULES(한국어 정책)와 FEATURES(영어 구현)의 내용 겹침: 합칠지 결정 필요
+- COMMON_CODE와 ARCHITECTURE의 클래스 목록 겹침도 위 결정에 따라 정리
+- DOMAIN_RULES 새 절은 FEATURES의 내용을 옮겨 쓴 것으로, 화면에서 다시 확인하지는 않음

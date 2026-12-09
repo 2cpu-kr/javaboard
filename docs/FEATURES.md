@@ -1,6 +1,6 @@
 # javaboard feature details
 
-Per-feature rules, tables, URLs and classes, kept out of `AGENTS.md`/`CLAUDE.md` so they are read only when needed. Before changing a feature, read its section here (search for the feature or class name); when a feature changes or a new one is added, update its entry here, not `AGENTS.md`. Common code to reuse is listed in `docs/COMMON_CODE.md`.
+How each feature is built: tables, URLs, classes and the rules they enforce, kept out of `AGENTS.md`/`CLAUDE.md` so they are read only when needed. The same behaviour as policy, in Korean and without classes, is in `docs/DOMAIN_RULES.md`; packages in `docs/ARCHITECTURE.md`; tables and migrations in `docs/DB_DESIGN.md`. Before changing a feature, read its section here (search for the feature or class name); when a feature changes or a new one is added, update its entry here, not `AGENTS.md`. Common code to reuse is listed in `docs/COMMON_CODE.md`.
 
 ## Cross-cutting: sign-in, static files, CSP, time, audit logs
 
