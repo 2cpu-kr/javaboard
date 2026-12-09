@@ -13,6 +13,7 @@ import com.javaboard.domain.security.AclSubjectType;
 import com.javaboard.repository.board.BoardGroupRepository;
 import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.repository.member.UserRepository;
+import com.javaboard.service.board.skin.OneLineBoardSkin;
 import com.javaboard.support.BrowserTest;
 import com.javaboard.support.BrowserTestSupport;
 import com.microsoft.playwright.Browser;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -55,6 +57,9 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @BeforeAll
     void seed() {
         transactionTemplate.executeWithoutResult(status -> {
@@ -66,11 +71,12 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
             }
         });
         var group = groupRepository.save(new BoardGroup("brw_group", "브라우저 그룹", 0, true));
-        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep"}) {
+        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep", "brw_line_mobile", "brw_line_desktop"}) {
             boardRepository.save(new Board(group, code,
                     new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
                             new BoardVoting(true, true, true), true)));
         }
+        jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code LIKE 'brw_line_%'", OneLineBoardSkin.ID);
         for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ}) {
             aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
                     AclSubjectType.LEVEL, "1"));
@@ -276,5 +282,45 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator(".post-restored")).hasCount(0);
         page.navigate("/");
         assertThat(page.locator(".post-unsent")).hasCount(0);
+    }
+
+    /**
+     * 한줄 게시판: a line is written in the box above the list, "수정" opens its form in the line (focused), "취소" closes
+     * it, a saved change shows in place, and deleting asks first. Nothing scrolls sideways.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"mobile", "desktop"})
+    void aOneLinePostIsWrittenChangedAndDeletedInItsLine(String screen) {
+        signIn(screen, "browser-board-" + screen);
+        var list = "/boards/brw_line_" + screen;
+        page.navigate(list);
+        assertThat(page.locator(".write-link")).hasCount(0);
+        page.locator("#line-form input[name=text]").fill("브라우저에서 쓴 한 줄");
+        page.locator("#line-form button[type=submit]").click();
+        page.waitForURL(url -> url.contains("#line-"));
+        var row = page.locator(".line-row").first();
+        assertThat(row.locator(".line-words")).hasText("브라우저에서 쓴 한 줄");
+
+        var edit = row.locator("form.line-edit");
+        assertThat(edit).isHidden();
+        row.locator(".line-edit-button").click();
+        assertThat(edit).isVisible();
+        assertThat(edit.locator("input[name=text]")).isFocused();
+        screenshot(screen + "-oneline-edit");
+        expectNoSidewaysScroll(screen + "-oneline-edit");
+        edit.locator("button[type=button]").click();
+        assertThat(edit).isHidden();
+
+        row.locator(".line-edit-button").click();
+        edit.locator("input[name=text]").fill("고친 한 줄");
+        edit.locator("button[type=submit]").click();
+        page.waitForURL(url -> url.contains("#line-"));
+        assertThat(page.locator(".line-row").first().locator(".line-words")).hasText("고친 한 줄");
+        screenshot(screen + "-oneline-list");
+        expectNoSidewaysScroll(screen + "-oneline-list");
+
+        page.locator(".line-row").first().locator(".line-delete-button").click();
+        page.waitForURL("**" + list + "?deleted");
+        assertThat(page.locator(".line-row")).hasCount(0);
     }
 }

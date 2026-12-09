@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/* The one-line skin's list body (OneLineBoardSkin): a box to write a line above the list, then one line per post
+       with its author and date. The author changes a line in place ("수정" opens its form, site-ui/board.js) and deletes
+       it, a board manager deletes any. Posts have no pages. A refused line comes back with its reason and text
+       (OneLineController: lineError, lineText, lineEditing); lineMax is the longest line. Uses list, board, permissions and base from board/list.html. */-->
+<th:block th:fragment="list">
+        <form th:if="${permissions.write}" id="line-form" th:action="@{/boards/{code}/lines(code=${board.code})}" method="post"
+              class="line-form space-y-2 border-b border-slate-200 px-4 py-3 sm:px-5">
+            <div class="flex gap-2">
+                <input type="text" name="text" th:maxlength="${lineMax}" required autocomplete="off" aria-label="한줄 쓰기"
+                       th:value="${lineEditing == null ? lineText : ''}"
+                       th:attr="aria-invalid=${lineError != null and lineEditing == null} ? 'true' : null,aria-describedby=${lineError != null and lineEditing == null} ? 'line-form-error' : null"
+                       class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2.5 text-base focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+                <button type="submit" class="shrink-0 rounded-lg bg-indigo-600 px-4 py-2.5 font-semibold text-white hover:bg-indigo-500">등록</button>
+            </div>
+            <p th:if="${lineError != null and lineEditing == null}" id="line-form-error" role="alert"
+               class="line-error text-sm text-rose-700" th:text="${lineError}">오류</p>
+        </form>
+        <ul class="board-list line-list divide-y divide-slate-100" aria-label="글 목록">
+            <th:block th:each="row : ${list.notices}">
+                <li th:replace="~{board/skins/oneline :: line(${row}, ${list.navigation.current})}"></li>
+            </th:block>
+            <th:block th:each="row : ${list.rows}">
+                <li th:replace="~{board/skins/oneline :: line(${row}, ${list.navigation.current})}"></li>
+            </th:block>
+            <li th:if="${#lists.isEmpty(list.rows) and #lists.isEmpty(list.notices)}" class="px-5 py-14 text-center text-slate-500">
+                <span th:text="${list.search.active()} ? '검색된 글이 없습니다.' : '게시물이 없습니다.'">게시물이 없습니다.</span>
+            </li>
+        </ul>
+</th:block>
+
+<!--/* One line: its text, then author and date, and the buttons of its author (수정, 삭제) or a board manager (삭제); the
+       edit form under it stays closed unless it came back refused. page keeps the list page after a change. */-->
+<li th:fragment="line(row, page)" th:id="'line-' + ${row.id}" class="line-row px-4 py-3 sm:px-5"
+    th:classappend="${row.notice} ? 'notice-row bg-amber-50/60'"
+    th:with="editing=${lineError != null and lineEditing == row.id},postUrl=@{/boards/{code}/{id}(code=${board.code},id=${row.id})}">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <p class="line-text w-full min-w-0 break-words sm:w-auto sm:flex-1 text-base leading-7 text-slate-900">
+            <span th:if="${row.notice}" class="mr-1 rounded bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white">공지</span>
+            <th:block th:if="${row.secret}"><span th:replace="~{fragments/board :: secretMark}"></span></th:block>
+            <span class="line-words" th:text="${row.title}">한 줄</span>
+            <th:block th:if="${row.fresh}"><span th:replace="~{fragments/board :: newMark}"></span></th:block>
+        </p>
+        <span class="line-meta flex shrink-0 items-center gap-2 text-sm text-slate-500">
+            <span><span th:replace="~{fragments/level :: mark(${row.authorLevel})}"></span> <span class="article-author" th:text="${row.author}">글쓴이</span></span>
+            <span aria-hidden="true">·</span>
+            <span th:text="${row.date}">날짜</span>
+            <button th:if="${row.mine}" type="button" th:attr="data-toggle='line-edit-' + ${row.id}"
+                    class="line-edit-button rounded px-1.5 py-0.5 font-medium text-slate-600 hover:bg-slate-100">수정</button>
+            <form th:if="${row.mine or permissions.manage}" th:action="${postUrl + '/delete'}" method="post"
+                  data-confirm="이 글을 삭제할까요? 되돌릴 수 없습니다.">
+                <button type="submit" class="line-delete-button rounded px-1.5 py-0.5 font-medium text-rose-700 hover:bg-rose-50">삭제</button>
+            </form>
+        </span>
+    </div>
+    <form th:if="${row.mine}" th:id="'line-edit-' + ${row.id}" th:hidden="${!editing}"
+          th:action="@{/boards/{code}/lines/{id}(code=${board.code},id=${row.id})}" method="post" class="line-edit mt-2 space-y-2">
+        <input type="hidden" name="page" th:value="${page}">
+        <div class="flex gap-2">
+            <input type="text" name="text" th:maxlength="${lineMax}" required autocomplete="off" aria-label="수정할 내용"
+                   th:value="${editing ? lineText : row.title}"
+                   th:attr="aria-invalid=${editing} ? 'true' : null,aria-describedby=${editing} ? 'line-error-' + ${row.id} : null"
+                   class="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-base focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200">
+            <button type="submit" class="shrink-0 rounded-lg bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500">저장</button>
+            <button type="button" th:attr="data-toggle='line-edit-' + ${row.id}"
+                    class="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">취소</button>
+        </div>
+        <p th:if="${editing}" th:id="'line-error-' + ${row.id}" role="alert" class="line-error text-sm text-rose-700"
+           th:text="${lineError}">오류</p>
+    </form>
+</li>
+</body>
+</html>

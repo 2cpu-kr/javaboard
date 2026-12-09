@@ -1,0 +1,61 @@
+스킨추가. 한줄 게시판 oneline, 복잡하게 내용 안쓰고 1줄로 글을 쓰는 것. 게시글 수정 삭제는 당연히 가능해야 하는데, 그 줄 안에서 가능하게 해줘. 게시글 내용보기는 불가능. 수정하거나 보완할 내용이 있으면 알려줘, 줄 높이는 가독성이 나오게 해주고.
+
+사용자 결정:
+- 한줄 게시판 스킨 `oneline` 추가, 쓰기·수정·삭제는 목록의 그 줄 안에서, 글 내용 보기 화면 없음
+- (진행 중 "다시 시도해 주세요" — 브라우저 테스트 실패를 고쳐 이어서 진행)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 한 줄은 100자 이하로 제한(`OneLineBoardSkin.MAX_LENGTH`). 글자 수 제한이 없으면 한 줄 게시판이 일반 게시판처럼 길어짐
+- 한 줄을 제목과 내용 모두에 저장: 검색·최근 글·알림·감사 기록 등 기존 기능이 그대로 동작
+- 글 화면이 없으므로 글 주소(검색 결과·알림·최근 글 링크)는 목록의 그 줄(`#line-<id>`)로 보냄. 글쓰기·답글·수정 화면은 404
+- 수정은 작성자만, 삭제는 작성자와 게시판 관리자(기존 규칙 그대로)
+- 거부된 줄(빈 줄, 100자 초과, 제어 문자, 금지어, 작성 제한)은 목록으로 돌아가 그 입력 칸 옆에 이유와 입력한 글을 다시 보여 줌
+- 게시판 관리에서 한줄 스킨을 고르면 제안 설정(텍스트 입력, 비밀글 끔, 전체 목록, 페이지당 30줄, 첨부·투표·추천·비추천·신고·스크랩·인기글 끔)이 채워짐(바꿀 수 있음)
+- 줄 높이: 본문 16px·줄 간격 28px(`text-base leading-7`), 줄 위아래 12px 여백. 휴대폰은 글 아래 줄에 글쓴이·날짜·수정·삭제, 넓은 화면은 한 줄에 오른쪽 정렬
+- 한 줄 쓰기는 다른 글쓰기처럼 Turnstile "글·댓글·쪽지·덕담 쓰기" 자리에 포함
+
+## 변경 내용
+- 스킨 `oneline`(`OneLineBoardSkin`, `@Order(40)`, 이름 "한줄"), 목록 조각 `board/skins/oneline.html`
+  - 목록 위 입력 칸(쓰기 권한이 있을 때) + 줄마다 글·레벨 표시·글쓴이·날짜, 본인 줄은 "수정"(줄 아래 입력 칸·저장·취소, 열면 입력 칸에 포커스)·"삭제"(확인 후), 관리자는 "삭제"
+  - 공지·비밀글·새 글(N) 표시 유지
+- `OneLineController`: `POST /boards/<code>/lines`(쓰기), `POST /boards/<code>/lines/<id>`(수정, 보던 페이지 유지). 글 화면이 있는 스킨의 게시판이면 404. `ArticleService.write`·`edit`를 그대로 사용(감사 `ARTICLE_CREATE`·`ARTICLE_UPDATE`, 작성 제한, 저장 이벤트)
+- `BoardSkin.postPages()`(기본 true): false인 스킨은 목록에 글쓰기 링크 없음, `ArticleWriteController`의 글쓰기·답글·수정 화면과 제출 404, `BoardReadController.view`는 목록 `#line-<id>`로 이동
+- 목록 행 `ArticleRow.mine`(보는 회원이 쓴 글), `ArticleQueryService`가 목록에서 채움
+- 목록 화면이 `site-ui/board.js`를 불러옴(`data-toggle` 열기·닫기), 열린 폼의 한 줄 입력 칸에도 포커스
+- 새 마이그레이션·설정 없음
+
+## 재사용한 공통 코드
+- `ArticleService.write`·`edit`·`delete`(권한·작성 제한·감사·`ArticleSavedEvent`), `ArticleForm`의 제목 검사(`@PlainText`·`@NoBannedWords`, `Validator.validateProperty`), `FormErrors.shownOnForm`
+- `BoardSkins`·`BoardSkin.suggestedSettings`·`listExtras`, `site-ui/board.js`(`data-toggle`), `site-ui/common.js`(`data-confirm`), `fragments/board :: secretMark`·`newMark`, `fragments/level :: mark`, `TurnstilePlace.WRITE`
+- 테스트: `BoardWebTest`(회원·게시판·권한 시드, `submitForm`·`location`·`lastAudit`), `BrowserTestSupport`
+
+## 새로 분리한 공통 코드
+- `BoardSkin.postPages()`: 글 화면 없이 목록에서 쓰고 고치는 스킨의 표시(글쓰기 링크·글쓰기 화면·글 주소 처리가 따라옴)
+- `ArticleRow.mine`: 목록에서 본인 글 버튼을 보일 때
+
+## 변경 파일
+- 새 파일
+  - `service/board/skin/OneLineBoardSkin.java`, `controller/board/OneLineController.java`, `templates/board/skins/oneline.html`
+  - 테스트: `controller/board/OneLineBoardTest.java`
+- 고친 파일
+  - `service/board/skin/BoardSkin.java`, `dto/board/ArticleRow.java`, `service/board/ArticleQueryService.java`
+  - `controller/board/{BoardReadController, ArticleWriteController}.java`(의존성 7개), `security/turnstile/TurnstilePlace.java`
+  - `templates/board/list.html`, `static/site-ui/board.js`, `static/site-ui/site.css`
+  - 테스트: `browser/BoardScreensBrowserTest`(한줄 쓰기·수정·취소·삭제, 휴대폰·데스크톱)
+  - 문서: `docs/FEATURES.md`, `docs/COMMON_CODE.md`, `docs/prompts/README.md`
+
+## 테스트
+- `OneLineBoardTest` 4 PASS(처음 실행 1 실패 — 감사 대상 id를 숫자로 비교, 테스트 고친 뒤 PASS. 다른 테스트 클래스와 닉네임이 겹쳐 `BoardArticleTest` 초기화 실패 → 닉네임 변경 후 PASS)
+- 관련 테스트 48 PASS·1 SKIP: `OneLineBoardTest` 4·`BoardArticleTest` 13·`SkinFieldTest` 3·`SkinFieldDeclarationTest` 2·`GallerySkinTest` 3·`InquiryBoardTest` 2·`TurnstileTest` 4·`TurnstilePassTest` 3·`AdminMenuPermissionTest` 7·`TemplateContentSecurityPolicyTest` 3·`ServerTimeZoneUsageTest` 2·`RequiredFieldMarkTest` 1·`TemplateLanguageTest` 1
+- 브라우저: `BoardScreensBrowserTest` 5 PASS(처음 실행 2 실패 — 비밀글·새 글 표시가 조건과 상관없이 모든 줄에 나옴(Thymeleaf에서 `th:replace`가 `th:if`보다 먼저 처리), `th:block`으로 감싸 고침. 휴대폰에서 글이 글쓴이 옆에 좁게 접혀 글쓴이·날짜를 아래 줄로 옮긴 뒤 다시 PASS)
+- 전체(`./gradlew test`)는 실행하지 않음
+
+## 남은 일·확인하지 못한 것
+- 개발 서버에서 직접 확인 필요(게시판 관리에서 한줄 스킨 선택 → 제안 설정, 쓰기·수정·삭제)
+- 글 주소로 열면 목록 1페이지의 그 줄로 감(2페이지 이후의 줄이면 보이지 않음)
+- 공지로 올리는 방법 없음(공지 지정은 글 화면에 있음). 이미 공지인 글은 맨 위에 표시
+- 삭제 뒤에는 1페이지로 돌아감(기존 삭제 주소 사용)
+- 댓글·답글은 쓸 화면이 없어 쓸 수 없음(직접 요청을 보내는 경우까지 막지는 않음)
+- 이미 글이 있는 일반 게시판을 한줄로 바꾸면 긴 제목도 그대로 보이고, 본문은 보이지 않음

@@ -24,6 +24,14 @@ public interface BoardSkin extends Skin {
     }
 
     /**
+     * Whether posts have pages of their own (reading, the write and edit forms). A skin without them (한줄 게시판)
+     * writes, edits and deletes posts in its list; links to a post open the list at it.
+     */
+    default boolean postPages() {
+        return true;
+    }
+
+    /**
      * The values this skin keeps for each post (e.g. a price), each in a spare column of the post, shown on the post
      * form and the post page and checked by the server ({@link SkinFields}). A skin that needs a value uses these
      * columns first and adds a column only for what they cannot hold (docs/FEATURES.md "Skin fields"). Empty for none.

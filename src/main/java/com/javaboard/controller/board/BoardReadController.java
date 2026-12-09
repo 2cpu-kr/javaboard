@@ -88,6 +88,7 @@ public class BoardReadController {
         model.addAttribute("list", list);
         var skin = skins.of(board.getSkin());
         model.addAttribute("skinList", skin.listFragment());
+        model.addAttribute("postPages", skin.postPages());
         model.addAllAttributes(skin.listExtras(board, list, permissions));
         searchQueries.recordBoard(board.getId(), search, page, list.total(), request, authentication);
         model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
@@ -100,6 +101,10 @@ public class BoardReadController {
                        @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication,
                        HttpSession session, Model model) {
         var board = access.open(code);
+        if (!skins.of(board.getSkin()).postPages()) {
+            // 한줄 게시판: a link to a post (search, notifications) opens the list at it.
+            return "redirect:/boards/" + board.getCode() + "#line-" + id;
+        }
         var permissions = access.permissions(authentication, board);
         var viewerId = BoardPages.userId(principal);
         boolean moderator = permissions.manage();

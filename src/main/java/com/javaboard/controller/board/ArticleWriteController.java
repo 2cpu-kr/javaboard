@@ -9,12 +9,14 @@ import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.attachment.AttachmentQueryService;
+import com.javaboard.service.board.skin.BoardSkins;
 import com.javaboard.service.board.skin.SkinFields;
 import com.javaboard.service.editor.EditorContentService;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.BoardAccess;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
@@ -43,9 +45,12 @@ public class ArticleWriteController {
     private final AttachmentQueryService attachments;
     private final EditorContentService editor;
     private final SkinFields skinFields;
+    private final BoardSkins skins;
 
     public ArticleWriteController(BoardAccess access, ArticleQueryService articles, ArticleService service,
-                                  AttachmentQueryService attachments, EditorContentService editor, SkinFields skinFields) {
+                                  AttachmentQueryService attachments, EditorContentService editor, SkinFields skinFields,
+                                  BoardSkins skins) {
+        this.skins = skins;
         this.skinFields = skinFields;
         this.editor = editor;
         this.attachments = attachments;
@@ -73,7 +78,7 @@ public class ArticleWriteController {
     public String replyForm(@PathVariable String code, @PathVariable Long id,
                             @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication,
                             Model model) {
-        var board = access.open(code);
+        var board = withPostPages(access.open(code));
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.reply(), "이 게시판에 답글을 쓸 권한이 없습니다.");
         var parent = articles.findVisible(board, id, BoardPages.userId(principal),
@@ -87,7 +92,7 @@ public class ArticleWriteController {
     public String reply(@PathVariable String code, @PathVariable Long id, @Valid @ModelAttribute("form") ArticleForm form,
                         BindingResult result, @AuthenticationPrincipal DatabaseUserPrincipal principal,
                         Authentication authentication, Model model) {
-        var board = access.open(code);
+        var board = withPostPages(access.open(code));
         var permissions = access.permissions(authentication, board);
         BoardAccess.require(permissions.reply(), "이 게시판에 답글을 쓸 권한이 없습니다.");
         model.addAttribute("parentTitle", articles.find(board, id).getTitle());
@@ -98,7 +103,7 @@ public class ArticleWriteController {
     @GetMapping("/boards/{code}/{id}/edit")
     public String editForm(@PathVariable String code, @PathVariable Long id,
                            @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication, Model model) {
-        var board = readable(code, authentication);
+        var board = withPostPages(readable(code, authentication));
         var article = articles.find(board, id);
         service.requireEditable(board, article, principal.getUserId());
         var form = new ArticleForm(article.getTitle(), article.getContent(), article.isNotice());
@@ -111,7 +116,7 @@ public class ArticleWriteController {
     public String edit(@PathVariable String code, @PathVariable Long id, @Valid @ModelAttribute("form") ArticleForm form,
                        BindingResult result, @AuthenticationPrincipal DatabaseUserPrincipal principal,
                        Authentication authentication, Model model) {
-        var board = readable(code, authentication);
+        var board = withPostPages(readable(code, authentication));
         var permissions = access.permissions(authentication, board);
         return submit(result, model, board, permissions, Mode.EDIT, id, articles.find(board, id).isFirstPost(), form, () -> {
             service.edit(board, id, principal.getUserId(), form, permissions);
@@ -160,6 +165,14 @@ public class ArticleWriteController {
         }
     }
 
+    /** The post form pages are for boards whose skin has them; a 한줄 board writes in its list (404 here). */
+    private Board withPostPages(Board board) {
+        if (!skins.of(board.getSkin()).postPages()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다.");
+        }
+        return board;
+    }
+
     private Board readable(String code, Authentication authentication) {
         var board = access.open(code);
         BoardAccess.require(access.permissions(authentication, board).read(), "이 게시판의 글을 볼 권한이 없습니다.");
@@ -167,7 +180,7 @@ public class ArticleWriteController {
     }
 
     private Board writable(String code, Authentication authentication) {
-        var board = access.open(code);
+        var board = withPostPages(access.open(code));
         BoardAccess.require(access.permissions(authentication, board).write(), "이 게시판에 글을 쓸 권한이 없습니다.");
         return board;
     }

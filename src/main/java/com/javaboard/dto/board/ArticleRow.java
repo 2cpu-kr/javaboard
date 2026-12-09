@@ -11,8 +11,9 @@ package com.javaboard.dto.board;
  * @param recommends    its recommendations (추천)
  * @param disrecommends its not-recommendations (비추천)
  * @param secret  marked 🔒; the title is listed, the post opens only for its author and moderators
+ * @param mine    written by the member looking at the list (who may change it in place on a one-line board)
  */
 public record ArticleRow(Long id, Long number, String title, String author, Integer authorLevel, String date, int views, int depth,
                          boolean notice, boolean fresh, int comments, int recommends, int disrecommends,
-                         boolean secret) {
+                         boolean secret, boolean mine) {
 }

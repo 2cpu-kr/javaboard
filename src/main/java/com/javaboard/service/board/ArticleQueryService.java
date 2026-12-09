@@ -82,7 +82,7 @@ public class ArticleQueryService {
         if (result.getContent().isEmpty() && requested > 1 && result.getTotalPages() > 0) {
             result = articles.findAll(where, PageRequest.of(result.getTotalPages() - 1, board.getPageRows(), LIST_ORDER));
         }
-        var shown = new Shown(Stream.concat(notices.stream(), result.getContent().stream()).toList());
+        var shown = new Shown(Stream.concat(notices.stream(), result.getContent().stream()).toList(), viewerId);
         long first = result.getTotalElements() - result.getPageable().getOffset();
         var rows = new ArrayList<ArticleRow>();
         for (int i = 0; i < result.getContent().size(); i++) {
@@ -138,7 +138,7 @@ public class ArticleQueryService {
             return List.of();
         }
         var found = articles.findRecent(boardIds, PageRequest.of(0, limit));
-        var shown = new Shown(found);
+        var shown = new Shown(found, null);
         return found.stream().map(article -> new RecentArticle(article.getBoard().getId(), article.getBoard().getCode(),
                 article.getBoard().getName(), row(article, null, shown, article.getBoard().getNewMark()))).toList();
     }
@@ -162,13 +162,18 @@ public class ArticleQueryService {
                 .orElse((root, query, cb) -> cb.disjunction());
     }
 
-    /** What the rows of one page need besides the posts: authors' names and comment counts, one query each. */
+    /**
+     * What the rows of one page need besides the posts: authors' names and comment counts, one query each, and who
+     * is looking ({@code null}: nobody in particular), to mark their own posts.
+     */
     private final class Shown {
         private final Map<Long, MemberDisplayNames.Author> authors;
         private final Map<Long, Integer> commentCounts;
         private final Instant now = Instant.now();
+        private final Long viewerId;
 
-        Shown(List<Article> posts) {
+        Shown(List<Article> posts, Long viewerId) {
+            this.viewerId = viewerId;
             authors = names.authors(posts.stream().map(Article::getAuthorId).toList());
             commentCounts = comments.counts(posts.stream().map(Article::getId).toList());
         }
@@ -179,7 +184,8 @@ public class ArticleQueryService {
         return new ArticleRow(article.getId(), number, article.getTitle(), author.name(), author.level(), displayTime.formatShort(article.getCreatedAt()),
                 article.getViewCount(), article.getDepth(), article.isNotice(),
                 newMark.shows(article.getCreatedAt(), shown.now), shown.commentCounts.getOrDefault(article.getId(), 0),
-                article.getRecommendCount(), article.getDisrecommendCount(), article.isSecret());
+                article.getRecommendCount(), article.getDisrecommendCount(), article.isSecret(),
+                shown.viewerId != null && article.isWrittenBy(shown.viewerId));
     }
 
     private static ArticleView.Neighbour neighbour(Article article) {
