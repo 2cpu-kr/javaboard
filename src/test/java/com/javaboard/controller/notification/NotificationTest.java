@@ -138,6 +138,21 @@ class NotificationTest extends BoardWebTest {
         comment(other, article, "글쓴이 댓글에 답글", writersComment);
         assertThat(notifications("ntf-cmt-a")).extracting(row -> row.get("NOTIFICATION_TYPE"))
                 .containsExactly("COMMENT", "COMMENT", "COMMENT_REPLY");
+
+        // Each names the post it is on, besides the comment's text.
+        assertThat(posts(page(member("ntf-cmt-a"), "/notifications"))).containsOnly("알림 받을 글").hasSize(3);
+        assertThat(posts(page(member("ntf-cmt-b"), "/notifications"))).containsExactly("알림 받을 글", "알림 받을 글");
+    }
+
+    /** The post titles shown on a notifications page, top to bottom. */
+    private static List<String> posts(String html) {
+        var titles = new java.util.ArrayList<String>();
+        var matcher = Pattern.compile("class=\"notification-post[^\"]*\"><span class=\"sr-only\">글: </span><span>([^<]*)</span>")
+                .matcher(html);
+        while (matcher.find()) {
+            titles.add(matcher.group(1));
+        }
+        return titles;
     }
 
     @Test
@@ -147,7 +162,13 @@ class NotificationTest extends BoardWebTest {
         assertThat(notifications("ntf-art-a")).singleElement().satisfies(row -> assertThat(row)
                 .containsEntry("NOTIFICATION_TYPE", "ARTICLE_REPLY").containsEntry("TARGET_ID", reply)
                 .containsEntry("LINK", "/boards/ntf_board/" + reply));
-        assertThat(page(member("ntf-art-a"), "/notifications")).contains("님이 내 글에 답글을 썼습니다.");
+        var page = page(member("ntf-art-a"), "/notifications");
+        assertThat(page).contains("님이 내 글에 답글을 썼습니다.");
+        assertThat(posts(page)).as("the member's own post, not the reply").containsExactly("답글 받을 글");
+
+        // A reply to that reply names the reply it answers.
+        reply(member("ntf-art-a"), board, reply, "답글의 답글");
+        assertThat(posts(page(member("ntf-art-b"), "/notifications"))).containsExactly("답글 제목");
     }
 
     @Test

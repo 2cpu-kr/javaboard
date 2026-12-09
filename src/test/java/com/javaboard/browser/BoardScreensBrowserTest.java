@@ -237,6 +237,7 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         page.waitForURL("**/notifications");
         var item = page.locator(".notification").first();
         assertThat(item).containsText("님이 내 글에 댓글을 남겼습니다.");
+        assertThat(item.locator(".notification-post")).hasText("글: 브라우저에서 쓴 글");
         assertThat(item).hasClass(java.util.regex.Pattern.compile("notification-unread"));
         screenshot(screen + "-notifications");
         expectNoSidewaysScroll(screen + "-notifications");

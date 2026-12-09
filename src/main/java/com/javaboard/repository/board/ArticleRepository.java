@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
 import java.util.Collection;
@@ -74,4 +75,12 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, JpaSpec
     @Query("select a from Article a where a.author.id = :authorId and a.board.id in :boardIds "
             + "order by a.createdAt desc, a.id desc")
     List<Article> findByAuthor(Long authorId, Collection<Long> boardIds, Pageable page);
+
+    /**
+     * [reply id, title of the post it answers] for each of these replies: the parent is the post in the same thread
+     * whose path is the reply's path less its last step ({@code ReplyPath}, two characters a step).
+     */
+    @Query("select r.id, p.title from Article r, Article p where r.id in :ids and p.threadNo = r.threadNo "
+            + "and r.replyPath <> '' and p.replyPath = substring(r.replyPath, 1, length(r.replyPath) - 2)")
+    List<Object[]> parentTitles(@Param("ids") Collection<Long> ids);
 }

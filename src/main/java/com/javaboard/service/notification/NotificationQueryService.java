@@ -1,6 +1,7 @@
 package com.javaboard.service.notification;
 
 import com.javaboard.domain.notification.Notification;
+import com.javaboard.domain.notification.NotificationType;
 import com.javaboard.dto.common.PageNavigation;
 import com.javaboard.dto.notification.NotificationListView;
 import com.javaboard.dto.notification.NotificationView;
@@ -12,9 +13,15 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
-/** A member's notifications page (one names query per page) and unread count. */
+/**
+ * A member's notifications page (one names query, and one post-title query per kind that names a post
+ * ({@link NotificationPosts}), per page) and unread count.
+ */
 @Service
 public class NotificationQueryService {
 
@@ -24,11 +31,14 @@ public class NotificationQueryService {
     private final NotificationRepository notifications;
     private final MemberDisplayNames names;
     private final DisplayTime displayTime;
+    private final Map<NotificationType, NotificationPosts> posts = new EnumMap<>(NotificationType.class);
 
-    public NotificationQueryService(NotificationRepository notifications, MemberDisplayNames names, DisplayTime displayTime) {
+    public NotificationQueryService(NotificationRepository notifications, MemberDisplayNames names, DisplayTime displayTime,
+                                    List<NotificationPosts> posts) {
         this.notifications = notifications;
         this.names = names;
         this.displayTime = displayTime;
+        posts.forEach(bean -> bean.types().forEach(type -> this.posts.put(type, bean)));
     }
 
     /** Page {@code page} (1-based; past the end shows the last page). */
@@ -39,13 +49,26 @@ public class NotificationQueryService {
             result = notifications.findByUserId(memberId, PageRequest.of(result.getTotalPages() - 1, PAGE_SIZE, NEWEST_FIRST));
         }
         var actors = names.of(result.getContent().stream().map(Notification::getActorId).toList());
+        var titles = postTitles(result.getContent());
         var items = result.getContent().stream().map(notification -> new NotificationView(notification.getId(),
                 notification.getType().name(), notification.getType().label(),
                 actorOf(notification, actors), notification.getType().sentence(),
+                titles.getOrDefault(notification.getType(), Map.of()).get(notification.getTargetId()),
                 notification.getSummary(), notification.getType().opensInMessageWindow(), notification.isRead(),
                 displayTime.formatShort(notification.getCreatedAt()))).toList();
         return new NotificationListView(items, PageNavigation.of(result.getNumber() + 1, result.getTotalPages()),
                 result.getTotalElements(), unreadCount(memberId));
+    }
+
+    /** For each kind on the page that names a post: target id → post title. */
+    private Map<NotificationType, Map<Long, String>> postTitles(List<Notification> page) {
+        var targets = page.stream().filter(notification -> posts.containsKey(notification.getType())
+                        && notification.getTargetId() != null)
+                .collect(Collectors.groupingBy(Notification::getType,
+                        Collectors.mapping(Notification::getTargetId, Collectors.toSet())));
+        var titles = new EnumMap<NotificationType, Map<Long, String>>(NotificationType.class);
+        targets.forEach((type, ids) -> titles.put(type, posts.get(type).titles(ids)));
+        return titles;
     }
 
     private static String actorOf(Notification notification, Map<Long, String> actors) {

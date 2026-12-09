@@ -1,0 +1,54 @@
+댓글·대댓글·게시글 답글 알림이 정상인지 확인은 해봤어?
+(답: NotificationTest가 세 가지를 서버 쪽에서 확인하고 오늘 전체 테스트에서 통과함; 브라우저로는 댓글 알림만 확인함)
+한글로 답을 해줘
+알림에서 어느글인지 보여줄때, 그 글이라는 곳의 링크를 누르면 그 글로 이동해?
+(답: 알림 한 줄 전체가 링크라서 누르면 댓글 위치·답글 글로 이동하지만, 글 제목은 보이지 않아 댓글 알림만 보고는 어느 글인지 알 수 없음. 글 제목을 함께 보이게 하자고 제안하고, 방법은 화면을 그릴 때 찾기(스키마 변경 없음)와 새 칸 추가 중 앞쪽을 권함)
+ㅇㅇ 그렇게 바꿔줘
+
+사용자 결정:
+- 알림에 어느 글인지 글 제목을 함께 보이고, 줄을 누르면 지금처럼 그 댓글·답글로 이동
+- 제목은 화면을 그릴 때 찾음(마이그레이션 없음, 글 제목이 바뀌면 알림에도 바뀐 제목)
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 알림 목록의 각 줄에 글 제목 줄(`notification-post`)을 더함: 댓글·대댓글 알림은 그 댓글이 달린 글, 게시글 답글 알림은 답한 내 글(요약 줄은 이미 답글 제목이라 원글 제목을 보임). 글이 없어진 알림은 제목 줄 없이 보임
+- 화면 읽기 프로그램에는 "글: 제목"으로 읽힘(화면에는 "글:" 문구 없음)
+
+변경 내용
+- 알림 모듈: `service/notification/NotificationPosts` 인터페이스(종류별로 대상 id → 글 제목), `NotificationQueryService`가 `List<NotificationPosts>`를 받아 한 페이지에 종류마다 한 번 조회, `NotificationView.post`
+- 게시판 모듈: `CommentNotificationPosts`(댓글 id → 글 제목, `ArticleCommentRepository.postTitles`), `ReplyNotificationPosts`(답글 id → 같은 스레드에서 경로가 한 단계 위인 글 제목, `ArticleRepository.parentTitles`; JPQL `substring`·`length`만 써서 MariaDB로도 옮길 수 있음)
+- `templates/notifications/list.html`: 제목 줄 추가
+- 관리자 CSS 다시 빌드: 앞선 커밋(de56f20)의 감사 로그 검색 칸이 쓰는 `w-56`이 빠져 있던 것을 함께 넣음
+
+재사용한 공통 코드
+- 알림 목록의 기존 이름 조회 방식(페이지마다 한 번), `List<인터페이스>` 주입 확장 방식
+
+새로 분리한 공통 코드
+- 없음(`NotificationPosts.byTarget`은 [id, 제목] 행을 맵으로 바꾸는 이 인터페이스 전용 도우미)
+
+변경 파일
+- src/main/java/com/javaboard/service/notification/NotificationPosts.java (새)
+- src/main/java/com/javaboard/service/notification/NotificationQueryService.java
+- src/main/java/com/javaboard/dto/notification/NotificationView.java
+- src/main/java/com/javaboard/service/board/CommentNotificationPosts.java (새)
+- src/main/java/com/javaboard/service/board/ReplyNotificationPosts.java (새)
+- src/main/java/com/javaboard/repository/board/ArticleCommentRepository.java
+- src/main/java/com/javaboard/repository/board/ArticleRepository.java
+- src/main/resources/templates/notifications/list.html
+- src/main/resources/static/admin/common-ui/admin.css
+- src/test/java/com/javaboard/controller/notification/NotificationTest.java
+- src/test/java/com/javaboard/browser/BoardScreensBrowserTest.java
+- docs/FEATURES.md, docs/prompts/README.md
+
+복사해 쓰는 사람이 옮길 템플릿 변경
+- custom/에 `notifications/list.html`을 복사해 쓰면 새 값 `item.post()`(글 제목, 없으면 null)를 직접 넣어야 제목 줄이 보임
+
+테스트
+- NotificationTest 6 PASS(댓글·대댓글 알림에 글 제목, 게시글 답글 알림에 원글 제목, 답글의 답글은 답한 답글 제목)
+- TemplateContentSecurityPolicyTest, TemplateLanguageTest PASS
+- BoardScreensBrowserTest 8 PASS(알림 화면에 "글: 브라우저에서 쓴 글")
+
+남은 일·확인하지 못한 것
+- 실제 PostgreSQL 개발 서버에서 화면으로 직접 확인하지 않음(쿼리는 H2 테스트로만 확인)
+- 다른 게시판으로 옮긴 글의 알림 링크는 예전 게시판 주소를 가리킴(기존 동작, README 3.2 "이동한 글의 옛 주소 안내"와 같은 문제)

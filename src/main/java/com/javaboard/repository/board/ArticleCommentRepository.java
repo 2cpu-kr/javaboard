@@ -62,4 +62,8 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update ArticleComment c set c.secret = :secret where c.id = :id")
     void markSecret(Long id, boolean secret);
+
+    /** [comment id, title of its post] for each of these comments. */
+    @Query("select c.id, a.title from ArticleComment c join c.article a where c.id in :ids")
+    List<Object[]> postTitles(@Param("ids") Collection<Long> ids);
 }

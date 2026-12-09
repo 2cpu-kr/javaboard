@@ -6,7 +6,7 @@
 </head>
 <body>
 <!--/* The member's notifications, newest first: unread ones stand out; opening one marks it read and goes to it
-       (messages open in the message window). Each can be deleted, or all at once; how new ones are announced is set
+       (messages open in the message window); comments and replies also name the post they are on. Each can be deleted, or all at once; how new ones are announced is set
        at the bottom. */-->
 <main id="content" class="space-y-4">
     <section class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" aria-labelledby="notifications-title">
@@ -42,6 +42,7 @@
                     <span class="block text-sm text-slate-800" th:classappend="${item.read()} ? '' : 'font-semibold'">
                         <span class="notification-actor" th:text="${item.actor()}">회원</span><span th:text="${item.sentence()}">님이 내 글에 댓글을 남겼습니다.</span>
                         <span th:unless="${item.read()}" class="sr-only">(안 읽음)</span></span>
+                    <span th:if="${item.post() != null}" class="notification-post mt-0.5 block truncate text-sm font-medium text-slate-700"><span class="sr-only">글: </span><span th:text="${item.post()}">글 제목</span></span>
                     <span class="notification-summary mt-0.5 block truncate text-sm text-slate-500" th:text="${item.summary()}">내용</span>
                     <span class="mt-0.5 block text-xs tabular-nums text-slate-400" th:text="${item.createdAt()}">10:00</span>
                 </a>
