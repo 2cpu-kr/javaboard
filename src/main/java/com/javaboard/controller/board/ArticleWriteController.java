@@ -63,8 +63,9 @@ public class ArticleWriteController {
     @GetMapping("/boards/{code}/write")
     public String writeForm(@PathVariable String code, Authentication authentication, Model model) {
         var board = writable(code, authentication);
-        return form(model, board, access.permissions(authentication, board), Mode.WRITE, null, true,
-                new ArticleForm("", WriteTemplates.startingContent(board), false));
+        var form = new ArticleForm("", WriteTemplates.startingContent(board), false);
+        form.setExtras(skins.of(board.getSkin()).startingExtras(board));
+        return form(model, board, access.permissions(authentication, board), Mode.WRITE, null, true, form);
     }
 
     @PostMapping("/boards/{code}/write")

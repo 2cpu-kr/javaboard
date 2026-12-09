@@ -3,6 +3,7 @@ package com.javaboard.controller.board;
 import com.javaboard.service.board.skin.BoardSkins;
 import com.javaboard.controller.site.SitePage;
 import com.javaboard.domain.board.ListScope;
+import com.javaboard.dto.board.ClosedPostView;
 import com.javaboard.dto.board.PostNotice;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardSummary;
@@ -10,6 +11,7 @@ import com.javaboard.service.attachment.AttachmentQueryService;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleReading;
+import com.javaboard.service.board.ClosedPostException;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.ArticleScrapService;
 import com.javaboard.service.board.ArticleVoteService;
@@ -110,7 +112,15 @@ public class BoardReadController {
         var permissions = access.permissions(authentication, board);
         var viewerId = BoardPages.userId(principal);
         boolean moderator = permissions.manage();
-        reading.open(board, id, viewerId, BoardPages.isAdministrator(principal), permissions);
+        try {
+            reading.open(board, id, viewerId, BoardPages.isAdministrator(principal), permissions);
+        } catch (ClosedPostException closed) {
+            // A post closed to this viewer (a 구인 post past its date): only its title and the notice.
+            model.addAttribute("board", BoardSummary.of(board));
+            model.addAttribute("post", ClosedPostView.of(articles.view(board, id, viewerId, permissions), closed.getMessage()));
+            model.addAttribute("tabs", BoardPages.tabs(access.menu(authentication), board));
+            return "board/closed";
+        }
         if (firstViewInSession(session, id)) {
             articleService.countView(id);
         }

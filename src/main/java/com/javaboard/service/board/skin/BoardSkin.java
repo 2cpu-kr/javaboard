@@ -110,11 +110,25 @@ public interface BoardSkin extends Skin {
     }
 
     /**
-     * Whether someone besides its author and board managers sees this secret post (e.g. who commented on a closed
-     * trade): checked wherever a secret post is opened ({@code SecretReaders}). {@code viewerId} is never null.
+     * Whether someone besides its author and board managers sees this secret post, or this post while its
+     * {@link #closedNotice} is set (e.g. who commented on a closed trade or job): checked wherever such a post is
+     * opened ({@code SecretReaders}). {@code viewerId} is never null.
      */
     default boolean showsSecretTo(Article article, Long viewerId) {
         return false;
+    }
+
+    /**
+     * What everyone else sees instead of this post's content while it is closed to them (e.g. 마감된 공고입니다.):
+     * only its author, board managers and those {@link #showsSecretTo} open it; {@code null} while it is open.
+     */
+    default String closedNotice(Article article) {
+        return null;
+    }
+
+    /** The skin fields a new post's form starts with, by field name (e.g. a closing date weeks ahead). */
+    default Map<String, String> startingExtras(Board board) {
+        return Map.of();
     }
 
     /**

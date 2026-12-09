@@ -4,6 +4,7 @@ import com.javaboard.domain.board.Article;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardMenu;
 import com.javaboard.dto.common.PageNavigation;
+import com.javaboard.dto.search.Highlight;
 import com.javaboard.dto.search.SiteSearch;
 import com.javaboard.dto.search.SiteSearchView;
 import com.javaboard.repository.board.ArticleSearchRepository;
@@ -11,6 +12,7 @@ import com.javaboard.repository.board.ArticleTextMatch;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentQueryService;
+import com.javaboard.service.board.SecretReaders;
 import com.javaboard.service.member.MemberDisplayNames;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.data.jpa.domain.Specification;
@@ -37,9 +39,11 @@ public class SiteSearchService {
     private final MemberDisplayNames names;
     private final CommentQueryService comments;
     private final DisplayTime displayTime;
+    private final SecretReaders secretReaders;
 
     public SiteSearchService(BoardAccess boards, ArticleSearchRepository articles, MemberDisplayNames names,
-                             CommentQueryService comments, DisplayTime displayTime) {
+                             CommentQueryService comments, DisplayTime displayTime, SecretReaders secretReaders) {
+        this.secretReaders = secretReaders;
         this.boards = boards;
         this.articles = articles;
         this.names = names;
@@ -85,8 +89,11 @@ public class SiteSearchService {
             var author = MemberDisplayNames.Author.of(authors, article.getAuthorId());
             boolean inText = SearchHighlighter.contains(article.getTitle(), words)
                     || SearchHighlighter.contains(article.getContent(), words);
+            // A post closed to the viewer (a 구인 post past its date) shows no part of its text.
+            var snippet = secretReaders.sees(article.getBoard(), article, viewerId, staff)
+                    ? SearchHighlighter.snippet(article.getContent(), words) : List.<Highlight>of();
             results.add(new SiteSearchView.Result(article.getId(), item.code(), item.name(),
-                    SearchHighlighter.parts(article.getTitle(), words), SearchHighlighter.snippet(article.getContent(), words),
+                    SearchHighlighter.parts(article.getTitle(), words), snippet,
                     author.name(), author.level(), displayTime.formatShort(article.getCreatedAt()),
                     commentCounts.getOrDefault(article.getId(), 0), !inText));
         }

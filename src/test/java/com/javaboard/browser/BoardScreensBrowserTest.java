@@ -14,6 +14,7 @@ import com.javaboard.repository.board.BoardGroupRepository;
 import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.board.skin.OneLineBoardSkin;
+import com.javaboard.service.board.skin.JobBoardSkin;
 import com.javaboard.service.board.skin.MarketBoardSkin;
 import com.javaboard.service.board.skin.QnaBoardSkin;
 import com.javaboard.support.BrowserTest;
@@ -73,7 +74,7 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
             }
         });
         var group = groupRepository.save(new BoardGroup("brw_group", "브라우저 그룹", 0, true));
-        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep", "brw_line_mobile", "brw_line_desktop", "brw_qna", "brw_market"}) {
+        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep", "brw_line_mobile", "brw_line_desktop", "brw_qna", "brw_market", "brw_jobs"}) {
             boardRepository.save(new Board(group, code,
                     new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
                             new BoardVoting(true, true, true), true)));
@@ -81,6 +82,7 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code LIKE 'brw_line_%'", OneLineBoardSkin.ID);
         jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code = 'brw_qna'", QnaBoardSkin.ID);
         jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code = 'brw_market'", MarketBoardSkin.ID);
+        jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code = 'brw_jobs'", JobBoardSkin.ID);
         for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ}) {
             aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
                     AclSubjectType.LEVEL, "1"));
@@ -383,5 +385,28 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         page.navigate("/boards/brw_market");
         assertThat(page.locator(".article-row .row-badge")).hasText("완료");
         page.navigate(trade);
+    }
+
+    /** A 구인 post starts with a closing date, is closed by its poster (confirmed) and shows only the notice to others. */
+    @Test
+    void aPosterClosesAJob() {
+        signIn("desktop", "browser-board-desktop");
+        page.navigate("/boards/brw_jobs/write");
+        assertThat(page.locator("#extra-deadline")).not().hasValue("");
+        page.locator("#title").fill("브라우저 구인");
+        page.locator("#article-body").fill("브라우저 연락처");
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/brw_jobs/*");
+        var job = page.url();
+        assertThat(page.locator(".job-status")).hasText("모집중");
+        page.locator(".job-close").click();
+        assertThat(page.locator(".job-status")).hasText("마감");
+        assertThat(page.locator(".job-close")).hasCount(0);
+
+        signIn("desktop", "browser-voter-desktop");
+        page.navigate(job);
+        assertThat(page.locator(".closed-notice")).hasText("마감된 공고입니다.");
+        assertThat(page.locator("main")).not().containsText("브라우저 연락처");
+        screenshot("desktop-job-closed");
     }
 }

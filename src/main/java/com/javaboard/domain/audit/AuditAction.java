@@ -150,6 +150,8 @@ public enum AuditAction {
     QNA_ANSWER_CHOOSE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/answer", "COMMENT"),
     /** A 중고장터 post's trade status changed (detail {@code board=<code>, from=<status>, status=<status>, refund=<points>}). */
     MARKET_STATUS_CHANGE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/market-status", "ARTICLE"),
+    /** A 구인 post closed by its author or a board manager (detail {@code board=<code>, deadline=<date>}). */
+    JOB_CLOSE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/close", "ARTICLE"),
     /** A board manager marking or unmarking a notice (detail {@code notice=true|false}). */
     ARTICLE_NOTICE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/notice", "ARTICLE"),
     /**
