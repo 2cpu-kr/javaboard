@@ -277,7 +277,7 @@ EOF
 - [ ] 개발 방식: 토큰 절감(작업마다 새 세션, 이 README 67KB 요약, 작은 작업은 가벼운 모델), CI에서 브라우저 테스트·PostgreSQL 마이그레이션 테스트(Testcontainers 등)를 돌릴지, 배포용 jar(릴리스) 만들기, 이름 붙인 테마 여러 개·코드 없이 더하는 스킨(플러그인), 첫 관리자를 SQL 대신 명령으로 만들기
 
 ### 3.3 직접 하셔야 하는 것
-- [ ] 관리자 매뉴얼 첫 배포: GitHub 저장소 Settings → Pages → Source를 "GitHub Actions"로 한 번 바꾸고, Actions의 "Admin manual"을 다시 실행해 https://2cpu-kr.github.io/javaboard/ 가 열리는지(메뉴·검색·사진·장 안 링크) 확인
+- [x] 관리자 매뉴얼 첫 배포(2026-12-09, Pages Source를 GitHub Actions로, 10쪽·사진·장 안 링크 확인): GitHub 저장소 Settings → Pages → Source를 "GitHub Actions"로 한 번 바꾸고, Actions의 "Admin manual"을 다시 실행해 https://2cpu-kr.github.io/javaboard/ 가 열리는지(메뉴·검색·사진·장 안 링크) 확인
 - [ ] 개발 DB 준비: 빈 DB로 다시 만든 뒤 관리자 계정을 직접 등록(비밀번호는 문서에 남기지 않음)하고 필요한 게시판·설정 다시 만들기, 개발 DB 정기 백업(pg_dump) 여부
 - [ ] 기존 일반 관리자에게 새 메뉴 권한 부여(슈퍼 관리자, 관리자 관리 → 메뉴 권한): 게시판 그룹·게시판 관리, 배너 3개, 권한 관리(`acl`), 회원 레벨, 웹편집기, 신고 관리, 다운로드 기록, 봇 차단, User-Agent 통계
 - [ ] 개발 서버에서 브라우저로 화면 확인(휴대폰 폭 포함; WSL에는 Noto Sans KR을 `~/.local/share/fonts`에 넣어 자동 스크린샷도 한글이 보임):
