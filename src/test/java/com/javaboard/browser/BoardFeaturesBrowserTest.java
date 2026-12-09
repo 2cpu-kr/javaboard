@@ -1,0 +1,243 @@
+package com.javaboard.browser;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardGroup;
+import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.domain.board.BoardVoting;
+import com.javaboard.domain.board.DeletedCommentDisplay;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.member.UserProfile;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclPolicy;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.settings.SiteSetting;
+import com.javaboard.repository.board.BoardGroupRepository;
+import com.javaboard.repository.board.BoardRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.settings.SiteSettingRepository;
+import com.javaboard.service.board.skin.GuestInquiryBoardSkin;
+import com.javaboard.support.BrowserTest;
+import com.javaboard.support.BrowserTestSupport;
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Page;
+import com.microsoft.playwright.options.FilePayload;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+
+/**
+ * Board features in headless Chromium: a post's poll (made by its writer, voted by another member), attached files,
+ * secret posts (the writer chooses, others are refused), a 1:1 문의 board (only one's own questions, waiting for an
+ * answer) and a 상담 문의 board's visitor form on a phone (consent text, sent notice). Usernames start with
+ * "browser-feat-".
+ */
+@BrowserTest
+class BoardFeaturesBrowserTest extends BrowserTestSupport {
+
+    private static final String PASSWORD = "Br0wser!feat";
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private BoardGroupRepository groupRepository;
+
+    @Autowired
+    private BoardRepository boardRepository;
+
+    @Autowired
+    private SiteSettingRepository settings;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @BeforeAll
+    void seed() {
+        transactionTemplate.executeWithoutResult(status -> {
+            for (var name : new String[]{"writer", "reader"}) {
+                var user = userRepository.save(new User("browser-feat-" + name, passwordEncoder.encode(PASSWORD)));
+                entityManager.persist(new UserProfile(user, "기능" + name));
+            }
+            var consent = settings.findById("policy.inquiry")
+                    .orElseGet(() -> new SiteSetting("policy.inquiry", "", "STRING", null));
+            consent.setSettingValue("상담에 답하려고 이름과 연락처를 받습니다.");
+            settings.save(consent);
+        });
+        var group = groupRepository.save(new BoardGroup("brf_group", "기능 그룹", 0, true));
+        for (var code : new String[]{"brf_poll", "brf_files", "brf_secret", "brf_inquiry", "brf_contact"}) {
+            boardRepository.save(new Board(group, code,
+                    new BoardSettings("기능 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
+                            new BoardVoting(false, false, false), false)));
+        }
+        jdbcTemplate.update("UPDATE boards SET use_poll = true WHERE code = 'brf_poll'");
+        jdbcTemplate.update("UPDATE boards SET use_attachment = true, attachment_extensions = 'txt' WHERE code = 'brf_files'");
+        jdbcTemplate.update("UPDATE boards SET secret_mode = 'OPTIONAL' WHERE code = 'brf_secret'");
+        jdbcTemplate.update("UPDATE boards SET skin = 'inquiry', secret_mode = 'ALWAYS', list_scope = 'OWN' "
+                + "WHERE code = 'brf_inquiry'");
+        jdbcTemplate.update("UPDATE boards SET skin = ?, secret_mode = 'ALWAYS', list_scope = 'OWN' WHERE code = 'brf_contact'",
+                GuestInquiryBoardSkin.ID);
+        for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ, AclPermission.DOWNLOAD}) {
+            aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
+                    AclSubjectType.LEVEL, "1"));
+        }
+        for (var permission : new AclPermission[]{AclPermission.WRITE, AclPermission.REPLY, AclPermission.COMMENT}) {
+            aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
+                    AclSubjectType.LEVEL, "2"));
+        }
+        var contact = boardRepository.findByCode("brf_contact").orElseThrow();
+        aclPolicyRepository.save(AclPolicy.allow("BOARD", String.valueOf(contact.getId()), AclPermission.WRITE,
+                AclSubjectType.LEVEL, "1"));
+    }
+
+    /** A fresh desktop browser, signed in as the member (or a visitor when null). */
+    private void open(String username, boolean phone) {
+        if (context != null) {
+            context.close();
+        }
+        openPage(phone
+                ? new Browser.NewContextOptions().setViewportSize(360, 740).setIsMobile(true).setHasTouch(true)
+                : new Browser.NewContextOptions().setViewportSize(1280, 800));
+        if (username == null) {
+            return;
+        }
+        page.navigate("/login");
+        page.locator("#username").fill(username);
+        page.locator("#password").fill(PASSWORD);
+        page.locator("#content button[type=submit]").click();
+        page.waitForURL(url -> url.endsWith(":" + port + "/"));
+    }
+
+    /** Writes a post on the board and returns its address. */
+    private String write(String board, String title, boolean secret) {
+        page.navigate("/boards/" + board + "/write");
+        page.locator("#title").fill(title);
+        page.locator("#article-body").fill(title + " 본문");
+        if (secret) {
+            page.locator(".secret-choice input[type=checkbox]").check();
+        }
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/" + board + "/*");
+        return page.url().substring(page.url().indexOf("/boards/"));
+    }
+
+    @Test
+    void aWriterMakesAPollAndAnotherMemberVotes() {
+        open("browser-feat-writer", false);
+        var post = write("brf_poll", "점심 메뉴 투표", false);
+        page.locator(".poll-new-link").click();
+        page.locator("#title").fill("오늘 점심은?");
+        var ends = LocalDateTime.now().plusDays(3).withSecond(0).withNano(0);
+        page.locator("#endsAt").fill(ends.format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")));
+        var options = page.locator("input[name=options]");
+        options.nth(0).fill("김밥");
+        options.nth(1).fill("라면");
+        screenshot("poll-new");
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**" + post + "**");
+        assertThat(page.locator("#poll-title")).hasText("오늘 점심은?");
+
+        open("browser-feat-reader", false);
+        page.navigate(post);
+        page.locator(".poll-vote label", new Page.LocatorOptions().setHasText("라면")).click();
+        page.locator(".poll-submit").click();
+        assertThat(page.locator(".poll-voters")).hasText("1명");
+        assertThat(page.locator(".poll-option", new Page.LocatorOptions().setHasText("라면")).locator(".poll-mine"))
+                .hasText("내 선택");
+        screenshot("poll-voted");
+    }
+
+    @Test
+    void aFileAttachedToAPostIsListedAndDownloaded() {
+        open("browser-feat-writer", false);
+        page.navigate("/boards/brf_files/write");
+        page.locator("#title").fill("파일 첨부 글");
+        page.locator("#article-body").fill("메모를 붙입니다.");
+        page.locator("#article-files").setInputFiles(new FilePayload("memo.txt", "text/plain",
+                "첨부한 메모".getBytes(StandardCharsets.UTF_8)));
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/brf_files/*");
+        var link = page.locator(".attachment-download");
+        assertThat(link).hasText("memo.txt");
+
+        open("browser-feat-reader", false);
+        page.navigate("/boards/brf_files");
+        page.locator("a", new Page.LocatorOptions().setHasText("파일 첨부 글")).first().click();
+        var download = page.waitForDownload(() -> page.locator(".attachment-download").click());
+        org.assertj.core.api.Assertions.assertThat(download.suggestedFilename()).isEqualTo("memo.txt");
+        screenshot("attachment-view");
+    }
+
+    @Test
+    void aSecretPostIsShownToItsWriterAndRefusedToOthers() {
+        open("browser-feat-writer", false);
+        var post = write("brf_secret", "나만 보는 글", true);
+        assertThat(page.locator(".article-content")).containsText("나만 보는 글 본문");
+
+        open("browser-feat-reader", false);
+        page.navigate("/boards/brf_secret");
+        var row = page.locator("a", new Page.LocatorOptions().setHasText("나만 보는 글")).first();
+        assertThat(row).isVisible();
+        assertThat(page.locator(".secret-mark").first()).isVisible();
+        expectStatus(403);
+        var refused = page.navigate(post);
+        org.assertj.core.api.Assertions.assertThat(refused.status()).isEqualTo(403);
+        assertThat(page.locator("main")).containsText("비밀글입니다. 쓴 사람과 관리자만 볼 수 있습니다.");
+        org.assertj.core.api.Assertions.assertThat(page.content()).doesNotContain("나만 보는 글 본문");
+        screenshot("secret-refused");
+    }
+
+    @Test
+    void aOneToOneQuestionWaitsForAnAnswerAndOnlyItsAskerSeesIt() {
+        open("browser-feat-writer", false);
+        write("brf_inquiry", "배송 문의", false);
+        page.navigate("/boards/brf_inquiry");
+        assertThat(page.locator(".answer-waiting").first()).isVisible();
+        assertThat(page.locator("a", new Page.LocatorOptions().setHasText("배송 문의")).first()).isVisible();
+        screenshot("inquiry-list");
+
+        open("browser-feat-reader", false);
+        page.navigate("/boards/brf_inquiry");
+        assertThat(page.locator("a", new Page.LocatorOptions().setHasText("배송 문의"))).hasCount(0);
+    }
+
+    @Test
+    void aVisitorAsksThroughTheContactFormOnAPhone() {
+        open(null, true);
+        page.navigate("/boards/brf_contact/contact");
+        page.locator("a[data-policy-dialog]").first().click();
+        var consent = page.locator("dialog.policy-dialog[open]");
+        assertThat(consent).containsText("상담에 답하려고 이름과 연락처를 받습니다.");
+        consent.locator("button[data-close]").last().click();
+        assertThat(consent).hasCount(0);
+        expectNoSidewaysScroll("contact-mobile");
+
+        page.locator("#title").fill("상담 받고 싶어요");
+        page.getByLabel("이름").fill("김방문");
+        page.getByLabel("연락처").fill("010-1234-5678");
+        page.locator("#article-body").fill("견적 상담 부탁드립니다.");
+        page.locator("#agreeInquiry").check();
+        screenshot("contact-mobile");
+        page.locator("main form[method=post] button[type=submit]").click();
+        assertThat(page.locator(".inquiry-sent")).containsText("문의가 접수되었습니다.");
+        expectNoSidewaysScroll("contact-sent-mobile");
+    }
+}

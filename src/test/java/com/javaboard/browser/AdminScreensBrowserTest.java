@@ -356,6 +356,22 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     }
 
     @Test
+    void choosingABoardSkinFillsTheSettingsItSuggests() {
+        page.navigate("/admin/boards");
+        page.locator(".edit-board").first().click();
+        var dialog = page.locator("#board-dialog");
+        assertThat(dialog).isVisible();
+        dialog.locator("select[name=skin]").selectOption("inquiry");
+        assertThat(dialog.locator("[name=secretMode]")).hasValue("ALWAYS");
+        assertThat(dialog.locator("[name=listScope]")).hasValue("OWN");
+        assertThat(dialog.locator("[name=useRecommend]")).not().isChecked();
+        assertThat(dialog.locator("[name=useScrap]")).not().isChecked();
+        screenshot("admin-board-skin");
+        dialog.locator("button[data-close]").first().click();
+        assertThat(dialog).isHidden();
+    }
+
+    @Test
     void anAdministratorWhoMayOnlyLookSeesNoChangeButtonsAndLockedForms() {
         var viewer = adminUserRepository.save(new AdminUser(
                 userRepository.save(new User("browser-viewer", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
