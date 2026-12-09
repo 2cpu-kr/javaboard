@@ -84,7 +84,7 @@
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             <button type="button"
                                     class="edit-acl inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
-                                    th:attr="data-type=${row.type()},data-key=${row.key()},data-name=${row.name()},data-parent-type=${row.parentType()},data-parent-key=${row.parentKey()},data-parent-name=${row.parentName()}"
+                                    th:attr="data-type=${row.type()},data-key=${row.key()},data-name=${row.name()},data-parent-type=${row.parentType()},data-parent-key=${row.parentKey()},data-parent-name=${row.parentName()},data-read-only=${!row.manageable()}"
                                     th:aria-label="|${row.name()} 권한|">권한</button>
                         </td>
                     </tr>

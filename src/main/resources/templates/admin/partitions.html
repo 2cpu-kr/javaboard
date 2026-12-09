@@ -51,7 +51,7 @@
                                 <span th:if="${partition.refusal()}" class="partition-refusal block text-xs text-amber-700" th:text="${partition.refusal()}">사유</span>
                             </td>
                             <td class="whitespace-nowrap px-4 py-2 text-right">
-                                <button th:if="${partition.deletable()}" type="button"
+                                <button data-manage th:if="${partition.deletable()}" type="button"
                                         class="drop-partition inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                         th:attr="data-id=|${table.name()}/${partition.month()}|,data-name=${partition.name()}">삭제</button>
                             </td>

@@ -1,5 +1,6 @@
 package com.javaboard.controller.admin;
 
+import com.javaboard.security.menu.AdminMenuInterceptor;
 import com.javaboard.service.settings.ServiceTimeZone;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.security.core.Authentication;
@@ -28,6 +29,15 @@ public class AdminLayoutAdvice {
     @ModelAttribute("serviceTimeZone")
     public String serviceTimeZone() {
         return serviceTimeZone.zone().getId();
+    }
+
+    /**
+     * Whether the administrator may only look at this page's menu: the layout then hides every control marked
+     * {@code data-manage} and admin/common-ui/read-only.js locks the page's forms. Changes are refused (403) anyway.
+     */
+    @ModelAttribute("adminReadOnly")
+    public boolean adminReadOnly(HttpServletRequest request) {
+        return Boolean.TRUE.equals(request.getAttribute(AdminMenuInterceptor.READ_ONLY));
     }
 
     /** Loads the CSRF token now, so the XSRF-TOKEN cookie is set before the page's script sends API requests. */

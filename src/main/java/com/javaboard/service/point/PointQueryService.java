@@ -23,7 +23,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /** Point histories: the admin list (of everyone, one member and/or one board) and a member's own page. */
 @Service
@@ -71,8 +70,7 @@ public class PointQueryService {
             return Page.empty(request);
         }
         var rows = histories.search(filter.userId(), filter.boardId(), request);
-        var boardNames = boards.findAll().stream().collect(Collectors.toMap(BoardAdminView::id,
-                board -> board.groupName() + " › " + board.name()));
+        var boardNames = boards.labels();
         var people = names.of(rows.getContent().stream().map(row -> row.getUser().getId()).distinct().toList());
         return rows.map(row -> view(row, MemberDisplayNames.nameOf(people, row.getUser().getId()), boardNames::get));
     }

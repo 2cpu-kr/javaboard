@@ -127,6 +127,10 @@ if (permissionDialog) {
                 }
                 permissionTarget = { id: button.dataset.id, username: button.dataset.username };
                 document.querySelector("#permission-username").textContent = button.dataset.username;
+                // Rules the selects do not show (DENY, other priorities) stay on save and win over a level that clashes.
+                const hidden = document.querySelector("#permission-hidden");
+                hidden.hidden = view.hiddenRules === 0;
+                hidden.textContent = `화면에 보이지 않는 규칙 ${view.hiddenRules}개(거부 규칙, 다른 우선순위)는 저장해도 그대로 남고, 겹치는 선택보다 우선합니다.`;
                 permissionErrors.hidden = true;
                 permissionDialog.showModal();
             } catch (error) {

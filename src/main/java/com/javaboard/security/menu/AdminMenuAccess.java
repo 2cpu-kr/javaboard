@@ -68,6 +68,11 @@ public class AdminMenuAccess {
         return can(SecurityContextHolder.getContext().getAuthentication(), menu, AclPermission.READ);
     }
 
+    /** For templates: whether the signed-in administrator may change things on the menu (shows its change buttons). */
+    public boolean canManage(String menu) {
+        return can(SecurityContextHolder.getContext().getAuthentication(), menu, AclPermission.MANAGE);
+    }
+
     /** Refuses (403) unless the signed-in administrator has the permission on the menu. */
     public void require(String menu, AclPermission permission) {
         if (!can(SecurityContextHolder.getContext().getAuthentication(), menu, permission)) {

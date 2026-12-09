@@ -44,7 +44,7 @@
                         <td class="level-name px-4 py-3 font-medium text-slate-900" th:text="${item.name()}">비회원</td>
                         <td class="level-members whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600" th:text="${item.members()}">0</td>
                         <td class="whitespace-nowrap px-4 py-3 text-right">
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="edit-level inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-id=${item.level()},data-name=${item.name()},data-icon-file=${item.iconFile()},data-icon-url=${item.iconUrl()}">수정</button>
                         </td>

@@ -19,7 +19,7 @@
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">게시판 관리</h1>
                 <p class="mt-1 text-sm text-slate-500">게시판을 만들고 설정과 권한을 관리합니다. 새 게시판은 그룹의 권한을 따릅니다.</p>
             </div>
-            <button type="button" id="open-create" th:disabled="${#lists.isEmpty(groups)}"
+            <button data-manage type="button" id="open-create" th:disabled="${#lists.isEmpty(groups)}"
                     class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                 <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                 게시판 만들기
@@ -91,19 +91,19 @@
                             <a th:href="@{/admin/boards/{id}/notices(id=${board.id})}"
                                class="board-notices mr-1 inline-flex items-center rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                                th:aria-label="|${board.name} 공지|">공지</a>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="edit-points mr-1 inline-flex items-center rounded-md border border-amber-200 bg-white px-2.5 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 포인트|">포인트</button>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="edit-write-texts mr-1 inline-flex items-center rounded-md border border-teal-200 bg-white px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 양식·안내문|">양식</button>
-                            <button th:if="${skinsWithOptions.contains(board.skin)}" type="button"
+                            <button data-manage th:if="${skinsWithOptions.contains(board.skin)}" type="button"
                                     class="edit-skin-options mr-1 inline-flex items-center rounded-md border border-teal-200 bg-white px-2.5 py-1 text-xs font-medium text-teal-700 hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}" th:aria-label="|${board.name} 스킨 설정|">스킨 설정</button>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="edit-board mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-id=${board.id},data-group-id=${board.groupId},data-code=${board.code},data-name=${board.name},data-description=${board.description},data-page-rows=${board.pageRows},data-comment-display=${board.deletedCommentDisplay},data-sort-order=${board.sortOrder},data-active=${board.active},data-use-recommend=${board.useRecommend},data-use-disrecommend=${board.useDisrecommend},data-show-votes-in-list=${board.showVotesInList},data-use-report=${board.useReport},data-use-poll=${board.usePoll},data-use-scrap=${board.useScrap},data-secret-mode=${board.secretMode},data-list-scope=${board.listScope},data-use-attachment=${board.attachments.enabled()},data-attachment-max-count=${board.attachments.maxCount()},data-attachment-max-mb=${board.attachmentMaxMb()},data-attachment-extensions=${board.attachments.extensions()},data-attachment-images-only=${board.attachments.imagesOnly()},data-attachment-image-position=${board.attachments.imagePosition()},data-attachment-image-width=${board.attachments.imageWidth()},data-attachment-original-view=${board.attachments.originalView()},data-content-editor=${board.editor.format()},data-editor-image-max-mb=${board.editorImageMaxMb()},data-new-mark-hours=${board.newMark.hours()},data-skin=${board.skin},data-latest-skin=${board.latestSkin},data-popular-enabled=${board.popular.enabled()},data-popular-min-recommends=${board.popular.minRecommends()},data-popular-min-views=${board.popular.minViews()}">수정</button>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="delete-board inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                     th:attr="data-id=${board.id},data-name=${board.name}">삭제</button>
                         </td>

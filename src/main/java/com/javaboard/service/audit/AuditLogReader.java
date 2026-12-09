@@ -1,21 +1,33 @@
 package com.javaboard.service.audit;
 
 import com.javaboard.domain.audit.AuditLogEntry;
+import com.javaboard.dto.audit.AuditLogFilter;
 import com.javaboard.dto.audit.AuditLogView;
 import com.javaboard.repository.audit.AuditLogRepository;
+import com.javaboard.repository.common.TextMatch;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Reads one audit table for its admin screen and the dashboard: pages newest first, the most recent rows, and the
- * total (reused for a short while). One subclass per table says how its rows are shown. Writing is {@link AuditRecorder}.
+ * Reads one audit table for its admin screen and the dashboard: pages newest first, narrowed by an
+ * {@link AuditLogFilter} (words in the account, IP, action and the table's own text, days, outcome), the most recent
+ * rows, and the total (reused for a short while when nothing narrows the page). One subclass per table says how its
+ * rows are shown. Writing is {@link AuditRecorder}.
  */
 public abstract class AuditLogReader<E extends AuditLogEntry> {
 
@@ -36,9 +48,21 @@ public abstract class AuditLogReader<E extends AuditLogEntry> {
     /** One page (1-based, below 1 means 1) newest first; rows per page come from {@code admin.page_size}. */
     @Transactional(readOnly = true)
     public Page<AuditLogView> findPage(int page) {
+        return findPage(AuditLogFilter.NONE, page);
+    }
+
+    /**
+     * One page (1-based) newest first of the rows the filter keeps. Unfiltered, the rows are always current and the
+     * total (page numbers) may lag by up to the cache TTL; filtered, the total is counted.
+     */
+    @Transactional(readOnly = true)
+    public Page<AuditLogView> findPage(AuditLogFilter filter, int page) {
         var pageable = PageRequest.of(Math.max(page, 1) - 1, paging.listSettings.pageSize(), NEWEST_FIRST);
-        // The rows are always current; the total (page numbers) may lag by up to the cache TTL.
-        return new PageImpl<>(views(repository.findPageContentBy(pageable)), pageable, countAll());
+        if (filter.isEmpty()) {
+            return new PageImpl<>(views(repository.findPageContentBy(pageable)), pageable, countAll());
+        }
+        var rows = repository.findAll(matching(filter), pageable);
+        return new PageImpl<>(views(rows.getContent()), pageable, rows.getTotalElements());
     }
 
     /** The {@code limit} most recent rows, newest first. */
@@ -62,6 +86,20 @@ public abstract class AuditLogReader<E extends AuditLogEntry> {
         return total;
     }
 
+    /** The table's own text attributes the words may be found in besides account, IP and action (e.g. a path). */
+    protected List<String> searchedAttributes() {
+        return List.of();
+    }
+
+    /** Adds this table's own conditions for the filter (e.g. the outcome); none by default. */
+    protected void narrow(AuditLogFilter filter, Root<E> root, CriteriaBuilder cb, List<Predicate> conditions) {
+    }
+
+    /** The rows as shown; a table that shows names of other rows (e.g. boards) reads them once per page here. */
+    protected List<AuditLogView> views(List<E> logs) {
+        return logs.stream().map(this::toView).toList();
+    }
+
     /** The row as shown, through one of the {@code view} methods with the parts this table has. */
     protected abstract AuditLogView toView(E log);
 
@@ -77,8 +115,36 @@ public abstract class AuditLogReader<E extends AuditLogEntry> {
                 success ? null : log.getDetail(), createdAt(log));
     }
 
-    private List<AuditLogView> views(List<E> logs) {
-        return logs.stream().map(this::toView).toList();
+    private Specification<E> matching(AuditLogFilter filter) {
+        var zone = paging.serviceTimeZone.zone();
+        var words = filter.words();
+        return (root, query, cb) -> {
+            var conditions = new ArrayList<Predicate>();
+            var user = userOf(root, query);
+            if (filter.from() != null) {
+                conditions.add(cb.greaterThanOrEqualTo(root.get("createdAt"), filter.from().atStartOfDay(zone).toInstant()));
+            }
+            if (filter.to() != null) {
+                conditions.add(cb.lessThan(root.get("createdAt"), filter.to().plusDays(1).atStartOfDay(zone).toInstant()));
+            }
+            if (!words.isEmpty()) {
+                var places = new ArrayList<TextMatch.Place<E>>();
+                places.add((r, q, builder, pattern) -> builder.like(builder.lower(user.get("username")), pattern, '\\'));
+                places.add(TextMatch.attribute("ipAddress"));
+                places.add(TextMatch.attribute("action"));
+                searchedAttributes().forEach(name -> places.add(TextMatch.attribute(name)));
+                conditions.add(TextMatch.everyWord(words, places).toPredicate(root, query, cb));
+            }
+            narrow(filter, root, cb, conditions);
+            return cb.and(conditions.toArray(Predicate[]::new));
+        };
+    }
+
+    /** The acting account: fetched with the page's rows (no lazy loading in the view), only joined when counting. */
+    @SuppressWarnings("unchecked")
+    private static <E> Join<E, ?> userOf(Root<E> root, CriteriaQuery<?> query) {
+        var counting = Long.class.equals(query.getResultType()) || long.class.equals(query.getResultType());
+        return counting ? root.join("user", JoinType.LEFT) : (Join<E, ?>) root.fetch("user", JoinType.LEFT);
     }
 
     private static String username(AuditLogEntry log) {

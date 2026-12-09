@@ -2,13 +2,17 @@ package com.javaboard.controller.admin.audit;
 
 import com.javaboard.controller.admin.AdminPage;
 import com.javaboard.domain.security.AdminRoles;
+import com.javaboard.dto.audit.AuditLogFilter;
 import com.javaboard.security.menu.AdminMenu;
 import com.javaboard.service.audit.BoardAuditLogReader;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+
+import java.time.LocalDate;
 
 /** Members' posts and comments on boards, newest first; rows per page come from {@code admin.page_size}. */
 @AdminMenu(value = "board-audit-logs", label = "게시판 감사 로그", group = "감사 기록", order = 82,
@@ -24,7 +28,10 @@ public class BoardAuditLogController {
     }
 
     @GetMapping(value = "/admin/board-audit-logs", produces = MediaType.TEXT_HTML_VALUE)
-    public String list(@RequestParam(defaultValue = "1") int page, Model model) {
-        return AuditLogScreen.BOARD.show(model, page, logs);
+    public String list(@RequestParam(defaultValue = "1") int page, @RequestParam(required = false) String q,
+                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                       @RequestParam(required = false) String outcome, Model model) {
+        return AuditLogScreen.BOARD.show(model, page, AuditLogFilter.of(q, from, to, outcome), logs);
     }
 }

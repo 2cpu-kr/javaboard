@@ -8,12 +8,12 @@
 <div th:fragment="heading(id, name, first, last)" class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3">
     <h2 th:id="|group-${id}|" class="group-name text-base font-semibold text-slate-900" th:text="${name}">사이트</h2>
     <div class="flex items-center gap-1">
-        <button type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
+        <button data-manage type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
                 th:disabled="${first}" th:aria-label="|${name} 그룹 위로|">▲</button>
-        <button type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
+        <button data-manage type="button" class="move-group rounded-md px-2 py-1 text-sm text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
                 th:disabled="${last}" th:aria-label="|${name} 그룹 아래로|">▼</button>
-        <button type="button" class="rename-group rounded-md px-2.5 py-1 text-sm font-medium text-indigo-600 hover:bg-indigo-50">이름 변경</button>
-        <button type="button" class="delete-group rounded-md px-2.5 py-1 text-sm font-medium text-rose-600 hover:bg-rose-50">삭제</button>
+        <button data-manage type="button" class="rename-group rounded-md px-2.5 py-1 text-sm font-medium text-indigo-600 hover:bg-indigo-50">이름 변경</button>
+        <button data-manage type="button" class="delete-group rounded-md px-2.5 py-1 text-sm font-medium text-rose-600 hover:bg-rose-50">삭제</button>
     </div>
 </div>
 
@@ -24,9 +24,9 @@
 
 <!--/* An item's ▲▼ within its group (disabled at the ends). */-->
 <th:block th:fragment="moveButtons(label, first, last)">
-    <button type="button" class="move-item rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
+    <button data-manage type="button" class="move-item rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="UP"
             th:disabled="${first}" th:aria-label="|${label} 위로|">▲</button>
-    <button type="button" class="move-item rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
+    <button data-manage type="button" class="move-item rounded-md px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-30" data-direction="DOWN"
             th:disabled="${last}" th:aria-label="|${label} 아래로|">▼</button>
 </th:block>
 

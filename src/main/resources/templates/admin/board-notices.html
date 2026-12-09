@@ -91,13 +91,13 @@
     <td class="whitespace-nowrap px-4 py-3 text-slate-600" th:text="${row.author}">글쓴이</td>
     <td class="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-slate-500" th:text="${row.date}">날짜</td>
     <td class="whitespace-nowrap px-4 py-3 text-right">
-        <button type="button" data-switch="secret"
+        <button data-manage type="button" data-switch="secret"
                 class="secret-toggle inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-500"
                 th:attr="data-id=${row.id},data-value=${!row.secret},data-done=${row.secret} ? '비밀글을 해제했습니다.' : '비밀글로 바꿨습니다.'"
                 th:text="${row.secret} ? '비밀글 해제' : '비밀글로'">비밀글로</button>
     </td>
     <td class="whitespace-nowrap px-4 py-3 text-right">
-        <button th:if="${row.depth == 0}" type="button" data-switch="notice"
+        <button data-manage th:if="${row.depth == 0}" type="button" data-switch="notice"
                 class="notice-toggle inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 th:classappend="${row.notice} ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50' : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-50'"
                 th:attr="data-id=${row.id},data-value=${!row.notice},data-done=${row.notice} ? '공지를 해제했습니다.' : '공지로 정했습니다.'" th:text="${row.notice} ? '공지 해제' : '공지로'">공지로</button>

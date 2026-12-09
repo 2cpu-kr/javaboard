@@ -18,6 +18,7 @@
   - 시각 표시: `service/settings/DisplayTime`(서비스 시간대), 저장 시간대: `config/StorageTimeZone`
   - 통계: 기간(시작일·종료일, 기본 기간·최대 일수)은 `dto/common/DateRange.of`, 한 달을 고르는 화면(`?month=yyyy-MM`, 이전·다음 달, 그 달의 날짜·그해의 달)은 `dto/common/StatsMonth`, 값을 대신하는 해시 키(SHA-256 16진수)는 `domain/common/Sha256`, 관리자 화면 기간 입력은 `admin/stats :: period(from, to)`, 날짜별 집계 행 "수정 후 없으면 추가"(방언 upsert 없이, 별도 트랜잭션·경합 재시도)는 `repository/common/UpdateOrInsert`, 오늘 이미 센 사람·키 메모리 기억은 `service/visitor/SeenToday`
   - 본 트랜잭션과 따로 커밋하는 기록·카운터(방문·검색·다운로드 기록, 접속자, 인기글 선정, "수정 후 없으면 추가")는 `repository/common/NewTransaction`(`run(작업)`·`get(작업)`, `REQUIRES_NEW`)을 주입받아 씁니다(`TransactionTemplate`을 클래스마다 만들지 않음)
+  - 게시판 이름 목록(`그룹 › 게시판`, id별)은 `BoardAdminService.labels()`(포인트 내역, 게시판 감사 로그)
   - 설정: 한 줄에 하나인 목록 설정(신고 항목·차단 User-Agent 등)의 읽기·검사는 `service/settings/SettingLines.parse`(최대 개수·길이, 같은 항목 판단), 새 설정은 `SiteSettingDefinitions`를 구현해 `SiteSettingDefinition`(키·유형·기본값·설명·검증)으로 선언하면 시드·저장 검증이 연결됨. 값 읽기는 `CachedSetting`(TTL 캐시), 저장 후 캐시 비우기는 `SiteSettingChangedEvent`를 `@TransactionalEventListener`로 받음. 범위가 있는 정수 설정은 `SiteSettingDefinition.number`(검증 `wholeNumber`, 읽을 때 범위 밖 값 대체 `clampedNumber`). 설정 화면에서 묶일 그룹 이름은 `SiteSettingDefinitions.settingGroup()`(기본 "기타"), 설정의 그룹·순서 정하기는 `SiteSettingPlacement`. 화면·응답에 값을 보이지 않는 비밀 설정(키 등)은 `SiteSettingDefinition.secret`(`********`로 표시, 그 값이나 빈 값 저장은 기존 값 유지) 관리자 화면에서 여러 설정을 한 번에 저장할 때는 `service/settings/SettingChanges`(`saveIfChanged`: 값이 바뀐 것만 `SiteSettingService.updateSetting`으로 저장·감사, `CachedSetting.key()`로 키를 얻음).
   - 설정 저장 조건: 다른 준비가 있어야 켤 수 있는 시스템 설정은 `service/settings/SiteSettingChangeCheck` 구현 빈에서 거부(`SiteSettingService`가 저장 전에 모두 호출, 예: `OtpPolicy`)
   - 계정: `service/member/AccountService`(users+user_profiles 생성(SNS 가입은 자동 아이디·비밀번호 없음), 아이디·이메일·닉네임 중복 확인, 이메일·닉네임·비밀번호 변경, 자동 아이디 1회 변경, 비밀번호 확인), 가입 그룹 소속은 `SignupGroups`
@@ -71,6 +72,7 @@
   - `static/admin/common-ui/`의 공통 파일(레이아웃이 모든 관리자 화면에 불러옴)
     - `api.js`: `adminApi.client(경로)`(요청·CSRF·오류 변환), `adminApi.showErrors`, 이미지 바로 올리기·미리보기 `adminApi.imageUpload`(배너·팝업 배경)
     - `dialogs.js`: 닫기 버튼, `adminDialogs.confirmEach`(행 버튼 → 확인 대화상자 → 요청 → 새로고침), `adminDialogs.editor`(등록·수정 겸용 폼 대화상자: 채우기·저장·완료 문구만 넘김, 완료 문구는 저장 응답도 받음, 수정 때 읽기 전용 칸), `adminDialogs.loaded`(행마다 서버에서 읽어 채우고 저장하는 설정 대화상자: 게시판 포인트·스킨 설정·양식·안내문, 새로고침 없이 완료 문구)
+    - `read-only.js`(레이아웃이 보기만 있는 메뉴에서만 넣음): 저장하는 폼(`action` 없음)의 칸 잠그기·제출 버튼 숨기기. 변경을 시작하는 버튼·링크에는 `data-manage`(관리자 CSS가 `.admin-read-only` 아래에서 숨김)
     - `acl.js`(권한 표가 필요한 화면만 불러옴): `adminAcl.attach(버튼)`
     - `notice.js`: `adminNotice.show`/`reloadWith`/`goWith(주소, 문구)`(다른 화면으로 가서 알림)
     - `nav.js`: 왼쪽 메뉴(사이드바 안에서 스크롤)에서 현재 화면 항목이 안 보이면 보이게 스크롤

@@ -69,6 +69,9 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
+    private com.javaboard.repository.security.AclPolicyRepository aclPolicies;
+
+    @Autowired
     private com.javaboard.security.otp.TotpCodes totp;
 
     @Autowired
@@ -350,6 +353,42 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         assertThat(page.locator("tr.notice-article:has-text('알릴 글') .secret-toggle")).hasText("비밀글 해제");
         page.locator("tr.notice-article:has-text('알릴 글') .secret-toggle").click();
         expectNotice("비밀글을 해제했습니다.");
+    }
+
+    @Test
+    void anAdministratorWhoMayOnlyLookSeesNoChangeButtonsAndLockedForms() {
+        var viewer = adminUserRepository.save(new AdminUser(
+                userRepository.save(new User("browser-viewer", passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN));
+        var key = String.valueOf(viewer.getId());
+        for (var menu : java.util.List.of("member-groups", "bot-block")) {
+            aclPolicies.save(com.javaboard.domain.security.AclPolicy.allow(com.javaboard.security.menu.AdminMenuAccess.RESOURCE_TYPE,
+                    menu, com.javaboard.domain.security.AclPermission.READ, com.javaboard.domain.security.AclSubjectType.ADMIN, key));
+        }
+        try {
+            page.locator("form.logout button[type=submit]").click();
+            page.waitForURL("**/admin/login?logout");
+            page.locator("#username").fill("browser-viewer");
+            page.locator("#password").fill(PASSWORD);
+            page.locator("button[type=submit]").click();
+            page.waitForURL("**/admin/dashboard");
+
+            page.navigate("/admin/member-groups");
+            assertThat(page.locator(".group-row").first()).isVisible();
+            assertThat(page.locator("#open-create")).isHidden();
+            assertThat(page.locator(".group-row .edit-group").first()).isHidden();
+            assertThat(page.locator(".group-row .delete-group").first()).isHidden();
+
+            page.navigate("/admin/bot-block");
+            var form = page.locator("#bot-block-form");
+            assertThat(form.locator("textarea, input").first()).isDisabled();
+            assertThat(form.locator("button[type=submit]")).isHidden();
+            screenshot("admin-read-only");
+        } finally {
+            jdbc.update("DELETE FROM acl_policies WHERE subject_type = 'ADMIN' AND subject_key = ?", key);
+            adminUserRepository.delete(viewer);
+            jdbc.update("UPDATE security_audit_logs SET user_id = NULL WHERE user_id = ?", viewer.getUser().getId());
+            userRepository.delete(viewer.getUser());
+        }
     }
 
     @Test

@@ -1,12 +1,17 @@
 package com.javaboard.service.audit;
 
 import com.javaboard.domain.audit.SecurityAuditLog;
+import com.javaboard.dto.audit.AuditLogFilter;
 import com.javaboard.dto.audit.AuditLogView;
 import com.javaboard.repository.audit.SecurityAuditLogRepository;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 
 /** Sign-ins and refused requests ({@code security_audit_logs}), shown with the path and the outcome. */
 @Service
@@ -23,6 +28,19 @@ public class SecurityAuditLogReader extends AuditLogReader<SecurityAuditLog> {
     @Transactional(readOnly = true)
     public long countSince(Instant since, boolean success) {
         return repository.countBySuccessAndCreatedAtGreaterThanEqual(success, since);
+    }
+
+    @Override
+    protected List<String> searchedAttributes() {
+        return List.of("path");
+    }
+
+    /** Only sign-ins and other successes, or only failures (wrong passwords, refused requests). */
+    @Override
+    protected void narrow(AuditLogFilter filter, Root<SecurityAuditLog> root, CriteriaBuilder cb, List<Predicate> conditions) {
+        if (filter.success() != null) {
+            conditions.add(cb.equal(root.get("success"), filter.success()));
+        }
     }
 
     @Override

@@ -5,6 +5,7 @@
 // the resource (GET/PUT /api/admin/acl/{type}/{key}), data-name titles the dialog, and data-parent-type,
 // data-parent-key and data-parent-name name the resource it follows while it has no rules of its own. A resource that
 // follows its parent starts from the parent's checkboxes; saving makes them its own, and "따르기" removes its rules.
+// An administrator who may only look (data-read-only="true", or a read-only page) sees the table without saving.
 // Level rules (LEVEL n = level n and above) share one row with a "레벨 n 이상" select per permission; saving keeps one
 // grant per permission, at the lowest level chosen.
 (() => {
@@ -28,6 +29,7 @@
     const inherit = dialog.querySelector("#acl-inherit");
     let target = null;
     let matrix = null;
+    let readOnly = false;
 
     function path(type, key) {
         return `${encodeURIComponent(type)}/${encodeURIComponent(key)}`;
@@ -128,12 +130,16 @@
         }
         hidden.hidden = view.hiddenRules === 0;
         hidden.textContent = `화면에 보이지 않는 규칙 ${view.hiddenRules}개(거부 규칙, 다른 우선순위)는 저장해도 그대로 남습니다.`;
-        inherit.hidden = !target.parentKey || view.inherited;
+        inherit.hidden = readOnly || !target.parentKey || view.inherited;
         inherit.textContent = `'${parent}' 권한 따르기`;
     }
 
     async function open(button) {
         target = { ...button.dataset };
+        // Looking only: a row's own data-read-only (the overview lists kinds of several menus), else the page's menu.
+        readOnly = target.readOnly === undefined ? document.body.classList.contains("admin-read-only")
+            : target.readOnly === "true";
+        save.hidden = readOnly;
         title.textContent = `${target.name} 권한`;
         errors.hidden = true;
         head.replaceChildren();
@@ -152,6 +158,9 @@
             }
             render(matrix, checked);
             describe(matrix);
+            for (const control of body.querySelectorAll("input, select")) {
+                control.disabled = readOnly;
+            }
             save.disabled = false;
         } catch (error) {
             status.textContent = "";

@@ -16,7 +16,7 @@
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">게시판 그룹</h1>
                 <p class="mt-1 text-sm text-slate-500">게시판을 묶는 그룹과 그 권한을 관리합니다. 자기 권한이 없는 게시판은 그룹의 권한을 따릅니다.</p>
             </div>
-            <button type="button" id="open-create"
+            <button data-manage type="button" id="open-create"
                     class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
                 <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                 그룹 등록
@@ -54,10 +54,10 @@
                             <button type="button"
                                     class="edit-acl mr-1 inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-type='BOARD_GROUP',data-key=${group.id},data-name=${group.name}">권한</button>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="edit-group mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-id=${group.id},data-code=${group.code},data-name=${group.name},data-sort-order=${group.sortOrder},data-active=${group.active}">수정</button>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="delete-group inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
                                     th:attr="data-id=${group.id},data-name=${group.name}"
                                     th:disabled="${group.boardCount > 0}"

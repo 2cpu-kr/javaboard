@@ -1,6 +1,7 @@
 package com.javaboard.controller.admin.audit;
 
 import com.javaboard.controller.admin.AdminListPage;
+import com.javaboard.dto.audit.AuditLogFilter;
 import com.javaboard.service.audit.AuditLogReader;
 import org.springframework.ui.Model;
 
@@ -19,10 +20,16 @@ record AuditLogScreen(String menu, String title, String description, boolean out
     static final AuditLogScreen SECURITY = new AuditLogScreen("security-logs", "보안 로그",
             "로그인 성공·실패와 접근 거부 기록", true);
 
-    /** Puts one page (1-based) of the reader's logs and this screen into the model; returns the view. */
-    String show(Model model, int page, AuditLogReader<?> reader) {
-        AdminListPage.show(model, "logs", page, reader::findPage);
+    /**
+     * Puts one page (1-based) of the reader's logs that the filter keeps, the filter and this screen into the model;
+     * returns the view. The outcome is only a filter where rows have one.
+     */
+    String show(Model model, int page, AuditLogFilter requested, AuditLogReader<?> reader) {
+        var filter = outcomes ? requested : new AuditLogFilter(requested.query(), requested.from(), requested.to(), null);
+        AdminListPage.show(model, "logs", page, number -> reader.findPage(filter, number));
         model.addAttribute("screen", this);
+        model.addAttribute("filter", filter);
+        model.addAttribute("listUrl", filter.link("/admin/" + menu));
         return "admin/audit-logs";
     }
 }

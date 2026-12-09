@@ -58,6 +58,7 @@
   - `board_audit_logs`: 글·댓글(`board_id` 포함, `recordBoardAction`)
   - `security_audit_logs`: 로그인 성공과 거부된 요청(`path`, `success`)
 - 엔티티는 `AuditLogEntry`/`AuditOrigin`을 공유하고, 테이블마다 읽기 클래스(`AuditLogReader` 하위, 전체 건수 30초 캐시 `javaboard.admin.audit-total-cache-ttl` — 페이지 번호와 대시보드 수는 최대 30초 늦을 수 있고 행 자체는 늘 최신)와 관리자 화면·메뉴가 있습니다(`/admin/audit-logs`, `/admin/member-audit-logs`, `/admin/board-audit-logs`, `/admin/security-logs`; 템플릿 하나 `AuditLogScreen`, 메뉴마다 컨트롤러).
+- 감사 로그 화면 필터(`AuditLogFilter`, `?q=&from=&to=&outcome=`): 단어마다 아이디·IP·작업 이름·(관리자·보안 로그) 주소 중 하나에 들어 있는 행(`TextMatch.everyWord`), 서비스 시간대의 날짜(양 끝 포함, 한쪽만도 됨, 앞뒤가 바뀌면 바로잡음), 보안 로그는 성공만·실패만. 거른 화면은 건수를 매번 셉니다(캐시 없음). 게시판 감사 로그는 작업 아래에 `그룹 › 게시판 · ARTICLE #12`를 보여 줍니다(`BoardAdminService.labels()`, 페이지마다 한 번, 지운 게시판은 `게시판 #3`).
 - 작업 이름·주소·대상 종류는 `AuditAction` 상수이고, 새 작업마다 상수(종류 포함)와 `AuditActionBadges` 색을 더합니다. 역할 이름과 `@PreAuthorize` 식은 `AdminRoles`, 회원 상태 값은 `MemberStatus`.
 - 관리자 변경, 회원 본인 작업(`MEMBER_REGISTER`, `MEMBER_UPDATE`, `MEMBER_WITHDRAW`, `MEMBER_USERNAME_CHANGE`, `MEMBER_SOCIAL_REGISTER`/`LINK`/`UNLINK` 상세 `provider=<id>`), 글·댓글(`ARTICLE_*`, `COMMENT_*`)은 업무와 같은 트랜잭션(`MANDATORY`)에 기록해 함께 롤백됩니다.
 - 인증·인가 실패와 로그인 성공(`LOGIN_SUCCESS` 회원, `ADMIN_LOGIN_SUCCESS` 관리자, `SOCIAL_LOGIN_SUCCESS` SNS — 계정·IP·User-Agent)은 별도 트랜잭션(`REQUIRES_NEW`)이고, 기록 실패가 로그인을 막지 않습니다. HTTP Basic 요청은 기록하지 않습니다.
@@ -214,6 +215,8 @@
 ### 관리자 메뉴 권한 (Admin menus)
 - 관리자 컨트롤러에는 모두 `@AdminMenu`(`security/menu`)를 붙입니다. `AdminMenuInterceptor`가 GET/HEAD는 READ, 나머지는 MANAGE를 확인하고, 애너테이션이 없으면 거부합니다(`AdminMenuPermissionTest`).
 - 관리자마다 메뉴별로 없음·보기·관리(`ADMIN_MENU` 규칙, 주체 `ADMIN`+`admin_users.id`; 관리는 READ+MANAGE 두 규칙으로 저장하고 요청마다 그 작업의 권한만 확인, 거부 규칙이 있으면 거부). 보기는 화면과 조회(GET), 관리는 변경(POST·PUT·DELETE)까지. 권한이 없는 메뉴는 사이드바에서 숨기고 주소로 오면 403(접근 거부 감사).
+- 보기만 있는 메뉴의 화면: `AdminMenuInterceptor`가 GET 때 `READ_ONLY` 요청 속성을 두고 `AdminLayoutAdvice`가 `adminReadOnly`로 넘기면, `admin/layout.html`이 `body`에 `admin-read-only` 클래스를 붙이고 `admin/common-ui/read-only.js`를 넣습니다. 변경을 시작하는 버튼·링크에는 `data-manage`를 붙이고(관리자 CSS가 숨김), `read-only.js`는 `action` 없는 폼(저장하는 폼, 필터 폼은 `action`이 있음)의 칸을 잠그고 제출 버튼을 숨깁니다. 권한 표 대화상자(`acl.js`)는 표를 보여 주되 칸을 잠그고 저장·따르기를 숨기며, 권한 현황(`/admin/acl`)은 행마다 그 종류 메뉴의 관리 권한(`AclOverview.Row.manageable`, `data-read-only`)으로 정합니다. 숨김은 화면 편의이고 변경 요청은 그대로 403입니다. 새 관리자 화면의 변경 버튼에도 `data-manage`를 붙입니다.
+- 관리자 메뉴 권한 대화상자는 고를 수 없는 규칙(거부, 다른 우선순위) 수(`AdminMenuPermissionsView.hiddenRules`)를 위에 보여 줍니다.
 - 슈퍼 관리자는 늘 전체, `everyAdmin` 메뉴(대시보드)는 모든 관리자에게 열림(대시보드의 설정·감사 카드와 최근 감사 로그는 각 메뉴의 보기 권한이 있을 때만). `superAdminOnly` 메뉴는 따로 줄 수 없고 다른 관리자는 거부됩니다. 새 관리자(ADMIN)는 권한 없이 시작합니다(V5가 그때의 ADMIN에게 모든 메뉴를 줌). 관리자를 지우면 그 규칙도 지웁니다(`AdminPermissionService.revokeAll`).
 - 관리자 관리의 "메뉴 권한" 대화상자(슈퍼 관리자만): 사이드바 그룹대로 메뉴마다·그룹마다 없음·보기·관리, `PUT /api/admin/users/{id}/menu-permissions`(`ADMIN_PERMISSION_UPDATE`; 모르는 메뉴 키는 조용히 거부하지 않고 실패).
 - 사이드바는 데이터로 그립니다(V28). 메뉴의 이름, 아이콘(`icon`, Heroicons 경로), 처음 그룹(`group`, 비우면 그룹 위), 처음 순서(`order`)는 `@AdminMenu`에 한 번 선언하고, 위치는 메뉴 키마다 `admin_menu_positions`, 그룹은 `admin_menu_groups`에 둡니다. 새 메뉴는 애너테이션만 있으면 됩니다: 기동 때 `AdminMenuInitializer`가 자리가 없는 메뉴를 처음 그룹(형제 메뉴가 있는 그룹, 없으면 그 이름의 그룹, 없으면 만듦)의 끝에 둡니다.

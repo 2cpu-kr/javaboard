@@ -15,11 +15,34 @@
                th:text="|${screen.description()}을 최신순으로 보여줍니다. 시간은 서비스 시간대(${serviceTimeZone}) 기준입니다.|">기록을 최신순으로 보여줍니다. 시간은 서비스 시간대 기준입니다.</p>
         </header>
 
+        <form id="log-filter" method="get" th:action="@{'/admin/' + ${screen.menu()}}"
+              class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <label class="block">
+                <span class="text-sm font-medium text-slate-700">아이디·IP·작업</span>
+                <input name="q" type="search" th:value="${filter.query()}" maxlength="50"
+                       class="mt-1 block w-56 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+            </label>
+            <th:block th:replace="~{admin/stats :: period(${filter.from()}, ${filter.to()})}"></th:block>
+            <label th:if="${screen.outcomes()}" class="block">
+                <span class="text-sm font-medium text-slate-700">결과</span>
+                <select name="outcome"
+                        class="mt-1 block rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    <option value="">전체</option>
+                    <option value="success" th:selected="${filter.outcome() == 'success'}">성공만</option>
+                    <option value="failure" th:selected="${filter.outcome() == 'failure'}">실패만</option>
+                </select>
+            </label>
+            <button type="submit"
+                    class="rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">조회</button>
+            <a th:unless="${filter.isEmpty()}" th:href="@{'/admin/' + ${screen.menu()}}" id="log-filter-clear"
+               class="pb-2 text-sm text-slate-500 hover:text-slate-700 hover:underline">초기화</a>
+        </form>
+
         <section class="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm" aria-labelledby="log-title">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
                 <h2 id="log-title" class="text-base font-semibold text-slate-900">기록</h2>
                 <p id="log-summary" class="text-sm text-slate-500"
-                   th:text="|전체 ${logs.totalElements}건 · ${nav.current} / ${nav.total} 페이지|">전체 0건 · 1 / 1 페이지</p>
+                   th:text="|${filter.isEmpty() ? '전체' : '찾은 기록'} ${logs.totalElements}건 · ${nav.current} / ${nav.total} 페이지|">전체 0건 · 1 / 1 페이지</p>
             </div>
             <div class="overflow-x-auto" tabindex="0" role="region" aria-label="감사 로그 표">
                 <table class="min-w-full divide-y divide-slate-200 text-left text-sm">
@@ -54,14 +77,14 @@
                         <td class="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-700" th:text="${log.createdAt}">2026-12-03 12:00:00</td>
                     </tr>
                     <tr th:if="${logs.content.isEmpty()}">
-                        <td th:colspan="${screen.outcomes()} ? 6 : 5" class="px-4 py-10 text-center text-slate-500">표시할 감사 로그가 없습니다.</td>
+                        <td th:colspan="${screen.outcomes()} ? 6 : 5" class="px-4 py-10 text-center text-slate-500"><th:block th:text="${filter.isEmpty()} ? '표시할 감사 로그가 없습니다.' : '조건에 맞는 기록이 없습니다.'">표시할 감사 로그가 없습니다.</th:block></td>
                     </tr>
                     </tbody>
                 </table>
             </div>
 
             <div class="border-t border-slate-200 px-5 py-3">
-                <nav th:replace="~{admin/pagination :: pagination(${nav}, '/admin/' + ${screen.menu()})}"></nav>
+                <nav th:replace="~{admin/pagination :: pagination(${nav}, ${listUrl})}"></nav>
             </div>
         </section>
     </div>

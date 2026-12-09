@@ -162,11 +162,40 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
                     .doesNotContain(">ARTICLE_CREATE</span>", "성공 여부");
             var boards = client.send(htmlRequest("/admin/board-audit-logs").build(), HttpResponse.BodyHandlers.ofString()).body();
             assertThat(boards).contains("<title>게시판 감사 로그 | Javaboard</title>")
-                    .containsSubsequence(">" + post.getId() + "</td>", ">ARTICLE_CREATE</span>", ">ARTICLE #41</div>")
+                    .containsSubsequence(">" + post.getId() + "</td>", ">ARTICLE_CREATE</span>", ">게시판 #3 · ARTICLE #41</div>")
                     .doesNotContain(">MEMBER_REGISTER</span>", "성공 여부");
         } finally {
             memberLogRepository.delete(signup);
             boardLogRepository.delete(post);
+        }
+    }
+
+    @Test
+    void auditLogsAreNarrowedByWordsDaysAndOnTheSecurityLogByOutcome() throws Exception {
+        var failure = securityLog(AuditAction.LOGIN_FAILURE, "/login", false, "10.9.1.1", "BAD_CREDENTIALS");
+        var success = securityLog(AuditAction.LOGIN_SUCCESS, "/login", true, "10.9.1.2", null);
+        var other = securityLog(AuditAction.LOGIN_FAILURE, "/login", false, "10.9.2.3", "BAD_CREDENTIALS");
+        var change = adminLog("site.filter-test", "10.9.3.4");
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var client = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(client, "test-admin");
+            var byIp = client.send(htmlRequest("/admin/security-logs?q=10.9.1").build(), HttpResponse.BodyHandlers.ofString()).body();
+            assertThat(byIp).contains(">" + failure.getId() + "</td>", ">" + success.getId() + "</td>", "찾은 기록 2건")
+                    .doesNotContain(">" + other.getId() + "</td>");
+            var failures = client.send(htmlRequest("/admin/security-logs?q=10.9.1&outcome=failure").build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            assertThat(failures).contains(">" + failure.getId() + "</td>", "<option value=\"failure\" selected=\"selected\">")
+                    .doesNotContain(">" + success.getId() + "</td>");
+            var today = java.time.LocalDate.now(serviceTimeZone.zone());
+            var past = client.send(htmlRequest("/admin/security-logs?q=10.9.1&to=" + today.minusDays(3)).build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            assertThat(past).contains("조건에 맞는 기록이 없습니다.");
+            var admins = client.send(htmlRequest("/admin/audit-logs?q=10.9.3&from=" + today + "&to=" + today).build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            assertThat(admins).contains(">" + change.getId() + "</td>", "찾은 기록 1건").doesNotContain("name=\"outcome\"");
+        } finally {
+            securityLogRepository.deleteAll(java.util.List.of(failure, success, other));
+            auditRepository.delete(change);
         }
     }
 
@@ -392,7 +421,7 @@ class AdminDashboardAndAuditLogTest extends AdminWebTestSupport {
         context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(member, null, member.getAuthorities()));
         SecurityContextHolder.setContext(context);
         try {
-            assertThatThrownBy(() -> auditLogController.list(1, new org.springframework.ui.ExtendedModelMap()))
+            assertThatThrownBy(() -> auditLogController.list(1, null, null, null, null, new org.springframework.ui.ExtendedModelMap()))
                     .isInstanceOf(AccessDeniedException.class);
         } finally {
             SecurityContextHolder.clearContext();

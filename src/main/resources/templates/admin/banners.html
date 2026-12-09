@@ -16,7 +16,7 @@
                 <p class="mt-1 text-sm text-slate-500">이미지 배너와 구글 애드센스 광고를 배너 그룹에 넣고 게시 기간·기기·순서를 정합니다.
                     노출·클릭 수는 <a th:href="@{/admin/banner-stats}" class="font-medium text-indigo-600 hover:underline">배너 통계</a>에서 봅니다.</p>
             </div>
-            <button type="button" id="open-create" th:disabled="${#lists.isEmpty(groups)}"
+            <button data-manage type="button" id="open-create" th:disabled="${#lists.isEmpty(groups)}"
                     th:title="${#lists.isEmpty(groups)} ? '배너 그룹을 먼저 만드세요.' : null"
                     class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:bg-slate-300">
                 <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
@@ -76,7 +76,7 @@
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             <a th:href="@{/admin/banner-stats(banner=${banner.id})}"
                                class="mr-1 inline-flex items-center rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">통계</a>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="edit-banner mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
                                     th:attr="data-id=${banner.id},data-group-id=${banner.groupId},data-name=${banner.name},data-type=${banner.type},
                                              data-image-file=${banner.imageFile},data-image-url=${banner.imageUrl},data-image-alt=${banner.imageAlt},
@@ -84,7 +84,7 @@
                                              data-adsense-client=${banner.adsenseClient},data-adsense-slot=${banner.adsenseSlot},
                                              data-device=${banner.device},data-starts-at=${banner.startsAtInput},data-ends-at=${banner.endsAtInput},
                                              data-sort-order=${banner.sortOrder},data-active=${banner.active}">수정</button>
-                            <button type="button"
+                            <button data-manage type="button"
                                     class="delete-banner inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500"
                                     th:attr="data-id=${banner.id},data-name=${banner.name}">삭제</button>
                         </td>

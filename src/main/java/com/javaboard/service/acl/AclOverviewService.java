@@ -102,7 +102,7 @@ public class AclOverviewService {
                     parentEntry == null ? null : parentEntry.entry().name(),
                     permissions.stream().map(permission -> !entry.type().permissions().contains(permission) ? Cell.NONE
                             : cell(applying.stream().filter(rule -> rule.getAction() == permission).toList(), labels,
-                            chosen)).toList()));
+                            chosen)).toList(), menus.canManage(entry.type().adminMenu())));
         }
         return new AclOverview(permissions, List.copyOf(rows), chosen == null ? null : chosen.subject(),
                 choices(AclSubjectType.LEVEL, LEVEL), choices(AclSubjectType.GROUP, GROUP));

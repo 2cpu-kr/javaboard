@@ -15,7 +15,7 @@
                 <h1 class="text-2xl font-bold tracking-tight text-slate-900">회원 관리</h1>
                 <p class="mt-1 text-sm text-slate-500">회원을 등록하고 회원그룹과 상태를 관리합니다. 삭제한 회원은 탈퇴 회원 메뉴로 옮겨지고, 관리자 계정은 관리자 관리 메뉴에서 다룹니다.</p>
             </div>
-            <button type="button" id="open-create"
+            <button data-manage type="button" id="open-create"
                     class="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white shadow-sm hover:bg-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2">
                 <svg class="h-4 w-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                 신규 회원 등록
@@ -40,7 +40,7 @@
                                     th:text="${item.level() + '. ' + item.name()}">2. 레벨 2</option>
                         </select>
                     </form>
-                    <button type="button" id="open-bulk-level"
+                    <button data-manage type="button" id="open-bulk-level"
                             class="inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">레벨 일괄 변경</button>
                 </div>
             </div>
@@ -98,24 +98,24 @@
                         </td>
                         <td class="px-4 py-3 text-right whitespace-nowrap">
                             <th:block th:with="withdrawn=${member.status == 'WITHDRAWN'}">
-                                <button type="button"
+                                <button data-manage type="button"
                                         class="edit-info mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
                                         th:attr="data-id=${member.id},data-username=${member.username},data-nickname=${member.nickname},data-email=${member.email},data-level=${member.level}"
                                         th:disabled="${withdrawn}"
                                         th:title="${withdrawn} ? '탈퇴한 회원은 변경할 수 없습니다.' : null">정보 수정</button>
-                                <button type="button"
+                                <button data-manage type="button"
                                         class="edit-groups mr-1 inline-flex items-center rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
                                         th:attr="data-id=${member.id},data-username=${member.username},data-groups=${member.groupCodes()}"
                                         th:disabled="${withdrawn}"
                                         th:title="${withdrawn} ? '탈퇴한 회원은 변경할 수 없습니다.' : null">그룹 수정</button>
-                                <button type="button"
+                                <button data-manage type="button"
                                         class="toggle-status inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium focus:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-white disabled:text-slate-400"
                                         th:classappend="${member.status == 'BLOCKED'} ? 'border-emerald-300 bg-white text-emerald-700 hover:bg-emerald-50 focus-visible:ring-emerald-500' : 'border-amber-300 bg-white text-amber-800 hover:bg-amber-50 focus-visible:ring-amber-500'"
                                         th:attr="data-id=${member.id},data-username=${member.username},data-next=${member.status == 'BLOCKED' ? 'ACTIVE' : 'BLOCKED'}"
                                         th:disabled="${withdrawn}"
                                         th:title="${withdrawn} ? '탈퇴한 회원은 변경할 수 없습니다.' : null"
                                         th:text="${member.status == 'BLOCKED'} ? '차단 해제' : '차단'">차단</button>
-                                <button type="button"
+                                <button data-manage type="button"
                                         class="delete-member ml-1 inline-flex items-center rounded-md border border-rose-300 bg-white px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:border-slate-200 disabled:text-slate-400 disabled:hover:bg-white"
                                         th:attr="data-id=${member.id},data-username=${member.username}"
                                         th:disabled="${withdrawn}">삭제</button>
