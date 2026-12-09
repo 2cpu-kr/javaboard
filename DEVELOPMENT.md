@@ -159,7 +159,7 @@ scripts/custom-changes.sh "$(cat ../javaboard-before-update.txt)"
 - DB 변경은 `src/main/resources/db/migration`에 **새 번호**의 마이그레이션으로 더합니다. 원본과 번호가 겹치지 않게 내 마이그레이션은 큰 번호(예: `V1000__...`)를 쓰고, 뒤에 받는 원본 마이그레이션(작은 번호)도 적용되도록 fork의 `application.yml`에 `spring.flyway.out-of-order: true`를 둡니다. 적용된 마이그레이션은 고치지 않습니다.
 - 시각은 `Instant.now()`, 날짜는 `LocalDate.now(zone)`만 씁니다(서버 시간대 사용 금지).
 - 관리자 화면을 더하면 컨트롤러에 `@AdminMenu`가 필요합니다.
-- 코드 규칙 전체는 [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md), 구조는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- 코드 규칙 전체는 [AGENTS.md](AGENTS.md), 구조는 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## 8. 빌드와 테스트
 

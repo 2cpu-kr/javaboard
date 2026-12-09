@@ -1,0 +1,43 @@
+AGENTS.md CLAUDE.md 파일도 정리해줘
+
+(제안: CLAUDE.md가 @AGENTS.md를 불러와 매 요청에 두 파일이 함께 읽히는데 시간대·마이그레이션·문서 규칙이 양쪽에 겹치고, 테스트·CSP·감사 로그·작업 기록 규칙은 CLAUDE.md에만 있어 Codex가 모름. AGENTS.md를 하나뿐인 규칙 원본으로, CLAUDE.md는 짧게, 자세한 클래스·주소는 docs/FEATURES.md로, 비밀값 기록 금지 규칙 추가, 작업 기록은 메인테이너용으로 구분. 통합 문서 언어 선택 요청)
+
+한국어로 진행
+
+사용자 결정:
+- 규칙 원본을 AGENTS.md 하나로 통합, 한국어
+- CLAUDE.md는 @AGENTS.md와 Claude Code 전용 내용만
+- 자세한 내용은 docs/FEATURES.md로 옮기고 규칙 내용은 빼지 않음
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 같은 규칙이 두 번 읽히지 않게, 그리고 Codex 등 다른 도구도 같은 규칙을 지키게 AGENTS.md를 원본으로 함
+- 규칙 파일에는 원칙과 검사 테스트 이름만 남기고, 로그인 흐름·정적 파일·CSP·CSS 빌드·시간대·감사 로그의 클래스·주소 설명은 영어 원문 그대로 docs/FEATURES.md 새 절 "Cross-cutting: sign-in, static files, CSP, time, audit logs"로 옮김(내용 손실 없음)
+- 메모리에만 있던 "비밀번호·키·토큰을 어디에도 쓰지 않음, .env 값은 읽지 않음"을 규칙으로 넣음
+- 작업 기록은 메인테이너용이며 외부 기여자 PR에는 필수가 아니라고 적음(오픈소스 배포)
+- 브라우저 테스트 설명을 지금 범위(관리자·게시판·홈·회원·쪽지·SNS)로 고침
+
+## 변경 내용
+- AGENTS.md(한국어, 원본): 1 역할과 협의(먼저 협의할 것 목록), 2 핵심 제약(패키지, 스키마·스킨 여분 칸, DB 이관, 감사 필드, 시간대, 비밀값), 3 코드 구조와 재사용, 4 보안과 화면(로그인 분리·OTP 우회 금지, @AdminMenu·ACL, CSP·th:src·Tailwind 빌드, 페이지 언어, IPv4, 감사 로그 트랜잭션·민감 정보, 운영 프로필), 5 명령과 테스트(실행, 편집기 번들, 테스트 범위, H2·클래스별 사용자 이름, .env 셸 금지, PostgreSQL·브라우저 테스트), 6 함께 고칠 문서(FEATURES·COMMON_CODE·INSTALL·.env.bak·DEVELOPMENT), 7 작업 기록(메인테이너), 참고 문서(LICENSE·WORK_GUIDE 추가)
+- CLAUDE.md: `@AGENTS.md`와 Claude Code 전용 3줄(답변 줄 형식, 개발 서버 켜 두기·전체 테스트 전 멈춤, FEATURES는 필요한 절만)
+- docs/FEATURES.md: 맨 앞에 "Cross-cutting" 절, 머리말의 CLAUDE.md 언급을 AGENTS.md 기준으로
+- README·DEVELOPMENT·INSTALL: 규칙 문서 링크를 AGENTS.md 기준으로
+- 분량: 두 파일 합계 21,063바이트 → 13,747바이트
+
+## 재사용한 공통 코드
+- 없음(문서 작업)
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- 고친 파일: `AGENTS.md`, `CLAUDE.md`, `docs/FEATURES.md`, `README.md`, `DEVELOPMENT.md`, `INSTALL.md`, `docs/prompts/README.md`
+- 새 파일: `docs/prompts/2026-12-09-agents-claude-cleanup.txt`
+
+## 테스트
+- 코드 변경이 없어 테스트는 실행하지 않음(규칙 파일을 읽는 테스트 없음 확인)
+
+## 남은 일·확인하지 못한 것
+- Codex가 새 AGENTS.md를 실제로 읽고 따르는지는 확인하지 못함
+- docs/ARCHITECTURE.md·DB_DESIGN.md·DOMAIN_RULES.md·WORK_GUIDE.md의 오래된 내용 점검은 다음 문서 리뷰로

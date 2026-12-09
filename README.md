@@ -318,7 +318,7 @@ JAVABOARD_PG_TEST_URL=... JAVABOARD_PG_TEST_USERNAME=... JAVABOARD_PG_TEST_PASSW
 | [docs/FEATURES.md](docs/FEATURES.md) | 기능을 고치는 개발자 | 기능별 규칙(테이블·주소·클래스) |
 | [docs/COMMON_CODE.md](docs/COMMON_CODE.md) | 개발자 | 새 코드를 쓰기 전에 먼저 찾아볼 공통 코드 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DB_DESIGN.md](docs/DB_DESIGN.md), [docs/DOMAIN_RULES.md](docs/DOMAIN_RULES.md), [docs/WORK_GUIDE.md](docs/WORK_GUIDE.md) | 개발자 | 패키지 구조, 테이블 설계와 DB 이관 기준, 도메인 규칙, 작업 단위와 완료 기준 |
-| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | 개발자·AI 코딩 도구 | 늘 지킬 작업 규칙 |
+| [AGENTS.md](AGENTS.md), [CLAUDE.md](CLAUDE.md) | 개발자·AI 코딩 도구 | 늘 지킬 작업 규칙(원본은 AGENTS.md, CLAUDE.md는 그것을 불러오고 Claude Code 전용 몇 줄만) |
 | [docs/prompts/README.md](docs/prompts/README.md) | 개발 이력을 보는 사람 | 작업 기록 규칙과 진행 현황, 작업별 기록 `YYYY-MM-DD-<작업>.txt` |
 
 문서 고치는 규칙: 설치 관련 사항(환경변수, 필요 프로그램, DB 준비, 빌드·실행, 업로드 폴더, 첫 관리자, 업데이트 절차)이 바뀌면 INSTALL.md를, 사이트 화면·템플릿 구조·`custom/` 동작이 바뀌면 DEVELOPMENT.md를, 기능이 바뀌면 docs/FEATURES.md를 같은 작업에서 고칩니다.
@@ -327,7 +327,7 @@ JAVABOARD_PG_TEST_URL=... JAVABOARD_PG_TEST_USERNAME=... JAVABOARD_PG_TEST_PASSW
 
 버그 신고와 개선 제안은 GitHub 이슈로, 코드는 Pull Request로 보내 주세요.
 
-- 작업 규칙은 [AGENTS.md](AGENTS.md)와 [CLAUDE.md](CLAUDE.md)를 따릅니다(복사·붙여넣기 대신 공통 코드, 스키마는 새 마이그레이션으로만, 서버 시간대 사용 금지 등).
+- 작업 규칙은 [AGENTS.md](AGENTS.md)(규칙 원본, 사람과 AI 도구 공통)를 따릅니다(복사·붙여넣기 대신 공통 코드, 스키마는 새 마이그레이션으로만, 서버 시간대 사용 금지 등).
 - 바꾼 부분의 테스트를 함께 넣고, 관련 테스트가 통과하는지 확인합니다(위 "테스트").
 - 기본 템플릿을 바꾸면 `custom/`에 복사해 쓰는 사람에게 영향이 있으므로 PR 설명에 바뀐 템플릿과 이유를 적습니다([DEVELOPMENT.md](DEVELOPMENT.md) "9").
 - 내 사이트 전용 화면(`custom/`), `.env`, 비밀번호·키·토큰은 PR에 넣지 않습니다.

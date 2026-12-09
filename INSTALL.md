@@ -5,7 +5,7 @@ GitHub에서 소스를 받아 javaboard를 설치하고 운영하는 방법입�
 
 - 기능 안내는 [README.md](README.md)에 있습니다.
 - 화면을 내 사이트에 맞게 고치는 방법은 [DEVELOPMENT.md](DEVELOPMENT.md)에 있습니다.
-- 개발 작업 규칙은 [AGENTS.md](AGENTS.md)와 [CLAUDE.md](CLAUDE.md)에 있습니다.
+- 개발 작업 규칙은 [AGENTS.md](AGENTS.md)에 있습니다.
 
 ## 목차
 
