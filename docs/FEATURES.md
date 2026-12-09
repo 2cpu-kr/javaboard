@@ -103,7 +103,7 @@ Per-feature rules, tables, URLs and classes, moved out of `CLAUDE.md` so they ar
 - Static files: `/site-ui/**` is served from `custom/static/site-ui/` first, then `classpath:/static/site-ui/`, with the same content-hashed URLs (`VersionResourceResolver`) and one-year private cache as the `/**` handler. `/site-ui/` files an admin template loads (`editor.js`, `rich.css`, `CustomFiles.isProtectedAsset`) always come from the shipped files. `/admin/**` assets are never taken from the folder.
 - `custom/static/site-ui/custom.css` and `custom.js`, when present at startup, are linked last in every site page head (`fragments/custom :: assets` from `fragments/head.html`, `challenge.html`, `popup/window.html`).
 - Startup log: the folder, each template and file with "overrides the shipped file" or "added", a warning for each ignored (protected) one.
-- `scripts/custom-changes.sh <commit>` lists the custom files whose shipped original changed since that commit, with the diff (update step in `INSTALL.md` "9").
+- `scripts/custom-changes.sh <commit>` lists the custom files whose shipped original changed since that commit, with the diff (update step in `INSTALL.md` "10.1").
 - Custom templates must follow the same CSP rules; `TemplateContentSecurityPolicyTest` checks only shipped templates. Tailwind classes not already in `site.css` have no style there; `custom.css` holds the site's own classes.
 
 ## Admin menus
