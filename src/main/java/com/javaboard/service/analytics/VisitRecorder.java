@@ -1,5 +1,6 @@
 package com.javaboard.service.analytics;
 
+import com.javaboard.repository.common.NewTransaction;
 import com.javaboard.domain.analytics.DailyVisitStat;
 import com.javaboard.domain.analytics.VisitLog;
 import com.javaboard.domain.member.User;
@@ -9,9 +10,6 @@ import com.javaboard.service.visitor.VisitorIdentity;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,25 +26,24 @@ class VisitRecorder {
     private final VisitLogRepository logs;
     private final DailyVisitStatRepository stats;
     private final EntityManager entityManager;
-    private final TransactionTemplate transaction;
+    private final NewTransaction transaction;
 
     VisitRecorder(VisitLogRepository logs, DailyVisitStatRepository stats, EntityManager entityManager,
-                  PlatformTransactionManager transactions) {
+                  NewTransaction transaction) {
         this.logs = logs;
         this.stats = stats;
         this.entityManager = entityManager;
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = transaction;
     }
 
     /** Counts the visitor on the day unless they were already counted (here or on another server). */
     void record(LocalDate day, VisitorIdentity visitor) {
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
-                transaction.executeWithoutResult(status -> write(day, visitor));
+                transaction.run(() -> write(day, visitor));
                 return;
             } catch (DataIntegrityViolationException alreadyCountedOrDayInserted) {
-                Boolean counted = transaction.execute(status -> logs.existsByVisitDateAndVisitorKey(day, visitor.key()));
+                Boolean counted = transaction.get(() -> logs.existsByVisitDateAndVisitorKey(day, visitor.key()));
                 if (Boolean.TRUE.equals(counted)) {
                     return;
                 }
@@ -67,6 +64,6 @@ class VisitRecorder {
     }
 
     void removeLogsBefore(LocalDate day) {
-        transaction.executeWithoutResult(status -> logs.deleteBefore(day));
+        transaction.run(() -> logs.deleteBefore(day));
     }
 }

@@ -1,5 +1,6 @@
 package com.javaboard.service.popular;
 
+import com.javaboard.repository.common.NewTransaction;
 import com.javaboard.domain.popular.PopularArticle;
 import com.javaboard.repository.popular.PopularArticleRepository;
 import com.javaboard.repository.popular.PopularCandidate;
@@ -12,10 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.function.Supplier;
@@ -33,12 +31,11 @@ public class PopularArticleSelector {
     private static final Logger log = LoggerFactory.getLogger(PopularArticleSelector.class);
 
     private final PopularArticleRepository popular;
-    private final TransactionTemplate transaction;
+    private final NewTransaction transaction;
 
-    public PopularArticleSelector(PopularArticleRepository popular, PlatformTransactionManager transactions) {
+    public PopularArticleSelector(PopularArticleRepository popular, NewTransaction transaction) {
         this.popular = popular;
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = transaction;
     }
 
     @TransactionalEventListener(fallbackExecution = true)
@@ -66,7 +63,7 @@ public class PopularArticleSelector {
 
     private void register(Supplier<List<PopularCandidate>> candidates) {
         try {
-            transaction.executeWithoutResult(status -> candidates.get().forEach(candidate -> candidate.criteria()
+            transaction.run(() -> candidates.get().forEach(candidate -> candidate.criteria()
                     .reason(candidate.recommends(), candidate.views())
                     .ifPresent(reason -> popular.saveAndFlush(
                             new PopularArticle(candidate.articleId(), candidate.boardId(), reason)))));

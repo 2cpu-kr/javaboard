@@ -131,31 +131,35 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.navigate("/admin/member-groups");
 
         page.locator("#open-create").click();
-        var create = page.locator("#create-dialog");
+        var create = page.locator("#group-dialog");
+        assertThat(create.locator("#group-title")).hasText("신규 그룹 등록");
+        assertThat(create.locator("input[name=active]")).isHidden();
         assertThat(create).isVisible();
         // Required fields carry the red * (code, name), the optional description does not.
         assertThat(create.locator(".required-mark")).hasCount(2);
         screenshot("admin-group-create");
         create.locator("input[name=code]").fill("x");
         create.locator("input[name=name]").fill("잘못된코드");
-        page.locator("#create-submit").click();
+        page.locator("#group-submit").click();
         // The server's field errors are listed in the dialog, which stays open.
-        assertThat(page.locator("#create-errors")).isVisible();
-        assertThat(page.locator("#create-errors")).containsText("코드:");
+        assertThat(page.locator("#group-errors")).isVisible();
+        assertThat(page.locator("#group-errors")).containsText("코드:");
 
         create.locator("input[name=code]").fill("BROWSER_VIP");
         create.locator("input[name=name]").fill("브라우저VIP");
-        page.locator("#create-submit").click();
+        page.locator("#group-submit").click();
         expectNotice("회원그룹 '브라우저VIP'을(를) 등록했습니다.");
         var row = groupRow("BROWSER_VIP");
         assertThat(row).containsText("브라우저VIP");
 
         row.locator(".edit-group").click();
-        var edit = page.locator("#edit-dialog");
+        var edit = page.locator("#group-dialog");
+        assertThat(edit.locator("#group-title")).hasText("회원그룹 수정");
+        assertThat(edit.locator("input[name=code]")).hasAttribute("readonly", "");
         assertThat(edit.locator("input[name=code]")).hasValue("BROWSER_VIP");
         edit.locator("input[name=name]").fill("브라우저VIP2");
         edit.locator("input[name=active]").uncheck();
-        page.locator("#edit-submit").click();
+        page.locator("#group-submit").click();
         expectNotice("회원그룹 '브라우저VIP2'을(를) 수정했습니다.");
         assertThat(groupRow("BROWSER_VIP")).containsText("비활성");
 

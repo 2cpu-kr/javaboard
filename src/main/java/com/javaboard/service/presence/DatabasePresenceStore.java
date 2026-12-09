@@ -1,14 +1,12 @@
 package com.javaboard.service.presence;
 
+import com.javaboard.repository.common.NewTransaction;
 import com.javaboard.domain.presence.CurrentVisitor;
 import com.javaboard.repository.presence.CurrentVisitorRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 
@@ -23,14 +21,13 @@ class DatabasePresenceStore implements PresenceStore {
 
     private final CurrentVisitorRepository visitors;
     private final EntityManager entityManager;
-    private final TransactionTemplate transaction;
+    private final NewTransaction transaction;
 
     DatabasePresenceStore(CurrentVisitorRepository visitors, EntityManager entityManager,
-                          PlatformTransactionManager transactions) {
+                          NewTransaction transaction) {
         this.visitors = visitors;
         this.entityManager = entityManager;
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = transaction;
     }
 
     @Override
@@ -39,7 +36,7 @@ class DatabasePresenceStore implements PresenceStore {
             return;
         }
         try {
-            transaction.executeWithoutResult(status -> {
+            transaction.run(() -> {
                 entityManager.persist(new CurrentVisitor(visitorKey, at));
                 entityManager.flush();
             });
@@ -49,18 +46,18 @@ class DatabasePresenceStore implements PresenceStore {
     }
 
     private boolean update(String visitorKey, Instant at) {
-        Integer updated = transaction.execute(status -> visitors.touch(visitorKey, at));
+        Integer updated = transaction.get(() -> visitors.touch(visitorKey, at));
         return updated != null && updated > 0;
     }
 
     @Override
     public long countSince(Instant since) {
-        Long count = transaction.execute(status -> visitors.countSince(since));
+        Long count = transaction.get(() -> visitors.countSince(since));
         return count == null ? 0 : count;
     }
 
     @Override
     public void removeBefore(Instant before) {
-        transaction.executeWithoutResult(status -> visitors.deleteBefore(before));
+        transaction.run(() -> visitors.deleteBefore(before));
     }
 }

@@ -719,7 +719,7 @@ class MemberManagementTest extends WebIntegrationTest {
     void groupsPageListsAllGroupsWithSidebar() throws Exception {
         String html = groupsPage();
         assertThat(html).contains("<title>회원그룹 관리 | Javaboard</title>", "member-groups-ui/member-groups.js", "신규 그룹 등록",
-                "id=\"create-dialog\"", "id=\"edit-dialog\"", "id=\"delete-dialog\"", "코드", "이름", "설명", "회원 수");
+                "id=\"group-dialog\"", "id=\"delete-dialog\"", "코드", "이름", "설명", "회원 수");
         assertThat(html).containsPattern("<a href=\"/admin/member-groups\"[^>]*class=\"[^\"]*\\bactive\\b[^>]*aria-current=\"page\"");
         assertThat(groupRow(html, "COMPANY")).contains("기업회원", ">활성<");
         assertThat(groupRow(html, "RETIRED")).contains("종료그룹", ">비활성<", "data-active=\"false\"");

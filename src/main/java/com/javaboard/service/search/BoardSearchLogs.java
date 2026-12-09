@@ -1,5 +1,6 @@
 package com.javaboard.service.search;
 
+import com.javaboard.repository.common.NewTransaction;
 import com.javaboard.config.StorageTimeZone;
 import com.javaboard.domain.search.DailySearchStat;
 import com.javaboard.domain.search.SearchLog;
@@ -22,10 +23,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -56,20 +54,19 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
     private final DailySearchStatRepository stats;
     private final UpdateOrInsert updateOrInsert;
     private final StorageTimeZone storageTimeZone;
-    private final TransactionTemplate transaction;
+    private final NewTransaction transaction;
     private final CachedSetting<Integer> retentionDays;
     private final SeenToday counted = new SeenToday(MAX_REMEMBERED);
 
     public BoardSearchLogs(SearchLogRepository logs, DailySearchStatRepository stats, UpdateOrInsert updateOrInsert,
-                           StorageTimeZone storageTimeZone, PlatformTransactionManager transactions,
+                           StorageTimeZone storageTimeZone, NewTransaction transaction,
                            SiteSettingRepository settings,
                            @Value("${javaboard.search.settings-cache-ttl:60s}") Duration settingsCacheTtl) {
         this.logs = logs;
         this.stats = stats;
         this.updateOrInsert = updateOrInsert;
         this.storageTimeZone = storageTimeZone;
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = transaction;
         this.retentionDays = new CachedSetting<>(settings, RETENTION_KEY, value -> Optional.of(SiteSettingDefinition
                 .clampedNumber(value, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS, DEFAULT_RETENTION_DAYS)),
                 DEFAULT_RETENTION_DAYS, settingsCacheTtl);
@@ -120,7 +117,7 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
                       HttpServletRequest request, Authentication authentication) {
         VisitorIdentity.of(request, authentication).ifPresent(visitor -> {
             try {
-                transaction.executeWithoutResult(status -> logs.save(new SearchLog(boardId, field, query, visitor.member(), results)));
+                transaction.run(() -> logs.save(new SearchLog(boardId, field, query, visitor.member(), results)));
                 if (countKeyword) {
                     count(boardId, SearchKeywords.statKey(query), visitor);
                 }
@@ -145,7 +142,7 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
     public void removeOldLogs() {
         try {
             var before = Instant.now().minus(Duration.ofDays(retentionDays()));
-            transaction.executeWithoutResult(status -> logs.deleteBefore(before));
+            transaction.run(() -> logs.deleteBefore(before));
         } catch (RuntimeException e) {
             log.warn("Could not remove old search logs: {}", e.toString());
         }

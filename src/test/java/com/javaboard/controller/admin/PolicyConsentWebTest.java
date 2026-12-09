@@ -45,14 +45,8 @@ class PolicyConsentWebTest extends AdminWebTestSupport {
     }
 
     private HttpResponse<String> register(String username, List<String> optional) throws Exception {
-        var fields = new LinkedHashMap<String, Object>();
-        fields.put("username", username);
-        fields.put("password", PASSWORD);
-        fields.put("passwordConfirm", PASSWORD);
-        fields.put("nickname", username + "-nick");
-        fields.put("email", username + "@example.com");
-        fields.put("agreeTerms", "true");
-        fields.put("agreeCollection", "true");
+        var fields = new LinkedHashMap<String, Object>(signUpFields(username, PASSWORD, username + "-nick",
+                username + "@example.com"));
         fields.put("optionalConsents", optional);
         return submitForm(browser(), "/register", "/register", fields);
     }

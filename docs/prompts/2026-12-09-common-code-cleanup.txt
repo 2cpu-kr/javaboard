@@ -1,0 +1,46 @@
+다음 작업할 것을 알려줘
+
+(답: 3.1의 첫 항목 브라우저 테스트 추가를 추천하고, 관리자 화면 보강·공통 코드 정리도 함께 설명함)
+
+공통 코드를 먼저 정리하고, 관리자 화면을 보강하고, 화면 테스트를 추가하는 순서로 해줘. 각각의 작업이 끝나면 커밋하고, README.md에도 반영하고
+
+사용자 결정:
+- 순서: 공통 코드 정리 → 관리자 화면 보강 → 화면(브라우저) 테스트 추가
+- 각 작업이 끝날 때마다 커밋하고 docs/prompts/README.md에 반영
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+이 기록은 첫 번째 작업(공통 코드 정리)입니다.
+
+## 제안하고 반영한 것
+- 별도 트랜잭션을 여는 코드는 클래스마다 `TransactionTemplate`을 만들고 `REQUIRES_NEW`를 정하던 것을 빈 하나(`NewTransaction`)로 모음. 상태 객체(`status`)를 쓰는 곳이 없어 `run(작업)`·`get(작업)` 두 메서드만 둠
+- 회원그룹 화면의 등록·수정 대화상자 두 개를 다른 관리자 화면(배너 그룹, 게시판 그룹, IP 차단)처럼 `adminDialogs.editor` 하나로. "활성"은 수정 때만 보임(새 그룹은 항상 활성), 코드는 수정 때 읽기 전용
+- SNS 가입 폼(`SocialLoginWebTest`)은 아이디·비밀번호 없이 닉네임·이메일·동의 4칸뿐인 다른 폼이고, `MemberScreensBrowserTest`는 브라우저에서 칸을 직접 채우는 테스트라 `signUpFields`로 바꾸지 않음
+
+## 변경 내용
+- `repository/common/NewTransaction`(새): `REQUIRES_NEW` 트랜잭션에서 작업을 돌리고 커밋
+- `BoardSearchLogs`·`VisitRecorder`·`UserAgentCounter`·`AttachmentDownloadLog`·`DatabasePresenceStore`·`PopularArticleSelector`·`UpdateOrInsert`가 `NewTransaction`을 주입받음(동작 같음)
+- 테스트 `PolicyConsentWebTest`·`WordFilterWebTest`의 가입 폼 값 3곳을 `WebIntegrationTest.signUpFields`로
+- `admin/member-groups.html`: 대화상자 `create-dialog`·`edit-dialog` → `group-dialog` 하나(`group-form`·`group-title`·`group-errors`·`group-submit`), `member-groups.js`는 `adminDialogs.editor`·`confirmEach`만 씀
+- 문서: COMMON_CODE.md에 `NewTransaction`
+
+## 재사용한 공통 코드
+- `adminDialogs.editor`, `adminDialogs.confirmEach`, `adminApi.client`, `WebIntegrationTest.signUpFields`
+
+## 새로 분리한 공통 코드
+- `repository/common/NewTransaction`(COMMON_CODE.md에 추가)
+
+## 변경 파일
+- src/main/java/com/javaboard/repository/common/NewTransaction.java(새), UpdateOrInsert.java
+- src/main/java/com/javaboard/service/{search/BoardSearchLogs,analytics/VisitRecorder,analytics/UserAgentCounter,attachment/AttachmentDownloadLog,presence/DatabasePresenceStore,popular/PopularArticleSelector}.java
+- src/main/resources/templates/admin/member-groups.html, src/main/resources/static/admin/member-groups-ui/member-groups.js
+- src/test/java/com/javaboard/controller/admin/{PolicyConsentWebTest,MemberManagementTest}.java, controller/wordfilter/WordFilterWebTest.java, browser/AdminScreensBrowserTest.java
+- docs/COMMON_CODE.md, docs/prompts/README.md
+
+## 테스트
+- `MemberManagementTest` 25, `PolicyConsentWebTest` 3, `WordFilterWebTest` 6, `VisitStatsTest` 6, `BotBlockTest` 3, `SearchStatsTest` 5, `PopularArticleTest` 4, `AttachmentTest` 5, `CurrentVisitorsTest` 4, `RedisPresenceStoreTest` 1, `RedisPresenceSwitchTest` 1, `ErrorLogTest` 4, `ServerErrorLogTest` 2, `TemplateContentSecurityPolicyTest` 3 PASS
+- 브라우저 `AdminScreensBrowserTest` 27 PASS(회원그룹 등록·수정·삭제를 합친 대화상자로)
+
+## 남은 일·확인하지 못한 것
+- 관리자 매뉴얼은 바뀐 문구가 없어 그대로(등록 대화상자의 버튼 이름이 "등록"에서 "저장"으로 바뀜, 매뉴얼에 그 버튼 설명 없음)
+- 다음: 관리자 화면 보강, 그다음 브라우저 테스트 추가

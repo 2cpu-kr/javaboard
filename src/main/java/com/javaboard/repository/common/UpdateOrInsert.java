@@ -3,9 +3,6 @@ package com.javaboard.repository.common;
 import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
@@ -20,12 +17,11 @@ import java.util.function.Supplier;
 public class UpdateOrInsert {
 
     private final EntityManager entityManager;
-    private final TransactionTemplate transaction;
+    private final NewTransaction transaction;
 
-    public UpdateOrInsert(EntityManager entityManager, PlatformTransactionManager transactions) {
+    public UpdateOrInsert(EntityManager entityManager, NewTransaction transaction) {
         this.entityManager = entityManager;
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = transaction;
     }
 
     /**
@@ -37,7 +33,7 @@ public class UpdateOrInsert {
             return true;
         }
         try {
-            transaction.executeWithoutResult(status -> {
+            transaction.run(() -> {
                 entityManager.persist(newRow.get());
                 entityManager.flush();
             });
@@ -48,7 +44,7 @@ public class UpdateOrInsert {
     }
 
     private boolean update(IntSupplier update) {
-        Integer updated = transaction.execute(status -> update.getAsInt());
+        Integer updated = transaction.get(() -> update.getAsInt());
         return updated != null && updated > 0;
     }
 }

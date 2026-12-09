@@ -229,14 +229,7 @@ class WordFilterWebTest extends BoardWebTest {
     void nicknamesAreCheckedAgainstTheirOwnListOnly() throws Exception {
         lists("병신", "badminton");
         for (var nickname : List.of("관리자1", "진짜 운영자", "ADMIN_kim")) {
-            var fields = new LinkedHashMap<String, Object>();
-            fields.put("username", "wf-new");
-            fields.put("password", PASSWORD);
-            fields.put("passwordConfirm", PASSWORD);
-            fields.put("nickname", nickname);
-            fields.put("email", "wf-new@example.com");
-            fields.put("agreeTerms", "true");
-            fields.put("agreeCollection", "true");
+            var fields = signUpFields("wf-new", PASSWORD, nickname, "wf-new@example.com");
             var refused = submitForm(browser(), "/register", "/register", fields);
             assertThat(refused.statusCode()).as(nickname).isEqualTo(200);
             assertThat(refused.body()).as(nickname).contains("닉네임에 쓸 수 없는 단어가 들어 있습니다:", "id=\"nickname-error\"");
@@ -244,14 +237,7 @@ class WordFilterWebTest extends BoardWebTest {
         assertThat(userRepository.findByUsername("wf-new")).isEmpty();
 
         // A word of the posts, comments and messages list is not checked in nicknames.
-        var contentWord = new LinkedHashMap<String, Object>();
-        contentWord.put("username", "wf-content-nick");
-        contentWord.put("password", PASSWORD);
-        contentWord.put("passwordConfirm", PASSWORD);
-        contentWord.put("nickname", "병신이");
-        contentWord.put("email", "wf-content-nick@example.com");
-        contentWord.put("agreeTerms", "true");
-        contentWord.put("agreeCollection", "true");
+        var contentWord = signUpFields("wf-content-nick", PASSWORD, "병신이", "wf-content-nick@example.com");
         assertThat(location(submitForm(browser(), "/register", "/register", contentWord))).isEqualTo("/login?registered");
 
         var writer = member("wf-writer");

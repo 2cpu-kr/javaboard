@@ -1,5 +1,6 @@
 package com.javaboard.service.analytics;
 
+import com.javaboard.repository.common.NewTransaction;
 import com.javaboard.config.StorageTimeZone;
 import com.javaboard.domain.analytics.UserAgentDailyStat;
 import com.javaboard.domain.common.Sha256;
@@ -17,10 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -61,20 +59,19 @@ public class UserAgentCounter implements SiteSettingDefinitions {
     private final UserAgentDailyStatRepository stats;
     private final UpdateOrInsert updateOrInsert;
     private final StorageTimeZone storageTimeZone;
-    private final TransactionTemplate transaction;
+    private final NewTransaction transaction;
     private final CachedSetting<Integer> retentionDays;
     private final boolean scheduled;
 
     public UserAgentCounter(UserAgentDailyStatRepository stats, UpdateOrInsert updateOrInsert,
-                            StorageTimeZone storageTimeZone, PlatformTransactionManager transactions,
+                            StorageTimeZone storageTimeZone, NewTransaction transaction,
                             SiteSettingRepository settings,
                             @Value("${javaboard.agent-stats.settings-cache-ttl:60s}") Duration settingsCacheTtl,
                             @Value("${javaboard.agent-stats.scheduled-flush:true}") boolean scheduled) {
         this.stats = stats;
         this.updateOrInsert = updateOrInsert;
         this.storageTimeZone = storageTimeZone;
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = transaction;
         this.retentionDays = new CachedSetting<>(settings, RETENTION_KEY, value -> Optional.of(SiteSettingDefinition
                 .clampedNumber(value, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS, DEFAULT_RETENTION_DAYS)),
                 DEFAULT_RETENTION_DAYS, settingsCacheTtl);
@@ -135,7 +132,7 @@ public class UserAgentCounter implements SiteSettingDefinitions {
     public void removeOldDays() {
         try {
             var before = LocalDate.now(storageTimeZone.zone()).minusDays(retentionDays.get());
-            transaction.executeWithoutResult(status -> stats.deleteBefore(before));
+            transaction.run(() -> stats.deleteBefore(before));
         } catch (RuntimeException e) {
             log.warn("Could not remove old User-Agent statistics: {}", e.toString());
         }

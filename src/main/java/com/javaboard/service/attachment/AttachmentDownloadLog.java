@@ -1,5 +1,6 @@
 package com.javaboard.service.attachment;
 
+import com.javaboard.repository.common.NewTransaction;
 import com.javaboard.domain.attachment.AccessType;
 import com.javaboard.domain.attachment.ArticleAttachment;
 import com.javaboard.domain.attachment.AttachmentDownload;
@@ -15,10 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.event.TransactionalEventListener;
-import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -39,15 +37,14 @@ public class AttachmentDownloadLog implements SiteSettingDefinitions {
     private static final Logger log = LoggerFactory.getLogger(AttachmentDownloadLog.class);
 
     private final AttachmentDownloadRepository downloads;
-    private final TransactionTemplate transaction;
+    private final NewTransaction transaction;
     private final CachedSetting<Integer> retentionDays;
 
-    public AttachmentDownloadLog(AttachmentDownloadRepository downloads, PlatformTransactionManager transactions,
+    public AttachmentDownloadLog(AttachmentDownloadRepository downloads, NewTransaction transaction,
                                  SiteSettingRepository settings,
                                  @Value("${javaboard.attachment.settings-cache-ttl:60s}") Duration settingsCacheTtl) {
         this.downloads = downloads;
-        this.transaction = new TransactionTemplate(transactions);
-        this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.transaction = transaction;
         this.retentionDays = new CachedSetting<>(settings, RETENTION_KEY, value -> Optional.of(SiteSettingDefinition
                 .clampedNumber(value, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS, DEFAULT_RETENTION_DAYS)),
                 DEFAULT_RETENTION_DAYS, settingsCacheTtl);
@@ -81,7 +78,7 @@ public class AttachmentDownloadLog implements SiteSettingDefinitions {
     public void removeOld() {
         try {
             var before = Instant.now().minus(Duration.ofDays(retentionDays()));
-            transaction.executeWithoutResult(status -> downloads.deleteBefore(before));
+            transaction.run(() -> downloads.deleteBefore(before));
         } catch (RuntimeException e) {
             log.warn("Could not remove old download history: {}", e.toString());
         }
