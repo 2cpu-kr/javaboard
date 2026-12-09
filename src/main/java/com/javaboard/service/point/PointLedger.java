@@ -87,6 +87,11 @@ public class PointLedger {
                 reason.label() + " 회수", false, false)));
     }
 
+    /** What one reason and target add up to for the member (e.g. a Q&A reward still held, negative). */
+    public long total(Long userId, PointReason reason, String refId) {
+        return histories.sumFor(userId, reason.refType(), refId, reason.name());
+    }
+
     /**
      * Ends the validity of the member's entries due by {@code now} (spent ones too, so they are not due again): what is
      * left of each goes, as an {@link PointEntryType#EXPIRE} entry. Returns how much went.

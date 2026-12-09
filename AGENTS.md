@@ -8,6 +8,7 @@
 1. 루트 패키지 및 구조: 루트 패키지는 com.javaboard이며, 엔티티는 com.javaboard.domain.*에 위치합니다.
 2. 스키마 및 엔티티 보존: 스키마의 유일한 기준은 Flyway 마이그레이션(src/main/resources/db/migration)입니다. 마이그레이션과 domain 엔티티의 컬럼명, 제약조건, 타입을 임의로 변경하지 마세요. 필요한 변경은 먼저 협의 후 새 버전의 마이그레이션으로 반영하고, 적용된 마이그레이션은 수정하지 않습니다.
    - 게시판 스킨이 글마다 값을 저장해야 하면 `articles`의 여분 칸(`extra_1`~`extra_5`, `extra_num_1`·`extra_num_2`, `extra_date_1`, V44)을 `SkinField`로 먼저 쓰고, 테이블 칸 추가는 여분 칸으로 안 되는 경우로 최소화합니다(docs/FEATURES.md "Skin fields").
+   - 게시판 단위로 스킨 값(수수료, 한도 등)이 필요하면 `boards`에 칸을 추가하지 말고 `BoardSkin.options()`에 `SkinOption`으로 선언해 `boards.skin_options`에 둡니다(관리자 게시판 화면의 "스킨 설정", docs/FEATURES.md "Skin settings").
 3. DB 이관 호환성: PostgreSQL에서 MariaDB/MySQL로 이관할 수 있도록 @GeneratedValue(strategy = GenerationType.IDENTITY)를 유지하고, 특정 DB 방언 종속 문법이나 트리거 의존 로직을 넣지 마세요.
 4. 감사 필드: created_at, updated_at은 엔티티의 @PrePersist / @PreUpdate로 관리합니다.
 5. 작업 단위: 한 번에 너무 넓은 범위(예: 전체 CRUD + 컨트롤러 + 보안 설정 한 번에)를 바꾸지 말고, 요청한 단위(예: Repository, 시드 로더, 서비스)에 집중하세요.

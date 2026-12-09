@@ -37,7 +37,8 @@ class V11SplitAuditLogsTest {
             AuditAction.TURNSTILE_UNAVAILABLE, AuditAction.POPUP_CREATE, AuditAction.POPUP_UPDATE, AuditAction.POPUP_DELETE,
             AuditAction.EMAIL_DOMAIN_BLOCK_CREATE, AuditAction.EMAIL_DOMAIN_BLOCK_UPDATE, AuditAction.EMAIL_DOMAIN_BLOCK_DELETE,
             AuditAction.PARTITION_DROP, AuditAction.POPULAR_ARTICLE_BLOCK, AuditAction.POPULAR_ARTICLE_UNBLOCK,
-            AuditAction.MEMBER_EMAIL_VERIFY, AuditAction.MAIL_TEST);
+            AuditAction.MEMBER_EMAIL_VERIFY, AuditAction.MAIL_TEST, AuditAction.BOARD_SKIN_OPTIONS_UPDATE,
+            AuditAction.QNA_ANSWER_CHOOSE);
 
     private static List<AuditAction> v11Actions() {
         return Arrays.stream(AuditAction.values()).filter(action -> !AFTER_V11.contains(action)).toList();

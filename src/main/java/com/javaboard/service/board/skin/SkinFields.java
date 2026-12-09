@@ -9,6 +9,7 @@ import com.javaboard.service.board.ArticleSavedEvent;
 import com.javaboard.service.wordfilter.WordFilter;
 import jakarta.persistence.EntityManager;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,6 +32,9 @@ import java.util.Objects;
 @Component
 public class SkinFields {
 
+    /** When the values are stored among the listeners of a saved post; a listener reading them comes later. */
+    public static final int ORDER = 100;
+
     /** A value as shown on the post page. */
     public record Shown(String label, String value) {
     }
@@ -47,7 +51,7 @@ public class SkinFields {
 
     /** The fields of the board's skin, in form order. */
     public List<SkinField> of(Board board) {
-        return skins.of(board.getSkin()).fields();
+        return skins.of(board.getSkin()).fields(board);
     }
 
     /** The stored values as the post form shows them, by field name. */
@@ -67,6 +71,7 @@ public class SkinFields {
     }
 
     @EventListener
+    @Order(ORDER)
     @Transactional(propagation = Propagation.MANDATORY)
     public void onSaved(ArticleSavedEvent event) {
         var fields = of(event.board());

@@ -1,0 +1,249 @@
+package com.javaboard.controller.board;
+
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.BoardGroup;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AclPermission;
+import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.service.board.skin.QnaBoardSkin;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.net.http.HttpClient;
+import java.net.http.HttpResponse;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Q&A boards (skin "qna"): administrators set the board's fee and reward limits (스킨 설정); while points are on the
+ * asker puts up a reward held from their points (changed only while unanswered), chooses one other member's answer
+ * once, and its author gets the reward less the fee; the chosen answer and question stay, an unanswered question gives
+ * the reward back when deleted, a copy holds nothing and a move takes the reward along. Usernames start with "qna-".
+ */
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class QnaBoardTest extends BoardWebTest {
+
+    private static final String ADMIN = "qna-admin";
+    private static final Pattern COMMENT_ID = Pattern.compile("#comment-(\\d+)$");
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    private Board qna;
+    private Board other;
+    private Board options;
+
+    @BeforeAll
+    void seed() {
+        members(Map.of("qna-asker", "질문자", "qna-helper", "답변자", "qna-third", "세번째답변자", "qna-manager", "큐앤에이지기"));
+        grantAllAdminMenus(adminUserRepository.save(new AdminUser(
+                userRepository.save(new User(ADMIN, passwordEncoder.encode(PASSWORD))), AdminRole.ADMIN)));
+        BoardGroup group = openGroup("qna_group", "Q&A 그룹");
+        qna = board(group, "qna_board", "질문답변", true);
+        other = board(group, "qna_other", "질문답변 둘", true);
+        options = board(group, "qna_options", "질문답변 설정", true);
+        Board plain = board(group, "qna_plain", "일반", true);
+        jdbcTemplate.update("UPDATE boards SET skin = ? WHERE id IN (?, ?, ?)", QnaBoardSkin.ID, qna.getId(),
+                other.getId(), options.getId());
+        for (var board : new Board[] {qna, other, options, plain}) {
+            allow("BOARD", board.getId(), AclPermission.MANAGE, AclSubjectType.USER, userId("qna-manager"));
+            grantDefaults("BOARD", board.getId());
+        }
+        points(true);
+    }
+
+    @AfterEach
+    void pointsBackOn() {
+        points(true);
+    }
+
+    @AfterAll
+    void pointsOff() {
+        points(false);
+    }
+
+    private void points(boolean on) {
+        jdbcTemplate.update("UPDATE site_settings SET setting_value = ? WHERE setting_key = 'point.enabled'", String.valueOf(on));
+    }
+
+    private void balance(String username, long points) {
+        jdbcTemplate.update("UPDATE users SET points = ? WHERE username = ?", points, username);
+    }
+
+    private long balance(String username) {
+        return jdbcTemplate.queryForObject("SELECT points FROM users WHERE username = ?", Long.class, username);
+    }
+
+    private Map<String, Object> stored(long id) {
+        return jdbcTemplate.queryForMap("SELECT extra_num_1, extra_num_2 FROM articles WHERE id = ?", id);
+    }
+
+    private static String write(Board board) {
+        return "/boards/" + board.getCode() + "/write";
+    }
+
+    private static Map<String, String> question(String title, String reward) {
+        var fields = fields(title, "질문 내용", false);
+        fields.put("extras[reward]", reward);
+        return fields;
+    }
+
+    private long ask(HttpClient client, Board board, String title, String reward) throws Exception {
+        return postId(submitForm(client, write(board), write(board), question(title, reward)));
+    }
+
+    private long answer(HttpClient client, long id, String content) throws Exception {
+        var post = "/boards/qna_board/" + id;
+        var matcher = COMMENT_ID.matcher(location(submitForm(client, post, post + "/comments", Map.of("content", content))));
+        assertThat(matcher.find()).isTrue();
+        return Long.parseLong(matcher.group(1));
+    }
+
+    private HttpResponse<String> choose(HttpClient client, long id, long comment) throws Exception {
+        var post = "/boards/qna_board/" + id;
+        return submitForm(client, post, post + "/answer", Map.of("commentId", String.valueOf(comment)));
+    }
+
+    private HttpResponse<String> skinOptions(String method, Board board, String body) throws Exception {
+        return sendJson(method, "/api/admin/boards/" + board.getId() + "/skin-options", ADMIN, PASSWORD, body);
+    }
+
+    @Test
+    void administratorsSetTheBoardsFeeAndRewardLimits() throws Exception {
+        var found = skinOptions("GET", options, "");
+        assertThat(found.statusCode()).isEqualTo(200);
+        assertThat(found.body()).contains("\"skin\":\"qna\"", "\"name\":\"feePercent\"", "\"value\":10",
+                "\"name\":\"maxReward\"", "\"value\":10000");
+        var saved = skinOptions("PUT", options, "{\"values\":{\"feePercent\":20,\"minReward\":100,\"maxReward\":5000}}");
+        assertThat(saved.statusCode()).as(saved.body()).isEqualTo(200);
+        assertThat(jdbcTemplate.queryForObject("SELECT skin_options FROM boards WHERE id = ?", String.class, options.getId()))
+                .isEqualTo("feePercent=20\nminReward=100\nmaxReward=5000");
+        assertThat(lastAudit("BOARD_SKIN_OPTIONS_UPDATE")).containsEntry("TARGET_ID", String.valueOf(options.getId()))
+                .extractingByKey("DETAIL").asString().endsWith("skin=qna, feePercent=20, minReward=100, maxReward=5000");
+
+        assertThat(skinOptions("PUT", options, "{\"values\":{\"feePercent\":101,\"minReward\":100,\"maxReward\":5000}}")
+                .statusCode()).isEqualTo(400);
+        assertThat(skinOptions("PUT", options, "{\"values\":{\"feePercent\":5,\"minReward\":100,\"maxReward\":5000,\"x\":1}}")
+                .statusCode()).isEqualTo(400);
+        assertThat(skinOptions("GET", boardRepository.findByCode("qna_plain").orElseThrow(), "").statusCode()).isEqualTo(409);
+
+        var asker = member("qna-asker");
+        assertThat(page(asker, write(options))).contains("id=\"extra-reward\"");
+        var refused = submitForm(asker, write(options), write(options), question("적은 포인트", "50"));
+        assertThat(refused.body()).contains("포인트 칸에는 100 이상 5,000 이하의 숫자를 입력하세요.");
+    }
+
+    @Test
+    void theRewardIsHeldAndPaidToTheChosenAnswerLessTheFee() throws Exception {
+        // Signed in first: the day's sign-in points come before the balances are set.
+        var asker = member("qna-asker");
+        var helper = member("qna-helper");
+        balance("qna-asker", 1000);
+        balance("qna-helper", 0);
+        long id = ask(asker, qna, "자바 질문", "300");
+        assertThat(balance("qna-asker")).isEqualTo(700);
+        assertThat(stored(id)).containsEntry("EXTRA_NUM_1", 300L).containsEntry("EXTRA_NUM_2", null);
+
+        var edit = "/boards/qna_board/" + id + "/edit";
+        assertThat(location(submitForm(asker, edit, edit, question("자바 질문", "200")))).isEqualTo("/boards/qna_board/" + id);
+        assertThat(balance("qna-asker")).isEqualTo(800);
+
+        long helped = answer(helper, id, "이렇게 하세요");
+        long own = answer(asker, id, "고맙습니다");
+        var changed = submitForm(asker, edit, edit, question("자바 질문", "100"));
+        assertThat(changed.body()).contains("답변이 달린 질문은 포인트를 바꿀 수 없습니다.");
+        assertThat(balance("qna-asker")).isEqualTo(800);
+
+        assertThat(page(asker, "/boards/qna_board/" + id)).contains("qna-choose-button", "180점이 지급됩니다(수수료 10%)");
+        assertThat(page(helper, "/boards/qna_board/" + id)).doesNotContain("qna-choose-button");
+        assertThat(choose(helper, id, helped).statusCode()).isEqualTo(403);
+        assertThat(location(choose(asker, id, own))).isEqualTo("/boards/qna_board/" + id + "#comments");
+        assertThat(page(asker, "/boards/qna_board/" + id)).contains("내 댓글은 채택할 수 없습니다.");
+
+        assertThat(location(choose(asker, id, helped))).isEqualTo("/boards/qna_board/" + id + "#comment-" + helped);
+        assertThat(balance("qna-helper")).isEqualTo(180);
+        assertThat(balance("qna-asker")).isEqualTo(800);
+        assertThat(stored(id)).containsEntry("EXTRA_NUM_2", helped);
+        assertThat(lastAudit("QNA_ANSWER_CHOOSE")).containsEntry("TARGET_ID", String.valueOf(helped))
+                .extractingByKey("DETAIL").asString().endsWith("board=qna_board, article=" + id + ", reward=200, paid=180");
+        var view = page(helper, "/boards/qna_board/" + id);
+        assertThat(view).contains("채택된 답변", " · 180P");
+        assertThat(page(asker, "/boards/qna_board")).contains("class=\"row-badge ", "채택 완료");
+
+        var thirdMember = member("qna-third");
+        long thirdBefore = balance("qna-third");
+        long third = answer(thirdMember, id, "늦은 답변");
+        choose(asker, id, third);
+        assertThat(page(asker, "/boards/qna_board/" + id)).contains("이미 답변을 채택했습니다.").doesNotContain("qna-choose-button");
+        assertThat(balance("qna-third")).isEqualTo(thirdBefore);
+
+        var post = "/boards/qna_board/" + id;
+        submitForm(helper, post, post + "/comments/" + helped + "/delete", Map.of());
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM article_comments WHERE id = ? AND is_deleted = FALSE",
+                Integer.class, helped)).isEqualTo(1);
+    }
+
+    @Test
+    void aRewardTheAskerCannotPayIsRefusedAndAnUnansweredQuestionGivesItBack() throws Exception {
+        var asker = member("qna-asker");
+        balance("qna-asker", 100);
+        long before = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE board_id = ?", Long.class, qna.getId());
+        var refused = submitForm(asker, write(qna), write(qna), question("비싼 질문", "500"));
+        assertThat(refused.statusCode()).isEqualTo(200);
+        assertThat(refused.body()).contains("포인트가 부족합니다. (필요 500점, 보유 100점)", "aria-invalid=\"true\"");
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM articles WHERE board_id = ?", Long.class, qna.getId()))
+                .isEqualTo(before);
+        assertThat(balance("qna-asker")).isEqualTo(100);
+        assertThat(page(asker, "/boards/qna_board")).contains("class=\"write-link ");
+
+        long id = ask(asker, qna, "답 없는 질문", "60");
+        assertThat(balance("qna-asker")).isEqualTo(40);
+        assertThat(page(asker, "/boards/qna_board")).contains("60P");
+        var post = "/boards/qna_board/" + id;
+        assertThat(location(submitForm(asker, post, post + "/delete", Map.of()))).isEqualTo("/boards/qna_board?deleted");
+        assertThat(balance("qna-asker")).isEqualTo(100);
+    }
+
+    @Test
+    void withoutPointsTheQuestionHasNoRewardAndAnAnswerIsStillChosen() throws Exception {
+        points(false);
+        var asker = member("qna-asker");
+        balance("qna-asker", 100);
+        assertThat(page(asker, write(qna))).doesNotContain("extra-reward");
+        long id = ask(asker, qna, "포인트 없는 질문", "50");
+        assertThat(balance("qna-asker")).isEqualTo(100);
+        assertThat(stored(id)).containsEntry("EXTRA_NUM_1", null);
+        var helper = member("qna-helper");
+        long helped = answer(helper, id, "답변");
+        assertThat(page(asker, "/boards/qna_board/" + id)).contains("이 답변을 채택할까요? 되돌릴 수 없습니다.");
+        long helperBefore = balance("qna-helper");
+        choose(asker, id, helped);
+        assertThat(stored(id)).containsEntry("EXTRA_NUM_2", helped);
+        assertThat(balance("qna-helper")).isEqualTo(helperBefore);
+    }
+
+    @Test
+    void aCopyHoldsNothingAndAMoveTakesTheRewardAlong() throws Exception {
+        var asker = member("qna-asker");
+        balance("qna-asker", 500);
+        long id = ask(asker, qna, "옮길 질문", "100");
+        var manager = member("qna-manager");
+        var path = "/boards/qna_board/" + id + "/copy";
+        long copy = postId(submitForm(manager, path, path, Map.of("target", other.getCode(), "move", "false")));
+        assertThat(stored(copy)).containsEntry("EXTRA_NUM_1", null).containsEntry("EXTRA_NUM_2", null);
+        long moved = postId(submitForm(manager, path, path, Map.of("target", other.getCode(), "move", "true")));
+        assertThat(stored(moved)).containsEntry("EXTRA_NUM_1", 100L);
+        assertThat(balance("qna-asker")).isEqualTo(400);
+        assertThat(jdbcTemplate.queryForObject("SELECT SUM(delta_points) FROM point_histories WHERE ref_action = 'QNA_HOLD' "
+                + "AND ref_id = ?", Long.class, String.valueOf(moved))).isEqualTo(-100L);
+    }
+}

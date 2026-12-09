@@ -73,6 +73,7 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.BOARD_CREATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_UPDATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_POINT_UPDATE, "bg-pink-50 text-pink-700 ring-pink-200");
+        CLASSES.put(AuditAction.BOARD_SKIN_OPTIONS_UPDATE, "bg-pink-50 text-pink-700 ring-pink-200");
         CLASSES.put(AuditAction.BOARD_NOTICE_UPDATE, "bg-amber-50 text-amber-700 ring-amber-200");
         CLASSES.put(AuditAction.BOARD_SECRET_UPDATE, "bg-slate-100 text-slate-700 ring-slate-300");
         CLASSES.put(AuditAction.POINT_GRANT, "bg-amber-50 text-amber-700 ring-amber-200");
@@ -100,6 +101,7 @@ public class AuditActionBadges {
         CLASSES.put(AuditAction.ARTICLE_REPLY, "bg-green-50 text-green-700 ring-green-200");
         CLASSES.put(AuditAction.ARTICLE_UPDATE, "bg-blue-50 text-blue-700 ring-blue-200");
         CLASSES.put(AuditAction.ARTICLE_DELETE, "bg-orange-50 text-orange-700 ring-orange-200");
+        CLASSES.put(AuditAction.QNA_ANSWER_CHOOSE, "bg-emerald-50 text-emerald-700 ring-emerald-200");
         CLASSES.put(AuditAction.ARTICLE_NOTICE, "bg-amber-50 text-amber-700 ring-amber-200");
         CLASSES.put(AuditAction.ARTICLE_COPY, "bg-teal-50 text-teal-700 ring-teal-200");
         CLASSES.put(AuditAction.ARTICLE_MOVE, "bg-violet-50 text-violet-700 ring-violet-200");

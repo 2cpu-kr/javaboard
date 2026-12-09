@@ -5,7 +5,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/** Every {@link BoardSkin} bean (list skins, {@code boards.skin}); each skin's fields use distinct names and columns. */
+/**
+ * Every {@link BoardSkin} bean (list skins, {@code boards.skin}); each skin's fields use distinct names and columns,
+ * and its options distinct names.
+ */
 @Component
 public class BoardSkins extends SkinRegistry<BoardSkin> {
 
@@ -14,12 +17,22 @@ public class BoardSkins extends SkinRegistry<BoardSkin> {
         skins.forEach(BoardSkins::requireDistinctFields);
     }
 
+    /** The skins that keep settings per board (their boards get the 스킨 설정 button). */
+    public java.util.Set<String> withOptions() {
+        return all().stream().filter(skin -> !skin.options().isEmpty()).map(BoardSkin::id)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     /** A skin's fields need their own names and columns; a mistake stops startup instead of mixing values. */
     private static void requireDistinctFields(BoardSkin skin) {
         var fields = skin.fields();
         if (fields.stream().map(SkinField::name).distinct().count() != fields.size()
                 || fields.stream().map(SkinField::column).distinct().count() != fields.size()) {
             throw new IllegalStateException("Skin " + skin.id() + " uses a field name or spare column twice");
+        }
+        var options = skin.options();
+        if (options.stream().map(SkinOption::name).distinct().count() != options.size()) {
+            throw new IllegalStateException("Skin " + skin.id() + " uses an option name twice");
         }
     }
 }

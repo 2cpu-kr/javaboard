@@ -116,6 +116,9 @@ public class BoardReadController {
         model.addAttribute("permissions", permissions);
         var article = articles.view(board, id, viewerId, permissions);
         model.addAttribute("article", article);
+        var skin = skins.of(board.getSkin());
+        model.addAttribute("skinComment", skin.commentFragment());
+        model.addAllAttributes(skin.postExtras(board, articles.find(board, id), viewerId));
         model.addAttribute("poll", polls.panel(id, viewerId, article.mine(), permissions));
         model.addAttribute("attachments", attachments.ofPost(board, id, BoardPages.postPath(board.getCode(), id), permissions));
         model.addAttribute("comments", comments.of(board, id, viewerId, moderator, permissions));

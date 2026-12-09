@@ -1,0 +1,82 @@
+package com.javaboard.service.board.qna;
+
+import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.point.PointEntryType;
+import com.javaboard.domain.point.PointReason;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.service.audit.AuditRecorder;
+import com.javaboard.service.board.ArticleQueryService;
+import com.javaboard.service.board.CommentQueryService;
+import com.javaboard.service.board.skin.BoardSkins;
+import com.javaboard.service.board.skin.QnaBoardSkin;
+import com.javaboard.service.point.PointChange;
+import com.javaboard.service.point.PointLedger;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+
+/**
+ * A Q&A question's author chooses one answer: a live comment by another member, once and for good. The reward held
+ * from the author ({@link QnaRewards}) goes to the answer's author less the board's fee
+ * ({@link PointReason#QNA_REWARD}; the fee is gone), the comment is stored as the question's chosen answer, and the
+ * choice is audited {@code QNA_ANSWER_CHOOSE}.
+ */
+@Service
+public class QnaAnswerService {
+
+    private final ArticleQueryService articles;
+    private final CommentQueryService comments;
+    private final BoardSkins skins;
+    private final PointLedger ledger;
+    private final AuditRecorder auditRecorder;
+    private final EntityManager entityManager;
+
+    public QnaAnswerService(ArticleQueryService articles, CommentQueryService comments, BoardSkins skins,
+                            PointLedger ledger, AuditRecorder auditRecorder, EntityManager entityManager) {
+        this.articles = articles;
+        this.comments = comments;
+        this.skins = skins;
+        this.ledger = ledger;
+        this.auditRecorder = auditRecorder;
+        this.entityManager = entityManager;
+    }
+
+    @Transactional
+    public void choose(Board board, Long articleId, Long commentId, Long memberId) {
+        if (!QnaBoardSkin.ID.equals(board.getSkin())) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다.");
+        }
+        var article = articles.find(board, articleId);
+        if (!article.isWrittenBy(memberId)) {
+            throw new BusinessException(HttpStatus.FORBIDDEN, "질문을 쓴 회원만 답변을 채택할 수 있습니다.");
+        }
+        // One choice even when the author clicks twice at once.
+        entityManager.refresh(article, LockModeType.PESSIMISTIC_WRITE);
+        if (QnaBoardSkin.chosen(article) != null) {
+            throw new BusinessException(HttpStatus.CONFLICT, "이미 답변을 채택했습니다.");
+        }
+        var comment = comments.find(articleId, commentId);
+        if (comment.isDeleted() || comment.getAuthorId() == null) {
+            throw new BusinessException(HttpStatus.CONFLICT, "삭제된 댓글은 채택할 수 없습니다.");
+        }
+        if (comment.isWrittenBy(memberId)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "내 댓글은 채택할 수 없습니다.");
+        }
+        var refId = String.valueOf(articleId);
+        long reward = -ledger.total(memberId, PointReason.QNA_HOLD, refId);
+        int fee = (int) skins.of(board.getSkin()).optionValues(board).number(QnaBoardSkin.FEE_PERCENT);
+        long paid = QnaBoardSkin.payout(reward, fee);
+        ledger.apply(new PointChange(comment.getAuthorId(), PointEntryType.EARN, paid, PointReason.QNA_REWARD, refId,
+                board.getId(), PointReason.QNA_REWARD.label() + (fee > 0 ? " (수수료 " + fee + "%)" : ""), true, false));
+        article.useExtras(article.getExtras().with(Map.of(QnaBoardSkin.CHOSEN, commentId)));
+        auditRecorder.recordBoardAction(AuditAction.QNA_ANSWER_CHOOSE, entityManager.getReference(User.class, memberId),
+                board.getId(), commentId, "board=" + board.getCode() + ", article=" + articleId + ", reward=" + reward
+                        + ", paid=" + paid);
+    }
+}

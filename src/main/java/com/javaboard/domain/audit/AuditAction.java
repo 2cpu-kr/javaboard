@@ -96,6 +96,8 @@ public enum AuditAction {
     BOARD_DELETE("DELETE", "/api/admin/boards/{id}", "BOARD"),
     /** Detail {@code enabled=<bool>} and the five scores. */
     BOARD_POINT_UPDATE("PUT", "/api/admin/boards/{id}/points", "BOARD"),
+    /** Detail {@code skin=<id>} and the skin's settings ({@code name=value}). */
+    BOARD_SKIN_OPTIONS_UPDATE("PUT", "/api/admin/boards/{id}/skin-options", "BOARD"),
     /** An administrator marking or unmarking a notice (detail {@code board=<code>, notice=true|false}). */
     BOARD_NOTICE_UPDATE("PUT", "/api/admin/boards/{id}/articles/{articleId}/notice", "ARTICLE"),
     /** An administrator making a post secret or not (detail {@code board=<code>, secret=true|false}). */
@@ -142,6 +144,8 @@ public enum AuditAction {
     ARTICLE_UPDATE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/edit", "ARTICLE"),
     /** Also by a board manager deleting someone else's post (detail {@code moderated=true}). */
     ARTICLE_DELETE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/delete", "ARTICLE"),
+    /** A Q&A question's author choosing an answer (target the comment, detail {@code article=}, {@code reward=}, {@code paid=}). */
+    QNA_ANSWER_CHOOSE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/answer", "COMMENT"),
     /** A board manager marking or unmarking a notice (detail {@code notice=true|false}). */
     ARTICLE_NOTICE(AuditLogKind.BOARD, "POST", "/boards/{code}/{id}/notice", "ARTICLE"),
     /**

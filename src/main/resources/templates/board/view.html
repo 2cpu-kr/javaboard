@@ -163,6 +163,8 @@
                         <a th:if="${reportable}" th:href="${postUrl + '/comments/' + comment.id + '/report'}"
                            class="comment-report-link inline-flex min-h-11 items-center rounded-lg px-3 text-slate-400 hover:bg-slate-100">신고</a>
                     </div>
+                    <!--/* The skin's own part of a comment (BoardSkin.commentFragment, a fragment name set in code only). */-->
+                    <th:block th:if="${skinComment != null}"><th:block th:replace="~{__${skinComment}__}"></th:block></th:block>
                     <p th:if="${reportMessage != null and reportedComment == comment.id}" role="status"
                        class="report-message mt-1 text-sm text-emerald-700" th:text="${reportMessage}">신고했습니다.</p>
                     <th:block th:if="${comment.mine}"><form th:replace="~{fragments/board :: commentForm('edit-form-' + ${comment.id},

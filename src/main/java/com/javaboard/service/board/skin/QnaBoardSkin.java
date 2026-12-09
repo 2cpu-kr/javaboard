@@ -1,0 +1,140 @@
+package com.javaboard.service.board.skin;
+
+import com.javaboard.domain.board.Article;
+import com.javaboard.domain.board.Board;
+import com.javaboard.domain.board.ExtraColumn;
+import com.javaboard.dto.board.ArticleListView;
+import com.javaboard.dto.board.ArticleRow;
+import com.javaboard.dto.board.BoardPermissions;
+import com.javaboard.dto.board.RowBadge;
+import com.javaboard.repository.board.ArticleRepository;
+import com.javaboard.service.point.PointSettings;
+import org.springframework.core.annotation.Order;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+/**
+ * Q&A: questions in the basic list marked with their reward or "채택 완료"; the author chooses one answer (a comment by
+ * another member, service/board/qna). While the point system is on the author may put up a reward within the board's
+ * settings, held from their points when the question is posted and paid to the chosen answer's author less the
+ * board's fee (docs/FEATURES.md "Q&A boards"). The reward is the post's {@link #REWARD} column and the chosen comment
+ * its {@link #CHOSEN} column, which the form never sets.
+ */
+@Component
+@Order(50)
+public class QnaBoardSkin implements BoardSkin {
+
+    public static final String ID = "qna";
+    public static final ExtraColumn REWARD = ExtraColumn.NUMBER_1;
+    public static final ExtraColumn CHOSEN = ExtraColumn.NUMBER_2;
+    public static final String FEE_PERCENT = "feePercent";
+    public static final String MIN_REWARD = "minReward";
+    public static final String MAX_REWARD = "maxReward";
+
+    private static final SkinField REWARD_FIELD = SkinField.number("reward", "포인트", REWARD);
+
+    private final PointSettings points;
+    private final ArticleRepository articles;
+
+    public QnaBoardSkin(PointSettings points, ArticleRepository articles) {
+        this.points = points;
+        this.articles = articles;
+    }
+
+    /** A question's state on its page, for the comments' 채택 buttons and mark. */
+    public record Question(long reward, Long chosenId, boolean asker, int feePercent, long payout) {
+    }
+
+    @Override
+    public String id() {
+        return ID;
+    }
+
+    @Override
+    public String label() {
+        return "Q&A";
+    }
+
+    @Override
+    public String listFragment() {
+        return "board/skins/basic :: list";
+    }
+
+    @Override
+    public List<SkinField> fields() {
+        return List.of(REWARD_FIELD);
+    }
+
+    /** The reward only while the point system is on, within the board's smallest and largest reward. */
+    @Override
+    public List<SkinField> fields(Board board) {
+        if (!points.enabled()) {
+            return List.of();
+        }
+        var values = optionValues(board);
+        long min = values.number(MIN_REWARD);
+        return List.of(REWARD_FIELD.range(min, Math.max(min, values.number(MAX_REWARD))));
+    }
+
+    @Override
+    public List<SkinOption> options() {
+        return List.of(
+                SkinOption.number(FEE_PERCENT, "채택 수수료(%)", 0, 100, 10),
+                SkinOption.number(MIN_REWARD, "최소 포인트", 1, 1_000_000, 10),
+                SkinOption.number(MAX_REWARD, "최대 포인트", 1, 1_000_000, 10_000));
+    }
+
+    @Override
+    public Map<String, Object> listExtras(Board board, ArticleListView list, BoardPermissions permissions) {
+        var ids = Stream.concat(list.notices().stream(), list.rows().stream()).map(ArticleRow::id).toList();
+        var badges = new HashMap<Long, RowBadge>();
+        for (var article : articles.findAllById(ids)) {
+            badge(article).ifPresent(badge -> badges.put(article.getId(), badge));
+        }
+        return Map.of("rowBadges", badges);
+    }
+
+    @Override
+    public Map<String, Object> postExtras(Board board, Article article, Long viewerId) {
+        long reward = reward(article);
+        int fee = (int) optionValues(board).number(FEE_PERCENT);
+        return Map.of("question", new Question(reward, chosen(article), article.isWrittenBy(viewerId), fee,
+                payout(reward, fee)));
+    }
+
+    @Override
+    public String commentFragment() {
+        return "board/skins/qna :: comment";
+    }
+
+    @Override
+    public String suggestedSettings() {
+        return "secretMode=OFF listScope=ALL usePoll=false";
+    }
+
+    /** What the chosen answer's author gets: the reward less the fee, rounded down. */
+    public static long payout(long reward, int feePercent) {
+        return reward * (100 - feePercent) / 100;
+    }
+
+    public static long reward(Article article) {
+        return article.getExtras().get(REWARD) instanceof Long reward ? reward : 0;
+    }
+
+    public static Long chosen(Article article) {
+        return article.getExtras().get(CHOSEN) instanceof Long chosen ? chosen : null;
+    }
+
+    private static java.util.Optional<RowBadge> badge(Article article) {
+        if (chosen(article) != null) {
+            return java.util.Optional.of(new RowBadge("채택 완료", true));
+        }
+        long reward = reward(article);
+        return reward > 0 ? java.util.Optional.of(new RowBadge(String.format("%,dP", reward), false))
+                : java.util.Optional.empty();
+    }
+}

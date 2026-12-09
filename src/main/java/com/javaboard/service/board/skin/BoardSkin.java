@@ -1,5 +1,6 @@
 package com.javaboard.service.board.skin;
 
+import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.Board;
 import com.javaboard.dto.board.ArticleListView;
 import com.javaboard.dto.board.BoardPermissions;
@@ -38,6 +39,42 @@ public interface BoardSkin extends Skin {
      */
     default List<SkinField> fields() {
         return List.of();
+    }
+
+    /**
+     * The fields the post form of this board shows and the server checks; {@link #fields()} unless the skin leaves
+     * some out or narrows them for the board (a Q&A board's reward only while points are on, within the board's
+     * settings). Always among {@link #fields()}.
+     */
+    default List<SkinField> fields(Board board) {
+        return fields();
+    }
+
+    /**
+     * The settings this skin keeps per board ({@code boards.skin_options}), set by administrators in the board's 스킨
+     * 설정 dialog and read with {@link SkinOptionValues#read}; a skin needing a per-board value declares it here rather
+     * than adding a board column. Empty for none (the dialog's button is not shown).
+     */
+    default List<SkinOption> options() {
+        return List.of();
+    }
+
+    /** This board's values of {@link #options()}. */
+    default SkinOptionValues optionValues(Board board) {
+        return SkinOptionValues.read(options(), board.getSkinOptions());
+    }
+
+    /** What {@link #commentFragment()} needs on a post's page (e.g. the chosen answer); added to the page's model. */
+    default Map<String, Object> postExtras(Board board, Article article, Long viewerId) {
+        return Map.of();
+    }
+
+    /**
+     * A fragment drawn under each comment on a post's page (a Q&A board's 채택 button and mark), with {@code comment}
+     * (CommentView) and {@code postUrl}; {@code null} for none.
+     */
+    default String commentFragment() {
+        return null;
     }
 
     /**

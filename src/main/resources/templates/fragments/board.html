@@ -48,7 +48,8 @@
 
 <!--/* One line of a board list (ArticleRow) linking to href: a table row on wide screens, two lines on phones (title,
        then author · date · views). Notices are highlighted and marked "공지" instead of a number. voting (BoardVoting)
-       adds the vote counts the board shows in its list. */-->
+       adds the vote counts the board shows in its list; rowBadges (RowBadge by post id, from the skin's listExtras) a
+       mark after the title. */-->
 <li th:fragment="row(row, href, voting)" class="article-row" th:classappend="${row.number == null} ? 'notice-row bg-amber-50/60'">
     <a th:href="${href}"
        class="grid grid-cols-1 gap-1 px-4 py-3 hover:bg-slate-50 sm:px-5 md:items-center md:gap-2"
@@ -61,6 +62,10 @@
             <span th:if="${row.notice}" class="shrink-0 rounded bg-amber-500 px-1.5 py-0.5 text-xs font-bold text-white"
                   th:classappend="${row.number == null} ? 'md:hidden'">공지</span>
             <span th:replace="~{fragments/board :: title(${row})}"></span>
+            <th:block th:with="badge=${rowBadges == null ? null : rowBadges[row.id]}"><span th:if="${badge != null}"
+                  class="row-badge shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold"
+                  th:classappend="${badge.done()} ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+                  th:text="${badge.text()}">채택 완료</span></th:block>
         </span>
         <span class="truncate text-sm text-slate-500 md:text-center"><span th:replace="~{fragments/level :: mark(${row.authorLevel})}"></span> <span class="article-author" th:text="${row.author}">글쓴이</span>
             <span class="md:hidden"> · <span th:text="${row.date}">날짜</span> · 조회 <span th:text="${row.views}">0</span><th:block

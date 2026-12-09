@@ -15,6 +15,10 @@ public enum PointReason {
     ARTICLE_DELETE("글 삭제", "ARTICLE"),
     COMMENT_DELETE("댓글 삭제", "COMMENT"),
     ADMIN_GRANT("관리자 지급", "ADMIN"),
+    /** A Q&A question's reward held from its author (negative), changed while unanswered, back when deleted. */
+    QNA_HOLD("Q&A 포인트 걸기", "ARTICLE"),
+    /** A Q&A reward paid to the chosen answer's author (less the board's fee); target the question. */
+    QNA_REWARD("Q&A 답변 채택", "ARTICLE"),
     EXPIRE("유효기간 만료", "POINT");
 
     private final String label;

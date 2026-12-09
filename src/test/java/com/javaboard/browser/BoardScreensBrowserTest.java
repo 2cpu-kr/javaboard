@@ -14,6 +14,7 @@ import com.javaboard.repository.board.BoardGroupRepository;
 import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.service.board.skin.OneLineBoardSkin;
+import com.javaboard.service.board.skin.QnaBoardSkin;
 import com.javaboard.support.BrowserTest;
 import com.javaboard.support.BrowserTestSupport;
 import com.microsoft.playwright.Browser;
@@ -71,12 +72,13 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
             }
         });
         var group = groupRepository.save(new BoardGroup("brw_group", "브라우저 그룹", 0, true));
-        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep", "brw_line_mobile", "brw_line_desktop"}) {
+        for (var code : new String[]{"brw_mobile", "brw_desktop", "brw_keep", "brw_line_mobile", "brw_line_desktop", "brw_qna"}) {
             boardRepository.save(new Board(group, code,
                     new BoardSettings("브라우저 " + code.substring(4), null, 15, DeletedCommentDisplay.SHOW_TEXT, 0, true,
                             new BoardVoting(true, true, true), true)));
         }
         jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code LIKE 'brw_line_%'", OneLineBoardSkin.ID);
+        jdbcTemplate.update("UPDATE boards SET skin = ? WHERE code = 'brw_qna'", QnaBoardSkin.ID);
         for (var permission : new AclPermission[]{AclPermission.LIST, AclPermission.READ}) {
             aclPolicyRepository.save(AclPolicy.allow("BOARD_GROUP", String.valueOf(group.getId()), permission,
                     AclSubjectType.LEVEL, "1"));
@@ -322,5 +324,38 @@ class BoardScreensBrowserTest extends BrowserTestSupport {
         page.locator(".line-row").first().locator(".line-delete-button").click();
         page.waitForURL("**" + list + "?deleted");
         assertThat(page.locator(".line-row")).hasCount(0);
+    }
+
+    /**
+     * Q&A (points off here): another member answers, the asker chooses the answer after the confirm prompt, it is
+     * marked as chosen and the list says the question is done.
+     */
+    @Test
+    void anAskerChoosesAnAnswer() {
+        signIn("desktop", "browser-board-desktop");
+        page.navigate("/boards/brw_qna/write");
+        page.locator("#title").fill("브라우저 질문");
+        page.locator("#article-body").fill("질문 내용");
+        page.locator("main form[method=post] button[type=submit]").click();
+        page.waitForURL("**/boards/brw_qna/*");
+        var question = page.url();
+        assertThat(page.locator(".qna-choose-button")).hasCount(0);
+
+        signIn("desktop", "browser-voter-desktop");
+        page.navigate(question);
+        page.locator("#comment-form-content").fill("브라우저 답변");
+        page.locator("#comment-form button[type=submit]").click();
+        page.waitForURL(url -> url.contains("#comment-"));
+        assertThat(page.locator(".qna-choose-button")).hasCount(0);
+
+        signIn("desktop", "browser-board-desktop");
+        page.navigate(question);
+        page.locator(".comment .qna-choose-button").click();
+        page.waitForURL(url -> url.contains("#comment-"));
+        assertThat(page.locator(".comment .qna-chosen")).containsText("채택된 답변");
+        assertThat(page.locator(".qna-choose-button")).hasCount(0);
+        screenshot("desktop-qna-chosen");
+        page.navigate("/boards/brw_qna");
+        assertThat(page.locator(".article-row .row-badge")).hasText("채택 완료");
     }
 }

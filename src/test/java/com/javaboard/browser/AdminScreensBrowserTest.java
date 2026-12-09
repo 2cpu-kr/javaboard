@@ -252,6 +252,28 @@ class AdminScreensBrowserTest extends BrowserTestSupport {
         page.locator("tr.board-row:has-text('browser_free') .edit-points").click();
         assertThat(points.locator("input[name=read]")).hasValue("-5");
         points.locator("[data-close]").click();
+        // Picking the Q&A skin brings its 스킨 설정 button; the board's fee and reward limits are saved and read back.
+        assertThat(page.locator("tr.board-row:has-text('browser_free') .edit-skin-options")).hasCount(0);
+        page.locator("tr.board-row:has-text('browser_free') .edit-board").click();
+        board.locator("select[name=skin]").selectOption("qna");
+        page.locator("#board-submit").click();
+        expectNotice("게시판 '브라우저 자유'을(를) 수정했습니다.");
+        page.locator("tr.board-row:has-text('browser_free') .edit-skin-options").click();
+        var skinOptions = page.locator("#skin-options-dialog");
+        assertThat(skinOptions.locator("#skin-options-title")).hasText("브라우저 자유 Q&A 스킨 설정");
+        assertThat(skinOptions.locator("input[name=feePercent]")).hasValue("10");
+        skinOptions.locator("input[name=feePercent]").fill("20");
+        skinOptions.locator("input[name=maxReward]").fill("5000");
+        screenshot("admin-board-skin-options");
+        page.locator("#skin-options-submit").click();
+        expectNotice("'브라우저 자유' 스킨 설정을 저장했습니다.");
+        page.locator("tr.board-row:has-text('browser_free') .edit-skin-options").click();
+        assertThat(skinOptions.locator("input[name=feePercent]")).hasValue("20");
+        assertThat(skinOptions.locator("input[name=maxReward]")).hasValue("5000");
+        skinOptions.locator("input[name=feePercent]").fill("101");
+        page.locator("#skin-options-submit").click();
+        assertThat(skinOptions.locator("#skin-options-errors")).containsText("채택 수수료(%)은(는) 0 이상 100 이하로 입력하세요.");
+        skinOptions.locator("[data-close]").click();
         page.locator("tr.board-row:has-text('browser_free') .delete-board").click();
         page.locator("#delete-confirm").click();
         expectNotice("게시판 '브라우저 자유'을(를) 삭제했습니다.");
