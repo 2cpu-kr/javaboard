@@ -98,6 +98,7 @@ DB 이관: 엔티티는 표준 JPA 매핑(`IDENTITY` 키)을 지켜 MariaDB/MySQ
 | `SPRING_DATASOURCE_PASSWORD` | (필수) | DB 비밀번호 |
 
 - 나머지 선택 항목(운영 프로필, 저장 시간대, 업로드 폴더, 화면 폴더, Redis, 메일, SNS 키, OTP 키, 비상 끄기)의 전체 표는 [INSTALL.md](INSTALL.md) "4.2 선택 항목" 한 곳에 있습니다.
+- 올린 파일은 DB가 아니라 서버 폴더에 저장됩니다(기본은 실행 폴더 아래 `data/`). 첨부 파일·편집기 이미지는 `data/attachments`, 배너·팝업 이미지는 `data/banners`, 회원 레벨 아이콘은 `data/level-icons`입니다. 운영 경로, 백업, 권한은 [INSTALL 4.3](INSTALL.md#43-업로드-파일이-저장되는-곳)에 있습니다.
 - 값 작성 규칙(따옴표·역슬래시를 쓰지 않는 이유, 개발과 운영에서 같은 값이 되게)은 INSTALL.md "4.1"에 있습니다.
 - `JAVABOARD_STORAGE_TIME_ZONE`(기본 `Asia/Seoul`)은 DB에 저장하는 시각의 시간대이며 서버 시간대와 무관합니다. **데이터가 생긴 뒤에는 바꾸지 마세요.** 화면에 보이는 시간대는 관리자 사이트 설정 `site.time_zone`으로 따로 정합니다.
 - 스키마의 유일한 기준은 Flyway 마이그레이션(`src/main/resources/db/migration`)이고, 기동할 때 Hibernate가 스키마를 검증합니다(`ddl-auto=validate`). 스키마 변경은 새 버전의 마이그레이션으로만 합니다.

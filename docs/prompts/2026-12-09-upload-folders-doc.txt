@@ -1,0 +1,37 @@
+업로드 되는 파일들은 어디에 저장이 되?
+(답: DB가 아니라 서버 폴더 세 곳. 첨부 파일·편집기 이미지 JAVABOARD_ATTACHMENT_UPLOAD_DIR(./data/attachments), 배너·팝업 이미지 JAVABOARD_BANNER_UPLOAD_DIR(./data/banners), 회원 레벨 아이콘 JAVABOARD_LEVEL_ICON_DIR(./data/level-icons))
+파일이 저장되는 위치는 어디에 적혀 있어?
+(답: application.yml, .env.bak, INSTALL 4.2·8.2·8.7·8.8·11, FEATURES 각 기능 절. README에는 직접 나오지 않음)
+(답변의 저장 위치 표 사진) FEATURES를 봤는데, 어떤것이 어디에 저장되는지는 없던데?
+이렇게 저장되는 것이라고 처음의 README.md나 INSTALL.md의 적당한 곳에 써주는게 이해하기 쉬워
+
+사용자 결정:
+- 어떤 파일이 어디에 저장되는지 표로 README·INSTALL에 씀
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- FEATURES에는 기능 절마다 흩어져 있고(클래스 이름과 함께) 한눈에 보는 표가 없었음
+- INSTALL.md에 "4.3 업로드 파일이 저장되는 곳"을 새로 둠: 파일 종류 · 기본 폴더(개발) · 운영 예 · 환경변수 · 누가 받을 수 있나 표, 그리고 무작위 이름, 앱을 거쳐서만 나감, 상대 경로 기준, 실행 계정 권한, DB와 함께 백업, 서버 여러 대는 공유 저장소. 4.2 아래에 있던 업로드 폴더 설명 두 줄은 이 절로 옮김. 목차에도 적음
+- README "환경변수"에 한 줄: 올린 파일은 서버 폴더 data/ 아래 세 곳, 자세한 것은 INSTALL 4.3
+
+변경 내용
+- INSTALL.md 목차, 4.2 아래 설명, 새 4.3
+- README.md "환경변수" 목록 한 줄
+
+재사용한 공통 코드
+- 없음(문서만)
+
+새로 분리한 공통 코드
+- 없음
+
+변경 파일
+- INSTALL.md
+- README.md
+- docs/prompts/README.md
+
+테스트
+- 돌리지 않음(문서만 바꿈)
+
+남은 일·확인하지 못한 것
+- 푸시한 뒤 GitHub에서 INSTALL 4.3 절 링크 확인
