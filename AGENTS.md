@@ -77,4 +77,4 @@
 
 ## 참고 문서
 - README.md(소개·기능), INSTALL.md(설치·운영), DEVELOPMENT.md(화면 고치기·확장), LICENSE(Apache-2.0)
-- docs/FEATURES.md(기능별 규칙), docs/COMMON_CODE.md(공통 코드), docs/ARCHITECTURE.md(패키지 구조), docs/DB_DESIGN.md(테이블·DB 이관), docs/DOMAIN_RULES.md(도메인 정책)
+- docs/FEATURES.md(기능별 정책·구현), docs/COMMON_CODE.md(공통 코드), docs/ARCHITECTURE.md(패키지 구조), docs/DB_DESIGN.md(테이블·DB 이관)
