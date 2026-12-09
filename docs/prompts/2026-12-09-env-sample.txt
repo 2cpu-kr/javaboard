@@ -1,0 +1,38 @@
+배포용으로 쓰게 샘플 .env.bak을 만들어줘. 안에 있는 key 값은 실제 key 값이 아니라 fake 값으로 해주고. .env에 신규 필드가 들어가거나 삭제 되면 .env.bak에도 같이 바꿔 주고.
+
+사용자 결정:
+- 배포용 샘플 `.env.bak`, 키·비밀번호는 가짜 값
+- `.env`에 항목이 생기거나 없어지면 `.env.bak`도 같이 고침
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 제안하고 반영한 것
+- 실제 `.env`의 값은 읽지 않고 변수 이름만 확인해 샘플을 만듦(지금 `.env`의 세 항목이 모두 샘플에 있음)
+- `.env`만 git에서 빠지므로 `.env.bak`은 git에 올려 설치하는 사람이 받게 함
+- `.env`에 있는 DB 세 줄만 켜 두고, 앱이 읽는 나머지 선택 환경변수는 모두 주석으로(기본값 또는 `fake-…`·`change-me-…`·`example.com` 값) 넣어 무엇을 쓸 수 있는지 한눈에 보이게 함
+- "같이 바꿔 주기"를 규칙(CLAUDE.md·AGENTS.md)으로 남기고, 앱 설정(`application*.yml`)에 새 환경변수가 생겼는데 샘플에 없으면 실패하는 테스트를 추가
+
+## 변경 내용
+- `.env.bak`: DB(필수), 운영 프로필, 저장 시간대, 업로드 폴더·크기, 현재 접속자 저장소·Redis, 메일, SNS 로그인(네이버·카카오·구글·애플), Turnstile 비상 끄기. 모든 값은 가짜·예시
+- INSTALL.md "4. 환경 설정": `touch .env` 대신 `cp .env.bak .env`, 샘플 값은 가짜이니 바꾸고 쓸 항목의 `#`를 지우라는 안내
+- README "설치": 환경 설정 샘플 `.env.bak` 언급
+- CLAUDE.md·AGENTS.md: 환경변수가 생기거나 바뀌거나 없어지면 같은 작업에서 `.env.bak`도 고치고, 실제 비밀번호·키를 넣지 않는 규칙
+- `EnvSampleTest`: `src/main/resources/application*.yml`의 `${변수}`가 샘플에 모두 있는지, 샘플 DB 비밀번호가 자리표시(`change-me`)인지 검사
+
+## 재사용한 공통 코드
+- 없음(파일·문서 작업)
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- 새 파일: `.env.bak`, `src/test/java/com/javaboard/config/EnvSampleTest.java`
+- 고친 파일: `INSTALL.md`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `docs/prompts/README.md`
+
+## 테스트
+- `EnvSampleTest` 2 PASS
+- 코드 변경이 없어 다른 테스트·전체 테스트는 실행하지 않음
+
+## 남은 일·확인하지 못한 것
+- 코드에서 직접 읽는 환경변수(`@Value`의 relaxed binding, 예: `JAVABOARD_TURNSTILE_DISABLED`)는 테스트가 찾지 못함 — 새로 생기면 규칙대로 손으로 추가
+- 운영 서버에서 `.env.bak`을 복사해 기동해 보지 않음

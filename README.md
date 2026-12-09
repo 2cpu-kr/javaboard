@@ -10,7 +10,7 @@ Java 25 및 Spring Boot 4.0.0 기반 커뮤니티/게시판 백엔드 프로젝�
 
 ## 설치
 
-소스를 받아 설치하는 방법은 **[INSTALL.md](INSTALL.md)**에 순서대로 있습니다.
+소스를 받아 설치하는 방법은 **[INSTALL.md](INSTALL.md)**에 순서대로 있습니다. 환경 설정 샘플은 `.env.bak`(가짜 값)입니다.
 
 1. 준비물: JDK 25, PostgreSQL. Node.js는 필요 없습니다.
 2. DB와 `.env`를 준비합니다.

@@ -26,6 +26,8 @@
 ## Install manual
 `INSTALL.md` is the manual for people who download the source from git and install it. When a change touches installation (a new or changed environment variable, required software or versions, database preparation, build or run commands, upload folders, production profile or proxy needs, first-administrator setup, update steps), update `INSTALL.md` in the same change, keep the README "설치" section pointing to it, and mention it in the prompt log.
 
+`.env.bak` (committed) is the sample `.env` with fake values only. When a change adds, renames or removes an environment variable (in `.env`, `application*.yml` or code), update `.env.bak` in the same change (`EnvSampleTest` checks the yml variables). Never put a real password, key or token in it.
+
 ## Feature details
 Per-feature rules (sign-in and SNS, sign-up consent, policies, banners, messages, notifications, word filter, visitors and statistics, IP and bot blocks, ACL, boards, posts, comments, reports, polls, attachments, web editor, admin menus) are in `docs/FEATURES.md`; read the section of the feature you change and keep it up to date there. Common code to reuse first is in `docs/COMMON_CODE.md`.
 

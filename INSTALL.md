@@ -60,17 +60,17 @@ CREATE DATABASE app_db OWNER app_user ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CT
 
 ## 4. 환경 설정 (`.env`)
 
-프로젝트 루트에 `.env` 파일을 만듭니다. git에 올라가지 않는 파일입니다. 권한은 좁혀 둡니다.
+프로젝트 루트의 샘플 `.env.bak`을 `.env`로 복사합니다. `.env`는 git에 올라가지 않는 파일입니다. 권한은 좁혀 둡니다.
 
 ```bash
-touch .env
+cp .env.bak .env
 ```
 
 ```bash
 chmod 600 .env
 ```
 
-최소 내용:
+샘플의 값은 모두 가짜입니다. DB 세 줄은 실제 값으로 바꾸고, 쓸 선택 항목은 줄 앞의 `#`를 지운 뒤 값을 넣습니다. 최소 내용:
 
 ```sh
 SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/app_db
