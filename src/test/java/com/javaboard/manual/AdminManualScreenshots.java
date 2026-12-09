@@ -1,0 +1,250 @@
+package com.javaboard.manual;
+
+import com.javaboard.domain.member.User;
+import com.javaboard.domain.security.AdminRole;
+import com.javaboard.domain.security.AdminUser;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.repository.security.AdminUserRepository;
+import com.javaboard.support.BrowserTestSupport;
+import com.jayway.jsonpath.JsonPath;
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Page;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.http.HttpClient;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Takes the screenshots of the administrator manual ({@code manual/}, published on GitHub Pages) from the real admin
+ * screens with sample data, into {@code manual/assets/images}. Not a test of behaviour: run it after changing an admin
+ * screen with {@code scripts/manual-screenshots.sh} (needs {@code ./gradlew playwrightInstall} and a Korean font such
+ * as Noto Sans KR, otherwise Korean text shows as boxes).
+ */
+@Tag("browser")
+@EnabledIfEnvironmentVariable(named = "JAVABOARD_MANUAL_SCREENSHOTS", matches = "true")
+class AdminManualScreenshots extends BrowserTestSupport {
+
+    private static final Path IMAGES = Path.of("manual/assets/images");
+    private static final String ADMIN = "manual-admin";
+    private static final String PASSWORD = "Manu4l!shot";
+
+    /** Every admin menu page: file name, then address. */
+    private static final List<String[]> MENUS = List.of(
+            new String[]{"dashboard", "/admin/dashboard"},
+            new String[]{"members", "/admin/members"},
+            new String[]{"member-groups", "/admin/member-groups"},
+            new String[]{"member-levels", "/admin/member-levels"},
+            new String[]{"withdrawn-members", "/admin/withdrawn-members"},
+            new String[]{"acl", "/admin/acl"},
+            new String[]{"points", "/admin/points"},
+            new String[]{"attendance", "/admin/attendance"},
+            new String[]{"board-groups", "/admin/board-groups"},
+            new String[]{"boards", "/admin/boards"},
+            new String[]{"editor", "/admin/editor"},
+            new String[]{"reports", "/admin/reports"},
+            new String[]{"popular-articles", "/admin/popular-articles"},
+            new String[]{"attachment-downloads", "/admin/attachment-downloads"},
+            new String[]{"settings", "/admin/settings"},
+            new String[]{"word-filter", "/admin/word-filter"},
+            new String[]{"policies", "/admin/policies"},
+            new String[]{"mail", "/admin/mail"},
+            new String[]{"popups", "/admin/popups"},
+            new String[]{"popup-new", "/admin/popups/new"},
+            new String[]{"popup-stats", "/admin/popup-stats"},
+            new String[]{"banner-groups", "/admin/banner-groups"},
+            new String[]{"banners", "/admin/banners"},
+            new String[]{"banner-stats", "/admin/banner-stats"},
+            new String[]{"ip-blocks", "/admin/ip-blocks"},
+            new String[]{"email-domain-blocks", "/admin/email-domain-blocks"},
+            new String[]{"bot-block", "/admin/bot-block"},
+            new String[]{"visit-stats", "/admin/visit-stats"},
+            new String[]{"search-stats", "/admin/search-stats"},
+            new String[]{"agent-stats", "/admin/agent-stats"},
+            new String[]{"audit-logs", "/admin/audit-logs"},
+            new String[]{"member-audit-logs", "/admin/member-audit-logs"},
+            new String[]{"board-audit-logs", "/admin/board-audit-logs"},
+            new String[]{"security-logs", "/admin/security-logs"},
+            new String[]{"users", "/admin/users"},
+            new String[]{"menus", "/admin/menus"},
+            new String[]{"partitions", "/admin/partitions"},
+            new String[]{"otp", "/admin/otp"});
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @BeforeAll
+    void seedSampleData() throws Exception {
+        adminUserRepository.save(new AdminUser(
+                userRepository.save(new User(ADMIN, passwordEncoder.encode(PASSWORD))), AdminRole.SUPER_ADMIN));
+
+        api("POST", "/api/admin/member-groups", """
+                {"code":"VIP","name":"우수 회원","description":"활동이 많은 회원"}""");
+        api("POST", "/api/admin/member-groups", """
+                {"code":"STAFF","name":"운영진","description":"게시판 관리를 돕는 회원"}""");
+        String[][] members = {{"hong01", "홍길동"}, {"minji", "김민지"}, {"seojun", "이서준"}, {"jiwoo", "박지우"}, {"haneul", "최하늘"}};
+        for (var member : members) {
+            api("POST", "/api/admin/members", """
+                    {"username":"%s","password":"%s","email":"%s@example.com","nickname":"%s"}"""
+                    .formatted(member[0], PASSWORD, member[0], member[1]));
+        }
+
+        long group = id(api("POST", "/api/admin/board-groups", """
+                {"code":"community","name":"커뮤니티","sortOrder":1}"""));
+        String[][] boards = {{"notice", "공지사항"}, {"free", "자유게시판"}, {"gallery", "갤러리"}, {"qna", "질문과 답변"}};
+        for (int i = 0; i < boards.length; i++) {
+            api("POST", "/api/admin/boards", """
+                    {"groupId":%d,"code":"%s","name":"%s","description":" ","pageRows":20,
+                     "deletedCommentDisplay":"SHOW_TEXT","sortOrder":%d}""".formatted(group, boards[i][0], boards[i][1], i));
+        }
+        jdbc.update("UPDATE boards SET skin = 'gallery' WHERE code = 'gallery'");
+        jdbc.update("UPDATE boards SET skin = 'qna' WHERE code = 'qna'");
+
+        String[][] posts = {
+                {"hong01", "free", "가입 인사드립니다", "반갑습니다. 잘 부탁드려요."},
+                {"minji", "free", "주말 모임 장소 추천해 주세요", "서울 근처면 좋겠습니다."},
+                {"seojun", "free", "사이트 이용 후기", "글쓰기가 편하네요."},
+                {"jiwoo", "qna", "비밀번호는 어디서 바꾸나요?", "마이페이지에서 찾지 못했어요."}};
+        for (var post : posts) {
+            var writer = memberClient(post[0]);
+            var written = submitForm(writer, "/boards/" + post[1] + "/write", "/boards/" + post[1] + "/write",
+                    Map.of("title", post[2], "content", post[3]));
+            var path = location(written);
+            submitForm(writer, path, path + "/comments", Map.of("content", "좋은 글 감사합니다."));
+            get(writer, "/boards/" + post[1] + "?field=ALL&q=" + java.net.URLEncoder.encode("모임", java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        api("POST", "/api/admin/points/grants", """
+                {"username":"hong01","points":500,"reason":"이벤트 당첨"}""");
+        api("POST", "/api/admin/ip-blocks", """
+                {"address":"203.0.113.0/24","reason":"광고 글 반복","expiresOn":null}""");
+        api("POST", "/api/admin/email-domain-blocks", """
+                {"domains":"mailinator.com\\ntempmail.example","reason":"일회용 메일","expiresOn":null}""");
+        api("POST", "/api/admin/popups", """
+                {"name":"서비스 점검 안내","type":"LAYER","placement":"HOME","audience":"ALL","width":400,"height":300,
+                 "contentFormat":"TEXT","content":"12월 20일 새벽 2시부터 4시까지 점검합니다.","hideDays":1,"sortOrder":0}""");
+        long bannerGroup = id(api("POST", "/api/admin/banner-groups", """
+                {"code":"home_top","name":"홈 상단","description":"메인 화면 위","slot":"HOME_TOP","sortOrder":0}"""));
+        var image = uploadFile("/api/admin/banners/images", ADMIN, PASSWORD, "banner.png", "image/png", bannerImage());
+        assertThat(image.statusCode()).as(image.body()).isLessThan(300);
+        api("POST", "/api/admin/banners", """
+                {"groupId":%d,"name":"가입 이벤트","type":"IMAGE","imageFile":"%s","imageAlt":"가입 이벤트",
+                 "linkUrl":"https://example.com/event","openInNewWindow":true,"device":"ALL","sortOrder":0}"""
+                .formatted(bannerGroup, JsonPath.parse(image.body()).read("$.imageFile", String.class)));
+    }
+
+    @Test
+    void captureTheAdminScreens() {
+        signIn();
+        for (var menu : MENUS) {
+            go(menu[1]);
+            page.waitForLoadState();
+            shoot(menu[0]);
+        }
+
+        go("/admin/boards");
+        openDialog(".edit-board", "board-edit");
+        openDialog(".edit-acl", "board-acl");
+        openDialog(".edit-points", "board-points");
+        openDialog(".edit-write-texts", "board-write-texts");
+    }
+
+    @Test
+    void captureTheLoginPage() {
+        openPage(new Browser.NewContextOptions().setViewportSize(1440, 900));
+        go("/admin/login");
+        shoot("login");
+    }
+
+    private void signIn() {
+        openPage(new Browser.NewContextOptions().setViewportSize(1440, 900));
+        go("/admin/login");
+        page.locator("#username").fill(ADMIN);
+        page.locator("#password").fill(PASSWORD);
+        page.locator("button[type=submit]").click();
+        page.waitForURL("**/admin/dashboard");
+    }
+
+    /** Opens {@code path} on 127.0.0.1, so the screens show an IPv4 address as the server records in production. */
+    private void go(String path) {
+        page.navigate("http://127.0.0.1:" + port + path);
+    }
+
+    /** Opens the first row's dialog of {@code button}, saves the screen and closes it with Escape. */
+    private void openDialog(String button, String name) {
+        page.locator(button).first().click();
+        page.locator("dialog[open]").first().waitFor();
+        page.waitForTimeout(300);
+        page.screenshot(new Page.ScreenshotOptions().setPath(IMAGES.resolve(name + ".png")));
+        page.keyboard().press("Escape");
+        page.locator("dialog[open]").waitFor(new com.microsoft.playwright.Locator.WaitForOptions()
+                .setState(com.microsoft.playwright.options.WaitForSelectorState.DETACHED).setTimeout(2000));
+    }
+
+    /**
+     * Saves the page, whole unless it is much taller than the window (the settings list): then only its top. The OTP QR
+     * code and setup key are covered, as in any picture of a real screen.
+     */
+    private void shoot(String name) {
+        boolean tall = (Boolean) page.evaluate("document.documentElement.scrollHeight > 2 * window.innerHeight");
+        page.screenshot(new Page.ScreenshotOptions().setPath(IMAGES.resolve(name + ".png")).setFullPage(!tall)
+                .setMask(List.of(page.locator(".otp-qr img, .otp-secret"))).setMaskColor("#cbd5e1"));
+    }
+
+    private String api(String method, String path, String body) throws IOException, InterruptedException {
+        var response = sendJson(method, path, ADMIN, PASSWORD, body);
+        assertThat(response.statusCode()).as(path + " " + response.body()).isLessThan(300);
+        return response.body();
+    }
+
+    private static long id(String body) {
+        return JsonPath.parse(body).read("$.id", Long.class);
+    }
+
+    private HttpClient memberClient(String username) throws IOException, InterruptedException {
+        var client = browser();
+        loginMember(client, username, PASSWORD);
+        return client;
+    }
+
+    /** A 728×90 banner with a colour and a line of text, so the banner list shows a real picture. */
+    private static byte[] bannerImage() throws IOException {
+        var image = new BufferedImage(728, 90, BufferedImage.TYPE_INT_RGB);
+        var g = image.createGraphics();
+        g.setColor(new Color(79, 70, 229));
+        g.fillRect(0, 0, 728, 90);
+        g.setColor(Color.WHITE);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 32));
+        g.drawString("JOIN EVENT", 260, 58);
+        g.dispose();
+        var out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
+}

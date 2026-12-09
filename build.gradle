@@ -89,6 +89,7 @@ tasks.named('test') {
     // The opt-in tests depend on these variables, so a change must not reuse an earlier, cached result.
     inputs.property('browserTests', System.getenv('JAVABOARD_BROWSER_TESTS') ?: '')
     inputs.property('postgresTests', System.getenv('JAVABOARD_PG_TEST_URL') ? 'on' : '')
+    inputs.property('manualScreenshots', System.getenv('JAVABOARD_MANUAL_SCREENSHOTS') ?: '')
 }
 
 // Downloads the headless Chromium the browser tests use into ~/.cache/ms-playwright (once per machine):

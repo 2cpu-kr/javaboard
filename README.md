@@ -39,6 +39,7 @@ DB 이관: 엔티티는 표준 JPA 매핑(`IDENTITY` 키)을 지켜 MariaDB/MySQ
 
 소스를 받아 설치하는 방법은 **[INSTALL.md](INSTALL.md)**에 순서대로 있습니다. 환경 설정 샘플은 `.env.bak`(가짜 값)입니다.
 화면을 내 사이트에 맞게 바꾸는 방법(기본 파일은 고치지 않고 `custom/` 폴더에 복사해 고침)은 **[DEVELOPMENT.md](DEVELOPMENT.md)**에 있습니다.
+설치한 뒤 관리자 화면 사용법은 **[관리자 매뉴얼](https://2cpu-kr.github.io/javaboard/)**에 있습니다.
 
 1. 준비물: JDK 25, PostgreSQL. Node.js는 필요 없습니다.
 2. 빈 DB와 계정을 만들고 `.env`를 준비합니다(`cp .env.bak .env`).
@@ -315,6 +316,7 @@ JAVABOARD_PG_TEST_URL=... JAVABOARD_PG_TEST_USERNAME=... JAVABOARD_PG_TEST_PASSW
 | README.md (이 문서) | 처음 보는 사람 | 소개, 기술 스택, 주요 기능, SNS·OTP 설정, 관리자 화면, API |
 | [INSTALL.md](INSTALL.md) | 설치·운영하는 사람 | 설치, 환경변수 전체, 운영 배포, 운영 전환(Live), 백업·복원, 업데이트와 되돌리기, 문제 해결 |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | 받아서 내 사이트로 고치는 사람 | `custom/` 화면 폴더, 화면 규칙(CSP), 업데이트 때 바뀐 원본 확인, fork로 Java 확장 |
+| [관리자 매뉴얼](https://2cpu-kr.github.io/javaboard/) (`manual/`) | 사이트를 운영하는 관리자 | 관리자 화면 메뉴별 사용법과 화면 사진 (GitHub Pages) |
 | [docs/FEATURES.md](docs/FEATURES.md) | 기능을 고치는 개발자 | 기능별 정책과 구현(테이블·주소·클래스) |
 | [docs/COMMON_CODE.md](docs/COMMON_CODE.md) | 개발자 | 새 코드를 쓰기 전에 먼저 찾아볼 공통 코드 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DB_DESIGN.md](docs/DB_DESIGN.md) | 개발자 | 패키지 구조와 모듈 연결, 테이블·마이그레이션 이력과 DB 이관 기준 |

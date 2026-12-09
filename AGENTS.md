@@ -62,6 +62,7 @@
 ## 6. 함께 고칠 문서
 - 기능이 바뀌면 `docs/FEATURES.md`의 그 기능 절을, 공통 코드를 새로 분리하면 `docs/COMMON_CODE.md`를 같은 작업에서 고칩니다.
 - `INSTALL.md`(설치·운영 매뉴얼): 환경변수, 필요 프로그램·버전, DB 준비, 빌드·실행, 업로드 폴더, 운영 프로필·프록시, 첫 관리자, 백업·복원, 업데이트 절차가 바뀌면 같은 작업에서 고칩니다. README "설치" 절은 INSTALL.md를 가리키게 둡니다.
+- `manual/`(관리자 매뉴얼, GitHub Pages로 공개): 관리자 화면의 메뉴·버튼·동작이 바뀌면 같은 작업에서 그 절을 고치고 `scripts/manual-screenshots.sh`로 화면 사진을 다시 찍습니다(테스트 서버의 예시 데이터, 한글 글꼴 필요). 개발 문서(`docs/`)의 클래스·테이블 이름은 넣지 않습니다.
 - `.env.bak`(배포용 샘플 `.env`, 가짜 값만): 환경변수가 생기거나 바뀌거나 없어지면 같은 작업에서 고칩니다(`EnvSampleTest`가 yml 변수를 검사, `@Value`로만 읽는 변수는 직접 추가).
 - `DEVELOPMENT.md`(받아서 내 사이트로 고치는 사람의 매뉴얼):
   - 사용자 화면은 `src/main/**`가 아니라 `custom/` 폴더(`JAVABOARD_CUSTOM_DIR`, git 제외)에 같은 경로로 복사해 고칩니다. 템플릿과 `/site-ui/**`는 파일 단위로 덮어쓰고 `custom.css`·`custom.js`는 모든 사이트 화면에 붙습니다(`config/custom/CustomFiles`).

@@ -1,0 +1,21 @@
+# javaboard administrator manual, published on GitHub Pages by .github/workflows/manual.yml.
+# Screenshots: scripts/manual-screenshots.sh (manual/assets/images).
+title: javaboard 관리자 매뉴얼
+description: javaboard 관리자 화면 사용법
+lang: ko
+baseurl: /javaboard
+remote_theme: just-the-docs/just-the-docs@v0.10.1
+plugins:
+  - jekyll-remote-theme
+search_enabled: true
+search:
+  heading_level: 3
+  tokenizer_separator: /[\s/]+/
+heading_anchors: true
+back_to_top: true
+back_to_top_text: "맨 위로"
+aux_links:
+  "GitHub 저장소": "https://github.com/2cpu-kr/javaboard"
+footer_content: "javaboard · Apache License 2.0"
+exclude:
+  - README.md
