@@ -37,28 +37,49 @@ DB 이관: 엔티티는 표준 JPA 매핑(`IDENTITY` 키)을 지켜 MariaDB/MySQ
 
 ## 설치
 
-소스를 받아 설치하는 방법은 **[INSTALL.md](INSTALL.md)**에 순서대로 있습니다. 환경 설정 샘플은 `.env.bak`(가짜 값)입니다.
-화면을 내 사이트에 맞게 바꾸는 방법(기본 파일은 고치지 않고 `custom/` 폴더에 복사해 고침)은 **[DEVELOPMENT.md](DEVELOPMENT.md)**에 있습니다.
-설치한 뒤 관리자 화면 사용법은 **[관리자 매뉴얼](https://2cpu-kr.github.io/javaboard/)**에 있습니다.
+빠른 설치(개발·확인용 PC, Ubuntu 예). 명령마다 자세한 설명과 주의할 점은 [INSTALL.md](INSTALL.md)의 같은 절에 있습니다.
 
-1. 설치할 프로그램: JDK 25, PostgreSQL(13 이상, 16 권장), git. Gradle은 `gradlew`가 받아 오고, Node.js는 설치하지 않아도 됩니다(빌드한 CSS·편집기 스크립트가 저장소에 들어 있음, 화면 소스를 고칠 때만 필요).
-2. PostgreSQL에 이 프로그램이 쓸 계정과 빈 데이터베이스를 만듭니다. 테이블은 만들지 않습니다.
-3. 샘플을 복사해 `.env`를 만들고(`cp .env.bak .env`), DB 주소·계정·비밀번호 세 줄(`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`)을 2에서 만든 값으로 바꿉니다. `.env`는 git에 올라가지 않습니다.
-4. `./gradlew bootRun`으로 실행합니다. 처음 기동할 때 마이그레이션이 테이블과 기본 설정을 만듭니다.
-5. 첫 슈퍼 관리자를 DB에 넣고 [관리자 로그인](http://localhost:8080/admin/login)으로 들어갑니다(기본 관리자 계정은 자동으로 만들지 않습니다).
-6. 운영 서버: 배포(jar, systemd, HTTPS 프록시, 방화벽), 백업·복원, 운영 전환(Live) 절차, 업데이트와 실패 때 되돌리기
+1. 프로그램 설치: JDK 25, PostgreSQL(13 이상, 16 권장), git. Gradle은 `gradlew`가 받아 오고, Node.js는 설치하지 않아도 됩니다(빌드한 CSS·편집기 스크립트가 저장소에 들어 있음). JDK 25는 배포판 패키지나 [Adoptium](https://adoptium.net)에서 설치합니다. ([INSTALL 1](INSTALL.md#1-준비물))
 
-빠른 시작(개발용, DB와 `.env`가 준비된 상태):
+   ```bash
+   sudo apt install -y git postgresql apache2-utils
+   ```
 
-```bash
-git clone https://github.com/2cpu-kr/javaboard.git
-```
+2. 소스 받기 ([INSTALL 2](INSTALL.md#2-소스-받기))
 
-```bash
-cd javaboard && ./gradlew bootRun
-```
+   ```bash
+   git clone https://github.com/2cpu-kr/javaboard.git && cd javaboard
+   ```
 
-[http://localhost:8080](http://localhost:8080)에서 사이트가 열립니다.
+3. 데이터베이스 준비: PostgreSQL에 이 프로그램이 쓸 계정과 빈 데이터베이스를 만듭니다. 테이블은 처음 실행할 때 만들어지므로 만들지 않습니다. 비밀번호는 SQL에 쓰지 말고 `\password`로 정합니다. ([INSTALL 3](INSTALL.md#3-데이터베이스-준비))
+
+   ```bash
+   sudo -u postgres env PSQL_HISTORY=/dev/null psql
+   ```
+
+   ```sql
+   CREATE USER app_user;
+   CREATE DATABASE app_db OWNER app_user ENCODING 'UTF8' LC_COLLATE 'C.UTF-8' LC_CTYPE 'C.UTF-8' TEMPLATE template0;
+   \password app_user
+   ```
+
+4. 환경 설정: 샘플 `.env.bak`(가짜 값)을 `.env`로 복사하고, DB 세 줄(`SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`)을 3에서 만든 값으로 바꿉니다. `.env`는 git에 올라가지 않습니다. ([INSTALL 4](INSTALL.md#4-환경-설정-env))
+
+   ```bash
+   cp .env.bak .env && chmod 600 .env
+   ```
+
+5. 실행: 처음 기동할 때 마이그레이션이 테이블과 기본 설정을 만듭니다. [http://localhost:8080](http://localhost:8080)에서 사이트가 열립니다. ([INSTALL 5](INSTALL.md#5-실행해-보기-개발확인용))
+
+   ```bash
+   ./gradlew bootRun
+   ```
+
+6. 첫 관리자: 기본 관리자 계정은 자동으로 만들지 않습니다. `htpasswd`로 비밀번호 해시를 만들어 DB에 슈퍼 관리자를 넣은 뒤 [관리자 로그인](http://localhost:8080/admin/login)으로 들어갑니다. ([INSTALL 6](INSTALL.md#6-첫-관리자-만들기))
+
+소스를 받아 설치하는 자세한 방법과 운영 서버(배포: jar, systemd, HTTPS 프록시, 방화벽, 백업·복원, 운영 전환 절차, 업데이트와 실패 때 되돌리기)는 [INSTALL.md](INSTALL.md)에 순서대로 있습니다.
+화면을 내 사이트에 맞게 바꾸는 방법(기본 파일은 고치지 않고 `custom/` 폴더에 복사해 고침)은 [DEVELOPMENT.md](DEVELOPMENT.md)에 있습니다.
+설치한 뒤 관리자 화면 사용법은 [관리자 매뉴얼](https://2cpu-kr.github.io/javaboard/)에 있습니다.
 
 ## 환경변수
 
@@ -342,7 +363,7 @@ JAVABOARD_PG_TEST_URL=... JAVABOARD_PG_TEST_USERNAME=... JAVABOARD_PG_TEST_PASSW
 
 ## 라이선스
 
-javaboard는 **[Apache License 2.0](LICENSE)**으로 배포됩니다. javaboard가 쓰는 Spring Framework·Spring Boot와 같은 라이선스입니다.
+javaboard는 [Apache License 2.0](LICENSE)으로 배포됩니다. javaboard가 쓰는 Spring Framework·Spring Boot와 같은 라이선스입니다.
 
 - 상업적 사용, 수정, 재배포가 자유롭습니다. 재배포할 때는 라이선스 사본을 함께 두고, 고친 파일에는 고쳤다는 표시를 남깁니다.
 - 기여자의 특허 사용 허락이 포함되어 있습니다. 상표(javaboard 이름) 사용 허락은 포함되지 않습니다.
