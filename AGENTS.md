@@ -63,6 +63,7 @@
 - 기능이 바뀌면 `docs/FEATURES.md`의 그 기능 절을, 공통 코드를 새로 분리하면 `docs/COMMON_CODE.md`를 같은 작업에서 고칩니다.
 - `INSTALL.md`(설치·운영 매뉴얼): 환경변수, 필요 프로그램·버전, DB 준비, 빌드·실행, 업로드 폴더, 운영 프로필·프록시, 첫 관리자, 백업·복원, 업데이트 절차가 바뀌면 같은 작업에서 고칩니다. README "설치" 절은 INSTALL.md를 가리키게 둡니다.
 - `manual/`(관리자 매뉴얼, GitHub Pages로 공개): 관리자에 관한 것이 바뀌면 — 관리자 메뉴가 생기거나 없어짐, 화면의 칸·버튼·문구, 관리자가 정하는 설정, 관리자 권한·로그인·OTP, 관리자 작업의 동작과 제약 — 같은 작업에서 매뉴얼의 그 절을 고치고(새 메뉴면 절과 사진을 더함, `AdminManualScreenshots`의 메뉴 목록에도) `scripts/manual-screenshots.sh`로 화면 사진을 다시 찍습니다(테스트 서버의 예시 데이터, 한글 글꼴 필요). 작업 기록의 변경 파일에 `manual/`을 적습니다. 개발 문서(`docs/`)의 클래스·테이블 이름은 넣지 않습니다.
+- `FAQ.md`(설치·운영 자주 묻는 질문): 사용자가 설치·운영·동작에 대해 물어 답한 것 중 다른 사람도 궁금해할 만한 것은 같은 작업에서 질문과 짧은 답을 더하고, 자세한 내용은 INSTALL.md 등의 절로 링크합니다. 답이 가리키는 동작·절차가 바뀌면 그 답도 고칩니다.
 - `.env.bak`(배포용 샘플 `.env`, 가짜 값만): 환경변수가 생기거나 바뀌거나 없어지면 같은 작업에서 고칩니다(`EnvSampleTest`가 yml 변수를 검사, `@Value`로만 읽는 변수는 직접 추가).
 - `DEVELOPMENT.md`(받아서 내 사이트로 고치는 사람의 매뉴얼):
   - 사용자 화면은 `src/main/**`가 아니라 `custom/` 폴더(`JAVABOARD_CUSTOM_DIR`, git 제외)에 같은 경로로 복사해 고칩니다. 템플릿과 `/site-ui/**`는 파일 단위로 덮어쓰고 `custom.css`·`custom.js`는 모든 사이트 화면에 붙습니다(`config/custom/CustomFiles`).
@@ -77,5 +78,5 @@
 - 이미 있는 `docs/prompts/*.txt`는 고치지 않습니다(지난 작업 기록). 그 폴더에서 고치는 파일은 `README.md`뿐입니다.
 
 ## 참고 문서
-- README.md(소개·기능), INSTALL.md(설치·운영), DEVELOPMENT.md(화면 고치기·확장), LICENSE(Apache-2.0)
+- README.md(소개·기능), INSTALL.md(설치·운영), FAQ.md(자주 묻는 질문), DEVELOPMENT.md(화면 고치기·확장), LICENSE(Apache-2.0)
 - docs/FEATURES.md(기능별 정책·구현), docs/COMMON_CODE.md(공통 코드), docs/ARCHITECTURE.md(패키지 구조), docs/DB_DESIGN.md(테이블·DB 이관)

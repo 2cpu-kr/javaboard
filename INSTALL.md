@@ -482,6 +482,24 @@ find "$DIR" -type f -mtime +14 -delete
 - root의 crontab(`sudo crontab -e`)에 매일 새벽 4시: `0 4 * * * /usr/local/bin/javaboard-backup.sh`
 - 백업 폴더는 같은 서버만이 아니라 다른 곳(다른 서버, 외부 저장소)에도 복사해 둡니다.
 
+#### 파일이 많아지면: 바뀐 파일만 백업
+
+위 예는 매일 업로드 폴더 전체를 `tar`로 묶습니다. 파일이 수만 개를 넘으면 오래 걸리고 백업 크기도 매일 전체만큼 늘어납니다. 올린 파일은 고쳐지지 않고 새로 생기거나 지워지기만 하므로, 바뀐 파일만 복사하는 방식이 잘 맞습니다.
+
+`rsync --link-dest` 예: 날짜마다 폴더가 하나씩 생기고 각 폴더는 그날의 전체 모습입니다. 바뀌지 않은 파일은 전날 백업과 하드 링크로 공유해 디스크를 더 쓰지 않습니다. 위 스크립트의 `tar` 줄에서 `data`를 빼고(`custom`만 남김) 아래 줄을 더합니다.
+
+```sh
+FILES=/var/backups/javaboard/files
+mkdir -p "$FILES" && chmod 700 "$FILES"
+LAST=$(ls -1d "$FILES"/20* 2>/dev/null | tail -n 1 || true)
+rsync -a --delete ${LAST:+--link-dest="$LAST"} /opt/javaboard/data/ "$FILES/$DAY/"
+ls -1d "$FILES"/20* | head -n -14 | xargs -r rm -rf
+```
+
+- 마지막 줄은 최근 14개만 남기고 지웁니다. 하드 링크라 다른 날 폴더의 파일은 남습니다.
+- 다른 서버로 복사할 때도 `rsync -aH`(하드 링크 유지)를 쓰면 바뀐 파일만 갑니다. 암호화·중복 제거가 필요하면 `restic` 같은 백업 도구를 씁니다.
+- 복원: `sudo rsync -a --delete /var/backups/javaboard/files/날짜/ /opt/javaboard/data/ && sudo chown -R javaboard:javaboard /opt/javaboard/data`
+
 복원 순서(업데이트 되돌리기, 서버 장애 등). 앱을 멈춘 뒤 DB를 지우고 다시 만들어 넣습니다. **지금 DB의 내용은 모두 사라지므로** 복원 전 현재 상태도 한 번 더 백업해 둡니다.
 
 ```bash
