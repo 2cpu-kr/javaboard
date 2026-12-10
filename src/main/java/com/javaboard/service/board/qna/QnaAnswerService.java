@@ -61,7 +61,7 @@ public class QnaAnswerService {
         if (QnaBoardSkin.chosen(article) != null) {
             throw new BusinessException(HttpStatus.CONFLICT, "이미 답변을 채택했습니다.");
         }
-        var comment = comments.find(articleId, commentId);
+        var comment = comments.find(article.getBoard().getId(), articleId, commentId);
         if (comment.isDeleted() || comment.getAuthorId() == null) {
             throw new BusinessException(HttpStatus.CONFLICT, "삭제된 댓글은 채택할 수 없습니다.");
         }

@@ -106,7 +106,7 @@ public class SiteSearchService {
                 search.sort() == SiteSearch.Sort.RELEVANCE, (current - 1) * PAGE_SIZE, PAGE_SIZE);
 
         var authors = names.authors(found.stream().map(Article::getAuthorId).toList());
-        var commentCounts = comments.counts(found.stream().map(Article::getId).toList());
+        var commentCounts = comments.counts(found);
         var results = new ArrayList<SiteSearchView.Result>();
         for (var article : found) {
             var item = readable.get(article.getBoard().getId());

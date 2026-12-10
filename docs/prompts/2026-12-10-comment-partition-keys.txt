@@ -1,0 +1,39 @@
+gpt 제안인데, 이것은 어떤거 같아?
+
+댓글 조회와 집계에 게시판 파티션 키 누락
+PostgreSQL에서 댓글은 board_id 기준으로 파티셔닝하지만, 댓글 목록과 댓글 수 집계는 article_id만 조건에 넣습니다. 게시판 수가 늘면 여러 파티션을 확인할 수 있습니다. 호출부가 이미 가진 board_id를 조회 조건에 전달하고 EXPLAIN으로 읽는 파티션 수를 확인하세요.
+(답: 타당하고 효과 큼. 댓글 목록·수 조회에 board_id를 넣고 EXPLAIN으로 한 칸만 읽는지 확인, 같은 방식으로 나뉜 첨부·추천도 점검 제안)
+ㅇㅇ 그렇게 해줘
+
+사용자 결정:
+- 댓글 목록·댓글 수 쿼리에 board_id 조건 추가, EXPLAIN 확인, 첨부·추천 등 같은 방식의 테이블도 점검.
+- (상시 규칙) 테스트가 통과하면 머지·푸시.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 댓글(ArticleCommentRepository): 글 단위 쿼리 전부(목록, 작성자별 id, 답글 여부, 댓글 단 적 있는지, 살아 있는 댓글 수, 답변됨, 다른 사람 댓글 수, 글 삭제 때 일괄 삭제, 비밀 표시, 하나 찾기·하나 삭제)에 board_id 조건. 여러 게시판 글의 댓글 수(사이트 검색, 내 글)는 그 글들의 게시판 묶음(IN)으로 좁힘 — counts(글 목록)으로 바꿈.
+- 추천(ArticleVoteRepository): 글의 추천 목록·삭제·내 추천 찾기에 board_id. ArticleVote.boardId에 Hibernate @PartitionKey를 붙여 저장·삭제 SQL에도 board_id가 들어감.
+- 첨부(ArticleAttachmentRepository): 글의 파일 목록, 파일 하나, 다운로드 수 올리기에 board_id. 쓰지 않던 countRows/countsByArticle(게시판 없이 셈) 삭제.
+- 글 복사 이벤트(ArticleCopiedEvent)에 원래 게시판 id(sourceBoardId) 추가.
+- 댓글·첨부에는 @PartitionKey를 쓸 수 없음: Hibernate가 기본 키를 (id, board_id)로 보아 자기 참조(답글 parent_id)·다운로드 기록 외래 키와 맞지 않는다며 기동 검증이 실패함(실제 PostgreSQL 테스트로 확인). 그래서 댓글 하나 삭제는 board_id를 넣은 JPQL로 바꿈.
+- EXPLAIN 확인(PostgreSQL 16, 게시판 파티션 50개, 댓글 20만 행 예시): article_id만 → 50개 파티션 모두 인덱스 조회, board_id 함께(준비된 문장, 일반 계획) → "Subplans Removed: 49", 한 파티션만.
+
+재사용한 공통 코드: 없음(쿼리 조건 변경)
+새로 분리한 공통 코드: 없음
+
+변경 파일
+- src/main/java/com/javaboard/repository/board/ArticleCommentRepository.java, ArticleVoteRepository.java, repository/attachment/ArticleAttachmentRepository.java
+- src/main/java/com/javaboard/domain/board/ArticleVote.java
+- src/main/java/com/javaboard/service/board/CommentQueryService.java, CommentService.java, ArticleService.java, ArticleQueryService.java, ArticleRowsCopier.java, ArticleCopyService.java, ArticleCopiedEvent.java, ArticleVoteService.java, MyBoardActivityService.java, qna/QnaAnswerService.java, qna/QnaRewards.java, skin/JobBoardSkin.java, skin/MarketBoardSkin.java, skin/InquiryBoardSkin.java, skin/GuestInquiryBoardSkin.java
+- src/main/java/com/javaboard/service/attachment/AttachmentService.java, AttachmentQueryService.java, AttachmentFileService.java
+- src/main/java/com/javaboard/service/point/BoardPointListener.java, service/report/BoardReportService.java, service/search/SiteSearchService.java
+- docs/FEATURES.md, docs/DB_DESIGN.md, docs/prompts/README.md
+
+테스트 (JDK 21 + --enable-preview로 build.gradle을 임시로 바꿔 돌림, 커밋하지 않음)
+- 전체 ./gradlew test: 744개 중 677 PASS, 67 SKIP, 실패 0
+- PostgresFlywayMigrationTest 13 PASS(컨테이너 안 임시 PostgreSQL 16, ddl-auto=validate)
+
+남은 일·확인하지 못한 것
+- 글(articles) 자체는 아직 id만으로 찾음(글 보기·수정 등 findById). 게시판 주소로 들어오므로 board_id를 넣을 수 있지만 바꿀 곳이 많아 따로 작업 필요.
+- 신고 목록의 댓글(findAllById), 알림의 댓글 제목(postTitles), 엔티티 변경 감지 UPDATE(댓글 수정 등)는 id만 씀.

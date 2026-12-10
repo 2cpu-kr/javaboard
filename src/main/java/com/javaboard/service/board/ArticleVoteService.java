@@ -47,7 +47,7 @@ public class ArticleVoteService {
         var article = query.find(board, articleId);
         var voting = board.getVoting();
         var mine = viewerId == null ? null
-                : votes.findById(new ArticleVoteId(articleId, viewerId)).map(ArticleVote::getVoteType).orElse(null);
+                : votes.findOne(board.getId(), new ArticleVoteId(articleId, viewerId)).map(ArticleVote::getVoteType).orElse(null);
         return new ArticleVotes(voting.recommend(), voting.disrecommend(), article.getRecommendCount(),
                 article.getDisrecommendCount(), mine, viewerId != null && !article.isWrittenBy(viewerId));
     }
@@ -68,7 +68,7 @@ public class ArticleVoteService {
             throw new BusinessException(HttpStatus.FORBIDDEN, "내 글에는 " + type.label() + "할 수 없습니다.");
         }
         var id = new ArticleVoteId(articleId, memberId);
-        var existing = votes.findById(id);
+        var existing = votes.findOne(board.getId(), id);
         if (existing.isEmpty()) {
             votes.saveAndFlush(new ArticleVote(board.getId(), articleId, memberId, type));
             count(articleId, type, 1);

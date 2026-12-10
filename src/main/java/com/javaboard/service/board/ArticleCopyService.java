@@ -63,8 +63,8 @@ public class ArticleCopyService {
         }
         var copy = articles.saveAndFlush(Article.copyOf(article, target));
         copy.startThread();
-        rows.copy(id, copy);
-        events.publishEvent(new ArticleCopiedEvent(id, target, copy.getId(), managerId, move));
+        rows.copy(article, copy);
+        events.publishEvent(new ArticleCopiedEvent(id, target, copy.getId(), managerId, move, source.getId()));
         note.leave(copy, source, manager, move);
         auditRecorder.recordBoardAction(move ? AuditAction.ARTICLE_MOVE : AuditAction.ARTICLE_COPY, manager,
                 target.getId(), copy.getId(), "board=" + target.getCode() + ", from=" + source.getCode() + "/" + id);

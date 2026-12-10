@@ -97,7 +97,7 @@ public class ArticleService {
     @Transactional(readOnly = true)
     public void requireEditable(Board board, Article article, Long editorId) {
         BoardAccess.require(article.isWrittenBy(editorId), "직접 쓴 글만 수정할 수 있습니다.");
-        if (board.getListScope() == ListScope.OWN && comments.countLiveByOthers(article.getId(), editorId) > 0) {
+        if (board.getListScope() == ListScope.OWN && comments.countLiveByOthers(board.getId(), article.getId(), editorId) > 0) {
             throw new BusinessException(HttpStatus.CONFLICT, "답변이 달린 문의는 수정할 수 없습니다.");
         }
     }
@@ -128,7 +128,7 @@ public class ArticleService {
         boolean own = article.isWrittenBy(memberId);
         BoardAccess.require(own || permissions.manage(), "직접 쓴 글만 삭제할 수 있습니다.");
         requireNoReplies(article, "답글이 달린 글은 삭제할 수 없습니다.");
-        if (!permissions.manage() && comments.countLiveByOthers(id, memberId) > 0) {
+        if (!permissions.manage() && comments.countLiveByOthers(board.getId(), id, memberId) > 0) {
             throw new BusinessException(HttpStatus.CONFLICT, "다른 회원의 댓글이 달린 글은 삭제할 수 없습니다.");
         }
         remove(board, article, memberId, own);
@@ -160,9 +160,9 @@ public class ArticleService {
     void remove(Board board, Article article, Long memberId, boolean byAuthor) {
         var id = article.getId();
         events.publishEvent(new ArticleDeletingEvent(board.getId(), id, memberId, byAuthor));
-        comments.deleteRepliesOf(id);
-        comments.deleteAllOf(id);
-        votes.deleteAllOf(id);
+        comments.deleteRepliesOf(board.getId(), id);
+        comments.deleteAllOf(board.getId(), id);
+        votes.deleteAllOf(board.getId(), id);
         articles.delete(article);
     }
 

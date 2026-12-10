@@ -92,7 +92,7 @@ public class BoardReportService {
         levels.requireMember(memberId);
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         var article = articles.findVisible(board, articleId, memberId, permissions.manage());
-        var target = new Target(article, commentId == null ? null : comments.find(articleId, commentId));
+        var target = new Target(article, commentId == null ? null : comments.find(board.getId(), articleId, commentId));
         if (target.comment() != null && (target.comment().isDeleted()
                 || !SecretAccess.sees(target.comment(), memberId, permissions.manage()))) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");

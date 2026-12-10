@@ -9,44 +9,63 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
+/**
+ * Comments. Every query names the board ({@code board_id}) as well as the post or comment: on PostgreSQL the table is
+ * partitioned by board, so the board lets it read one partition instead of every board's.
+ */
 public interface ArticleCommentRepository extends JpaRepository<ArticleComment, Long> {
 
-    @Query("select c.id from ArticleComment c where c.article.id = :articleId and c.author.id = :authorId")
-    List<Long> findIdsByAuthor(@Param("articleId") Long articleId, @Param("authorId") Long authorId);
+    @Query("select c.id from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.author.id = :authorId")
+    List<Long> findIdsByAuthor(Long boardId, Long articleId, Long authorId);
 
     /** Every comment of the post, oldest first (deleted ones included). */
-    @Query("select c from ArticleComment c where c.article.id = :articleId order by c.id")
-    List<ArticleComment> findByArticle(Long articleId);
+    @Query("select c from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId order by c.id")
+    List<ArticleComment> findByArticle(Long boardId, Long articleId);
 
-    boolean existsByParent_Id(Long parentId);
+    /** The comment with this id under this post of the board. */
+    @Query("select c from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId and c.id = :id")
+    Optional<ArticleComment> findOne(Long boardId, Long articleId, Long id);
+
+    @Query("select count(c) > 0 from ArticleComment c where c.boardId = :boardId and c.parent.id = :parentId")
+    boolean hasReplies(Long boardId, Long parentId);
 
     /** Whether this member has commented on the post (deleted comments too). */
-    boolean existsByArticle_IdAndAuthor_Id(Long articleId, Long authorId);
+    @Query("select count(c) > 0 from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.author.id = :authorId")
+    boolean hasCommented(Long boardId, Long articleId, Long authorId);
 
-    /** Comments that are not deleted, per post: rows of [article id, count]. */
-    @Query("select c.article.id, count(c) from ArticleComment c where c.article.id in :articleIds and c.deleted = false "
-            + "group by c.article.id")
-    List<Object[]> countLive(Collection<Long> articleIds);
+    /** Comments that are not deleted, per post (of the boards given): rows of [article id, count]. */
+    @Query("select c.article.id, count(c) from ArticleComment c where c.boardId in :boardIds "
+            + "and c.article.id in :articleIds and c.deleted = false group by c.article.id")
+    List<Object[]> countLive(Collection<Long> boardIds, Collection<Long> articleIds);
 
     /** Of these posts, those with a comment (not deleted) by someone other than the post's author: answered. */
-    @Query("select distinct c.article.id from ArticleComment c where c.article.id in :articleIds and c.deleted = false "
+    @Query("select distinct c.article.id from ArticleComment c where c.boardId = :boardId "
+            + "and c.article.id in :articleIds and c.deleted = false "
             + "and (c.author is null or c.author.id <> c.article.author.id)")
-    List<Long> findAnswered(Collection<Long> articleIds);
+    List<Long> findAnswered(Long boardId, Collection<Long> articleIds);
 
     /** Comments on the post that are not deleted and not written by this member (purged authors count as others). */
-    @Query("select count(c) from ArticleComment c where c.article.id = :articleId and c.deleted = false "
-            + "and (c.author is null or c.author.id <> :memberId)")
-    long countLiveByOthers(Long articleId, Long memberId);
+    @Query("select count(c) from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.deleted = false and (c.author is null or c.author.id <> :memberId)")
+    long countLiveByOthers(Long boardId, Long articleId, Long memberId);
 
     /** Replies first, then comments, so no row is removed while a reply still points at it (on any database). */
     @Modifying
-    @Query("delete from ArticleComment c where c.article.id = :articleId and c.parent is not null")
-    void deleteRepliesOf(Long articleId);
+    @Query("delete from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.parent is not null")
+    void deleteRepliesOf(Long boardId, Long articleId);
 
     @Modifying
-    @Query("delete from ArticleComment c where c.article.id = :articleId")
-    void deleteAllOf(Long articleId);
+    @Query("delete from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId")
+    void deleteAllOf(Long boardId, Long articleId);
+
+    @Modifying(flushAutomatically = true)
+    @Query("delete from ArticleComment c where c.boardId = :boardId and c.id = :id")
+    void deleteOne(Long boardId, Long id);
 
     /** Per board (of those given), how many comments the member wrote that are not deleted: rows of board id and count. */
     @Query("select c.boardId, count(c) from ArticleComment c where c.author.id = :authorId and c.deleted = false "
@@ -60,8 +79,8 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
 
     /** Makes a comment secret or not without touching its change time (not an edit). */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update ArticleComment c set c.secret = :secret where c.id = :id")
-    void markSecret(Long id, boolean secret);
+    @Query("update ArticleComment c set c.secret = :secret where c.boardId = :boardId and c.id = :id")
+    void markSecret(Long boardId, Long id, boolean secret);
 
     /** [comment id, title of its post] for each of these comments. */
     @Query("select c.id, a.title from ArticleComment c join c.article a where c.id in :ids")

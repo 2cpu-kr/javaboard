@@ -42,7 +42,7 @@ class InquiryBoardSkin implements BoardSkin {
 
     @Override
     public Map<String, Object> listExtras(Board board, ArticleListView list, BoardPermissions permissions) {
-        return Map.of("answered", comments.answered(list.rows().stream().map(ArticleRow::id).toList()));
+        return Map.of("answered", comments.answered(board.getId(), list.rows().stream().map(ArticleRow::id).toList()));
     }
 
     @Override

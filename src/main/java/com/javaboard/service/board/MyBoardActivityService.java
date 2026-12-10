@@ -100,7 +100,7 @@ public class MyBoardActivityService {
     }
 
     private List<MyBoardActivity.Row> articleRows(List<Article> found, Map<Long, BoardMenu.Item> readable) {
-        var counts = commentCounts.counts(found.stream().map(Article::getId).toList());
+        var counts = commentCounts.counts(found);
         return found.stream().map(article -> {
             var item = readable.get(article.getBoard().getId());
             return new MyBoardActivity.Row(item.code(), item.name(), article.getId(), null, article.getTitle(), null,
