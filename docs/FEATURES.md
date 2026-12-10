@@ -16,7 +16,7 @@
 8. DB 파티션
 9. 사용자 화면 폴더(custom)
 10. 사이트 설정
-11. 회원 앱 API — 토큰 로그인, 가입·SNS·찾기·탈퇴, 앱 설정(버전·점검), 게시판·글·댓글·첨부, 신고, 알림·푸시
+11. 회원 앱 API — 토큰 로그인, 가입·SNS·찾기·탈퇴, 앱 설정(버전·점검), 게시판·글·댓글·첨부, 신고, 알림·푸시, 쪽지
 
 ---
 
@@ -640,6 +640,7 @@
 - 첨부: 글쓰기·답글·수정은 JSON 말고 multipart로도 받습니다 — `article` 부분(JSON, `Content-Type: application/json`, 수정 때 `removeFiles`)과 `files` 부분 여러 개. 웹과 같은 `ArticleForm` → `AttachmentService` 규칙(개수·크기·종류, 거부는 409). 글 보기 응답의 `attachments`(`PostAttachments`)는 앱 주소(`/api/v1/boards/{code}/{id}/files/{fileId}[/image|/original]`)를 주고, 같은 컨트롤러(`AttachmentController`, `EditorImageController`)가 웹 주소와 `/api/v1` 주소를 함께 받아 토큰으로 내려 줍니다(다운로드 권한·기록은 웹과 같음).
 - 사진 위치 지우기(`service/storage/PhotoLocation`, `AttachmentStore.store`에서 웹·앱 업로드 모두): JPEG(`APP1` Exif)·PNG(`eXIf`, CRC 다시 계산)·WebP(`EXIF`)의 GPS 디렉터리를 0으로 비우고(방향·카메라 정보는 남음, 다시 인코딩 없음) XMP 묶음(위치가 또 있을 수 있음)은 뺍니다. 읽을 수 없는 파일은 그대로 둡니다.
 - 신고(`AppReportController`): `GET·POST /api/v1/boards/{code}/articles/{id}/report`, 댓글은 `.../comments/{commentId}/report`. `BoardReportService` 그대로(게시판 신고 사용, 회원·대상마다 한 번 — 409, 항목 또는 "기타"+사유). GET도 로그인 필요(`AppReportController.READ_PATHS`).
-- 알림(`AppNotificationController`, `/api/v1/notifications`): 목록(웹과 같은 `NotificationListView`), `unread-count`, `POST /{id}/open`(읽음 + 갈 곳 `AppDestination`: `ARTICLE`(게시판 코드·글·댓글 번호), `POINTS`, `MESSAGE`(쪽지 번호), `WEB`), `read-all`, 하나·전체 삭제. 쪽지 API는 아직 없습니다.
+- 알림(`AppNotificationController`, `/api/v1/notifications`): 목록(웹과 같은 `NotificationListView`), `unread-count`, `POST /{id}/open`(읽음 + 갈 곳 `AppDestination`: `ARTICLE`(게시판 코드·글·댓글 번호), `POINTS`, `MESSAGE`(쪽지 번호), `WEB`), `read-all`, 하나·전체 삭제. 쪽지 알림의 `messageId`로 앱이 쪽지 API(`GET /api/v1/messages/{id}`)를 엽니다.
 - 푸시(`service/app/push`): 기기 토큰은 앱 로그인 행 `app_sessions.push_token`(V51; 로그아웃·만료·비밀번호 변경 때 함께 사라지고, 같은 토큰을 다른 로그인이 등록하면 옮김). `PUT·DELETE /api/v1/me/push/token`, 상태 `GET /api/v1/me/push`(`enabled`, `registered`, `available`), 켜기·끄기 `PUT /api/v1/me/push`(`enabled`) = 알림 방법 `APP_PUSH`(회원의 모든 기기, 웹 알림 설정과 같음). 새 알림이 커밋되면(`NotificationCreatedEvent`, `@TransactionalEventListener`) `applicationTaskExecutor`에서 `NotificationQueryService.push`(제목: 종류, 내용: 누가 무엇을 + 글 제목이나 내용 앞부분)를 회원의 기기마다 보냅니다. 데이터에 `notificationId`·`kind`·`link`·`boardCode`·`articleId`·`commentId`·`messageId`. 보내는 곳 `AppPushSender`: `JAVABOARD_FCM_CREDENTIALS_FILE`(`javaboard.push.fcm.credentials-file`)이 있으면 `FcmPushSender`(FCM HTTP v1, 서비스 계정 키로 서명한 JWT → 접근 토큰, 끝나기 5분 전까지 재사용; 404·UNREGISTERED면 그 토큰을 지움), 없으면 `NoPushSender`(보내지 않음). 키 파일 내용은 기록하지 않습니다.
-- 아직 없음(다음 작업): 쪽지, 추천·스크랩·투표, 앱 편집기 이미지 올리기.
+- 쪽지(`AppMessageController`, `AppMessageBlockController`, `/api/v1/messages`): 웹 쪽지(`MessageQueryService`, `MessageService`, `MessageBlockService`)를 그대로 써서 하루 한도(429)·새 회원 작성 제한·금지어·차단 규칙이 웹과 같습니다. 쪽지함 `GET ?box=inbox|sent&page&field&q`(`AppMessagePage`, 안 읽은 수 포함), `unread-count`, 읽기 `GET /{id}`(받은 쪽지는 읽음, `AppMessageView`에 `canAnswer`), 쓰기 화면 값 `GET /compose?to&reply`(답장 제목 `MessageQueryService.replyTitle`, 최대 인원·하루 한도), 보내기 `POST`(웹 `MessageForm` JSON, `AppForms.checked`, 201 `{sent}`), 받는 사람 확인 `GET /recipients/check?nickname`, 지우기 `DELETE /{id}`·`POST /delete {ids}`(내 쪽지함에서만). 쪽지 차단 목록 `GET·POST /api/v1/messages/blocks`(`{nickname}`), `DELETE /blocks/{userId}`.
+- 아직 없음(다음 작업): 추천·스크랩·투표, 앱 편집기 이미지 올리기.

@@ -1,0 +1,115 @@
+package com.javaboard.controller.app;
+
+import com.javaboard.dto.app.AppMessageCompose;
+import com.javaboard.dto.app.AppMessagePage;
+import com.javaboard.dto.app.AppMessageView;
+import com.javaboard.dto.message.MessageBox;
+import com.javaboard.dto.message.MessageForm;
+import com.javaboard.dto.message.MessageSearch;
+import com.javaboard.dto.common.AccountRules;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.message.MessageQueryService;
+import com.javaboard.service.message.MessageService;
+import com.javaboard.service.message.MessageSettings;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The member's messages in the app: the same boxes, rules and limits as the web's message pages (daily limit, posting
+ * limits for new members, blocks, banned words). A message notification opens here by its message id.
+ */
+@RestController
+@RequestMapping(value = "/api/v1/messages", produces = MediaType.APPLICATION_JSON_VALUE)
+@Tag(name = "App - Messages", description = "회원 앱: 쪽지함, 읽기, 보내기, 지우기")
+public class AppMessageController {
+
+    private final MessageQueryService queries;
+    private final MessageService messages;
+    private final MessageSettings settings;
+    private final AppForms forms;
+
+    public AppMessageController(MessageQueryService queries, MessageService messages, MessageSettings settings,
+                                AppForms forms) {
+        this.queries = queries;
+        this.messages = messages;
+        this.settings = settings;
+        this.forms = forms;
+    }
+
+    @GetMapping
+    @Operation(summary = "쪽지함", description = "box=inbox(받은 쪽지함, 기본) 또는 sent(보낸 쪽지함). 검색 field=TITLE_CONTENT·TITLE·CONTENT, q")
+    public AppMessagePage list(@RequestParam(defaultValue = "inbox") String box,
+                               @RequestParam(defaultValue = "1") int page,
+                               @RequestParam(required = false) MessageSearch.Field field,
+                               @RequestParam(required = false) String q,
+                               @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        var which = MessageBox.SENT.path().equals(box) ? MessageBox.SENT : MessageBox.INBOX;
+        Long userId = principal.getUserId();
+        return AppMessagePage.of(queries.page(userId, which, page, new MessageSearch(field, q)), queries.unreadCount(userId));
+    }
+
+    @GetMapping("/unread-count")
+    @Operation(summary = "안 읽은 쪽지 수")
+    public Map<String, Long> unread(@AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        return Map.of("unread", queries.unreadCount(principal.getUserId()));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "쪽지 읽기", description = "받은 쪽지는 읽음으로 바뀝니다")
+    public AppMessageView view(@PathVariable Long id, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        return AppMessageView.of(queries.open(principal.getUserId(), id));
+    }
+
+    @GetMapping("/compose")
+    @Operation(summary = "쪽지 쓰기 화면 값", description = "to: 받는 사람 닉네임, reply: 답장할 쪽지 번호(제목 \"Re: ...\")")
+    public AppMessageCompose compose(@RequestParam(required = false) String to, @RequestParam(required = false) Long reply,
+                                     @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        var form = new MessageForm(to == null ? List.of() : List.of(to),
+                reply == null ? null : queries.replyTitle(principal.getUserId(), reply));
+        return new AppMessageCompose(form.getRecipients(), form.getTitle(), MessageForm.MAX_RECIPIENTS, settings.dailyLimit());
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "쪽지 보내기", description = "recipients(닉네임, 최대 10명, 사람마다 따로 1통), title, content. "
+            + "웹과 같은 검사(하루 한도 429, 금지어·길이 400, 받을 수 없는 닉네임 400)")
+    public Map<String, Integer> send(@RequestBody MessageForm form, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        return Map.of("sent", messages.send(principal.getUserId(), forms.checked(form)));
+    }
+
+    @GetMapping("/recipients/check")
+    @Operation(summary = "받는 사람 확인", description = "이 닉네임에게 보낼 수 있는지만 알려 줍니다(없는 회원·탈퇴·차단은 모두 false)")
+    public Map<String, Object> check(@RequestParam String nickname, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        var name = AccountRules.normalizeNickname(nickname);
+        return Map.of("nickname", name, "available", !name.isEmpty() && messages.canSendTo(principal.getUserId(), name));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "쪽지 지우기", description = "내 쪽지함에서만 지웁니다(상대 쪽지함에는 남음)")
+    public Map<String, Integer> delete(@PathVariable Long id, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        return Map.of("count", messages.remove(principal.getUserId(), List.of(id)));
+    }
+
+    @PostMapping(value = "/delete", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @Operation(summary = "쪽지 여러 개 지우기", description = "{\"ids\": [1, 2]}")
+    public Map<String, Integer> deleteAll(@RequestBody Map<String, List<Long>> body,
+                                          @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        var ids = body.get("ids");
+        return Map.of("count", messages.remove(principal.getUserId(), ids == null ? List.of() : ids));
+    }
+}

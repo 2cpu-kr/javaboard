@@ -1,0 +1,24 @@
+package com.javaboard.dto.app;
+
+import com.javaboard.dto.message.MessageView;
+import io.swagger.v3.oas.annotations.media.Schema;
+
+/** One opened message for the app, with what the member may do with it. */
+@Schema(description = "쪽지 한 통")
+public record AppMessageView(
+        Long id,
+        @Schema(description = "inbox(받은 쪽지) 또는 sent(보낸 쪽지)") String box,
+        @Schema(description = "상대 이름(탈퇴했으면 \"탈퇴한 회원\")") String counterpart,
+        @Schema(description = "상대 닉네임, 답장·차단에 씀(탈퇴했으면 null)") String counterpartNickname,
+        String title, String content, String sentAt,
+        @Schema(description = "받는 사람이 읽은 때, 안 읽었으면 null") String readAt,
+        @Schema(description = "내가 상대를 차단함") boolean counterpartBlocked,
+        @Schema(description = "나에게 보낸 쪽지") boolean toSelf,
+        @Schema(description = "답장할 수 있음(받은 쪽지, 상대가 있고 차단하지 않음)") boolean canAnswer) {
+
+    public static AppMessageView of(MessageView view) {
+        return new AppMessageView(view.id(), view.box().path(), view.counterpart(), view.counterpartNickname(),
+                view.title(), view.content(), view.sentAt(), view.readAt(), view.counterpartBlocked(), view.toSelf(),
+                view.canAnswer());
+    }
+}

@@ -44,14 +44,7 @@ public class MessageWriteController {
     public String form(@AuthenticationPrincipal DatabaseUserPrincipal principal,
                        @RequestParam(required = false) String to, @RequestParam(required = false) Long reply,
                        Model model) {
-        String title = null;
-        if (reply != null) {
-            var answered = queries.open(principal.getUserId(), reply);
-            title = answered.title().startsWith("Re: ") ? answered.title() : "Re: " + answered.title();
-            if (title.length() > 200) {
-                title = title.substring(0, 200);
-            }
-        }
+        String title = reply == null ? null : queries.replyTitle(principal.getUserId(), reply);
         model.addAttribute("form", new MessageForm(to == null ? List.of() : List.of(to), title));
         return show(model);
     }
