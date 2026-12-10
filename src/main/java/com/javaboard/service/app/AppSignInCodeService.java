@@ -29,6 +29,8 @@ public class AppSignInCodeService {
 
     static final long MINUTES = 3;
     public static final String INVALID = "SNS 로그인이 만료되었습니다. 다시 시도해 주세요.";
+    public static final String LINK_EXPIRED = "SNS 연동 요청이 만료되었습니다. 앱에서 다시 시작해 주세요.";
+    private static final String LINK = "link:";
     private static final Pattern CHALLENGE = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final Logger log = LoggerFactory.getLogger(AppSignInCodeService.class);
 
@@ -62,6 +64,32 @@ public class AppSignInCodeService {
         codes.delete(found);
         if (!Instant.now().isBefore(found.getExpiresAt()) || !matches(verifier, found.getChallenge())) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, INVALID);
+        }
+        return found.getUserId();
+    }
+
+    /**
+     * A one-time ticket for the app's browser to link an SNS account to {@code userId} ({@code /app/social/<provider>/link}):
+     * the browser has no sign-in of its own, so the ticket names the member, for {@value #MINUTES} minutes and once.
+     * Kept as a code whose challenge is {@code link:<provider>}, which no S256 verifier can match.
+     */
+    @Transactional
+    public String issueLink(Long userId, String provider) {
+        var code = AppSecrets.newSecret();
+        codes.save(new AppSignInCode(userId, AppSecrets.hash(code), LINK + provider, Instant.now().plus(Duration.ofMinutes(MINUTES))));
+        return code;
+    }
+
+    /** The member a link ticket was issued for, for this provider; used up either way. */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public Long takeLink(String ticket, String provider) {
+        var found = ticket == null ? null : codes.findByCodeHash(AppSecrets.hash(ticket)).orElse(null);
+        if (found == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, LINK_EXPIRED);
+        }
+        codes.delete(found);
+        if (!Instant.now().isBefore(found.getExpiresAt()) || !found.getChallenge().equals(LINK + provider)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, LINK_EXPIRED);
         }
         return found.getUserId();
     }

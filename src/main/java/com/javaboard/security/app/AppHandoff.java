@@ -28,6 +28,7 @@ public class AppHandoff {
     static final long MINUTES = 10;
     static final String CANCELLED = "cancelled";
     private static final String ATTRIBUTE = "javaboard.app.HANDOFF";
+    private static final String LINK_ATTRIBUTE = "javaboard.app.LINK";
 
     record Started(String challenge, Instant expiresAt) implements Serializable {
         @Serial
@@ -72,6 +73,35 @@ public class AppHandoff {
         clear(request);
         int error = webTarget.indexOf("error=");
         return withParameter("error", error < 0 ? CANCELLED : webTarget.substring(error + "error=".length()).split("&")[0]);
+    }
+
+    /**
+     * Marks this browser's session: the SNS link about to start was asked for by the app
+     * ({@code /app/social/<provider>/link}); it ends at the app's address, not the member's web page.
+     */
+    public void startLink(HttpServletRequest request) {
+        request.getSession(true).setAttribute(LINK_ATTRIBUTE, Instant.now().plus(Duration.ofMinutes(MINUTES)));
+    }
+
+    /** Whether the SNS link in this browser was asked for by the app (and has not run out). */
+    public boolean linking(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        return session != null && session.getAttribute(LINK_ATTRIBUTE) instanceof Instant expires
+                && Instant.now().isBefore(expires);
+    }
+
+    /**
+     * Where an app's SNS link ends instead of {@code webTarget} (the member's page with {@code ?linked} or
+     * {@code ?socialError=<reason>}): the app address with {@code linked=true} or {@code error=<reason>}; ends the mark.
+     */
+    public String routeLink(HttpServletRequest request, String webTarget) {
+        var session = request.getSession(false);
+        if (session != null) {
+            session.removeAttribute(LINK_ATTRIBUTE);
+        }
+        int error = webTarget.indexOf("socialError=");
+        return error < 0 ? withParameter("linked", "true")
+                : withParameter("error", webTarget.substring(error + "socialError=".length()).split("&")[0]);
     }
 
     private String withParameter(String name, String value) {

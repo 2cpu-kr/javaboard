@@ -71,7 +71,6 @@ public class AppPushController {
     }
 
     private static Long session(HttpServletRequest request) {
-        return AppTokenAuthentication.sessionId(request)
-                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."));
+        return AppTokenAuthentication.requireSessionId(request);
     }
 }

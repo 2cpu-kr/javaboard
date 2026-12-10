@@ -3,6 +3,7 @@ package com.javaboard.dto.poll;
 import com.javaboard.domain.poll.PollResultVisibility;
 import com.javaboard.dto.common.PlainText;
 import com.javaboard.service.wordfilter.NoBannedWords;
+import com.fasterxml.jackson.annotation.JsonCreator;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -46,6 +47,8 @@ public class PollForm {
     public PollForm() {
     }
 
+    /** For code and tests; JSON (the member app) fills the form through its setters like the web form. */
+    @JsonCreator(mode = JsonCreator.Mode.DISABLED)
     public PollForm(String title, String startsAt, String endsAt, List<String> options, int maxChoices,
                     PollResultVisibility resultVisibility) {
         this.title = title;
