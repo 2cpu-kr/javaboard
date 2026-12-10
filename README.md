@@ -325,6 +325,7 @@ JAVABOARD_OTP_ENCRYPTION_KEY=여기에_만든_값
 - 내 정보 `/api/v1/me/profile`(별명·이메일·비밀번호, 비밀번호를 바꾸면 이 기기만 새 토큰), 아이디 바꾸기·선택 동의·인증 메일, SNS 연동·해제(`/api/v1/me/social`), 포인트·내 글·내 댓글·스크랩(`/api/v1/me/points` 등)
 - 쪽지 `/api/v1/messages`(받은·보낸 쪽지함, 읽기, 보내기, 지우기, 안 읽은 수), 쪽지 차단 `/api/v1/messages/blocks`. 하루 한도·작성 제한·금지어·차단은 웹과 같습니다
 - 푸시 알림: 앱이 기기 토큰을 `PUT /api/v1/me/push/token`으로 등록하면 새 알림을 Firebase Cloud Messaging으로 보냅니다(`JAVABOARD_FCM_CREDENTIALS_FILE`, INSTALL 4.2). 회원은 `PUT /api/v1/me/push`나 웹 알림 설정에서 끌 수 있습니다
+- 요청 한도(쓰로틀링): 관리자 사이트 설정 "앱" 그룹에서 모든 요청·쓰기 요청의 "기간 개수" 한도와 넘었을 때 막는 시간을 정합니다. 로그인한 회원은 계정마다, 아니면 IP마다 세고, 넘으면 `429`와 `Retry-After`(초)를 줍니다
 - 관리자 계정은 앱 API로 로그인할 수 없습니다(비밀번호가 틀린 것과 같은 답)
 
 ## 테스트
