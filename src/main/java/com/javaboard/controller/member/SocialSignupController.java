@@ -6,6 +6,7 @@ import com.javaboard.dto.member.SocialLinkForm;
 import com.javaboard.dto.member.SocialSignupForm;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.SecurityFailureAuditor;
+import com.javaboard.security.app.AppHandoff;
 import com.javaboard.security.social.SocialLoginHandler;
 import com.javaboard.security.social.SocialProfile;
 import com.javaboard.security.social.SocialProviders;
@@ -30,7 +31,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 @SitePage
 public class SocialSignupController {
 
-    private static final String EXPIRED = "redirect:/login?error=social-expired";
+    private static final String EXPIRED = "/login?error=social-expired";
     private static final String SIGNUP_VIEW = "register-social";
     private static final String LINK_VIEW = "login-social-link";
 
@@ -38,20 +39,22 @@ public class SocialSignupController {
     private final SocialLinkConfirmService linkConfirmService;
     private final SocialLoginHandler socialLoginHandler;
     private final SocialProviders providers;
+    private final AppHandoff appHandoff;
 
     public SocialSignupController(MemberSocialService memberSocialService, SocialLinkConfirmService linkConfirmService,
-                                  SocialLoginHandler socialLoginHandler, SocialProviders providers) {
+                                  SocialLoginHandler socialLoginHandler, SocialProviders providers, AppHandoff appHandoff) {
         this.memberSocialService = memberSocialService;
         this.linkConfirmService = linkConfirmService;
         this.socialLoginHandler = socialLoginHandler;
         this.providers = providers;
+        this.appHandoff = appHandoff;
     }
 
     @GetMapping(SocialLoginHandler.SIGNUP_PAGE)
     public String signupPage(HttpServletRequest request, Model model) {
         var profile = SocialSession.pending(request);
         if (profile.isEmpty()) {
-            return EXPIRED;
+            return expired(request);
         }
         model.addAttribute("form", memberSocialService.suggestedForm(profile.get()));
         return showSignup(profile.get(), model);
@@ -62,7 +65,7 @@ public class SocialSignupController {
                          HttpServletRequest request, HttpServletResponse response) {
         var profile = SocialSession.pending(request);
         if (profile.isEmpty()) {
-            return EXPIRED;
+            return expired(request);
         }
         if (result.hasErrors()) {
             return showSignup(profile.get(), model);
@@ -80,7 +83,7 @@ public class SocialSignupController {
     public String linkPage(HttpServletRequest request, Model model) {
         var profile = SocialSession.pending(request);
         if (profile.isEmpty()) {
-            return EXPIRED;
+            return expired(request);
         }
         model.addAttribute("form", new SocialLinkForm());
         return showLink(profile.get(), model);
@@ -91,7 +94,7 @@ public class SocialSignupController {
                        HttpServletRequest request, HttpServletResponse response) {
         var profile = SocialSession.pending(request);
         if (profile.isEmpty()) {
-            return EXPIRED;
+            return expired(request);
         }
         if (result.hasErrors()) {
             return showLink(profile.get(), model);
@@ -106,11 +109,16 @@ public class SocialSignupController {
         }
     }
 
-    /** Drops the waiting SNS account (the member decided not to continue). */
+    /** Drops the waiting SNS account (the member decided not to continue); the app's sign-in ends as cancelled. */
     @PostMapping("/login/social/cancel")
     public String cancel(HttpServletRequest request) {
         SocialSession.clearPending(request);
-        return "redirect:/login";
+        return "redirect:" + appHandoff.route(request, "/login");
+    }
+
+    /** Back to the login page (or the app) when the waiting SNS account is gone. */
+    private String expired(HttpServletRequest request) {
+        return "redirect:" + appHandoff.route(request, EXPIRED);
     }
 
     private String showSignup(SocialProfile profile, Model model) {

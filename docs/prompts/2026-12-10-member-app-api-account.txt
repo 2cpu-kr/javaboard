@@ -1,0 +1,59 @@
+회원 앱 API 2단계: 회원가입, SNS 로그인, 아이디·비밀번호 찾기, 탈퇴
+
+(1단계 작업 기록 docs/prompts/2026-12-10-member-app-api.txt에 이어서. 같은 스레드에서 받은 요청)
+"PR1을 합치고 커밋도 해줘" — PR 1을 합친 뒤 계획대로 PR 2를 시작함.
+
+사용자 결정:
+- 앱에서 회원가입·탈퇴·비밀번호 찾기를 함. 이용 연령 14세 이상.
+- 로그인·가입은 아이디와 SNS(웹과 같은 종류) 모두, 앱 화면은 SNS 버튼이 위.
+- SNS 가입 때 약관 동의를 받고, 이메일이 없으면 입력받음. 같은 이메일 회원이 있으면 이미 가입됐다고 알리고 그 계정으로 로그인한 뒤 SNS를 연동하게 함.
+- 약관·개인정보처리방침은 웹 주소를 씀.
+- 작업 개요와 결과는 스레드에도 기록.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- SNS 로그인은 앱 안 브라우저에서 웹과 같은 단계(가입 화면의 약관 동의·이메일 입력, 같은 이메일 계정의 비밀번호 확인 후 연동)를 그대로 쓰고, 마지막에만 브라우저를 로그인시키지 않고 앱 주소로 1회용 코드를 넘김. 앱은 코드와 처음 만든 비밀 값(PKCE S256)으로 토큰을 받음. 다른 앱이 앱 주소를 가로채도 비밀 값이 없어 쓸 수 없음. SNS 키·화면을 앱에 따로 넣지 않아도 됨.
+- 앱이 돌아갈 주소는 관리자 설정 "앱" 그룹의 `app.sign_in_callback`(기본 `javaboard://auth`). http·javascript 등은 거부.
+- 앱 가입은 웹 가입 폼과 같은 칸·규칙·약관 동의에 만 14세 이상 확인(`over14`)을 더하고, 가입하면 바로 로그인된 토큰을 줌. 웹과 같은 가입 횟수 제한.
+- 아이디·비밀번호 찾기는 웹과 같은 메일(재설정은 웹 화면 링크). 회원인지 알리지 않게 항상 202.
+- 앱 시작 정보에 쓸 수 있는 SNS 목록, 돌아갈 앱 주소, 찾기를 쓸 수 있는지를 더함.
+
+변경 내용
+- V50 `app_sign_in_codes`(코드 SHA-256, PKCE challenge, 3분), 엔티티 `domain/app/AppSignInCode`, 저장소, `AppSignInCodeService`(발급·한 번 교환, 틀린 비밀 값도 코드를 써 버림, 남은 코드 정리 예약 작업), 회원 완전 삭제 때 `AppSessionMemberCleaner`가 함께 지움.
+- `security/app/AppHandoff`: 브라우저 세션에 앱 표시(10분), 끝날 때 앱 주소로 코드(`finish`) 또는 이유(`route`: social, social-unavailable, social-expired, cancelled).
+- `GET /app/social/{sns}?challenge=...`(`AppSocialStartController`, 사이트 체인 permitAll): 사용 중인 SNS만, challenge 꼴 검사 뒤 `/oauth2/authorization/{sns}`로.
+- `SocialLoginHandler`, `SocialSignupController`: 앱 표시가 있으면 브라우저 로그인 대신 앱 주소로, 실패·만료·취소도 앱 주소로. 감사 `SOCIAL_LOGIN_SUCCESS` 상세에 `client=app`.
+- API: `POST /api/v1/auth/social/exchange`, `POST /api/v1/auth/register`, `POST /api/v1/auth/find-username`·`find-password`, `DELETE /api/v1/me`(`AppAccountController`). `GET /api/v1/app`에 `socialProviders`·`signInCallback`·`accountRecovery`.
+- `AppSignIn`에 이미 확인된 회원에게 토큰을 주는 `signUp`(감사 `LOGIN_SUCCESS` `client=app, signup`)·`handedOver`(관리자·비활성 계정 거부).
+- 보안 설정: 앱 체인의 누구나 열 수 있는 POST에 새 주소, 사이트 체인에 `/app/social/*`.
+
+재사용한 공통 코드
+- `MemberSelfService.register`·`withdraw`, `SignupLimit`, `EmailVerificationService.active`, `AccountRecoveryService`, `SocialLoginHandler.signIn`, `SessionSignIn.principal`, `LastLoginSuccessHandler.record`, `AppForms.checked`, `SiteSettingDefinition`, `CachedSetting`, `MemberDataCleaner.execute`, `Sha256`.
+
+새로 분리한 공통 코드
+- `service/app/AppSecrets`(앱에 주는 무작위 비밀 값과 해시, `AppSessionService`의 토큰 만들기를 옮김).
+- 테스트: `support/SocialWebTest`(`SocialLoginWebTest`에 있던 SNS 흐름 도우미와 가입 칸을 옮김, `providerAnswer` 추가), `WebIntegrationTest.appCall`·`appSignIn`(`AppApiTest`에 있던 호출 도우미를 옮김).
+
+변경 파일
+- src/main/resources/db/migration/V50__App_sign_in_codes.sql
+- src/main/java/com/javaboard/domain/app/AppSignInCode.java, repository/app/AppSignInCodeRepository.java
+- src/main/java/com/javaboard/service/app/AppSignInCodeService.java, AppSecrets.java, AppSessionService.java, AppSettings.java, AppSessionMemberCleaner.java
+- src/main/java/com/javaboard/security/app/AppHandoff.java, AppSignIn.java
+- src/main/java/com/javaboard/security/social/SocialLoginHandler.java, controller/member/SocialSignupController.java
+- src/main/java/com/javaboard/controller/app/AppAuthController.java, AppAccountController.java, AppSocialStartController.java
+- src/main/java/com/javaboard/dto/app/AppInfoView.java, AppRegisterRequest.java, AppRegisteredView.java, AppSocialExchangeRequest.java, AppSocialProviderView.java
+- src/main/java/com/javaboard/config/SecurityConfig.java
+- 테스트: controller/app/AppSocialSignInTest.java, AppAccountTest.java, AppApiTest.java, service/app/AppSettingsCallbackTest.java, support/SocialWebTest.java, support/WebIntegrationTest.java, controller/member/SocialLoginWebTest.java, controller/admin/SiteSettingAdminControllerTest.java
+- 문서: README.md, FAQ.md, manual/site.md, docs/FEATURES.md, docs/COMMON_CODE.md, docs/DB_DESIGN.md, docs/ARCHITECTURE.md, docs/prompts/README.md
+
+테스트
+- `AppSocialSignInTest` 6 PASS, `AppAccountTest` 4 PASS, `AppApiTest` 9 PASS, `SocialLoginWebTest` 15 PASS, `AppSettingsCallbackTest` 2 PASS
+- 전체 `./gradlew test`: 693개 중 624개 통과, 67개 SKIP, 실패 2개(`HomePageWebTest` 새 컨트롤러 표시, `SiteSettingAdminControllerTest` 새 설정 키). 고친 뒤 `HomePageWebTest` 10·`SiteSettingAdminControllerTest` 23 PASS.
+
+남은 일·확인하지 못한 것
+- 실제 PostgreSQL에서 V50 확인(`PostgresFlywayMigrationTest`, 이 환경에 PostgreSQL 없음).
+- 실제 SNS(카카오 등)와 실제 앱에서 앱 주소로 돌아가기 확인(가짜 SNS 서버로만 시험). 애플은 응답을 POST로 보내므로 앱 안 브라우저의 쿠키 동작을 실제로 확인해야 함.
+- 앱 안 브라우저가 기기 브라우저와 쿠키를 함께 쓰면(안드로이드 Custom Tabs 등), 웹에 로그인돼 있던 경우 SNS 단계에서 웹 로그인이 끝남(웹 SNS 로그인과 같은 동작).
+- 관리자 매뉴얼 설정 화면 사진("앱" 그룹) 다시 찍기.
+- 다음: PR 3(이미지 첨부·GPS 제거, 신고, 알림·푸시), PR 4(관리자 보호).

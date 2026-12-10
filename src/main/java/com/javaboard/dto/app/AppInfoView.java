@@ -2,11 +2,14 @@ package com.javaboard.dto.app;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import java.util.List;
+
 /**
  * What the app reads when it starts (always answered, even during maintenance).
  *
  * @param updateRequired the version in {@code X-App-Version} is older than {@code minVersion}: only offer the update
  * @param updateAvailable it is older than {@code latestVersion}: suggest the update
+ * @param socialProviders the SNS sign-ins enabled now, in the web's order
  */
 @Schema(description = "앱 시작 정보: 버전, 점검, 약관 주소")
 public record AppInfoView(
@@ -19,5 +22,8 @@ public record AppInfoView(
         @Schema(description = "안드로이드 업데이트 주소") String androidStoreUrl,
         @Schema(description = "iOS 업데이트 주소") String iosStoreUrl,
         @Schema(description = "이용약관 웹 주소(사이트 기준 경로)", example = "/policies/terms") String termsUrl,
-        @Schema(description = "개인정보처리방침 웹 주소(사이트 기준 경로)", example = "/policies/privacy") String privacyUrl) {
+        @Schema(description = "개인정보처리방침 웹 주소(사이트 기준 경로)", example = "/policies/privacy") String privacyUrl,
+        @Schema(description = "쓸 수 있는 SNS(로그인·가입 화면 위쪽 버튼), 없으면 빈 목록") List<AppSocialProviderView> socialProviders,
+        @Schema(description = "SNS 로그인을 마친 브라우저가 여는 앱 주소", example = "javaboard://auth") String signInCallback,
+        @Schema(description = "아이디·비밀번호 찾기를 쓸 수 있음(메일 설정됨)") boolean accountRecovery) {
 }

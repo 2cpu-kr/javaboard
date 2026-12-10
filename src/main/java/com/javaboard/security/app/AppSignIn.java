@@ -8,6 +8,7 @@ import com.javaboard.security.AccountKind;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.security.LastLoginSuccessHandler;
 import com.javaboard.security.LockPeriod;
+import com.javaboard.security.SessionSignIn;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.SignInDetails;
 import com.javaboard.security.SignInLockedException;
@@ -29,7 +30,9 @@ import java.io.IOException;
 /**
  * Signs a member in to the app with username and password, through the same check as the member sign-in page:
  * the sign-in attempt limits, members only (an administrator account fails like a wrong password), the failure and
- * success audit ({@code LOGIN_SUCCESS} with {@code client=app}), the last login and the daily sign-in points.
+ * success audit ({@code LOGIN_SUCCESS} with {@code client=app}), the last login and the daily sign-in points. Also
+ * gives tokens to a member who just signed up in the app, and to one whose SNS sign-in in the app's browser handed
+ * over a code ({@link AppHandoff}; that sign-in was recorded when it finished).
  */
 @Component
 public class AppSignIn {
@@ -44,15 +47,17 @@ public class AppSignIn {
     private final AuditRecorder audit;
     private final AppSessionService sessions;
     private final MemberCardService cards;
+    private final SessionSignIn accounts;
 
     public AppSignIn(AuthenticationProvider passwordCheck, SecurityFailureAuditor failures, LastLoginService lastLogins,
-                     AuditRecorder audit, AppSessionService sessions, MemberCardService cards) {
+                     AuditRecorder audit, AppSessionService sessions, MemberCardService cards, SessionSignIn accounts) {
         this.passwordCheck = passwordCheck;
         this.failures = failures;
         this.lastLogins = lastLogins;
         this.audit = audit;
         this.sessions = sessions;
         this.cards = cards;
+        this.accounts = accounts;
     }
 
     public AppSignInView signIn(AppLoginRequest login, HttpServletRequest request, HttpServletResponse response)
@@ -74,7 +79,30 @@ public class AppSignIn {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, BAD_CREDENTIALS);
         }
         LastLoginSuccessHandler.record(lastLogins, audit, request, principal, AuditAction.LOGIN_SUCCESS, "client=app");
-        var tokens = sessions.signIn(principal.getUserId(), login.deviceName(), request.getRemoteAddr(),
+        return issue(principal, login.deviceName(), request);
+    }
+
+    /** Signs in a member who just signed up in the app, recorded like a password sign-in. */
+    public AppSignInView signUp(Long userId, String deviceName, HttpServletRequest request) {
+        var principal = member(userId);
+        LastLoginSuccessHandler.record(lastLogins, audit, request, principal, AuditAction.LOGIN_SUCCESS, "client=app, signup");
+        return issue(principal, deviceName, request);
+    }
+
+    /** Tokens for the member an SNS sign-in code was traded for (the sign-in was recorded when it finished). */
+    public AppSignInView handedOver(Long userId, String deviceName, HttpServletRequest request) {
+        return issue(member(userId), deviceName, request);
+    }
+
+    /** The account while it may still sign in to the app: an enabled member, never an administrator. */
+    private DatabaseUserPrincipal member(Long userId) {
+        return accounts.principal(userId)
+                .filter(principal -> principal.isEnabled() && principal.getAdminUserId() == null)
+                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "이 계정으로는 로그인할 수 없습니다."));
+    }
+
+    private AppSignInView issue(DatabaseUserPrincipal principal, String deviceName, HttpServletRequest request) {
+        var tokens = sessions.signIn(principal.getUserId(), deviceName, request.getRemoteAddr(),
                 SecurityFailureAuditor.userAgent(request));
         return new AppSignInView(tokens, cards.card(principal.getUserId(), false).orElseThrow());
     }

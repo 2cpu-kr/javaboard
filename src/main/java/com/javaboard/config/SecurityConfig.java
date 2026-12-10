@@ -21,6 +21,7 @@ import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
 import com.javaboard.security.otp.OtpPolicy;
 import com.javaboard.security.app.AppGate;
+import com.javaboard.security.app.AppHandoff;
 import com.javaboard.security.app.AppTokenAuthentication;
 import com.javaboard.security.social.FormPostCallbackBridge;
 import com.javaboard.security.social.SocialLoginHandler;
@@ -116,7 +117,7 @@ public class SecurityConfig {
      * The member app's API ({@code /api/v1/**}): no session, no cookies and so no CSRF token; each request signs in
      * with its own Bearer access token ({@link AppTokenAuthentication}). Reading boards is open (the member ACL
      * decides per board), the rest needs a signed-in member. Maintenance and the minimum app version are checked
-     * first ({@link AppGate}). No HTTP Basic: passwords are sent only to {@code POST /api/v1/auth/login}.
+     * first ({@link AppGate}). No HTTP Basic: passwords are sent only in request bodies (sign-in, sign-up, withdrawal).
      */
     @Bean
     @Order(0)
@@ -135,7 +136,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, AppGate.INFO).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/register",
+                                "/api/v1/auth/social/exchange", "/api/v1/auth/find-username", "/api/v1/auth/find-password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/boards", "/api/v1/boards/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
@@ -272,6 +274,8 @@ public class SecurityConfig {
                         // Finishing an SNS sign-in (sign-up details, link to the account with the same email): they
                         // need the SNS account waiting in the session, see SocialSignupController.
                         .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()
+                        // The member app's SNS sign-in starts here in its browser (AppHandoff).
+                        .requestMatchers(HttpMethod.GET, AppHandoff.START + "*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
                         // Site search: everyone, results only from boards the visitor may read (SiteSearchService).
                         .requestMatchers(HttpMethod.GET, "/search").permitAll()

@@ -1,7 +1,6 @@
 package com.javaboard.service.app;
 
 import com.javaboard.domain.app.AppSession;
-import com.javaboard.domain.common.Sha256;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.dto.app.AppTokens;
 import com.javaboard.exception.BusinessException;
@@ -16,9 +15,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.Optional;
 
 /**
@@ -39,7 +36,6 @@ public class AppSessionService {
     private static final int USER_AGENT_LENGTH = 300;
     private static final Logger log = LoggerFactory.getLogger(AppSessionService.class);
 
-    private final SecureRandom random = new SecureRandom();
     private final AppSessionRepository sessions;
     private final UserRepository users;
     private final AppSettings settings;
@@ -129,14 +125,12 @@ public class AppSessionService {
                 .map(user -> SessionAccountGuard.fingerprint(user.hasPassword() ? user.getPasswordHash() : ""));
     }
 
-    private String newToken() {
-        var bytes = new byte[32];
-        random.nextBytes(bytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    private static String newToken() {
+        return AppSecrets.newSecret();
     }
 
     private static String hash(String token) {
-        return Sha256.hex(token == null ? "" : token);
+        return AppSecrets.hash(token);
     }
 
     private static String cut(String text, int length) {
