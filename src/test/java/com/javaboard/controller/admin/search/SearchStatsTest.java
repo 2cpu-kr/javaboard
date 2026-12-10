@@ -58,6 +58,7 @@ class SearchStatsTest extends BoardWebTest {
 
     @BeforeEach
     void clear() {
+        searchLogs.flush();
         jdbcTemplate.update("DELETE FROM search_logs");
         jdbcTemplate.update("DELETE FROM daily_search_stats");
     }
@@ -74,6 +75,8 @@ class SearchStatsTest extends BoardWebTest {
         var page = client.send(htmlRequest("/boards/" + board.getCode() + "?" + queryString)
                 .setHeader(HttpHeaders.USER_AGENT, userAgent).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(page.statusCode()).as(page.body()).isEqualTo(200);
+        // Searches are written in batches; the test writes them at once.
+        searchLogs.flush();
     }
 
     private long people(Board board, String keyword) {
@@ -163,6 +166,7 @@ class SearchStatsTest extends BoardWebTest {
         var site = browser().send(htmlRequest("/search?q=" + URLEncoder.encode("리드줄", StandardCharsets.UTF_8))
                 .setHeader(HttpHeaders.USER_AGENT, newBrowser()).GET().build(), HttpResponse.BodyHandlers.ofString());
         assertThat(site.statusCode()).isEqualTo(200);
+        searchLogs.flush();
         assertThat(jdbcTemplate.queryForList("SELECT keyword || ':' || result_count FROM search_logs ORDER BY id", String.class))
                 .containsExactly("리드줄:2", "개껌:0", "개껌:0", "Hairball:0", "리드줄:2");
 

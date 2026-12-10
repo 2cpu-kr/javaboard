@@ -3,8 +3,7 @@ package com.javaboard.service.app;
 import com.javaboard.service.board.ArticleService;
 import org.springframework.stereotype.Service;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.javaboard.service.common.RecentCache;
 
 /**
  * Counts a post's view once per reader of the app, as the web counts once per session: the reader is the app
@@ -17,12 +16,7 @@ public class AppArticleViews {
     private static final int REMEMBERED = 50_000;
 
     private final ArticleService articles;
-    private final Map<String, Boolean> seen = new LinkedHashMap<>(1024, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
-            return size() > REMEMBERED;
-        }
-    };
+    private final RecentCache<String, Boolean> seen = new RecentCache<>(REMEMBERED, RecentCache.FOREVER);
 
     public AppArticleViews(ArticleService articles) {
         this.articles = articles;
@@ -30,11 +24,7 @@ public class AppArticleViews {
 
     /** @param reader {@code session:<id>} or {@code address:<ip>} */
     public void count(String reader, Long articleId) {
-        boolean first;
-        synchronized (seen) {
-            first = seen.put(reader + "/" + articleId, Boolean.TRUE) == null;
-        }
-        if (first) {
+        if (seen.putIfAbsent(reader + "/" + articleId, Boolean.TRUE)) {
             articles.countView(articleId);
         }
     }

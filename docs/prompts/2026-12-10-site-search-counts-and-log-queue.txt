@@ -1,0 +1,44 @@
+이것도 gpt의 성능개선 제안이야. 어떻게 생각해?
+
+사이트 검색에서 페이지마다 전체 결과 건수를 재집계
+검색 결과 한 페이지를 읽기 전에 접근 가능한 모든 게시판의 일치 건수를 집계합니다. 다음 페이지나 게시판 탭을 열 때도 이 집계를 반복한 뒤 목록을 별도로 조회합니다. 검색어와 실제 열람 범위가 같은 요청 사이에서 집계 결과를 재사용하거나, 게시판별 건수가 필요한 시점에만 계산하는 방법을 비교하세요.
+(답: 같은 검색어·같은 열람 권한 묶음이면 게시판별 건수를 1~5분 재사용, 다음 페이지·탭은 목록만 조회, 많으면 "1000+"처럼 끊어 세기 제안)
+관리자가 아닌 일반 사용자에서 영향이 큰거 같아
+
+gpt의 성능조언에 이것도 있어
+검색 통계 저장이 검색 응답을 기다리게 함
+기록 대상인 첫 페이지 검색은 결과를 반환하기 전에 검색 로그를 별도 트랜잭션으로 저장하고, 새 집계 항목이면 통계도 갱신합니다. 통계 저장 지연이 검색 응답에 더해집니다. 허용 가능한 기록 지연과 누락 범위를 정한 뒤 제한된 큐와 배치 저장으로 요청 경로를 분리하세요.
+(답: 메모리 큐에 넣고 바로 응답, 몇 초마다 묶어 저장, 종료 때 저장, 큐가 넘치면 버림. 허용 범위는 최대 10초 지연, 갑자기 죽으면 그 사이 기록 누락)
+ㅇㅇ 같이 넣어줘
+
+사용자 결정:
+- 사이트 검색 게시판별 건수를 짧게 재사용, 다음 페이지·탭은 목록만 조회, 캐시 키는 열람 권한 묶음 단위(비밀글 노출 없게).
+- 검색 기록·통계 저장을 요청에서 분리: 상한 있는 메모리 큐, 최대 10초마다 묶어 저장, 종료 때 저장, 넘치면 버림, 비정상 종료 시 누락 허용.
+- (상시 규칙) 테스트가 통과하면 머지·푸시.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 게시판별 건수 재사용: 키는 (검색 단어, 읽을 수 있는 게시판 id 묶음, 보는 사람, 관리자 여부). 비밀글·비밀 댓글은 작성자 본인에게도 세어지므로 회원은 회원마다 따로, 비회원은 모두 하나를 함께 씀(검색하는 사람 대부분). 유지 javaboard.search.count-cache(기본 2분), 최대 1만 개(가장 오래 안 쓴 것부터 버림). 다음 페이지·탭·정렬 변경은 목록 조회만. 그 사이 새 글은 수에 최대 2분 늦게 들어감(목록 자체는 늘 최신).
+- "1000+"처럼 끊어 세기는 하지 않음: 게시판별 탭 수를 정확히 보여 주는 지금 화면과 맞지 않고(게시판마다 끊으려면 게시판 수만큼 쿼리가 필요), 캐시로 집계가 몇 분에 한 번이 되어 이득이 작음. 필요하면 다음에.
+- 검색 기록: 요청은 메모리 큐(javaboard.search.queue-size 10,000)에 넣기만 하고, 넘치면 버리고 버린 수를 다음 쓰기 때 경고 로그로 남김. 검색어 집계는 사람·날·게시판마다 한 번만 메모리에 더함(기존 SeenToday). javaboard.search.flush-interval(5초)마다와 정상 종료 때 200개씩 한 트랜잭션으로 저장(search_logs saveAll, daily_search_stats는 UpdateOrInsert.applyAll). 실패한 묶음은 다음에 다시.
+
+재사용한 공통 코드: UpdateOrInsert.applyAll, SeenToday, NewTransaction
+새로 분리한 공통 코드: service/common/RecentCache(LRU + 유효 시간) — 앱 글 조회수 중복 방지(AppArticleViews)의 LinkedHashMap 코드도 이것으로 바꿈
+
+변경 파일
+- src/main/java/com/javaboard/service/common/RecentCache.java(새)
+- src/main/java/com/javaboard/service/search/SiteSearchService.java, BoardSearchLogs.java
+- src/main/java/com/javaboard/repository/search/DailySearchStatRepository.java (addOne → add)
+- src/main/java/com/javaboard/service/app/AppArticleViews.java
+- src/test/java/com/javaboard/service/common/RecentCacheTest.java(새), controller/admin/search/SearchStatsTest.java, controller/search/SiteSearchTest.java, controller/wordfilter/WordFilterWebTest.java
+- src/test/resources/config/application.yml (search.count-cache: 0s, scheduled-flush: false)
+- docs/FEATURES.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+테스트 (JDK 21 + --enable-preview로 build.gradle을 임시로 바꿔 돌림, 커밋하지 않음)
+- RecentCacheTest 2, SearchStatsTest 5, SiteSearchTest 3, WordFilterWebTest 6, BoardArticleTest 13, AppBoardActionsTest 3, PartitionAdminTest 3, FlywayMigrationTest 5, ServerTimeZoneUsageTest 2 PASS
+- 전체 테스트는 돌리지 않음
+
+남은 일·확인하지 못한 것
+- 게시판 목록 안의 검색(한 게시판) 건수는 그대로 매번 셈(목록 페이지 수에 필요). 같은 방식 캐시는 다음에 검토.
+- 큐가 넘치는 상황은 테스트하지 않음.
