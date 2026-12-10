@@ -25,6 +25,26 @@ public interface ArticleCommentRepository extends JpaRepository<ArticleComment, 
     @Query("select c from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId order by c.id")
     List<ArticleComment> findByArticle(Long boardId, Long articleId);
 
+    /** A page of the post's comments that are not replies, oldest first. */
+    @Query("select c from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.parent is null order by c.id")
+    List<ArticleComment> findThreads(Long boardId, Long articleId, Pageable page);
+
+    /** How many comments of the post are not replies, up to and including {@code lastId}. */
+    @Query("select count(c) from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.parent is null and c.id <= :lastId")
+    long countThreadsUpTo(Long boardId, Long articleId, long lastId);
+
+    /** The replies to these comments of the post, oldest first. */
+    @Query("select c from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.parent.id in :parentIds order by c.id")
+    List<ArticleComment> findReplies(Long boardId, Long articleId, Collection<Long> parentIds);
+
+    /** Comments of the post that are not deleted. */
+    @Query("select count(c) from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId "
+            + "and c.deleted = false")
+    long countLiveOf(Long boardId, Long articleId);
+
     /** The comment with this id under this post of the board. */
     @Query("select c from ArticleComment c where c.boardId = :boardId and c.article.id = :articleId and c.id = :id")
     Optional<ArticleComment> findOne(Long boardId, Long articleId, Long id);

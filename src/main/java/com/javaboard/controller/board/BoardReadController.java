@@ -6,6 +6,7 @@ import com.javaboard.domain.board.ListScope;
 import com.javaboard.dto.board.ClosedPostView;
 import com.javaboard.dto.board.PostNotice;
 import com.javaboard.dto.board.ArticleSearch;
+import com.javaboard.dto.board.CommentPageLinks;
 import com.javaboard.dto.board.BoardSummary;
 import com.javaboard.service.attachment.AttachmentQueryService;
 import com.javaboard.security.DatabaseUserPrincipal;
@@ -102,6 +103,7 @@ public class BoardReadController {
     @GetMapping("/boards/{code}/{id}")
     public String view(@PathVariable String code, @PathVariable Long id, @RequestParam(defaultValue = "1") int page,
                        @RequestParam(required = false) ArticleSearch.Field field, @RequestParam(required = false) String q,
+                       @RequestParam(defaultValue = "1") int cpage, @RequestParam(required = false) Long comment,
                        @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication,
                        HttpSession session, Model model) {
         var board = access.open(code);
@@ -136,7 +138,10 @@ public class BoardReadController {
         model.addAllAttributes(skin.postExtras(board, articles.find(board, id), viewerId));
         model.addAttribute("poll", polls.panel(id, viewerId, article.mine(), permissions));
         model.addAttribute("attachments", attachments.ofPost(board, id, BoardPages.postPath(board.getCode(), id), permissions));
-        model.addAttribute("comments", comments.of(board, id, viewerId, moderator, permissions));
+        // A link to a comment (?comment=) opens the comment page that holds it.
+        int commentPage = comment != null ? comments.pageOf(board, id, comment) : cpage;
+        model.addAttribute("comments", comments.of(board, id, viewerId, moderator, permissions, commentPage));
+        model.addAttribute("commentLinks", new CommentPageLinks(new ArticleSearch(field, q), Math.max(page, 1)));
         model.addAttribute("votes", board.getVoting().any() ? votes.panel(board, id, viewerId) : null);
         model.addAttribute("scrapped", scraps.state(board, id, viewerId, BoardPages.isAdministrator(principal)));
         model.addAttribute("canLock", viewerId != null && permissions.manage());

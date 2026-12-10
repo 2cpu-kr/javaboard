@@ -49,7 +49,7 @@ public class AppArticleViewer {
         var article = articles.view(board, id, viewerId, permissions);
         // Administrators cannot sign in to the app, so the scrap state is a member's.
         return new AppArticleView(article, permissions,
-                comments.of(board, id, viewerId, permissions.manage(), permissions),
+                comments.of(board, id, viewerId, permissions.manage(), permissions, 1),
                 attachments.ofPost(board, id, "/api/v1/boards/" + board.getCode() + "/" + id, permissions),
                 board.getVoting().any() ? votes.panel(board, id, viewerId) : null,
                 scraps.state(board, id, viewerId, false), polls.panel(id, viewerId, article.mine(), permissions));

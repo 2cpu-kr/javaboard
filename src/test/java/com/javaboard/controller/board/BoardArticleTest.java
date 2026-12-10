@@ -296,7 +296,7 @@ class BoardArticleTest extends BoardWebTest {
         assertThat(page(admin, "/boards/art_secret")).as("and manage every board").contains("글 비밀");
         var commented = submitForm(admin, "/boards/art_free/" + byAdmin, "/boards/art_free/" + byAdmin + "/comments",
                 java.util.Map.of("content", "관리자 댓글"));
-        assertThat(location(commented)).startsWith("/boards/art_free/" + byAdmin + "#comment-");
+        assertThat(location(commented)).startsWith("/boards/art_free/" + byAdmin + "?comment=");
         assertThat(page(visitor, "/boards/art_free/" + byAdmin)).contains("관리자 댓글").doesNotContain("탈퇴한 회원");
     }
 

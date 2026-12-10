@@ -1,5 +1,7 @@
 package com.javaboard.dto.member;
 
+import com.javaboard.dto.board.PostLinks;
+
 import com.javaboard.dto.common.PageNavigation;
 
 import java.util.ArrayList;
@@ -28,7 +30,8 @@ public record MyBoardActivity(Filter filter, long total, List<Tab> tabs, List<Ro
 
         /** The post's address, at the comment for a comment. */
         public String path() {
-            return "/boards/" + boardCode + "/" + articleId + (commentId == null ? "" : "#comment-" + commentId);
+            return commentId == null ? PostLinks.post(boardCode, articleId)
+                    : PostLinks.comment(boardCode, articleId, commentId);
         }
     }
 

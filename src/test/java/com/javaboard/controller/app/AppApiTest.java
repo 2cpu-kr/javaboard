@@ -224,6 +224,12 @@ class AppApiTest extends BoardWebTest {
         assertThat((String) JsonPath.read(view.body(), "$.article.content")).isEqualTo("<b>본문</b> 한 줄");
         assertThat((Boolean) JsonPath.read(view.body(), "$.article.mine")).isFalse();
         assertThat((Integer) JsonPath.read(view.body(), "$.comments.count")).isEqualTo(2);
+        // Comments come in pages (page, pages.current, pages.total); a page past the last shows the last.
+        var commentPage = appCall("GET", "/api/v1/boards/app_board/articles/" + id + "/comments?page=9", other, null);
+        assertThat(commentPage.statusCode()).isEqualTo(200);
+        assertThat((Integer) JsonPath.read(commentPage.body(), "$.pages.current")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(commentPage.body(), "$.pages.total")).isEqualTo(1);
+        assertThat((Integer) JsonPath.read(commentPage.body(), "$.items.length()")).isEqualTo(2);
         // Counted once per app sign-in.
         appCall("GET", "/api/v1/boards/app_board/articles/" + id, other, null);
         assertThat(jdbcTemplate.queryForObject("SELECT view_count FROM articles WHERE id = ?", Integer.class, id)).isEqualTo(1);

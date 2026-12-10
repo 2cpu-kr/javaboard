@@ -20,7 +20,7 @@ public record AppDestination(
         @Schema(description = "댓글 번호(댓글 알림)") Long commentId,
         @Schema(description = "쪽지 번호(MESSAGE)") Long messageId) {
 
-    private static final Pattern ARTICLE = Pattern.compile("/boards/([^/#?]+)/(\\d+)(?:#comment-(\\d+))?");
+    private static final Pattern ARTICLE = Pattern.compile("/boards/([^/#?]+)/(\\d+)(?:\\?comment=\\d+)?(?:#comment-(\\d+))?");
     private static final Pattern MESSAGE = Pattern.compile("/messages/(\\d+)");
 
     /** Reads a notification's link (as the notification module writes them). */

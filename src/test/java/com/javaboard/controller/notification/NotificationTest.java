@@ -118,7 +118,7 @@ class NotificationTest extends BoardWebTest {
         long otherComment = comment(other, article, "다른 회원 댓글", null);
         assertThat(notifications("ntf-cmt-a")).singleElement().satisfies(row -> assertThat(row)
                 .containsEntry("NOTIFICATION_TYPE", "COMMENT").containsEntry("SUMMARY", "다른 회원 댓글")
-                .containsEntry("LINK", "/boards/ntf_board/" + article + "#comment-" + otherComment));
+                .containsEntry("LINK", "/boards/ntf_board/" + article + "?comment=" + otherComment + "#comment-" + otherComment));
 
         // The post's author answers the other member's comment: only the comment's author is told.
         comment(writer, article, "답글입니다", otherComment);

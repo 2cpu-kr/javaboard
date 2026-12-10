@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -45,14 +46,17 @@ public class AppCommentController {
     }
 
     @GetMapping
-    @Operation(summary = "댓글 목록", description = "보여 주는 순서대로. 볼 수 없는 비밀 댓글은 hidden=true이고 내용이 없습니다")
+    @Operation(summary = "댓글 목록", description = "보여 주는 순서대로 한 페이지(page, 1부터): 댓글(관리자 설정 "
+            + "comment.page_size개)과 그 답글. pages.current·pages.total로 다음 페이지를 압니다. 볼 수 없는 비밀 댓글은 "
+            + "hidden=true이고 내용이 없습니다")
     public ArticleComments list(@PathVariable String code, @PathVariable Long id,
+                                @RequestParam(defaultValue = "1") int page,
                                 @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication) {
         var board = access.openReadable(code, authentication);
         var permissions = access.permissions(authentication, board);
         var viewerId = principal == null ? null : principal.getUserId();
         articles.findVisible(board, id, viewerId, permissions.manage());
-        return comments.of(board, id, viewerId, permissions.manage(), permissions);
+        return comments.of(board, id, viewerId, permissions.manage(), permissions, page);
     }
 
     @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)

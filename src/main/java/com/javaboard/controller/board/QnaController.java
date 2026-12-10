@@ -6,6 +6,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.qna.QnaAnswerService;
+import com.javaboard.dto.board.PostLinks;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -44,6 +45,6 @@ public class QnaController {
             redirect.addFlashAttribute("commentError", e.getMessage());
             return post + "#comments";
         }
-        return post + "#comment-" + commentId;
+        return "redirect:" + PostLinks.comment(board.getCode(), id, commentId);
     }
 }

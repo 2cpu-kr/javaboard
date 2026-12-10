@@ -8,6 +8,7 @@ import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.CommentService;
 import jakarta.validation.Valid;
+import com.javaboard.dto.board.PostLinks;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.BindingResult;
@@ -80,7 +81,7 @@ public class CommentController {
         BoardAccess.require(permissions.read(), "이 게시판의 글을 볼 권한이 없습니다.");
         service.markSecret(board, id, commentId, principal.getUserId(), secret,
                 permissions.manage());
-        return "redirect:" + BoardPages.postPath(code, id) + "#comment-" + commentId;
+        return "redirect:" + PostLinks.comment(code, id, commentId);
     }
 
     /** Saves and shows the comment, or goes back to the form that was sent with the reason. */
@@ -91,7 +92,7 @@ public class CommentController {
             error = result.getAllErrors().getFirst().getDefaultMessage();
         } else {
             try {
-                return "redirect:" + BoardPages.postPath(code, articleId) + "#comment-" + save.get();
+                return "redirect:" + PostLinks.comment(code, articleId, save.get());
             } catch (BusinessException e) {
                 if (!FormErrors.shownOnForm(e)) {
                     throw e;
@@ -103,8 +104,8 @@ public class CommentController {
         flash.addFlashAttribute("commentDraft", form.getContent());
         flash.addFlashAttribute("commentParent", form.getParentId());
         flash.addFlashAttribute("commentEditing", editing);
-        var anchor = editing != null ? "comment-" + editing
-                : form.getParentId() != null ? "comment-" + form.getParentId() : "comment-form";
-        return "redirect:" + BoardPages.postPath(code, articleId) + "#" + anchor;
+        var at = editing != null ? editing : form.getParentId();
+        return "redirect:" + (at != null ? PostLinks.comment(code, articleId, at)
+                : BoardPages.postPath(code, articleId) + "#comment-form");
     }
 }
