@@ -73,6 +73,19 @@ public class User {
     @Column(name = "privacy_agreed_at")
     private Instant privacyAgreedAt;
 
+    /*
+     * Unread counts (V53), changed only by direct updates (UnreadCounters) so that saving the account never writes back
+     * an older number: inserted as 0, never updated from here.
+     */
+    @Column(name = "unread_notifications", nullable = false, updatable = false)
+    private int unreadNotifications = 0;
+
+    @Column(name = "unread_messages", nullable = false, updatable = false)
+    private int unreadMessages = 0;
+
+    @Column(name = "unread_synced_at", updatable = false)
+    private Instant unreadSyncedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

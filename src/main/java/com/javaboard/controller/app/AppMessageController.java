@@ -60,7 +60,8 @@ public class AppMessageController {
                                @AuthenticationPrincipal DatabaseUserPrincipal principal) {
         var which = MessageBox.SENT.path().equals(box) ? MessageBox.SENT : MessageBox.INBOX;
         Long userId = principal.getUserId();
-        return AppMessagePage.of(queries.page(userId, which, page, new MessageSearch(field, q)), queries.unreadCount(userId));
+        long unread = queries.recountUnread(userId);
+        return AppMessagePage.of(queries.page(userId, which, page, new MessageSearch(field, q)), unread);
     }
 
     @GetMapping("/unread-count")

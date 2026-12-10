@@ -66,11 +66,18 @@ public class Message {
         return receiver.getId().equals(userId);
     }
 
-    /** The receiver opened it (the first time counts). */
-    public void markRead(Instant at) {
+    /** The receiver opened it (the first time counts); whether it was unread. */
+    public boolean markRead(Instant at) {
         if (readAt == null) {
             readAt = at;
+            return true;
         }
+        return false;
+    }
+
+    /** Still unread in the receiver's box (counted in their unread messages). */
+    public boolean unreadFor(Long userId) {
+        return isReceivedBy(userId) && !receiverDeleted && readAt == null;
     }
 
     /** Takes it out of {@code userId}'s box (sent, received, or both for a message to oneself, which is refused). */

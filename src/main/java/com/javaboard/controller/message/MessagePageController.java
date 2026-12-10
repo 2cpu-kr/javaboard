@@ -56,7 +56,7 @@ public class MessagePageController {
     @GetMapping("/{id}")
     public String view(@AuthenticationPrincipal DatabaseUserPrincipal principal, @PathVariable Long id, Model model) {
         model.addAttribute("message", queries.open(principal.getUserId(), id));
-        // Counted again: MessageBadgeAdvice counted before opening marked this one read.
+        // Read again: MessageBadgeAdvice read the count before opening marked this one read.
         model.addAttribute("unreadMessages", queries.unreadCount(principal.getUserId()));
         return "messages/view";
     }
@@ -72,6 +72,8 @@ public class MessagePageController {
     }
 
     private String list(DatabaseUserPrincipal principal, MessageBox box, int page, MessageSearch search, Model model) {
+        // Opening a box sets the kept unread count again from the real one.
+        model.addAttribute("unreadMessages", queries.recountUnread(principal.getUserId()));
         model.addAttribute("box", queries.page(principal.getUserId(), box, page, search));
         return "messages/list";
     }

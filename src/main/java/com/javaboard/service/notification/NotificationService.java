@@ -4,6 +4,8 @@ import com.javaboard.domain.notification.Notification;
 import com.javaboard.domain.notification.NotificationType;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.notification.NotificationRepository;
+import com.javaboard.service.member.unread.UnreadCounters;
+import com.javaboard.service.member.unread.UnreadKind;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -22,9 +24,12 @@ public class NotificationService {
     static final String NOT_FOUND = "알림을 찾을 수 없습니다.";
 
     private final NotificationRepository notifications;
+    private final UnreadCounters counters;
     private final ApplicationEventPublisher events;
 
-    public NotificationService(NotificationRepository notifications, ApplicationEventPublisher events) {
+    public NotificationService(NotificationRepository notifications, ApplicationEventPublisher events,
+                               UnreadCounters counters) {
+        this.counters = counters;
         this.notifications = notifications;
         this.events = events;
     }
@@ -36,6 +41,7 @@ public class NotificationService {
             return;
         }
         var saved = notifications.save(new Notification(userId, type, actorId, targetId, link, summary));
+        counters.add(userId, UnreadKind.NOTIFICATION, 1);
         events.publishEvent(new NotificationCreatedEvent(saved.getId(), userId, type));
     }
 
@@ -43,31 +49,41 @@ public class NotificationService {
     @Transactional
     public String open(Long memberId, Long id) {
         var notification = mine(memberId, id);
-        notification.markRead(Instant.now());
+        if (notification.markRead(Instant.now())) {
+            counters.add(memberId, UnreadKind.NOTIFICATION, -1);
+        }
         return notification.getLink();
     }
 
     /** Marks read the member's notifications of a type about one target (e.g. a message they opened directly). */
     @Transactional
     public void markRead(Long memberId, NotificationType type, Long targetId) {
-        notifications.markRead(memberId, type, targetId, Instant.now());
+        counters.add(memberId, UnreadKind.NOTIFICATION, -notifications.markRead(memberId, type, targetId, Instant.now()));
     }
 
     /** Returns how many were unread. */
     @Transactional
     public int markAllRead(Long memberId) {
-        return notifications.markAllRead(memberId, Instant.now());
+        int read = notifications.markAllRead(memberId, Instant.now());
+        counters.add(memberId, UnreadKind.NOTIFICATION, -read);
+        return read;
     }
 
     @Transactional
     public void delete(Long memberId, Long id) {
-        notifications.delete(mine(memberId, id));
+        var notification = mine(memberId, id);
+        notifications.delete(notification);
+        if (!notification.isRead()) {
+            counters.add(memberId, UnreadKind.NOTIFICATION, -1);
+        }
     }
 
     /** Returns how many were deleted. */
     @Transactional
     public int deleteAll(Long memberId) {
-        return notifications.deleteAllOf(memberId);
+        int deleted = notifications.deleteAllOf(memberId);
+        counters.clear(memberId, UnreadKind.NOTIFICATION);
+        return deleted;
     }
 
     private Notification mine(Long memberId, Long id) {

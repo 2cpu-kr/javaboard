@@ -86,6 +86,8 @@ class MessageWebTest extends WebIntegrationTest {
     void clear() {
         jdbcTemplate.update("DELETE FROM messages");
         jdbcTemplate.update("DELETE FROM message_blocks");
+        // Rows removed behind the application's back: the kept unread counts are counted again on the next page.
+        jdbcTemplate.update("UPDATE users SET unread_synced_at = NULL");
     }
 
     private HttpClient member(String username) throws Exception {

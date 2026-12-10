@@ -11,6 +11,8 @@ import com.javaboard.dto.message.MessageView;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.common.TextMatch;
 import com.javaboard.repository.message.MessageRepository;
+import com.javaboard.service.member.unread.UnreadCounters;
+import com.javaboard.service.member.unread.UnreadKind;
 import com.javaboard.service.member.MemberDisplayNames;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.data.domain.Page;
@@ -35,6 +37,7 @@ public class MessageQueryService {
     private static final String NOT_FOUND = "쪽지를 찾을 수 없습니다.";
 
     private final MessageRepository messages;
+    private final UnreadCounters counters;
     private final MemberDisplayNames displayNames;
     private final MessageBlockService blocks;
     private final DisplayTime displayTime;
@@ -42,7 +45,9 @@ public class MessageQueryService {
     private final MessageSettings settings;
 
     public MessageQueryService(MessageRepository messages, MemberDisplayNames displayNames, MessageBlockService blocks,
-                               DisplayTime displayTime, ApplicationEventPublisher events, MessageSettings settings) {
+                               DisplayTime displayTime, ApplicationEventPublisher events, MessageSettings settings,
+                               UnreadCounters counters) {
+        this.counters = counters;
         this.settings = settings;
         this.messages = messages;
         this.displayNames = displayNames;
@@ -75,9 +80,14 @@ public class MessageQueryService {
                 PageNavigation.of(result.getNumber() + 1, Math.max(result.getTotalPages(), 1)), search);
     }
 
-    @Transactional(readOnly = true)
+    /** The member's unread count as kept on their account (not counted). */
     public long unreadCount(Long userId) {
-        return messages.countUnread(userId);
+        return counters.current(userId).messages();
+    }
+
+    /** Counts the member's unread messages again (opening a box) and returns the count. */
+    public long recountUnread(Long userId) {
+        return counters.sync(userId).messages();
     }
 
     /**
@@ -98,7 +108,9 @@ public class MessageQueryService {
         }
         var box = received ? MessageBox.INBOX : MessageBox.SENT;
         if (received) {
-            message.markRead(Instant.now());
+            if (message.markRead(Instant.now())) {
+                counters.add(userId, UnreadKind.MESSAGE, -1);
+            }
             events.publishEvent(new MessageOpenedEvent(message.getId(), userId));
         }
         var other = counterpart(message, box);

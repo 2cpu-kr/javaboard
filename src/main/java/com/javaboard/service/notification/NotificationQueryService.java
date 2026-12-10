@@ -7,6 +7,7 @@ import com.javaboard.dto.notification.NotificationListView;
 import com.javaboard.dto.notification.NotificationPush;
 import com.javaboard.dto.notification.NotificationView;
 import com.javaboard.repository.notification.NotificationRepository;
+import com.javaboard.service.member.unread.UnreadCounters;
 import com.javaboard.service.member.MemberDisplayNames;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.data.domain.PageRequest;
@@ -31,12 +32,14 @@ public class NotificationQueryService {
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final NotificationRepository notifications;
+    private final UnreadCounters counters;
     private final MemberDisplayNames names;
     private final DisplayTime displayTime;
     private final Map<NotificationType, NotificationPosts> posts = new EnumMap<>(NotificationType.class);
 
     public NotificationQueryService(NotificationRepository notifications, MemberDisplayNames names, DisplayTime displayTime,
-                                    List<NotificationPosts> posts) {
+                                    List<NotificationPosts> posts, UnreadCounters counters) {
+        this.counters = counters;
         this.notifications = notifications;
         this.names = names;
         this.displayTime = displayTime;
@@ -98,8 +101,13 @@ public class NotificationQueryService {
         return label != null ? label : MemberDisplayNames.nameOf(actors, notification.getActorId());
     }
 
-    @Transactional(readOnly = true)
+    /** The member's unread count as kept on their account (not counted). */
     public long unreadCount(Long memberId) {
-        return notifications.countByUserIdAndReadAtIsNull(memberId);
+        return counters.current(memberId).notifications();
+    }
+
+    /** Counts the member's unread notifications again (opening the list) and returns the count. */
+    public long recountUnread(Long memberId) {
+        return counters.sync(memberId).notifications();
     }
 }

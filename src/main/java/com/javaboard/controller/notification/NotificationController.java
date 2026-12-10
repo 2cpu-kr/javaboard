@@ -44,6 +44,8 @@ public class NotificationController {
     @GetMapping
     public String list(@RequestParam(defaultValue = "1") int page, @AuthenticationPrincipal DatabaseUserPrincipal principal,
                        Model model) {
+        // Opening the list sets the kept unread count again from the real one.
+        model.addAttribute("unreadNotifications", queries.recountUnread(principal.getUserId()));
         model.addAttribute("list", queries.page(principal.getUserId(), page));
         model.addAttribute("noSearch", ArticleSearch.NONE);
         model.addAttribute("channels", channels.choices(principal.getUserId()));
