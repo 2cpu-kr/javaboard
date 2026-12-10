@@ -1,0 +1,32 @@
+gpt의 추가 성능 지적이야… 썸네일 생성이 업로드 요청에서 원본 이미지를 통째로 디코딩
+큰 사진을 올리면 작은 사본을 만들려고 원본 전체를 메모리에 풉니다. 여러 명이 동시에 올리면 메모리와 CPU가 몰립니다. 축소 디코딩과 동시 실행 수 제한을 검토하세요.
+(답: JPEG 등은 읽을 때 행·열을 건너뛰어(subsampling) 작게 풀고, 동시에 만드는 수를 제한하자고 제안. 기본은 CPU 수, 관리자 설정)
+방문자 통계 다음 작업으로 넣어줘.
+
+사용자 결정:
+- 축소 디코딩(subsampling)과 동시 실행 수 제한(기본 CPU 수, 관리자 설정).
+- (상시 규칙) 테스트가 통과하면 머지·푸시.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 작은 사본을 만들 때 ImageIO.read로 원본 전체를 풀던 것을, ImageReader의 setSourceSubsampling으로 사본 너비의 약 2배 이상 크기로만 풀게 함(ImageReaders.readScaled). 예: 4000px 사진, 게시판 너비 800px → 1600px 정도로 읽음(메모리 약 1/6). 그 뒤 기존처럼 반씩 줄이며 부드럽게 그림. PNG·JPEG·GIF 모두 같은 방식. 사본 높이는 원본 크기(헤더에서 읽은 값)로 계산.
+- 동시 사본 수 제한: 사이트 설정 attachment.thumbnail_concurrency(기본 0 = CPU 수, 0~64, 게시판 그룹). 넘친 업로드는 javaboard.attachment.thumbnail-wait(30초)까지 기다리고, 그래도 자리가 없으면 사본 없이 저장(원본을 게시판 너비로 보여 줌, 업로드는 실패하지 않음). 설정을 바꾸면 다음 업로드부터 새 제한.
+- 관리자 매뉴얼(게시판 > 다운로드 기록 절 아래)에 설정 설명 추가.
+
+재사용한 공통 코드: CachedSetting, SiteSettingDefinition.number/clampedNumber, ImageDimensions
+새로 분리한 공통 코드: service/storage/ImageReaders(withReader — ImageDimensions와 같이 씀, readScaled)
+
+변경 파일
+- src/main/java/com/javaboard/service/storage/ImageReaders.java(새), ImageDimensions.java
+- src/main/java/com/javaboard/service/attachment/ThumbnailSlots.java(새), AttachmentStore.java
+- src/test/java/com/javaboard/service/storage/ImageReadersTest.java(새), service/attachment/ThumbnailSlotsTest.java(새), controller/admin/SiteSettingAdminControllerTest.java
+- docs/FEATURES.md, docs/COMMON_CODE.md, manual/boards.md, docs/prompts/README.md
+
+테스트 (JDK 21 + --enable-preview로 build.gradle을 임시로 바꿔 돌림, 커밋하지 않음)
+- ImageReadersTest 2, ThumbnailSlotsTest 2, AttachmentTest 5, EditorTest 7, PopupTest 4, PhotoLocationTest 4, SiteSettingAdminControllerTest 23 PASS
+- 전체 테스트는 돌리지 않음(첨부 저장 안의 변경)
+
+남은 일·확인하지 못한 것
+- 실제 큰 사진(수천만 화소)으로 메모리 사용량 측정은 하지 않음.
+- 관리자 매뉴얼 사진은 다시 찍지 않음(화면 변화 없음, 설정 한 줄 추가).

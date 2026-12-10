@@ -469,6 +469,8 @@
 - 글 폼은 multipart(`ArticleForm.files`/`removeFiles`, 수정 때 기존 파일 삭제 선택). 화면이 먼저 규칙을 알리고(파일을 빼고 안내), `ArticleService`가 트랜잭션 안에서 `ArticleSavedEvent`를 내면 `AttachmentService`가 다시 검사하고 저장합니다(거부는 `files` 칸 409, 폼에 글이 남음; 롤백된 저장의 파일은 지움 `service/storage/LocalFiles`).
 - 파일은 웹 폴더 밖(`javaboard.attachment.upload-dir`/`JAVABOARD_ATTACHMENT_UPLOAD_DIR`, 무작위 32자리 16진 이름, `AttachmentStore`; 올린 이름은 받을 때 파일명으로만)에 두고 `AttachmentController`만 보냅니다(`/boards/{code}/{id}/files/{fileId}` 받기, `/image`, `/original`; `nosniff`, `sandbox` CSP, `no-store`, 받기는 늘 `attachment`).
 - 이미지는 글 위나 아래에 게시판 너비까지. 더 넓은 PNG·JPEG·GIF는 올릴 때 작은 사본(`<name>-t`)을 만들고, WebP와 4천만 화소가 넘는 그림은 너비·높이 속성만 줍니다.
+  - 작은 사본은 원본을 통째로 풀지 않고 사본 너비의 약 2배 이상으로 줄여 읽은 뒤(`service/storage/ImageReaders.readScaled`, 행·열 건너뛰기 subsampling) 부드럽게 줄입니다.
+  - 동시에 만드는 사본 수는 사이트 설정 `attachment.thumbnail_concurrency`(기본 0 = CPU 수, 0~64, `ThumbnailSlots`)까지. 넘친 업로드는 `javaboard.attachment.thumbnail-wait`(30초)까지 기다리고, 그래도 자리가 없으면 사본 없이 저장합니다(원본을 게시판 너비로 보여 줌). 편집기 이미지도 같습니다.
 - 권한: `/image`는 READ, 받기와 원본은 READ + DOWNLOAD(`BoardPermissions.download`; V22가 READ가 있던 곳에 DOWNLOAD를 줌), 원본은 게시판 설정도.
 - 받기·원본 보기마다 `attachment_downloads`(종류, 회원, IP, User-Agent `VisitorAgent.forStorage`, 파일 이름; 글·파일 FK 없음)에 남기고 `download_count`를 올립니다. 설정 `attachment.download_log_retention_days`(기본 365)보다 오래된 행은 `javaboard.attachment.cleanup-interval`마다 지웁니다. 관리자는 게시판별로 봅니다.
 - 글을 지우면(`ArticleDeletingEvent`) 첨부 행을, 커밋 뒤 파일을 지우고 다운로드 기록은 남깁니다. 완전 삭제된 회원은 `user_id`를 NULL로(`AttachmentDownloadMemberCleaner`).

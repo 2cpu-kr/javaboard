@@ -105,6 +105,8 @@ nav_order: 6
 
 첨부 파일을 누가 언제 받았는지(회원, IP, 브라우저, 파일 이름)입니다. 게시판별로 봅니다. 보관 기간(기본 365일)은 사이트 설정의 `attachment.download_log_retention_days`입니다.
 
+넓은 이미지를 올리면 게시판 너비에 맞춘 작은 사본을 만듭니다. 사이트 설정 `attachment.thumbnail_concurrency`는 동시에 몇 개까지 만들지입니다(0이면 서버 CPU 수). 큰 사진이 한꺼번에 많이 올라와도 서버가 느려지지 않게 하는 값이며, 자리가 나지 않으면 그 이미지는 사본 없이 원본을 줄여 보여 줍니다.
+
 ![다운로드 기록]({{ '/assets/images/attachment-downloads.png' | relative_url }})
 
 ## 인기글
