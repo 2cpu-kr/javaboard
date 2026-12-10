@@ -20,6 +20,7 @@ import com.javaboard.security.RecentAuthenticationCache;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
 import com.javaboard.security.otp.OtpPolicy;
+import com.javaboard.controller.app.AppReportController;
 import com.javaboard.security.app.AppGate;
 import com.javaboard.security.app.AppHandoff;
 import com.javaboard.security.app.AppTokenAuthentication;
@@ -138,6 +139,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, AppGate.INFO).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/register",
                                 "/api/v1/auth/social/exchange", "/api/v1/auth/find-username", "/api/v1/auth/find-password").permitAll()
+                        .requestMatchers(HttpMethod.GET, AppReportController.READ_PATHS).authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/boards", "/api/v1/boards/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions

@@ -21,10 +21,14 @@ import org.springframework.web.bind.annotation.PathVariable;
  * ({@code /image}) needs READ; the file ({@code /files/{id}}, always as a download) and the original image
  * ({@code /original}, where the board offers it) need DOWNLOAD and are recorded. Every response forbids the browser to
  * guess another type or run anything in it (sandbox), so an uploaded HTML or script file cannot act as a page.
+ * The member app asks for the same addresses under {@code /api/v1} with its token.
  */
 @Hidden
 @RestController
 public class AttachmentController {
+
+    /** The member app's prefix: the same files, signed in with the app's token. */
+    public static final String APP = "/api/v1";
 
     private final BoardAccess access;
     private final AttachmentFileService files;
@@ -34,7 +38,7 @@ public class AttachmentController {
         this.files = files;
     }
 
-    @GetMapping("/boards/{code}/{id}/files/{fileId}/image")
+    @GetMapping({"/boards/{code}/{id}/files/{fileId}/image", APP + "/boards/{code}/{id}/files/{fileId}/image"})
     public ResponseEntity<Resource> image(@PathVariable String code, @PathVariable Long id, @PathVariable Long fileId,
                                           @AuthenticationPrincipal DatabaseUserPrincipal principal,
                                           Authentication authentication, HttpServletRequest request) {
@@ -43,7 +47,7 @@ public class AttachmentController {
         return FileResponses.send(file, ContentDisposition.inline());
     }
 
-    @GetMapping("/boards/{code}/{id}/files/{fileId}/original")
+    @GetMapping({"/boards/{code}/{id}/files/{fileId}/original", APP + "/boards/{code}/{id}/files/{fileId}/original"})
     public ResponseEntity<Resource> original(@PathVariable String code, @PathVariable Long id, @PathVariable Long fileId,
                                              @AuthenticationPrincipal DatabaseUserPrincipal principal,
                                              Authentication authentication, HttpServletRequest request) {
@@ -52,7 +56,7 @@ public class AttachmentController {
         return FileResponses.send(file, ContentDisposition.inline());
     }
 
-    @GetMapping("/boards/{code}/{id}/files/{fileId}")
+    @GetMapping({"/boards/{code}/{id}/files/{fileId}", APP + "/boards/{code}/{id}/files/{fileId}"})
     public ResponseEntity<Resource> download(@PathVariable String code, @PathVariable Long id, @PathVariable Long fileId,
                                              @AuthenticationPrincipal DatabaseUserPrincipal principal,
                                              Authentication authentication, HttpServletRequest request) {

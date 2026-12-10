@@ -45,10 +45,15 @@ public class NotificationChannelService {
     @Transactional
     public void choose(Long memberId, Set<NotificationChannel> on) {
         for (var channel : NotificationChannel.values()) {
-            boolean enabled = on.contains(channel);
-            settings.findById(new NotificationChannelSetting.Key(memberId, channel)).ifPresentOrElse(
-                    setting -> setting.change(enabled),
-                    () -> settings.save(new NotificationChannelSetting(memberId, channel, enabled)));
+            set(memberId, channel, on.contains(channel));
         }
+    }
+
+    /** Switches one channel on or off (e.g. app push from the app). */
+    @Transactional
+    public void set(Long memberId, NotificationChannel channel, boolean enabled) {
+        settings.findById(new NotificationChannelSetting.Key(memberId, channel)).ifPresentOrElse(
+                setting -> setting.change(enabled),
+                () -> settings.save(new NotificationChannelSetting(memberId, channel, enabled)));
     }
 }

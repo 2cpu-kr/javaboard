@@ -143,6 +143,11 @@ javaboard:
       team-id: ${JAVABOARD_OAUTH_APPLE_TEAM_ID:}
       key-id: ${JAVABOARD_OAUTH_APPLE_KEY_ID:}
       private-key-path: ${JAVABOARD_OAUTH_APPLE_PRIVATE_KEY_PATH:}
+  # Member app push (Firebase Cloud Messaging, service/app/push): the path of the service account key file (JSON) from
+  # the Firebase console. Empty: no push (notifications still appear in the app's list).
+  push:
+    fcm:
+      credentials-file: ${JAVABOARD_FCM_CREDENTIALS_FILE:}
 
 logging:
   level:

@@ -45,6 +45,10 @@ public class AppSession {
     @Column(name = "device_name", length = 100)
     private String deviceName;
 
+    /** The device's Firebase Cloud Messaging token, when the app registered one (V51). */
+    @Column(name = "push_token", length = 512)
+    private String pushToken;
+
     @Column(name = "ip_address", nullable = false, length = 45)
     private String ipAddress;
 
@@ -101,6 +105,12 @@ public class AppSession {
     public Instant getAccessExpiresAt() { return accessExpiresAt; }
     public Instant getRefreshExpiresAt() { return refreshExpiresAt; }
     public String getDeviceName() { return deviceName; }
+    public String getPushToken() { return pushToken; }
+
+    /** The device's push token; {@code null} stops pushes to it. */
+    public void changePushToken(String pushToken) {
+        this.pushToken = pushToken;
+    }
     public String getIpAddress() { return ipAddress; }
     public String getUserAgent() { return userAgent; }
     public Instant getCreatedAt() { return createdAt; }

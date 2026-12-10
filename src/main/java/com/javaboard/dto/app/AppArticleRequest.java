@@ -3,10 +3,14 @@ package com.javaboard.dto.app;
 import com.javaboard.dto.board.ArticleForm;
 import io.swagger.v3.oas.annotations.media.Schema;
 
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.List;
 import java.util.Map;
 
 /**
- * A post from the app: the web form's fields without files (checked as {@link ArticleForm} is). {@code content} is
+ * A post from the app: the web form's fields (checked as {@link ArticleForm} is); new files come as the
+ * {@code files} parts of a multipart request, {@code removeFiles} takes attachments off on edit. {@code content} is
  * plain text; on a web editor board the site makes its paragraphs.
  */
 @Schema(description = "앱 글쓰기·수정 요청")
@@ -15,15 +19,23 @@ public record AppArticleRequest(
         @Schema(description = "본문(일반 텍스트, 20,000자 이하)") String content,
         @Schema(description = "비밀글(작성자가 고를 수 있는 게시판에서만)") Boolean secret,
         @Schema(description = "공지(게시판 관리자, 첫 글에서만)") Boolean notice,
-        @Schema(description = "게시판 스킨의 칸(예: price)") Map<String, String> extras) {
+        @Schema(description = "게시판 스킨의 칸(예: price)") Map<String, String> extras,
+        @Schema(description = "수정할 때 뗄 첨부 파일 id") List<Long> removeFiles) {
 
     public ArticleForm toForm() {
+        return toForm(List.of());
+    }
+
+    /** The web form with the new attachments sent with the post ({@code files} part of a multipart request). */
+    public ArticleForm toForm(List<MultipartFile> files) {
         var form = new ArticleForm();
         form.setTitle(title);
         form.setContent(content);
         form.setSecret(Boolean.TRUE.equals(secret));
         form.setNotice(Boolean.TRUE.equals(notice));
         form.setExtras(extras);
+        form.setFiles(files);
+        form.setRemoveFiles(removeFiles == null ? List.of() : removeFiles);
         return form;
     }
 }

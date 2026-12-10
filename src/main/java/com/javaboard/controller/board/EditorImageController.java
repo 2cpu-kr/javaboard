@@ -41,7 +41,7 @@ public class EditorImageController {
         return images.upload(board, principal.getUserId(), access.permissions(authentication, board), file);
     }
 
-    @GetMapping("/boards/{code}/images/{imageId}")
+    @GetMapping({"/boards/{code}/images/{imageId}", AttachmentController.APP + "/boards/{code}/images/{imageId}"})
     public ResponseEntity<Resource> image(@PathVariable String code, @PathVariable Long imageId,
                                           @AuthenticationPrincipal DatabaseUserPrincipal principal,
                                           Authentication authentication) {

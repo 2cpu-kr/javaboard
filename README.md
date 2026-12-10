@@ -319,6 +319,9 @@ JAVABOARD_OTP_ENCRYPTION_KEY=여기에_만든_값
 - 게시판: `GET /api/v1/boards`, `GET /api/v1/boards/{code}/articles`, `GET·POST·PUT·DELETE /api/v1/boards/{code}/articles[/{id}]`, 댓글 `/api/v1/boards/{code}/articles/{id}/comments[/{commentId}]`
 - 회원가입: `POST /api/v1/auth/register`(웹 가입과 같은 칸·약관 동의 + 만 14세 이상 확인, 가입하면 바로 로그인). 아이디·비밀번호 찾기 `POST /api/v1/auth/find-username`·`find-password`(메일 설정 시, 웹과 같은 메일), 탈퇴 `DELETE /api/v1/me`
 - SNS 로그인·가입: 앱이 브라우저로 `/app/social/{sns}?challenge=...`를 열면 웹과 같은 단계(약관 동의·이메일 입력, 같은 이메일 계정 연동)를 거친 뒤 브라우저가 앱 주소(`app.sign_in_callback`, 기본 `javaboard://auth`)로 1회용 코드를 넘기고, 앱은 `POST /api/v1/auth/social/exchange`로 코드를 토큰으로 바꿉니다(PKCE)
+- 첨부: 글쓰기·답글·수정을 multipart(`article` JSON + `files`)로 보내면 웹과 같은 첨부 규칙으로 저장합니다. 사진의 위치 정보(GPS)는 웹·앱 모두 지우고 저장합니다
+- 신고 `/api/v1/boards/{code}/articles/{id}/report`(댓글은 `.../comments/{commentId}/report`), 알림 `/api/v1/notifications`(열면 앱 화면으로 갈 곳을 줌)
+- 푸시 알림: 앱이 기기 토큰을 `PUT /api/v1/me/push/token`으로 등록하면 새 알림을 Firebase Cloud Messaging으로 보냅니다(`JAVABOARD_FCM_CREDENTIALS_FILE`, INSTALL 4.2). 회원은 `PUT /api/v1/me/push`나 웹 알림 설정에서 끌 수 있습니다
 - 관리자 계정은 앱 API로 로그인할 수 없습니다(비밀번호가 틀린 것과 같은 답)
 
 ## 테스트
