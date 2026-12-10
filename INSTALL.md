@@ -21,6 +21,7 @@ GitHub에서 소스를 받아 javaboard를 설치하고 운영하는 방법입�
 10. [업데이트](#10-업데이트) (실패했을 때, 되돌리기)
 11. [문제 해결](#11-문제-해결)
 - [부록 A. 관리자 OTP](#부록-a-관리자-otp-2단계-로그인)
+- [부록 B. 관리자 주소 숨기기와 허용 IP](#부록-b-관리자-주소-숨기기와-허용-ip)
 
 ### 빠른 순서
 
@@ -225,6 +226,9 @@ grep -nE '^[A-Za-z_][A-Za-z0-9_]*=.*[\\"'"'"'`$ #]' .env | cut -d= -f1
 | `JAVABOARD_SITE_URL` | | 사이트 주소(화면에서 비워 둘 때, 예: `https://example.com`, 경로 없이). 메일 안의 링크에 씁니다 |
 | `JAVABOARD_OTP_ENCRYPTION_KEY` | | 관리자 OTP 비밀값을 암호화하는 키. `openssl rand -base64 32`로 만든 값을 넣습니다. 없으면 OTP를 켤 수 없습니다. **DB와 따로 백업하세요**(키를 잃으면 등록된 OTP를 모두 다시 등록해야 합니다). 한 번 정한 뒤에는 바꾸지 않습니다 |
 | `JAVABOARD_OTP_DISABLED` | `false` | `true`면 OTP 확인을 모두 건너뜁니다. 관리자가 휴대폰과 복구 코드를 모두 잃어 들어가지 못할 때만 쓰고, 해결한 뒤 지우고 재시작합니다 |
+| `JAVABOARD_ADMIN_PATH` | | 관리자 주소를 숨기는 비밀 경로(영문·숫자·`-`·`_` 8~64자). 넣으면 관리자 화면·API가 `/<값>/admin`, `/<값>/api/admin`에서만 열리고 원래 `/admin`은 404입니다(부록 B) |
+| `JAVABOARD_ADMIN_ALLOWED_IPS` | | 관리자 주소에 들어올 수 있는 IPv4 주소·대역, 쉼표로 구분(예: `203.0.113.7, 198.51.100.0/24`). 그 밖의 주소는 404. 비우면 모든 주소(부록 B) |
+| `JAVABOARD_ADMIN_HTTP_BASIC` | `false` | `true`면 관리자 화면·API가 HTTP Basic(요청마다 아이디·비밀번호, OTP 단계 없음)도 받습니다. 스크립트가 꼭 필요할 때만 켭니다(OTP를 켠 계정은 그래도 거부) |
 | `JAVABOARD_TURNSTILE_DISABLED` | `false` | `true`면 Cloudflare Turnstile 확인을 서버에서 끕니다. 잘못된 키로 관리자도 들어가지 못할 때 비상용입니다 |
 
 - 서비스 화면에 보이는 시간대는 설치 후 관리자 화면의 사이트 설정 `site.time_zone`(기본 `Asia/Seoul`)에서 정합니다.
@@ -587,6 +591,7 @@ sudo systemctl start javaboard
 - [ ] psql·셸 기록에 비밀번호·해시가 없음(3.1)
 - [ ] `.env`·OTP 키·`.p8` 키가 DB 백업과 다른 곳에 보관됨
 - [ ] 관리자 OTP 강제 켜짐, 슈퍼 관리자 복구 코드 보관
+- [ ] 관리자 주소 숨김(`JAVABOARD_ADMIN_PATH`), 가능하면 허용 IP(`JAVABOARD_ADMIN_ALLOWED_IPS`); `https://<도메인>/admin/login`이 404(부록 B)
 - [ ] 서버 시계 동기화 켜짐(1절)
 - [ ] 백업이 매일 돌고 다른 곳에 복사됨
 
@@ -695,6 +700,7 @@ PostgreSQL에서는 마이그레이션이 버전마다 하나의 트랜잭션으
 | `Validate failed` / 마이그레이션 오류 | 10.2 |
 | `extension "pg_trgm" is not available` | contrib 패키지 설치(`postgresql-contrib`), PostgreSQL 13 이상인지, 계정이 DB 소유자인지 |
 | OTP 키 오류로 기동 실패 | `JAVABOARD_OTP_ENCRYPTION_KEY`가 `openssl rand -base64 32`로 만든 32바이트 Base64 값인지 |
+| 관리자 로그인 화면이 404 | `JAVABOARD_ADMIN_PATH`를 넣었다면 `/<값>/admin/login`으로 엽니다. 허용 IP를 넣었다면 지금 내 IP가 목록에 있는지, 프록시 뒤라면 `prod` 프로필인지 확인합니다(부록 B) |
 | 관리자가 OTP로 들어가지 못함 | 서버 시계가 맞는지(NTP), 복구 코드, 다른 슈퍼 관리자의 "OTP 초기화", 최후에는 `JAVABOARD_OTP_DISABLED=true`로 재시작(부록 A) |
 | 시간대 오류로 기동 실패 | `JAVABOARD_STORAGE_TIME_ZONE`이 올바른 ID(예: `Asia/Seoul`)인지 |
 | 관리자 로그인이 안 됨 | `/admin/login`으로 들어갔는지, `users.status='ACTIVE'`, `admin_users.is_active=TRUE`, 해시를 그대로 넣었는지. 여러 번 틀리면 잠시 차단됩니다(기본 15분) |
@@ -826,3 +832,29 @@ timedatectl status
 - 등록·해제·초기화: **관리자 감사 로그**(`ADMIN_OTP_ENABLE`, `ADMIN_OTP_DISABLE`, `ADMIN_OTP_RESET`)
 - OTP로 마친 로그인: **보안 로그**의 `ADMIN_LOGIN_SUCCESS`(세부 `otp=code`, 복구 코드면 `otp=recovery`, 로그인 중 등록이면 `otp=setup`)
 - 틀린 코드: **보안 로그**의 `LOGIN_FAILURE`(사유 `OTP_INVALID`)
+
+## 부록 B. 관리자 주소 숨기기와 허용 IP
+
+관리자 화면(`/admin`)과 관리자 API(`/api/admin`)는 누구나 짐작할 수 있는 주소라 비밀번호 대입 시도를 받기 쉽습니다. 서버 환경변수 세 개로 문을 좁힙니다. 관리자 화면이 아니라 서버 설정이므로, 화면에서 잘못 눌러 관리자가 갇히는 일은 없습니다. 바꾼 뒤에는 재시작해야 적용됩니다. 값이 틀리면(경로 형식, IP 형식) 서버가 시작하지 않고 로그에 이유가 남습니다.
+
+### 비밀 경로 (`JAVABOARD_ADMIN_PATH`)
+
+1. 짐작하기 어려운 값을 만듭니다(영문·숫자·`-`·`_` 8~64자, `admin`·`api`는 안 됨). 예: `openssl rand -hex 12`.
+2. 서버 `.env`에 `JAVABOARD_ADMIN_PATH=<값>`을 넣고 재시작합니다.
+3. 이제 관리자 로그인은 `https://<도메인>/<값>/admin/login`, 관리자 API는 `/<값>/api/admin/...`입니다. 원래 `/admin`, `/api/admin` 주소는 없는 주소처럼 404를 돌려줍니다.
+
+- 관리자 화면의 링크·이동, 사이트 위쪽의 "관리자 포털" 링크는 자동으로 새 주소를 씁니다.
+- 새 주소는 관리자끼리만 알리고, 브라우저 즐겨찾기를 바꿉니다. 값이 새어 나갔다면 바꾸고 재시작하면 됩니다.
+- 비밀 경로는 숨기는 것일 뿐 잠금이 아닙니다. OTP 강제(부록 A)와 허용 IP를 함께 쓰세요.
+
+### 허용 IP (`JAVABOARD_ADMIN_ALLOWED_IPS`)
+
+- 관리자가 접속하는 IPv4 주소나 대역을 쉼표로 적습니다. 예: `JAVABOARD_ADMIN_ALLOWED_IPS=203.0.113.7, 198.51.100.0/24`(대역은 `/8`~`/32`).
+- 목록에 없는 주소는 관리자 주소에서 404를 받습니다. 사이트와 회원 앱은 그대로 쓸 수 있습니다.
+- nginx 같은 프록시 뒤에서는 반드시 `prod` 프로필로 실행합니다(8.4). 그래야 서버가 프록시가 아니라 방문자의 IP를 봅니다. Cloudflare처럼 프록시 앞에 또 다른 프록시가 있으면 nginx의 `real_ip` 설정으로 실제 방문자 IP를 넘겨야 합니다.
+- 집이나 사무실 IP가 바뀌면 들어가지 못합니다. 그럴 때는 서버에서 값을 고치고 재시작합니다.
+
+### HTTP Basic (`JAVABOARD_ADMIN_HTTP_BASIC`)
+
+기본값(`false`)이면 관리자 화면·API는 로그인 화면으로 들어온 세션만 받습니다. `true`로 켜면 요청마다 아이디·비밀번호를 보내는 HTTP Basic도 받는데, 이 방식은 OTP 단계가 없으므로 꼭 필요한 스크립트가 있을 때만 켭니다. OTP를 켠 계정은 켜 두어도 Basic으로 들어갈 수 없습니다.
+

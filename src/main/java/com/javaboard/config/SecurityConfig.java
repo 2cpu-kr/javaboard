@@ -1,5 +1,9 @@
 package com.javaboard.config;
 
+import com.javaboard.security.admin.AdminAccess;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import com.javaboard.service.board.skin.GuestInquiryBoardSkin;
 import com.javaboard.security.turnstile.TurnstileGate;
 import com.javaboard.service.member.recovery.AccountRecoveryService;
@@ -154,7 +158,7 @@ public class SecurityConfig {
                                               ProblemAccessDeniedHandler deniedHandler,
                                               DatabaseAdminAuthorizationManager adminAuthorization,
                                               SecurityFailureAuditor auditor, SessionAccountGuard sessionAccountGuard,
-                                              UnknownAddresses unknownAddresses)
+                                              UnknownAddresses unknownAddresses, AdminAccess adminAccess)
             throws Exception {
         var auditedEntryPoint = auditor.entryPoint(entryPoint);
         return http
@@ -170,7 +174,9 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(auditedEntryPoint)
                         .accessDeniedHandler(auditor.accessDenied(deniedHandler)))
-                .httpBasic(basic -> basic.authenticationEntryPoint(auditedEntryPoint))
+                // HTTP Basic sends the password with every request and has no OTP step: only when the server allows it.
+                .httpBasic(adminAccess.httpBasic() ? basic -> basic.authenticationEntryPoint(auditedEntryPoint)
+                        : AbstractHttpConfigurer::disable)
                 .build();
     }
 
@@ -183,13 +189,16 @@ public class SecurityConfig {
     SecurityFilterChain adminSecurityFilterChain(HttpSecurity http, DatabaseAdminAuthorizationManager adminAuthorization,
                                                  SecurityFailureAuditor auditor, SessionAccountGuard sessionAccountGuard,
                                                  SignInForms signInForms, TurnstileGate turnstile,
-                                                 UnknownAddresses unknownAddresses) throws Exception {
+                                                 UnknownAddresses unknownAddresses, AdminAccess adminAccess)
+            throws Exception {
         var paths = PathPatternRequestMatcher.withDefaults();
         // Served from src/main/resources/static, also under their content-hashed names (admin-<md5>.css).
         RequestMatcher adminAssets = paths.matcher(HttpMethod.GET, "/admin/*-ui/**");
         // The admin stylesheet holds no data; the sign-in page needs it before anyone is signed in.
         RequestMatcher adminStyles = paths.matcher(HttpMethod.GET, "/admin/common-ui/admin*.css");
-        var auditedBasic = auditor.entryPoint(basicEntryPoint());
+        // Requests that are not pages get 401; with HTTP Basic allowed, a Basic challenge.
+        var auditedBasic = auditor.entryPoint(adminAccess.httpBasic() ? basicEntryPoint()
+                : new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED));
         return http
                 .securityMatcher("/admin/**")
                 .addFilterAfter(sessionAccountGuard.filter(), SecurityContextHolderFilter.class)
@@ -217,7 +226,8 @@ public class SecurityConfig {
                         UsernamePasswordAuthenticationFilter.class)
                 .formLogin(signInForms.form(AccountKind.ADMINISTRATOR))
                 .logout(signInForms.logout(AccountKind.ADMINISTRATOR))
-                .httpBasic(spec -> spec.authenticationEntryPoint(auditedBasic))
+                .httpBasic(adminAccess.httpBasic() ? spec -> spec.authenticationEntryPoint(auditedBasic)
+                        : AbstractHttpConfigurer::disable)
                 .build();
     }
 

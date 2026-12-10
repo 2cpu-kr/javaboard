@@ -1,0 +1,54 @@
+회원 앱 API 4단계(PR 5): 관리자 보호 — 허용 IP, 관리자 주소 바꾸기, 관리자 API의 HTTP Basic 막기
+
+(같은 스레드에서 이어서) "pr5도 작업해줘"
+(앞선 대화) "api를 추가하면 보안은 어떻게 대응해?" → 관리자 OTP는 이미 있음을 안내.
+"추정될 수 있게 /api/admin으로 하는 것은 아닌거 같아. 그러면 그 주소로 누구나 공격해볼 수 있쟎아"
+"관리자 api의 경로를 바꿀 수 있게 하는 것은 좋아. 그런데, 2차 인증은 어떻게 하는거야?" (답: 관리자 OTP(TOTP)가 이미 있고, 사이트 설정 security.admin_otp_required로 모든 관리자에게 강제할 수 있음)
+
+사용자 결정:
+- 관리자 보호는 허용 IP + 관리자 경로(화면·API 모두) 이름 바꾸기 + 2단계 인증(이미 있는 OTP).
+- 운영에서는 security.admin_otp_required를 켜는 것을 권장. 관리자 API의 HTTP Basic(비밀번호 직접)은 막음.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 세 가지 모두 서버 환경변수로 둠(관리자 화면 설정이 아님). 화면에서 잘못 눌러 관리자가 모두 갇히는 일이 없고, 값이 틀리면 서버가 시작하지 않아 조용히 열린 채로 남지 않음.
+- 비밀 경로는 앞에 붙는 한 칸(/<값>/admin, /<값>/api/admin)으로 만듦. 요청이 들어올 때 앞 칸을 떼어 앱 안에서는 그대로 /admin으로 보이게 해서, 컨트롤러·보안 설정·감사 로그·관리자 스크립트(상대 주소 ../api/admin)를 하나도 바꾸지 않음. 원래 /admin 주소는 404라 관리자 영역이 있다는 것도 드러나지 않음.
+- 허용 IP 밖의 주소도 403이 아니라 404로 답함(같은 이유).
+- 판단은 서버가 디코딩·정리한 경로로 해서 /%61dmin, /x/../admin 같은 우회를 막음(테스트 포함).
+- 템플릿 링크는 Spring Security가 encodeURL을 꺼 두고 내용 해시 주소 변환도 그 뒤를 부르지 않아서, Thymeleaf 링크 빌더에서 비밀 경로를 붙임. 리다이렉트·Location 헤더는 응답 래퍼가 붙임.
+- HTTP Basic은 기본으로 끄고(관리자 화면·관리자 API), 끈 동안은 401에 Basic 요청 헤더도 보내지 않음. 기존 테스트가 Basic을 쓰므로 테스트 설정에서만 켬.
+
+변경 내용
+- security/admin/AdminAccess: JAVABOARD_ADMIN_PATH(javaboard.security.admin.path), JAVABOARD_ADMIN_ALLOWED_IPS(...allowed-ips, IpRange 재사용), JAVABOARD_ADMIN_HTTP_BASIC(...http-basic, 기본 false) 읽기·검사, 주소에 비밀 경로 붙이기(secret).
+- security/admin/AdminGateFilter(IpBlockFilter보다 앞): 비밀 경로 요청을 AdminPathRequest로 감싸고, 원래 주소·허용 밖 IP는 404.
+- security/admin/AdminPathRequest, AdminLinks(응답 래퍼), AdminLinkBuilder(Thymeleaf 링크).
+- config/SecurityConfig: /api/**·/admin/** 체인의 httpBasic을 설정에 따라 켜고 끔, 관리자 체인의 비화면 401 진입점.
+- security/ProblemAuthenticationEntryPoint: Basic을 받을 때만 WWW-Authenticate: Basic.
+- application.yml(javaboard.security.admin.*), 테스트 config/application.yml(http-basic: true).
+
+재사용한 공통 코드
+- service/block/IpRange(IPv4 주소·대역), security/AdminArea(관리자 영역 판단), SecurityFailureAuditor.entryPoint.
+
+새로 분리한 공통 코드
+- AdminAccess.secret(url, contextPath, serverName): 링크 빌더와 응답 래퍼가 같이 씀.
+
+변경 파일
+- src/main/java/com/javaboard/security/admin/AdminAccess.java, AdminGateFilter.java, AdminPathRequest.java, AdminLinks.java, AdminLinkBuilder.java
+- src/main/java/com/javaboard/config/SecurityConfig.java, security/ProblemAuthenticationEntryPoint.java
+- src/main/resources/application.yml, src/test/resources/config/application.yml, .env.bak
+- src/test/java/com/javaboard/security/admin/AdminAccessTest.java, AdminSecretPathTest.java, AdminAllowedIpsTest.java
+- INSTALL.md(4.2 환경변수, 9.3 점검표, 11 문제 해결, 부록 B), FAQ.md, manual/start.md·manual/index.md(관리자 주소 보호 절; 화면은 바뀌지 않아 사진은 다시 찍지 않음)
+- docs/FEATURES.md(관리자 주소 보호 절, 관리자 OTP), docs/ARCHITECTURE.md, docs/COMMON_CODE.md, docs/prompts/README.md
+
+테스트
+- AdminAccessTest 4 PASS, AdminSecretPathTest 4 PASS, AdminAllowedIpsTest 1 PASS
+- 전체 테스트 ./gradlew test: 714개 중 646 통과, 67 SKIP(opt-in), 실패 1개(EnvSampleTest, 테스트 도중 .env.bak을 고쳐서) → 다시 돌려 EnvSampleTest 2·TemplateContentSecurityPolicyTest 3 PASS
+
+복사해 쓰는 사람이 옮길 것
+- 템플릿 변경 없음. custom 템플릿의 관리자 링크도 @{/admin/...}로 쓰면 비밀 경로가 자동으로 붙음(href="/admin/..."처럼 직접 쓰면 붙지 않음).
+
+남은 일·확인하지 못한 것
+- 브라우저 테스트는 돌리지 않음(관리자 화면 템플릿·스크립트는 바뀌지 않음). 비밀 경로를 켠 실제 서버에서 관리자 화면 전체(파일 올리기, 편집기 이미지, OTP 등록) 확인.
+- 오류가 난 관리자 요청의 오류 화면 링크에는 비밀 경로가 붙지 않을 수 있음(오류 화면은 사이트 화면).
+- Cloudflare 등 프록시가 두 겹이면 허용 IP가 맞게 보이도록 nginx real_ip 설정 필요(INSTALL 부록 B에 적음).
