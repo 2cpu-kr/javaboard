@@ -157,4 +157,38 @@ class AppSocialSignInTest extends SocialWebTest {
                 .isEqualTo(404);
         assertThat(get(browser(), "/login").statusCode()).isEqualTo(200);
     }
+
+    @Test
+    void aSignedInMemberLinksAnSnsAccountThroughTheAppsBrowserAndUnlinksIt() throws Exception {
+        var registered = appCall("POST", "/api/v1/auth/register", null, """
+                {"username":"appsns-linker","password":"Member!pass1","passwordConfirm":"Member!pass1",
+                 "nickname":"앱SNS연동","email":"appsns.linker@example.com","agreeTerms":true,"agreeCollection":true,
+                 "over14":true}""");
+        assertThat(registered.statusCode()).as(registered.body()).isEqualTo(201);
+        var token = appToken("appsns-linker", "Member!pass1");
+
+        var ticket = appCall("POST", "/api/v1/me/social/naver/link", token, null);
+        assertThat(ticket.statusCode()).as(ticket.body()).isEqualTo(200);
+        String path = JsonPath.read(ticket.body(), "$.path");
+        assertThat(path).startsWith("/app/social/naver/link?ticket=");
+
+        var browser = browser();
+        var start = browser.send(htmlRequest(path).GET().build(), java.net.http.HttpResponse.BodyHandlers.ofString());
+        assertThat(start.statusCode()).as(start.body()).isEqualTo(302);
+        assertThat(location(start)).isEqualTo("/oauth2/authorization/naver");
+        PROVIDERS.nextUser("naver", new FakeSocialServer.User("appsns-link-n", "other@example.com", "네이버이름"));
+        assertThat(appAddress(providerAnswer(browser, "/oauth2/authorization/naver"))).isEqualTo(CALLBACK + "?linked=true");
+        assertThat(location(get(browser, "/my/profile"))).as("the browser is not signed in").contains("/login");
+
+        assertThat(send(htmlRequest(path).GET()).statusCode()).as("a ticket works once").isEqualTo(400);
+        var links = appCall("GET", "/api/v1/me/social", token, null);
+        List<Boolean> linked = JsonPath.read(links.body(), "$[?(@.provider == 'naver')].linked");
+        assertThat(linked).containsExactly(true);
+
+        var unlinked = appCall("DELETE", "/api/v1/me/social/naver", token, null);
+        assertThat(unlinked.statusCode()).as(unlinked.body()).isEqualTo(200);
+        linked = JsonPath.read(unlinked.body(), "$[?(@.provider == 'naver')].linked");
+        assertThat(linked).containsExactly(false);
+        assertThat(appCall("POST", "/api/v1/me/social/naver/link", null, null).statusCode()).isEqualTo(401);
+    }
 }

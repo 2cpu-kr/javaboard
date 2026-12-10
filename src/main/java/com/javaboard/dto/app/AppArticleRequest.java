@@ -11,12 +11,15 @@ import java.util.Map;
 /**
  * A post from the app: the web form's fields (checked as {@link ArticleForm} is); new files come as the
  * {@code files} parts of a multipart request, {@code removeFiles} takes attachments off on edit. {@code content} is
- * plain text; on a web editor board the site makes its paragraphs.
+ * plain text; on a web editor board the site makes its paragraphs, unless the app sends the editor's document
+ * ({@code contentDoc}, checked like the web editor's).
  */
 @Schema(description = "앱 글쓰기·수정 요청")
 public record AppArticleRequest(
         @Schema(description = "제목(한 줄, 200자 이하)") String title,
-        @Schema(description = "본문(일반 텍스트, 20,000자 이하)") String content,
+        @Schema(description = "본문(일반 텍스트, 20,000자 이하). 편집기 게시판에서 contentDoc을 보내면 그 문서의 글자") String content,
+        @Schema(description = "편집기 게시판의 본문 문서(웹 편집기와 같은 JSON). 이미지는 POST /api/v1/boards/{code}/images가 준 id로 넣음. "
+                + "비우면 content의 문단으로 만듦. 편집기를 쓰지 않는 게시판은 무시") String contentDoc,
         @Schema(description = "비밀글(작성자가 고를 수 있는 게시판에서만)") Boolean secret,
         @Schema(description = "공지(게시판 관리자, 첫 글에서만)") Boolean notice,
         @Schema(description = "게시판 스킨의 칸(예: price)") Map<String, String> extras,
@@ -31,6 +34,7 @@ public record AppArticleRequest(
         var form = new ArticleForm();
         form.setTitle(title);
         form.setContent(content);
+        form.setContentDoc(contentDoc);
         form.setSecret(Boolean.TRUE.equals(secret));
         form.setNotice(Boolean.TRUE.equals(notice));
         form.setExtras(extras);

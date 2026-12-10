@@ -108,8 +108,7 @@ public class AppAuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "로그아웃", description = "이 기기의 로그인을 끝냅니다(두 토큰 모두 못 씀).")
     public void logout(HttpServletRequest request) {
-        sessions.signOut(AppTokenAuthentication.sessionId(request)
-                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다.")));
+        sessions.signOut(AppTokenAuthentication.requireSessionId(request));
     }
 
     @GetMapping(value = "/api/v1/me", produces = MediaType.APPLICATION_JSON_VALUE)

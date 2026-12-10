@@ -36,7 +36,7 @@ import java.io.IOException;
  *   <li>new: the sign-up page, filled with what the provider shared, asks for the required agreements.</li>
  * </ul>
  * A provider error or a cancelled sign-in goes back to the login page ({@code ?error=social}), or to the member's page
- * when they were linking. An SNS sign-in the member app started ({@link AppHandoff}) takes the same steps but ends at
+ * when they were linking. An SNS sign-in or link the member app started ({@link AppHandoff}) takes the same steps but ends at
  * the app's address instead: with a one-time code rather than a web sign-in, or with the reason it failed.
  */
 @Component
@@ -107,7 +107,9 @@ public class SocialLoginHandler implements AuthenticationSuccessHandler, Authent
         // A member who was linking is still signed in (the failed attempt did not replace their session's sign-in).
         var registrationId = request.getRequestURI().substring(request.getRequestURI().lastIndexOf('/') + 1);
         var linking = SocialSession.takeLinkRequest(request, registrationId).isPresent();
-        redirects.sendRedirect(request, response, linking ? MY_PAGE + "?socialError=failed" : appHandoff.route(request, FAILED));
+        var failedLink = MY_PAGE + "?socialError=failed";
+        redirects.sendRedirect(request, response, !linking ? appHandoff.route(request, FAILED)
+                : appHandoff.linking(request) ? appHandoff.routeLink(request, failedLink) : failedLink);
     }
 
     /**
@@ -142,6 +144,10 @@ public class SocialLoginHandler implements AuthenticationSuccessHandler, Authent
             result = MY_PAGE + "?linked";
         } catch (BusinessException e) {
             result = MY_PAGE + "?socialError=" + (MemberSocialService.IDENTITY_TAKEN.equals(e.getMessage()) ? "taken" : "linked");
+        }
+        // Linked from the app: its browser was never signed in and goes back to the app.
+        if (appHandoff.linking(request)) {
+            return appHandoff.routeLink(request, result);
         }
         // Back to the member's own sign-in (the provider's sign-in replaced it for this request).
         var principal = sessionSignIn.principal(userId).filter(DatabaseUserPrincipal::isEnabled);

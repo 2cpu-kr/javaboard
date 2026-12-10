@@ -1,5 +1,6 @@
 package com.javaboard.security.app;
 
+import com.javaboard.exception.BusinessException;
 import com.javaboard.domain.member.User;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.security.DatabaseUserDetailsService;
@@ -53,6 +54,11 @@ public class AppTokenAuthentication {
     /** The id of the app sign-in that made this request, if it carried a valid token. */
     public static Optional<Long> sessionId(HttpServletRequest request) {
         return request.getAttribute(SESSION_ATTRIBUTE) instanceof Long id ? Optional.of(id) : Optional.empty();
+    }
+
+    /** The id of the app sign-in that made this request; 401 when there is none. */
+    public static Long requireSessionId(HttpServletRequest request) {
+        return sessionId(request).orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "로그인이 필요합니다."));
     }
 
     public OncePerRequestFilter filter() {

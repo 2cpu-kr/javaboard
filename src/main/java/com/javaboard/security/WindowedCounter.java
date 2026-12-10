@@ -12,7 +12,7 @@ import java.util.function.Supplier;
  * distinct keys cannot exhaust memory: expired windows are dropped first (at most once a second), and when the map
  * is still full, new keys are not tracked while the keys already counted keep their counts.
  */
-final class WindowedCounter {
+public final class WindowedCounter {
 
     private record Window(Instant start, int count) {
     }
@@ -24,7 +24,7 @@ final class WindowedCounter {
     /** When the full map was last swept; sweeps happen at most once a second so a key flood costs little CPU. */
     private volatile Instant lastSweep = Instant.MIN;
 
-    WindowedCounter(Duration window, int maxKeys, Clock clock) {
+    public WindowedCounter(Duration window, int maxKeys, Clock clock) {
         this(() -> window, maxKeys, clock);
     }
 
@@ -36,7 +36,7 @@ final class WindowedCounter {
     }
 
     /** Adds one event for the key and returns the count in its current window (0 when the key is not tracked). */
-    int increment(String key) {
+    public int increment(String key) {
         if (key == null) {
             return 0;
         }
@@ -61,6 +61,14 @@ final class WindowedCounter {
         }
         var existing = windows.get(key);
         return existing == null || isExpired(existing, clock.instant()) ? 0 : existing.count();
+    }
+
+    /** How long until the key's current window ends (zero when it has none). */
+    public Duration remaining(String key) {
+        var existing = key == null ? null : windows.get(key);
+        var now = clock.instant();
+        return existing == null || isExpired(existing, now) ? Duration.ZERO
+                : Duration.between(now, existing.start().plus(window.get()));
     }
 
     void reset(String key) {
