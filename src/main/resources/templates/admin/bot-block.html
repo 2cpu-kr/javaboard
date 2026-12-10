@@ -90,6 +90,12 @@
                                th:value="${turnstile.passHours()}" data-label="다시 확인(시간)"
                                class="mt-1 block w-32 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
                     </label>
+                    <label class="block">
+                        <span class="text-sm font-medium text-slate-700">장애 때 통과 유지(분)<span th:replace="~{fragments/form :: requiredMark}"></span></span>
+                        <input id="turnstile-fail-open-minutes" name="failOpenMinutes" type="number" min="1" max="180" required
+                               th:value="${turnstile.failOpenMinutes()}" data-label="장애 때 통과 유지(분)"
+                               class="mt-1 block w-32 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500">
+                    </label>
                 </div>
                 <div class="flex flex-col gap-4">
                     <fieldset>
@@ -98,6 +104,19 @@
                             <label th:each="place : ${turnstile.places()}" class="flex items-center gap-2 text-sm text-slate-700">
                                 <input type="checkbox" name="places" th:value="${place.id()}" th:checked="${place.checked()}"
                                        class="turnstile-place h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                <span th:text="${place.label()}">회원가입</span>
+                            </label>
+                        </div>
+                    </fieldset>
+                    <!--/* Where Cloudflare being unreachable still lets visitors through, with a short pass; the rest
+                           ask them to try again later (sign-up and administrator sign-in are left out by default). */-->
+                    <fieldset>
+                        <legend class="text-sm font-medium text-slate-700">Cloudflare 장애 때 통과시킬 곳</legend>
+                        <p class="mt-1 text-xs text-slate-500">고르지 않은 곳은 장애 동안 "잠시 후 다시 시도"를 안내합니다.</p>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">
+                            <label th:each="place : ${turnstile.places()}" class="flex items-center gap-2 text-sm text-slate-700">
+                                <input type="checkbox" name="failOpenPlaces" th:value="${place.id()}" th:checked="${place.failOpen()}"
+                                       class="turnstile-fail-open h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                                 <span th:text="${place.label()}">회원가입</span>
                             </label>
                         </div>

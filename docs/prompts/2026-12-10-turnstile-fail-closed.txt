@@ -1,0 +1,57 @@
+gpt가 javaboard에서 이것이 보안 오류라고 하는데 어떻게 생각해?
+
+Turnstile 검증 장애 시 정상 통과 쿠키 발급
+검증 서비스의 장애나 일부 설정 오류가 발생하면 로그를 남긴 뒤 정상 검증 때와 같은 통과 쿠키를 발급합니다. Turnstile을 켠 관리자 로그인과 공개 가입에서도 해당 방어가 약해질 수 있습니다. 민감한 경로는 일시 오류와 재시도를 안내하고, 장애 시 통과를 허용할 범위는 경로별로 정하세요.
+
+(답: 맞는 지적. 관리자 로그인·회원가입은 장애 때 "잠시 후 다시 시도", 글쓰기·댓글 같은 일반 경로는 지금처럼 통과하되 짧게만 유효한 쿠키, 경로별 동작은 관리자 설정으로 바꿀 수 있게 하자고 제안)
+추천대로 고쳐줘
+
+사용자 결정:
+- 관리자 로그인, 회원가입(SNS 가입 포함): Cloudflare 장애 때 통과시키지 않고 "잠시 후 다시 시도" 안내.
+- 글쓰기·댓글 등 일반 경로: 장애 때 통과하되 정상 통과보다 짧게만 유효한 쿠키.
+- 경로별 장애 때 동작은 관리자 설정(봇 차단 화면)에서 바꿀 수 있게.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 장애 때 통과시킬 곳 설정 turnstile.fail_open_places(기본 SITE, LOGIN, FIND_ACCOUNT, WRITE)와 그때 주는 짧은 통과의 시간 turnstile.fail_open_minutes(1~180분, 기본 10)를 더했습니다. 고르지 않은 곳(기본 REGISTER, ADMIN_LOGIN)은 엄격한 곳입니다.
+- 짧은 통과 쿠키는 값에 L 표시가 있고 그 표시도 서명에 들어갑니다. 엄격한 곳은 정상 통과 쿠키만 받으므로, 글쓰기에서 장애 때 받은 쿠키로 가입·관리자 로그인에 들어갈 수 없습니다.
+- 엄격한 곳에서 확인 화면으로 갈 때 주소에 strict=1이 붙고, 장애면 쿠키 없이 "확인 서비스에 잠시 문제가 있습니다. 잠시 후 다시 시도해 주세요."를 보입니다(strict를 지워도 짧은 통과만 받아 다시 확인 화면으로 오므로 우회되지 않음).
+- 기존 정상 통과 쿠키 형식(만료.서명)은 그대로라 배포 뒤 이미 받은 쿠키도 계속 쓸 수 있습니다.
+- 주의: 비밀 키를 잘못 넣으면 Cloudflare가 키를 거부해 "장애"로 봅니다. 예전에는 통과였지만 이제 관리자 로그인을 확인하게 했다면 관리자도 막힙니다. 그때는 기존대로 JAVABOARD_TURNSTILE_DISABLED=true로 잠시 끕니다.
+
+변경 내용
+- TurnstilePass: Level(NONE, LIMITED, FULL), issueLimited, level(); valid()는 정상 통과만 참.
+- TurnstileSettings: 두 설정과 기본값.
+- TurnstileGate: strict(place), passed(request, strict), challengeUrl(next, strict), pass()가 Outcome(PASSED, REFUSED, UNAVAILABLE)을 돌려줌, 로그인 필터도 엄격 여부를 따름. 감사 내용 turnstile=unavailable,limited / turnstile=unavailable,blocked.
+- TurnstileInterceptor: 요청이 속한 곳을 모두 모아 하나라도 엄격하면 정상 통과를 요구.
+- ChallengeController, challenge.html: strict 숨은 칸, 장애 안내 문구(challenge-unavailable).
+- TurnstileVerifier: 로그 문구에서 "통과시킴" 제거(통과 여부는 게이트가 정함).
+- 관리자 봇 차단 화면: "장애 때 통과 유지(분)" 칸, "Cloudflare 장애 때 통과시킬 곳" 체크 목록. API 요청에 failOpenPlaces·failOpenMinutes(보내지 않으면 저장된 값 유지), 응답에 places[].failOpen·failOpenMinutes.
+
+재사용한 공통 코드: CachedSetting, SiteSettingDefinition.number/clampedNumber, TurnstileSettings.parsePlaces/joinPlaces, SettingChanges.saveIfChanged, 관리자 화면의 기존 Tailwind 클래스(CSS 다시 만들 필요 없음)
+새로 분리한 공통 코드: 없음
+
+custom 폴더에 challenge.html을 복사해 쓰는 사이트는 옮겨야 할 것
+- 폼 안에 <input th:if="${strict}" type="hidden" name="strict" value="true"> (없으면 가입·관리자 로그인 확인이 계속 다시 묻습니다)
+- 장애 안내 <p th:if="${unavailable}" ...>
+
+변경 파일
+- src/main/java/com/javaboard/security/turnstile/TurnstilePass.java, TurnstileSettings.java, TurnstileGate.java, TurnstileInterceptor.java, TurnstileVerifier.java
+- src/main/java/com/javaboard/controller/turnstile/ChallengeController.java
+- src/main/java/com/javaboard/dto/block/TurnstileRequest.java, TurnstileView.java
+- src/main/java/com/javaboard/service/block/TurnstileAdminService.java
+- src/main/resources/templates/challenge.html, templates/admin/bot-block.html, static/admin/bot-block-ui/turnstile.js
+- src/test/java/com/javaboard/security/turnstile/TurnstileTest.java, TurnstilePassTest.java
+- src/test/java/com/javaboard/controller/admin/SiteSettingAdminControllerTest.java
+- docs/FEATURES.md, manual/blocks.md, INSTALL.md, docs/prompts/README.md
+
+테스트 (이 환경에 Java 25가 없어 JDK 21 + --enable-preview로 build.gradle을 임시로 바꿔 돌림, 그 변경은 커밋하지 않음)
+- TurnstileTest 5 PASS, TurnstilePassTest 4 PASS
+- SiteSettingAdminControllerTest 23 PASS, SiteSettingErrorHandlingTest 4 PASS, SiteSettingLayoutTest 4 PASS, SiteSettingRegistryTest 4 PASS, SiteSettingInitializerTest 2 PASS
+- TemplateContentSecurityPolicyTest 3 PASS, CustomFilesTest 4 PASS, BotBlockTest 5 PASS, HomePageWebTest 10 PASS
+
+남은 일·확인하지 못한 것
+- Java 25로 같은 테스트 다시 확인, 봇 차단 화면 브라우저 테스트(AdminScreensBrowserTest) 미실행.
+- 관리자 매뉴얼 봇 차단 화면 사진 다시 찍기(scripts/manual-screenshots.sh) 미실행.
+- 앱 API 가입(/api/v1/auth/register)에는 Turnstile 자체가 없음(이번 장애 규칙과 무관). 앱 가입 봇 방어가 필요하면 따로 정해야 함.

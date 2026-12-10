@@ -24,7 +24,9 @@ import java.util.stream.Collectors;
 /**
  * The Cloudflare Turnstile settings, edited on the bot block screen: on/off, the site key, the secret key (a
  * {@code SECRET} setting, never shown again), where to check ({@link TurnstilePlace}), how long a pass lasts and the
- * User-Agents let through the site-wide check (search engines). It is active only when switched on with both keys and
+ * User-Agents let through the site-wide check (search engines), and what happens when Cloudflare cannot answer: the
+ * places that then let visitors through with a short pass ({@value #FAIL_OPEN_PLACES_KEY}, for
+ * {@value #FAIL_OPEN_MINUTES_KEY} minutes); the other places ask them to try again later. It is active only when switched on with both keys and
  * not turned off on the server ({@code JAVABOARD_TURNSTILE_DISABLED}, for when a wrong key locks administrators out).
  */
 @Component
@@ -36,15 +38,24 @@ public class TurnstileSettings implements SiteSettingDefinitions {
     public static final String PLACES_KEY = "turnstile.places";
     public static final String PASS_HOURS_KEY = "turnstile.pass_hours";
     public static final String EXEMPT_AGENTS_KEY = "turnstile.exempt_agents";
+    public static final String FAIL_OPEN_PLACES_KEY = "turnstile.fail_open_places";
+    public static final String FAIL_OPEN_MINUTES_KEY = "turnstile.fail_open_minutes";
     public static final int MIN_HOURS = 1;
     public static final int MAX_HOURS = 720;
     public static final int DEFAULT_HOURS = 24;
+    public static final int MIN_FAIL_OPEN_MINUTES = 1;
+    public static final int MAX_FAIL_OPEN_MINUTES = 180;
+    public static final int DEFAULT_FAIL_OPEN_MINUTES = 10;
     public static final int MAX_KEY_LENGTH = 200;
     public static final int MAX_AGENTS = 50;
     public static final int MAX_AGENT_LENGTH = 100;
     static final String DEFAULT_PLACES = "REGISTER,LOGIN,FIND_ACCOUNT";
+    /** Sign-up and administrator sign-in are not let through while Cloudflare cannot answer. */
+    static final String DEFAULT_FAIL_OPEN_PLACES = "SITE,LOGIN,FIND_ACCOUNT,WRITE";
     static final String DEFAULT_AGENTS = "Googlebot\nbingbot\nYeti\nDaumoa\nDuckDuckBot";
     public static final String INVALID_HOURS = "다시 확인할 시간은 " + MIN_HOURS + "~" + MAX_HOURS + "시간이어야 합니다.";
+    public static final String INVALID_FAIL_OPEN_MINUTES = "장애 때 통과를 유지할 시간은 " + MIN_FAIL_OPEN_MINUTES + "~"
+            + MAX_FAIL_OPEN_MINUTES + "분이어야 합니다.";
     public static final String INVALID_AGENTS = "확인 없이 통과할 User-Agent는 한 줄에 하나씩, " + MAX_AGENT_LENGTH + "자 이내로 "
             + MAX_AGENTS + "개까지 입력하세요.";
     public static final String INVALID_KEY = "키는 " + MAX_KEY_LENGTH + "자 이내의 영문·숫자·기호여야 합니다.";
@@ -56,6 +67,8 @@ public class TurnstileSettings implements SiteSettingDefinitions {
     private final CachedSetting<Set<TurnstilePlace>> places;
     private final CachedSetting<Integer> passHours;
     private final CachedSetting<List<String>> exemptAgents;
+    private final CachedSetting<Set<TurnstilePlace>> failOpenPlaces;
+    private final CachedSetting<Integer> failOpenMinutes;
     private final Map<String, CachedSetting<?>> byKey;
 
     public TurnstileSettings(SiteSettingRepository repository,
@@ -72,8 +85,14 @@ public class TurnstileSettings implements SiteSettingDefinitions {
                 DEFAULT_HOURS, ttl);
         this.exemptAgents = new CachedSetting<>(repository, EXEMPT_AGENTS_KEY, TurnstileSettings::parseAgents,
                 parseAgents(DEFAULT_AGENTS).orElseThrow(), ttl);
+        this.failOpenPlaces = new CachedSetting<>(repository, FAIL_OPEN_PLACES_KEY, value -> Optional.of(parsePlaces(value)),
+                parsePlaces(DEFAULT_FAIL_OPEN_PLACES), ttl);
+        this.failOpenMinutes = new CachedSetting<>(repository, FAIL_OPEN_MINUTES_KEY,
+                value -> Optional.of(SiteSettingDefinition.clampedNumber(value, MIN_FAIL_OPEN_MINUTES, MAX_FAIL_OPEN_MINUTES,
+                        DEFAULT_FAIL_OPEN_MINUTES)), DEFAULT_FAIL_OPEN_MINUTES, ttl);
         this.byKey = Map.of(ENABLED_KEY, enabled, SITE_KEY_KEY, siteKey, SECRET_KEY_KEY, secretKey, PLACES_KEY, places,
-                PASS_HOURS_KEY, passHours, EXEMPT_AGENTS_KEY, exemptAgents);
+                PASS_HOURS_KEY, passHours, EXEMPT_AGENTS_KEY, exemptAgents, FAIL_OPEN_PLACES_KEY, failOpenPlaces,
+                FAIL_OPEN_MINUTES_KEY, failOpenMinutes);
     }
 
     @Override
@@ -96,7 +115,12 @@ public class TurnstileSettings implements SiteSettingDefinitions {
                         "Cloudflare Turnstile을 통과한 IP+브라우저를 다시 확인할 시간(시간)", INVALID_HOURS),
                 new SiteSettingDefinition(EXEMPT_AGENTS_KEY, "STRING", DEFAULT_AGENTS,
                         "사이트 첫 방문 확인 없이 통과할 User-Agent (한 줄에 하나, 포함되면 통과, 검색 엔진용)",
-                        value -> parseAgents(value).map(SettingLines::join), INVALID_AGENTS));
+                        value -> parseAgents(value).map(SettingLines::join), INVALID_AGENTS),
+                new SiteSettingDefinition(FAIL_OPEN_PLACES_KEY, "STRING", DEFAULT_FAIL_OPEN_PLACES,
+                        "Cloudflare가 응답하지 않을 때 짧게 통과시킬 곳 (나머지는 잠시 후 다시 시도 안내, 쉼표로)",
+                        value -> Optional.of(joinPlaces(parsePlaces(value))), null),
+                SiteSettingDefinition.number(FAIL_OPEN_MINUTES_KEY, DEFAULT_FAIL_OPEN_MINUTES, MIN_FAIL_OPEN_MINUTES,
+                        MAX_FAIL_OPEN_MINUTES, "Cloudflare 장애 때 준 통과를 다시 확인할 시간(분)", INVALID_FAIL_OPEN_MINUTES));
     }
 
     /** Switched on with both keys, and not turned off on the server. */
@@ -131,6 +155,15 @@ public class TurnstileSettings implements SiteSettingDefinitions {
 
     public int passHours() {
         return passHours.get();
+    }
+
+    /** The places that let visitors through with a short pass while Cloudflare cannot answer. */
+    public Set<TurnstilePlace> failOpenPlaces() {
+        return failOpenPlaces.get();
+    }
+
+    public int failOpenMinutes() {
+        return failOpenMinutes.get();
     }
 
     public List<String> exemptAgents() {
