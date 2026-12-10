@@ -4,6 +4,9 @@ import com.javaboard.domain.board.Article;
 import com.javaboard.dto.board.ArticleSearch;
 import com.javaboard.dto.board.BoardMenu;
 import com.javaboard.dto.common.PageNavigation;
+import com.javaboard.dto.common.SearchWords;
+import com.javaboard.service.common.RecentCache;
+import org.springframework.beans.factory.annotation.Value;
 import com.javaboard.dto.search.Highlight;
 import com.javaboard.dto.search.SiteSearch;
 import com.javaboard.dto.search.SiteSearchView;
@@ -23,16 +26,26 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.time.Duration;
 
 /**
  * Site search ({@code /search}): posts of every open board the visitor may read (READ, since results show the text),
  * found by title, content or comments (every word), in relevance or newest order, with result counts per board.
+ * The counts per board are kept for {@code javaboard.search.count-cache} (2 minutes) for the same words, the same
+ * readable boards and the same viewer (a member's own secret posts count for them only; all visitors share), so the
+ * next page, another board tab or order only reads the list.
  * Pictures, files and hidden data are never shown; the post page itself checks the permission again.
  */
 @Service
 public class SiteSearchService {
 
     public static final int PAGE_SIZE = 20;
+    private static final int MAX_CACHED_COUNTS = 10_000;
+
+    /** What the counts per board depend on. */
+    private record CountKey(SearchWords words, List<Long> boards, Long viewerId, boolean staff) {
+    }
 
     private final BoardAccess boards;
     private final ArticleSearchRepository articles;
@@ -40,9 +53,12 @@ public class SiteSearchService {
     private final CommentQueryService comments;
     private final DisplayTime displayTime;
     private final SecretReaders secretReaders;
+    private final RecentCache<CountKey, Map<Long, Long>> countCache;
 
     public SiteSearchService(BoardAccess boards, ArticleSearchRepository articles, MemberDisplayNames names,
-                             CommentQueryService comments, DisplayTime displayTime, SecretReaders secretReaders) {
+                             CommentQueryService comments, DisplayTime displayTime, SecretReaders secretReaders,
+                             @Value("${javaboard.search.count-cache:2m}") Duration countCacheTtl) {
+        this.countCache = new RecentCache<>(MAX_CACHED_COUNTS, countCacheTtl);
         this.secretReaders = secretReaders;
         this.boards = boards;
         this.articles = articles;
@@ -65,7 +81,15 @@ public class SiteSearchService {
         Long viewerId = principal == null || staff ? null : principal.getUserId();
         var where = onReadable.and(ArticleTextMatch.of(ArticleSearch.Field.ALL, words, viewerId, staff))
                 .and(ArticleTextMatch.visibleTo(viewerId, staff));
-        var counts = articles.countByBoard(where);
+        var key = new CountKey(words, readable.keySet().stream().sorted().toList(), viewerId, staff);
+        var cached = countCache.get(key);
+        Map<Long, Long> counts;
+        if (cached.isPresent()) {
+            counts = cached.get();
+        } else {
+            counts = Map.copyOf(articles.countByBoard(where));
+            countCache.put(key, counts);
+        }
         var tabs = readable.values().stream().filter(item -> counts.containsKey(item.id()))
                 .map(item -> new SiteSearchView.Tab(item.id(), item.name(), counts.get(item.id()))).toList();
         long total = counts.values().stream().mapToLong(Long::longValue).sum();

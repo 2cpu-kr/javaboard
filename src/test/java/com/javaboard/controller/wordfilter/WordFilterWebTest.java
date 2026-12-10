@@ -10,6 +10,7 @@ import com.javaboard.service.settings.SiteSettingChangedEvent;
 import com.javaboard.service.wordfilter.WordFilter;
 import com.javaboard.service.wordfilter.WordFilterList;
 import com.jayway.jsonpath.JsonPath;
+import com.javaboard.service.search.BoardSearchLogs;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -37,6 +38,9 @@ class WordFilterWebTest extends BoardWebTest {
 
     @Autowired
     private AdminUserRepository adminUserRepository;
+
+    @Autowired
+    private BoardSearchLogs searchLogs;
 
     @Autowired
     private WordFilter wordFilter;
@@ -121,6 +125,7 @@ class WordFilterWebTest extends BoardWebTest {
         var writer = member("wf-writer");
         write(writer, board, "토토 사이트 이야기", "토토로 영화와 관리자 공지");
         write(writer, board, "다른 글", "검색어 없음");
+        searchLogs.flush();
         var logs = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs", Long.class);
 
         var anyone = browser();
@@ -132,6 +137,7 @@ class WordFilterWebTest extends BoardWebTest {
             assertThat(site).as(query).contains("검색할 수 없는 단어가 들어 있습니다: 토토")
                     .doesNotContain("토토 사이트 이야기", "검색된 글이 없습니다.");
         }
+        searchLogs.flush();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs", Long.class)).as("refused searches are not logged")
                 .isEqualTo(logs);
 
@@ -143,6 +149,7 @@ class WordFilterWebTest extends BoardWebTest {
             assertThat(page(anyone, "/search?q=" + encoded)).as(query).doesNotContain("검색할 수 없는 단어가 들어 있습니다");
         }
         assertThat(page(anyone, "/search?q=" + URLEncoder.encode("토토로", StandardCharsets.UTF_8))).contains("토토 사이트 이야기");
+        searchLogs.flush();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs", Long.class)).isEqualTo(logs + 7);
 
         // Writing is not checked against the search list.

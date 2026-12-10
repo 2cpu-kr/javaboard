@@ -14,9 +14,9 @@ public interface DailySearchStatRepository extends JpaRepository<DailySearchStat
 
     /** One more person searched the keyword; 0 when the day has no row for it yet. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("update DailySearchStat s set s.searchCount = s.searchCount + 1 "
+    @Query("update DailySearchStat s set s.searchCount = s.searchCount + :people "
             + "where s.id.statDate = :day and s.id.boardId = :boardId and s.id.keyword = :keyword")
-    int addOne(LocalDate day, Long boardId, String keyword);
+    int add(LocalDate day, Long boardId, String keyword, long people);
 
     /** {@code [keyword, people]} of the period, most searched first, in one board or all ({@code null}). */
     @Query("select s.id.keyword, sum(s.searchCount) from DailySearchStat s "

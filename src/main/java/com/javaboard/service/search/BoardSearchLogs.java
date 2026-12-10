@@ -16,6 +16,7 @@ import com.javaboard.service.settings.SiteSettingDefinition;
 import com.javaboard.service.settings.SiteSettingDefinitions;
 import com.javaboard.service.visitor.SeenToday;
 import com.javaboard.service.visitor.VisitorIdentity;
+import jakarta.annotation.PreDestroy;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,14 +29,23 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.Optional;
 
 /**
  * Records board searches for the search statistics: every search (first page only, robots never) as a
  * {@code search_logs} row kept {@value #RETENTION_KEY} days, and the keyword once per person, day and board in
  * {@code daily_search_stats} (author searches only in the log). Nothing identifies the person; a person is told
- * apart only in this server's memory for the day ({@link VisitorIdentity}). A failure never breaks the board page.
+ * apart only in this server's memory for the day ({@link VisitorIdentity}). The search page never waits for this:
+ * searches go to a bounded queue in memory ({@code javaboard.search.queue-size}, 10,000; past it they are dropped) and
+ * are written in batches of {@value #BATCH} every {@code javaboard.search.flush-interval} (5s) and when the server
+ * stops; a batch that fails is tried again the next time. A sudden stop loses the searches not yet written.
  */
 @Service
 public class BoardSearchLogs implements SiteSettingDefinitions {
@@ -48,6 +58,7 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
     static final int MIN_RETENTION_DAYS = 1;
     static final int MAX_RETENTION_DAYS = 3650;
     private static final int MAX_REMEMBERED = 200_000;
+    static final int BATCH = 200;
     private static final Logger log = LoggerFactory.getLogger(BoardSearchLogs.class);
 
     private final SearchLogRepository logs;
@@ -57,11 +68,23 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
     private final NewTransaction transaction;
     private final CachedSetting<Integer> retentionDays;
     private final SeenToday counted = new SeenToday(MAX_REMEMBERED);
+    private final BlockingQueue<SearchLog> queue;
+    private final ConcurrentHashMap<StatKey, Long> people = new ConcurrentHashMap<>();
+    private final boolean scheduled;
+    private final AtomicLong dropped = new AtomicLong();
+
+    /** A keyword of a day and board in {@code daily_search_stats}. */
+    private record StatKey(LocalDate day, Long boardId, String keyword) {
+    }
 
     public BoardSearchLogs(SearchLogRepository logs, DailySearchStatRepository stats, UpdateOrInsert updateOrInsert,
                            StorageTimeZone storageTimeZone, NewTransaction transaction,
                            SiteSettingRepository settings,
-                           @Value("${javaboard.search.settings-cache-ttl:60s}") Duration settingsCacheTtl) {
+                           @Value("${javaboard.search.settings-cache-ttl:60s}") Duration settingsCacheTtl,
+                           @Value("${javaboard.search.queue-size:10000}") int queueSize,
+                           @Value("${javaboard.search.scheduled-flush:true}") boolean scheduled) {
+        this.queue = new ArrayBlockingQueue<>(Math.max(1, queueSize));
+        this.scheduled = scheduled;
         this.logs = logs;
         this.stats = stats;
         this.updateOrInsert = updateOrInsert;
@@ -116,13 +139,12 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
     private void save(Long boardId, String field, String query, boolean countKeyword, long results,
                       HttpServletRequest request, Authentication authentication) {
         VisitorIdentity.of(request, authentication).ifPresent(visitor -> {
-            try {
-                transaction.run(() -> logs.save(new SearchLog(boardId, field, query, visitor.member(), results)));
-                if (countKeyword) {
-                    count(boardId, SearchKeywords.statKey(query), visitor);
-                }
-            } catch (RuntimeException e) {
-                log.warn("Could not record a board search: {}", e.toString());
+            if (!queue.offer(new SearchLog(boardId, field, query, visitor.member(), results))) {
+                dropped.incrementAndGet();
+                return;
+            }
+            if (countKeyword) {
+                count(boardId, SearchKeywords.statKey(query), visitor);
             }
         });
     }
@@ -133,8 +155,58 @@ public class BoardSearchLogs implements SiteSettingDefinitions {
         if (counted.contains(today, seen)) {
             return;
         }
-        updateOrInsert.apply(() -> stats.addOne(today, boardId, keyword), () -> new DailySearchStat(today, boardId, keyword, 1));
         counted.remember(today, seen);
+        people.merge(new StatKey(today, boardId, keyword), 1L, Long::sum);
+    }
+
+    @Scheduled(fixedDelayString = "${javaboard.search.flush-interval:5s}",
+            initialDelayString = "${javaboard.search.flush-interval:5s}")
+    public void tick() {
+        if (scheduled) {
+            flush();
+        }
+    }
+
+    /** Writes the searches and keyword counts kept so far, in batches; a failed batch is kept for the next time. */
+    @PreDestroy
+    public synchronized void flush() {
+        var lost = dropped.getAndSet(0);
+        if (lost > 0) {
+            log.warn("{} searches were not recorded: the queue was full", lost);
+        }
+        var batch = new ArrayList<SearchLog>(BATCH);
+        while (queue.drainTo(batch, BATCH) > 0) {
+            var rows = List.copyOf(batch);
+            batch.clear();
+            try {
+                transaction.run(() -> logs.saveAll(rows));
+            } catch (RuntimeException e) {
+                rows.forEach(queue::offer);
+                log.warn("Could not record {} searches, kept for the next time: {}", rows.size(), e.toString());
+                break;
+            }
+        }
+        var keys = List.copyOf(people.keySet());
+        for (int from = 0; from < keys.size(); from += BATCH) {
+            var counts = new ArrayList<Map.Entry<StatKey, Long>>();
+            for (var key : keys.subList(from, Math.min(keys.size(), from + BATCH))) {
+                var count = people.remove(key);
+                if (count != null) {
+                    counts.add(Map.entry(key, count));
+                }
+            }
+            try {
+                updateOrInsert.applyAll(counts,
+                        entry -> stats.add(entry.getKey().day(), entry.getKey().boardId(), entry.getKey().keyword(),
+                                entry.getValue()),
+                        entry -> new DailySearchStat(entry.getKey().day(), entry.getKey().boardId(),
+                                entry.getKey().keyword(), entry.getValue()));
+            } catch (RuntimeException e) {
+                counts.forEach(entry -> people.merge(entry.getKey(), entry.getValue(), Long::sum));
+                log.warn("Could not write {} search keyword counts, kept for the next time: {}", counts.size(),
+                        e.toString());
+            }
+        }
     }
 
     /** Deletes search rows older than the retention period (the daily keyword counts stay). */

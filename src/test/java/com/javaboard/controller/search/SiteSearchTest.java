@@ -4,6 +4,8 @@ import com.javaboard.controller.board.BoardWebTest;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.security.AclPermission;
 import com.javaboard.domain.security.AclSubjectType;
+import com.javaboard.service.search.BoardSearchLogs;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -23,6 +25,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SiteSearchTest extends BoardWebTest {
+
+    @Autowired
+    private BoardSearchLogs searchLogs;
 
     private Board members;
     private long both;
@@ -95,6 +100,7 @@ class SiteSearchTest extends BoardWebTest {
         assertThat(page(browser(), "/search")).contains("id=\"page-search-query\"").doesNotContain("search-results");
         assertThat(search(browser(), "없는단어없는단어")).contains("검색된 글이 없습니다.");
         search(browser(), "통계용 검색어");
+        searchLogs.flush();
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM search_logs WHERE board_id = 0 AND search_field = 'SITE' "
                 + "AND keyword = '통계용 검색어'", Integer.class)).isEqualTo(1);
     }

@@ -39,6 +39,9 @@ javaboard:
     scheduled-flush: false
   search:
     settings-cache-ttl: 0s
+    # Search tests read the counts and records of what they just did (BoardSearchLogs.flush).
+    count-cache: 0s
+    scheduled-flush: false
   report:
     reasons-cache-ttl: 0s
   # User-Agent tests read the rules every time and write the statistics themselves (UserAgentCounter.flush).
