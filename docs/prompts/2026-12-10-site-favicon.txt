@@ -1,0 +1,33 @@
+자바보드 아이콘은 그것이 필요한 웹과 앱 저장소에 나눠서 커밋하고 푸쉬해줘
+(profil은 웹에 올려줘)
+
+사용자 결정:
+- 로고는 남색 배경(#111827)에 초록 중괄호(#6DB33F)와 두 줄 "java / board"(E안).
+- 웹 저장소에는 파비콘과 프로필 이미지, 앱 아이콘은 javaboard-flutter 저장소.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 사이트 화면(머리 조각 fragments/head)에 파비콘·홈 화면 아이콘 링크를 넣었습니다. 파일은 /site-ui/icons/ 아래라 custom 폴더에서 같은 이름으로 바꿀 수 있습니다.
+- GitHub 프로필용 이미지(500px, 1024px)를 docs/images/logo/에 두었습니다(서버가 내보내지 않음).
+
+변경 내용
+- static/site-ui/icons/: favicon.ico(16·32·48), favicon-32.png, favicon-192.png, favicon-512.png, apple-touch-icon.png(180)
+- templates/fragments/head.html: link rel="icon"·"apple-touch-icon"(th:href)
+- DEVELOPMENT.md: 파비콘 바꾸는 방법 한 줄
+
+재사용한 공통 코드: 사이트 머리 조각 fragments/head, custom 폴더의 /site-ui/** 덮어쓰기
+새로 분리한 공통 코드: 없음
+
+변경 파일
+- src/main/resources/static/site-ui/icons/*
+- src/main/resources/templates/fragments/head.html
+- docs/images/logo/javaboard-500.png, javaboard-1024.png
+- DEVELOPMENT.md, docs/prompts/README.md, docs/prompts/2026-12-10-site-favicon.txt
+
+테스트
+- 돌리지 못함: 이 환경에 Java 25가 없어 Gradle 테스트가 시작되지 않았습니다. 새 link 태그는 th:href만 써서 CSP 규칙(TemplateContentSecurityPolicyTest)에 맞게 했으니 TemplateContentSecurityPolicyTest와 TemplateLanguageTest를 한 번 돌려 주세요.
+
+남은 일·확인하지 못한 것
+- 관리자 화면(admin/layout.html)과 /favicon.ico 주소에는 넣지 않았습니다(관리자 화면이 읽는 site-ui 파일은 custom으로 못 바꾸게 되므로 따로 정할 일).
+- 브라우저에서 탭 아이콘이 보이는지는 개발 서버에서 확인하지 않았습니다.
