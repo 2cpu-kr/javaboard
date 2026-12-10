@@ -3,6 +3,7 @@ package com.javaboard.service.attachment;
 import com.javaboard.domain.attachment.StoredFile;
 import com.javaboard.domain.common.ImageType;
 import com.javaboard.service.storage.ImageDimensions;
+import com.javaboard.service.storage.ImageReaders;
 import com.javaboard.service.storage.PhotoLocation;
 import com.javaboard.service.storage.LocalFiles;
 import org.slf4j.Logger;
@@ -30,6 +31,8 @@ import java.util.regex.Pattern;
  * extension in a folder named by its first two characters. Images are recognized by their content ({@link ImageType});
  * PNG, JPEG and GIF wider than the board's width (and at most {@value #MAX_PIXELS} pixels, so a tiny file cannot blow up
  * into a huge picture) get a smaller copy ({@code <name>-t}, JPEG, or PNG when transparent). WebP is shown as uploaded.
+ * The picture is decoded at about twice the copy's width ({@link ImageReaders#readScaled}), and only
+ * {@link ThumbnailSlots} copies are made at once.
  */
 @Component
 public class AttachmentStore {
@@ -39,9 +42,12 @@ public class AttachmentStore {
     private static final Logger log = LoggerFactory.getLogger(AttachmentStore.class);
 
     private final Path directory;
+    private final ThumbnailSlots slots;
 
-    public AttachmentStore(@Value("${javaboard.attachment.upload-dir:./data/attachments}") Path directory) {
+    public AttachmentStore(@Value("${javaboard.attachment.upload-dir:./data/attachments}") Path directory,
+                           ThumbnailSlots slots) {
         this.directory = directory.toAbsolutePath().normalize();
+        this.slots = slots;
     }
 
     /** The image type of an upload, by its content; empty for anything else. */
@@ -67,7 +73,7 @@ public class AttachmentStore {
             Dimension size = type == null ? null : ImageDimensions.of(target).orElse(null);
             String thumbnail = null;
             if (size != null && size.width > maxWidth && (long) size.width * size.height <= MAX_PIXELS) {
-                thumbnail = thumbnail(target, name + "-t", maxWidth);
+                thumbnail = thumbnail(target, name + "-t", maxWidth, size);
             }
             return new StoredFile(name, originalName, Files.size(target), type,
                     size == null ? null : size.width, size == null ? null : size.height, thumbnail);
@@ -127,15 +133,26 @@ public class AttachmentStore {
         return directory.resolve(storedName.substring(0, 2)).resolve(storedName);
     }
 
-    /** Writes a copy {@code width} pixels wide; null when the picture cannot be decoded (it is then shown as it is). */
-    private String thumbnail(Path source, String name, int width) {
+    /**
+     * Writes a copy {@code width} pixels wide; null when the picture cannot be decoded or no slot freed in time (it is
+     * then shown as it is).
+     */
+    private String thumbnail(Path source, String name, int width, Dimension size) {
+        var made = slots.run(() -> makeThumbnail(source, name, width, size));
+        if (made.isEmpty()) {
+            log.debug("No smaller copy of an image: it could not be decoded or the server was busy");
+        }
+        return made.orElse(null);
+    }
+
+    private String makeThumbnail(Path source, String name, int width, Dimension size) {
         try {
-            BufferedImage image = ImageIO.read(source.toFile());
+            BufferedImage image = ImageReaders.readScaled(source, width).orElse(null);
             if (image == null) {
                 return null;
             }
             boolean transparent = image.getColorModel().hasAlpha();
-            int height = Math.max(1, (int) Math.round((double) image.getHeight() * width / image.getWidth()));
+            int height = Math.max(1, (int) Math.round((double) size.height * width / size.width));
             var scaled = scale(image, width, height, transparent);
             var target = path(name);
             if (!ImageIO.write(scaled, transparent ? "png" : "jpg", target.toFile())) {

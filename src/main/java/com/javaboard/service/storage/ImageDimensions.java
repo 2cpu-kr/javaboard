@@ -4,8 +4,6 @@ import com.javaboard.domain.common.ImageType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
 import java.awt.Dimension;
 import java.io.IOException;
 import java.io.InputStream;
@@ -31,18 +29,8 @@ public final class ImageDimensions {
         } catch (IOException e) {
             return Optional.empty();
         }
-        try (var input = ImageIO.createImageInputStream(path.toFile())) {
-            var readers = input == null ? null : ImageIO.getImageReaders(input);
-            if (readers == null || !readers.hasNext()) {
-                return Optional.empty();
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(input, true, true);
-                return Optional.of(new Dimension(reader.getWidth(0), reader.getHeight(0)));
-            } finally {
-                reader.dispose();
-            }
+        try {
+            return ImageReaders.withReader(path, reader -> new Dimension(reader.getWidth(0), reader.getHeight(0)));
         } catch (IOException | RuntimeException e) {
             log.debug("Could not read an image's size: {}", e.toString());
             return Optional.empty();
