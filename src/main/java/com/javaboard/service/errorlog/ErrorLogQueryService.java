@@ -1,18 +1,20 @@
 package com.javaboard.service.errorlog;
 
 import com.javaboard.config.StorageTimeZone;
-import com.javaboard.domain.errorlog.ServerError;
+import com.javaboard.exception.BusinessException;
 import com.javaboard.dto.common.StatsMonth;
 import com.javaboard.dto.errorlog.NotFoundView;
 import com.javaboard.dto.errorlog.ServerErrorView;
 import com.javaboard.repository.errorlog.NotFoundLogRepository;
 import com.javaboard.repository.errorlog.ServerErrorRepository;
+import com.javaboard.repository.errorlog.ServerErrorSummary;
 import com.javaboard.service.block.BlockedAddresses;
 import com.javaboard.service.member.MemberDisplayNames;
 import com.javaboard.service.settings.AdminListSettings;
 import com.javaboard.service.settings.DisplayTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -50,16 +52,25 @@ public class ErrorLogQueryService {
         this.storageTimeZone = storageTimeZone;
     }
 
-    /** One page (1-based) of server errors. */
+    /** One page (1-based) of server errors, without their stack traces ({@link #stackTrace}). */
     @Transactional(readOnly = true)
     public Page<ServerErrorView> serverErrors(int page) {
-        var rows = errors.findAllByOrderByCreatedAtDescIdDesc(request(page));
-        var people = names.of(rows.getContent().stream().map(ServerError::getUserId).filter(Objects::nonNull).toList());
-        return rows.map(row -> new ServerErrorView(row.getId(), displayTime.format(row.getCreatedAt()), row.getStatus(),
-                row.getMethod(), row.getPath(), simpleName(row.getExceptionType()), row.getExceptionType(),
-                row.getMessage(), row.getStackTrace(),
-                row.getUserId() == null ? VISITOR : MemberDisplayNames.nameOf(people, row.getUserId()),
-                row.getIpAddress(), row.getUserAgent()));
+        var rows = errors.findSummaries(request(page));
+        var people = names.of(rows.getContent().stream().map(ServerErrorSummary::userId).filter(Objects::nonNull).toList());
+        return rows.map(row -> new ServerErrorView(row.id(), displayTime.format(row.createdAt()), row.status(),
+                row.method(), row.path(), simpleName(row.exceptionType()), row.exceptionType(),
+                row.message(), row.hasStackTrace(),
+                row.userId() == null ? VISITOR : MemberDisplayNames.nameOf(people, row.userId()),
+                row.ipAddress(), row.userAgent()));
+    }
+
+    /** The stack trace of one server error ("" when none is kept); 404 when there is no such error. */
+    @Transactional(readOnly = true)
+    public String stackTrace(Long id) {
+        if (!errors.existsById(id)) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "오류 기록을 찾을 수 없습니다.");
+        }
+        return errors.findStackTrace(id).orElse("");
     }
 
     /** The month shown: {@code yyyy-MM}, or this month when none or unreadable. */

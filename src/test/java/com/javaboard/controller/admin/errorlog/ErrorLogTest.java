@@ -120,7 +120,14 @@ class ErrorLogTest extends BoardWebTest {
 
         var errors = get(admin, "/admin/error-logs");
         assertThat(errors.statusCode()).isEqualTo(200);
-        assertThat(errors.body()).contains("POST /err-shown", "NullPointerException", "값 없음", "at Example");
+        assertThat(errors.body()).contains("POST /err-shown", "NullPointerException", "값 없음", "error-stack-details")
+                .doesNotContain("at Example");
+        var id = jdbcTemplate.queryForObject("SELECT id FROM error_logs WHERE path = '/err-shown'", Long.class);
+        var stack = getJson(admin, "/api/admin/error-logs/" + id + "/stack-trace");
+        assertThat(stack.statusCode()).as(stack.body()).isEqualTo(200);
+        assertThat(stack.body()).contains("\"stackTrace\":\"at Example\"");
+        assertThat(getJson(admin, "/api/admin/error-logs/" + (id + 1000) + "/stack-trace").statusCode()).isEqualTo(404);
+        assertThat(getJson(browser(), "/api/admin/error-logs/" + id + "/stack-trace").statusCode()).isIn(401, 403);
 
         var addresses = get(admin, "/admin/error-logs?view=not-found").body();
         assertThat(addresses).contains("203.0.113.41", "1,500", "/xmlrpc.php", "data-id=\"203.0.113.41\"");

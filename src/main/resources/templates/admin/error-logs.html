@@ -49,9 +49,9 @@
                         <span class="font-mono" th:text="${error.ipAddress()}">127.0.0.1</span> ·
                         <span th:text="${error.userAgent()}">Mozilla/5.0</span>
                     </p>
-                    <details th:if="${error.stackTrace()}" class="mt-2">
+                    <details th:if="${error.hasStackTrace()}" class="error-stack-details mt-2" th:data-id="${error.id()}">
                         <summary class="cursor-pointer text-xs font-medium text-indigo-700">스택 트레이스</summary>
-                        <pre class="error-stack mt-2 max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100" th:text="${error.stackTrace()}">at ...</pre>
+                        <pre class="error-stack mt-2 max-h-96 overflow-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">불러오는 중...</pre>
                     </details>
                 </li>
                 <li th:if="${errors.content.isEmpty()}" class="px-5 py-8 text-center text-sm text-slate-500">서버 오류가 없습니다.</li>

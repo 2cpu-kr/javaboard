@@ -1,0 +1,43 @@
+gpt의 성능지적 5번째야. 관리자 오류 목록이 접힌 스택 트레이스까지 모두 전송: 오류 목록 한 페이지가 행마다 최대 20,000자 스택 트레이스를 읽어 HTML에 넣는다. 목록은 요약만, 스택 트레이스는 펼칠 때 따로 가져오게 하자.
+(질문: 순서는? 답: 썸네일 다음 작업에 넣어줘. 영향을 조금이라도 줄여야 서버 전체의 부하가 내려가쟎아)
+
+사용자 결정:
+- 목록은 요약 칸만 읽고, 스택 트레이스는 행을 펼칠 때 한 건만 가져옴
+- 테스트 실패나 사용자 판단이 필요한 경우가 아니면 끝나면 main에 머지하고 푸시
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+## 결과 요약
+- 관리자 "오류 기록"의 "서버 오류 (500)" 목록이 스택 트레이스(행마다 최대 20,000자) 없이 요약 칸만 DB에서 읽고 HTML로 보냅니다.
+- 스택 트레이스를 펼치면 그 한 건만 `GET /api/admin/error-logs/{id}/stack-trace`로 가져와 보여 줍니다(처음 펼칠 때 한 번, 실패하면 다시 펼칠 때 재시도).
+
+## 변경 내용
+- `ServerErrorRepository.findSummaries`: JPQL 생성자 식으로 `ServerErrorSummary`(스택 트레이스 대신 있는지 여부)만 읽음. `findStackTrace(id)`: 한 건의 스택 트레이스만 읽음. 쓰지 않게 된 `findAllByOrderByCreatedAtDescIdDesc`는 지움.
+- `ServerErrorView.stackTrace` → `hasStackTrace`.
+- `ErrorLogQueryService.stackTrace(id)`: 없는 기록 404, 보관하지 않았으면 "".
+- 새 `ErrorLogApiController`(`@AdminMenu(error-logs)`, `/api/admin/error-logs`).
+- `admin/error-logs.html`: `<details class="error-stack-details" data-id>`에 빈 자리("불러오는 중...")만 둠. `error-logs.js`: toggle 때 `adminApi.client`로 읽어 `textContent`로 넣음(CSP 그대로).
+- 스키마 변경 없음.
+
+## 재사용한 공통 코드
+- `adminApi.client`(관리자 스크립트 API 호출), `BusinessException`(404), `@AdminMenu` 권한 검사.
+
+## 새로 분리한 공통 코드
+- 없음
+
+## 변경 파일
+- src/main/java/com/javaboard/repository/errorlog/ServerErrorRepository.java, ServerErrorSummary.java(새)
+- src/main/java/com/javaboard/dto/errorlog/ServerErrorView.java
+- src/main/java/com/javaboard/service/errorlog/ErrorLogQueryService.java
+- src/main/java/com/javaboard/controller/admin/errorlog/ErrorLogApiController.java(새)
+- src/main/resources/templates/admin/error-logs.html, static/admin/error-logs-ui/error-logs.js
+- src/test/java/com/javaboard/controller/admin/errorlog/ErrorLogTest.java
+- docs/FEATURES.md, manual/audit.md, docs/prompts/README.md
+
+## 테스트
+- 이 컨테이너에는 Java 25가 없어 build.gradle을 임시로 Java 21 + --enable-preview로 바꿔 돌리고 되돌림.
+- ErrorLogTest 4 PASS(목록에 스택 트레이스 없음, API가 돌려줌, 없는 기록 404, 로그인 안 하면 401/403), ServerErrorLogTest 2 PASS, AdminMenuPermissionTest 7 PASS, TemplateContentSecurityPolicyTest 3 PASS, FlywayMigrationTest 5 PASS.
+
+## 남은 일·확인하지 못한 것
+- 브라우저 테스트(AdminScreensBrowserTest)로 펼치기 동작 확인 못 함(이 컨테이너에 맞는 Chromium 없음).
+- 매뉴얼 화면 사진은 접힌 상태 그대로라 다시 찍지 않음.
