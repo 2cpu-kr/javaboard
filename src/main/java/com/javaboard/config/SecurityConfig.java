@@ -27,6 +27,7 @@ import com.javaboard.security.otp.OtpPolicy;
 import com.javaboard.controller.app.AppPollController;
 import com.javaboard.controller.app.AppReportController;
 import com.javaboard.security.app.AppGate;
+import com.javaboard.security.app.AppRateLimit;
 import com.javaboard.security.app.AppHandoff;
 import com.javaboard.security.app.AppTokenAuthentication;
 import com.javaboard.security.social.FormPostCallbackBridge;
@@ -123,18 +124,19 @@ public class SecurityConfig {
      * The member app's API ({@code /api/v1/**}): no session, no cookies and so no CSRF token; each request signs in
      * with its own Bearer access token ({@link AppTokenAuthentication}). Reading boards is open (the member ACL
      * decides per board), the rest needs a signed-in member. Maintenance and the minimum app version are checked
-     * first ({@link AppGate}). No HTTP Basic: passwords are sent only in request bodies (sign-in, sign-up, withdrawal).
+     * first ({@link AppGate}); request limits per member or address after the token check ({@link AppRateLimit}). No HTTP Basic: passwords are sent only in request bodies (sign-in, sign-up, withdrawal).
      */
     @Bean
     @Order(0)
     SecurityFilterChain appSecurityFilterChain(HttpSecurity http, AppTokenAuthentication tokens, AppGate gate,
                                                ProblemAccessDeniedHandler deniedHandler, SecurityFailureAuditor auditor,
-                                               UnknownAddresses unknownAddresses) throws Exception {
+                                               UnknownAddresses unknownAddresses, AppRateLimit rateLimit) throws Exception {
         var auditedEntryPoint = auditor.entryPoint(tokens.entryPoint());
         return http
                 .securityMatcher("/api/v1/**")
                 .addFilterBefore(gate.filter(), SecurityContextHolderFilter.class)
                 .addFilterAfter(tokens.filter(), SecurityContextHolderFilter.class)
+                .addFilterBefore(rateLimit.filter(), AuthorizationFilter.class)
                 .addFilterBefore(unknownAddresses.filter(), AuthorizationFilter.class)
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .requestCache(cache -> cache.disable())

@@ -1,0 +1,43 @@
+회원 앱 API 요청 한도(쓰로틀링)
+
+(질문) "앱의 경우 ddos 방어는 어떻게 하는거야?" → (답) 큰 DDoS는 서버 앞단(Cloudflare 등), 서버는 요청 수 제한, 앱 가입은 App Check나 가입 한도
+"api 요청한도를 넣어야 하겠네? 쓰로틀링 개념으로. 누가 app을 자동화로 작동 시키면 답 없으니. 관리자의 앱 환경 설정에 넣어줘. 그리고 그거를 api에서 적용하고"
+
+사용자 결정:
+- 앱 API(/api/v1)에 요청 한도를 둠. 앱 자동화(봇)로 대량 요청하는 것을 막는 목적.
+- 한도 값은 관리자 환경 설정 "앱" 그룹에서 정하고 API에서 적용.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 한도 두 가지: 모든 요청(app.rate_limits, 기본 1분 120 / 1시간 3000)과 무언가 바꾸는 요청만(app.write_rate_limits, POST·PUT·PATCH·DELETE, 기본 1분 20 / 1시간 300). 가입 제한과 같은 '기간 개수' 줄 형식, 비우면 제한 없음.
+- 넘으면 막는 시간 app.rate_block_minutes(기본 5분, 0이면 넘은 기간이 끝날 때까지만). 그동안 그 회원(또는 IP)의 모든 앱 요청을 거절.
+- 로그인한 회원은 계정마다, 비회원은 IP마다 셈. 휴대폰은 통신사 IP를 여럿이 같이 쓰는 경우가 많아 로그인 회원을 IP로 묶지 않음.
+- 거절은 429 problem JSON + Retry-After 헤더 + retryAfterSeconds(앱이 "몇 초 뒤 다시" 안내).
+- 앱 정보 GET /api/v1/app은 세지 않음(점검·버전 확인용).
+
+변경 내용
+- security/app/AppRateLimit: 설정 정의(그룹 "앱"), 앱 보안 체인 필터(토큰 확인 뒤), 서버 메모리 카운터.
+- config/SecurityConfig: 앱 체인에 AppRateLimit 필터.
+- security/WindowedCounter: 공개 클래스로 바꾸고 남은 시간 remaining 추가.
+- 테스트 설정: javaboard.app.default-rate-limits=false(테스트는 한 IP에서 많은 요청).
+
+재사용한 공통 코드
+- RateRule(기간 개수 규칙), WindowedCounter(가입 제한과 같은 카운터), CachedSetting, SiteSettingDefinitions, SecurityProblemWriter.
+
+새로 분리한 공통 코드
+- WindowedCounter.remaining, WindowedCounter를 security 밖에서도 쓰게 공개.
+
+변경 파일
+- src/main/java/com/javaboard/security/app/AppRateLimit.java, security/WindowedCounter.java, config/SecurityConfig.java
+- src/test/java/com/javaboard/controller/app/AppRateLimitTest.java, controller/admin/SiteSettingAdminControllerTest.java, src/test/resources/config/application.yml
+- README.md, FAQ.md, manual/site.md, docs/FEATURES.md(회원 앱 API), docs/COMMON_CODE.md, docs/prompts/README.md
+
+테스트
+- AppRateLimitTest 4 PASS, SiteSettingAdminControllerTest 23 PASS, AppApiTest 9 PASS
+- 전체 테스트(보안 설정을 바꿈): 730개 중 663 PASS, 67 SKIP(opt-in), 실패 0
+
+남은 일·확인하지 못한 것
+- 카운터는 서버 메모리라 서버가 여러 대면 서버마다 따로 셈(필요하면 Redis로).
+- 관리자 매뉴얼 사진은 다시 찍지 않음(설정 화면 사진은 위쪽만 나와 "앱" 그룹이 보이지 않음, 이 컨테이너에는 한글 글꼴이 다름).
+- 웹 화면(/boards 등)에는 IP별 요청 수 제한이 없음(로그인·가입 제한과 Turnstile만).

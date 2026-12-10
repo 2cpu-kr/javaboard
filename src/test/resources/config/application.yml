@@ -54,9 +54,11 @@ javaboard:
   agent-stats:
     settings-cache-ttl: 0s
     scheduled-flush: false
-  # App API tests change the app settings (maintenance, versions, sign-in periods) and check the effect at once.
+  # App API tests change the app settings (maintenance, versions, sign-in periods) and check the effect at once;
+  # they make many requests from one address, so no request limits unless a test sets them.
   app:
     settings-cache-ttl: 0s
+    default-rate-limits: false
   # Editor tests switch features and read the effect at once; images go to the attachment folder (EditorImageService).
   editor:
     cache-ttl: 0s
