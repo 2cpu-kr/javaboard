@@ -16,6 +16,7 @@
 8. DB 파티션
 9. 사용자 화면 폴더(custom)
 10. 사이트 설정
+11. 회원 앱 API — 토큰 로그인, 앱 설정(버전·점검), 게시판·글·댓글
 
 ---
 
@@ -611,3 +612,17 @@
 - 시스템 설정(`SiteSettingDefinitions`)은 값만 바뀌고(유형·설명은 정의대로) 지울 수 없습니다(400). 관리자가 더한 설정은 유형·설명을 바꾸고 지울 수 있습니다(`DELETE /api/admin/settings/{key}`, `SITE_SETTING_DELETE`). 그룹은 처음 기동 때 각 소유자의 `settingGroup()` 이름으로 시작하고, 나중에 더해진 시스템 설정은 소유자 그룹 끝으로 갑니다(형제가 있는 그룹, 없으면 그 이름의 그룹, 없으면 만듦).
 - 감사: 값 변경 `SITE_SETTING_UPDATE`(대상 키, 값은 기록하지 않음), 배치·그룹 `SITE_SETTING_PLACE`, `SITE_SETTING_GROUP_*`.
 - 대시보드의 "최근 24시간 로그인"·"최근 24시간 실패"는 보안 로그 건수입니다(보안 로그 메뉴 권한이 있을 때 표시).
+
+---
+
+## 11. 회원 앱 API (Member app API)
+- 회원용 모바일 앱(저장소 javaboard-flutter)이 쓰는 JSON API `/api/v1/**`. 패키지: 컨트롤러 `controller/app`(`AppAuthController`, `AppBoardController`, `AppCommentController`, 폼 검사 `AppForms`), 보안 `security/app`(`AppTokenAuthentication`, `AppGate`, `AppSignIn`), 서비스 `service/app`(`AppSessionService`, `AppSettings`, `AppVersion`, `AppArticleViews`), 엔티티 `domain/app/AppSession`(V49 `app_sessions`), DTO `dto/app`.
+- 보안 체인 `appSecurityFilterChain`(`@Order(0)`, `/api/v1/**`): 세션·쿠키 없음(STATELESS, 요청 캐시 끔), 그래서 CSRF 토큰 없음, HTTP Basic 없음. 읽기(`GET /api/v1/boards/**`), 앱 정보, 로그인·갱신은 누구나, 나머지는 로그인한 회원. 거부는 problem JSON(401은 `WWW-Authenticate: Bearer`, 실패 감사는 다른 API와 같이 `SecurityFailureAuditor`). IP 차단은 사이트와 같이 적용됩니다.
+- 로그인 `POST /api/v1/auth/login`(`username`, `password`, 선택 `deviceName`): 회원 로그인 화면과 같은 확인(`ThrottledAuthenticationProvider`, `SignInDetails` MEMBER) — 시도 제한(차단 중 429, `LockPeriod` 문구), 관리자 계정은 비밀번호가 틀린 것과 같은 401, 실패 `LOGIN_FAILURE`(경로 `/api/v1/auth/login`), 성공 `LOGIN_SUCCESS`(상세 `client=app`), 마지막 로그인과 로그인 포인트. 응답은 토큰과 회원 카드(`MemberCardView`).
+- 토큰(`AppSessionService`): 접근 토큰과 로그인 유지(refresh) 토큰, 각각 무작위 256비트(Base64URL)이고 DB에는 SHA-256만. 요청마다 `Authorization: Bearer <접근 토큰>`. `POST /api/v1/auth/refresh`(`refreshToken`)는 두 토큰을 모두 바꾸고(쓴 토큰은 다시 못 씀, 행 잠금으로 동시 갱신 하나만) 유지 기간을 다시 늘리며 마지막 로그인을 갱신합니다. `POST /api/v1/auth/logout`은 그 기기의 행을 지웁니다. 끝난 행은 6시간마다 지웁니다(`javaboard.app.cleanup-interval`).
+- 로그인이 끊기는 경우: 비밀번호가 바뀜(로그인 때 비밀번호 해시 지문 `SessionAccountGuard.fingerprint`를 행에 두고 요청·갱신마다 비교), 계정이 `ACTIVE`가 아님(차단·탈퇴), 관리자가 됨, 로그아웃, 유지 기간 동안 쓰지 않음. 접근 토큰이 틀리거나 끝나면 401 `Bearer error="invalid_token"`이고 앱은 갱신하거나 다시 로그인합니다. 완전 삭제된 회원의 행은 `AppSessionMemberCleaner`가 지웁니다.
+- 앱 설정(`AppSettings`, 설정 화면 그룹 "앱", 캐시 `javaboard.app.settings-cache-ttl` 30초): `app.login_keep_days`(로그인 유지 기간, 1~365일, 기본 30 — 쓸 때마다 늘어남), `app.access_token_minutes`(5~1440분, 기본 30), `app.min_version`·`app.latest_version`(빈 값 또는 `1.2.0` 꼴, `AppVersion`: 숫자 네 개까지, `+`/`-` 뒤는 무시), `app.maintenance`·`app.maintenance_message`, `app.android_store_url`·`app.ios_store_url`.
+- `AppGate`(보안 체인 맨 앞): 점검 중이면 앱 정보 말고 모든 요청에 503(`maintenance: true`, 안내문), 앱이 `X-App-Version`으로 보낸 버전이 최소 버전보다 낮으면 426(`updateRequired: true`, 스토어 주소). 헤더가 없으면 버전은 보지 않습니다. `GET /api/v1/app`은 늘 열려 최소·최신 버전, `updateRequired`·`updateAvailable`, 점검 안내, 스토어 주소, 약관 주소(`/policies/terms`, `/policies/privacy`)를 줍니다.
+- 게시판(`AppBoardController`): `GET /api/v1/boards`(LIST할 수 있는 게시판, `BoardAccess.menu`), `GET /api/v1/boards/{code}`(게시판과 내 권한, `postForm` — 앱에서 글을 쓰는 게시판인지), 목록 `GET .../articles?page&field&q`(검색 금지어는 400, 검색 기록은 웹과 같음, 1:1 문의 게시판은 로그인 필요), 보기 `GET .../articles/{id}`(글·권한·댓글; 웹과 같은 `ArticleReading.open` — 비밀글·포인트 차감·닫힌 구인 글; 조회수는 앱 로그인마다, 비로그인은 IP마다 한 번, 메모리 `AppArticleViews`), 쓰기 `POST .../articles`, 답글 `POST .../articles/{id}/replies`, 수정 `PUT`, 삭제 `DELETE`. 본문은 일반 텍스트(`AppArticleRequest` → `ArticleForm`을 같은 검사로, `AppForms`); 웹편집기 게시판은 서버가 문단으로 바꿉니다("웹편집기"). 한줄·상담 문의처럼 글 폼을 쓰지 않는 게시판은 404(`BoardSkins.requirePostForm`).
+- 댓글(`AppCommentController`, `.../articles/{id}/comments[/{commentId}]`): 목록, 쓰기(`content`, `parentId`, `secret`), 수정(쓴 사람), 삭제(쓴 사람·관리자), `CommentService` 규칙 그대로.
+- 아직 없음(다음 작업): 회원가입·SNS 로그인·비밀번호 찾기·탈퇴, 첨부·이미지, 신고, 알림·푸시, 추천·스크랩·투표.

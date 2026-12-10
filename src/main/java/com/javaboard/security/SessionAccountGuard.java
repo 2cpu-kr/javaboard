@@ -224,7 +224,8 @@ public class SessionAccountGuard {
         return STATIC_RESOURCES.matches(request);
     }
 
-    static String fingerprint(String passwordHash) {
+    /** The SHA-256 of a password hash, kept by sessions and app sign-ins to notice a password change. */
+    public static String fingerprint(String passwordHash) {
         return Sha256.hex(passwordHash);
     }
 }

@@ -424,6 +424,15 @@ server {
 ```
 
 - SNS 로그인을 쓰면 각 SNS 콘솔에 `https://<도메인>/login/oauth2/code/<SNS>` 콜백을 등록합니다.
+- 서버는 HTTP와 HTTPS 어느 쪽 요청이든 받습니다. 운영에서는 **HTTP 주소를 모두 HTTPS로 넘기는 것을 권장합니다**. 회원 앱 API(`/api/v1`)는 요청마다 로그인 토큰을 보내므로, HTTP로 열려 있으면 같은 망에서 토큰을 엿볼 수 있습니다. nginx 예:
+
+```nginx
+server {
+    listen 80;
+    server_name example.com;
+    return 301 https://$host$request_uri;
+}
+```
 
 ### 8.5 방화벽
 

@@ -1,0 +1,149 @@
+package com.javaboard.service.app;
+
+import com.javaboard.domain.app.AppSession;
+import com.javaboard.domain.common.Sha256;
+import com.javaboard.domain.member.MemberStatus;
+import com.javaboard.dto.app.AppTokens;
+import com.javaboard.exception.BusinessException;
+import com.javaboard.repository.app.AppSessionRepository;
+import com.javaboard.repository.member.UserRepository;
+import com.javaboard.security.SessionAccountGuard;
+import com.javaboard.service.member.LastLoginService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.Optional;
+
+/**
+ * Sign-ins of the member app ({@link AppSession}): issues a short access token and a refresh token, trades a refresh
+ * token for a new pair (both change, and the sign-in lasts another {@code app.login_keep_days}), and finds the
+ * sign-in behind an access token. Tokens are 256 random bits; only their SHA-256 is stored. A sign-in ends when the
+ * member signs out, the account is no longer ACTIVE, or its password changes.
+ */
+@Service
+public class AppSessionService {
+
+    /** Who an access token stands for. */
+    public record SignedIn(Long sessionId, Long userId) {
+    }
+
+    static final String SIGN_IN_AGAIN = "로그인이 만료되었습니다. 다시 로그인해 주세요.";
+    private static final int DEVICE_NAME_LENGTH = 100;
+    private static final int USER_AGENT_LENGTH = 300;
+    private static final Logger log = LoggerFactory.getLogger(AppSessionService.class);
+
+    private final SecureRandom random = new SecureRandom();
+    private final AppSessionRepository sessions;
+    private final UserRepository users;
+    private final AppSettings settings;
+    private final LastLoginService lastLogins;
+
+    public AppSessionService(AppSessionRepository sessions, UserRepository users, AppSettings settings,
+                             LastLoginService lastLogins) {
+        this.sessions = sessions;
+        this.users = users;
+        this.settings = settings;
+        this.lastLogins = lastLogins;
+    }
+
+    /** A new sign-in for a member whose password just passed. */
+    @Transactional
+    public AppTokens signIn(Long userId, String deviceName, String ipAddress, String userAgent) {
+        var session = new AppSession(userId, currentFingerprint(userId).orElseThrow(
+                () -> new BusinessException(HttpStatus.UNAUTHORIZED, SIGN_IN_AGAIN)),
+                cut(deviceName, DEVICE_NAME_LENGTH), ipAddress, cut(userAgent, USER_AGENT_LENGTH));
+        var tokens = renew(session, ipAddress, userAgent);
+        sessions.save(session);
+        return tokens;
+    }
+
+    /**
+     * New tokens for a refresh token that is still good; the old pair stops working. 401 when the token is unknown,
+     * used already or ran out, or the account changed (no longer ACTIVE, new password): the app signs in again.
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public AppTokens refresh(String refreshToken, String ipAddress, String userAgent) {
+        var session = sessions.findByRefreshTokenHash(hash(refreshToken))
+                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, SIGN_IN_AGAIN));
+        if (!Instant.now().isBefore(session.getRefreshExpiresAt()) || !accountUnchanged(session)) {
+            sessions.delete(session);
+            throw new BusinessException(HttpStatus.UNAUTHORIZED, SIGN_IN_AGAIN);
+        }
+        var tokens = renew(session, ipAddress, userAgent);
+        // Using the app counts as signing in (last login, daily sign-in points), as a new web session would.
+        lastLogins.record(session.getUserId(), ipAddress);
+        return tokens;
+    }
+
+    /** The sign-in behind a current access token whose account is unchanged; empty otherwise. */
+    @Transactional(readOnly = true)
+    public Optional<SignedIn> find(String accessToken) {
+        return sessions.findByAccessTokenHash(hash(accessToken))
+                .filter(session -> Instant.now().isBefore(session.getAccessExpiresAt()))
+                .filter(this::accountUnchanged)
+                .map(session -> new SignedIn(session.getId(), session.getUserId()));
+    }
+
+    /** Ends one sign-in (signing out on the device). */
+    @Transactional
+    public void signOut(Long sessionId) {
+        sessions.deleteById(sessionId);
+    }
+
+    /** Drops sign-ins whose refresh token ran out. */
+    @Scheduled(fixedDelayString = "${javaboard.app.cleanup-interval:6h}", initialDelayString = "${javaboard.app.cleanup-delay:10m}")
+    @Transactional
+    public void deleteExpired() {
+        int deleted = sessions.deleteExpired(Instant.now());
+        if (deleted > 0) {
+            log.info("Deleted {} expired app sign-ins", deleted);
+        }
+    }
+
+    private AppTokens renew(AppSession session, String ipAddress, String userAgent) {
+        var current = settings.current();
+        var now = Instant.now();
+        var accessToken = newToken();
+        var refreshToken = newToken();
+        var accessExpires = now.plus(current.accessTokenLifetime());
+        var refreshExpires = now.plus(current.loginKeep());
+        session.renew(hash(accessToken), accessExpires, hash(refreshToken), refreshExpires, ipAddress,
+                cut(userAgent, USER_AGENT_LENGTH));
+        return new AppTokens("Bearer", accessToken, accessExpires, refreshToken, refreshExpires);
+    }
+
+    private boolean accountUnchanged(AppSession session) {
+        return currentFingerprint(session.getUserId()).filter(session.getPasswordFingerprint()::equals).isPresent();
+    }
+
+    /** The fingerprint of the account's password while it is ACTIVE; empty for a blocked, withdrawn or gone one. */
+    private Optional<String> currentFingerprint(Long userId) {
+        return users.findById(userId).filter(user -> user.getStatus() == MemberStatus.ACTIVE)
+                .map(user -> SessionAccountGuard.fingerprint(user.hasPassword() ? user.getPasswordHash() : ""));
+    }
+
+    private String newToken() {
+        var bytes = new byte[32];
+        random.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static String hash(String token) {
+        return Sha256.hex(token == null ? "" : token);
+    }
+
+    private static String cut(String text, int length) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        var stripped = text.strip();
+        return stripped.length() > length ? stripped.substring(0, length) : stripped;
+    }
+}

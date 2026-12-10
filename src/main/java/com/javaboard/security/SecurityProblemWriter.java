@@ -10,9 +10,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.net.URI;
+import java.util.Map;
 
+/** Writes refused requests as {@code application/problem+json}, before any controller runs. */
 @Component
-class SecurityProblemWriter {
+public class SecurityProblemWriter {
 
     private final JsonMapper jsonMapper;
 
@@ -20,9 +22,16 @@ class SecurityProblemWriter {
         this.jsonMapper = jsonMapper;
     }
 
-    void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail)
+    public void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail)
             throws IOException {
+        write(request, response, status, detail, Map.of());
+    }
+
+    /** A problem with more fields for the client (e.g. {@code maintenance: true}). */
+    public void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail,
+                      Map<String, Object> properties) throws IOException {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+        properties.forEach(problem::setProperty);
         problem.setInstance(URI.create(request.getRequestURI()));
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);

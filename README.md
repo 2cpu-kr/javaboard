@@ -309,6 +309,16 @@ JAVABOARD_OTP_ENCRYPTION_KEY=여기에_만든_값
 - 예: `GET /api/admin/settings`(사이트 설정 목록), `PUT /api/admin/settings`(설정 하나 수정·등록: `settingKey`, `settingValue`, `valueType` = `STRING`·`BOOLEAN`·`NUMBER`·`JSON`, 선택 `description`; 키는 소문자로 정규화, 값 최대 10,000자)
 - 성공한 관리자 변경은 같은 트랜잭션에서 관리자 감사 로그에 남습니다(설정 값 자체는 남기지 않음). 인증·인가 실패(로그인 실패, 권한 부족, CSRF 거부)는 별도 트랜잭션으로 보안 로그에 남고, 계정명·자격 증명·요청 본문·쿼리 문자열은 남기지 않습니다
 
+### 회원 앱 API (`/api/v1`)
+
+회원용 모바일 앱(javaboard-flutter)이 쓰는 API입니다. 웹과 같은 권한·비밀글·금지어·작성 제한 규칙을 씁니다. 자세한 동작은 `docs/FEATURES.md` "회원 앱 API"에 있습니다.
+
+- 로그인: `POST /api/v1/auth/login`(아이디·비밀번호) → 접근 토큰과 로그인 유지 토큰. 요청마다 `Authorization: Bearer <접근 토큰>`을 보내고, 접근 토큰이 끝나면 `POST /api/v1/auth/refresh`로 두 토큰을 새로 받습니다. 쿠키·세션·CSRF 토큰을 쓰지 않고, HTTP Basic도 받지 않습니다
+- 로그인 유지 기간과 접근 토큰 시간, 최소·최신 앱 버전, 점검 안내는 관리자 사이트 설정의 "앱" 그룹(`app.*`)에서 정합니다
+- 앱 시작 정보: `GET /api/v1/app`(점검 중에도 응답). 앱은 `X-App-Version` 헤더로 버전을 보내고, 최소 버전보다 낮으면 다른 요청은 `426`, 점검 중이면 `503`입니다
+- 게시판: `GET /api/v1/boards`, `GET /api/v1/boards/{code}/articles`, `GET·POST·PUT·DELETE /api/v1/boards/{code}/articles[/{id}]`, 댓글 `/api/v1/boards/{code}/articles/{id}/comments[/{commentId}]`
+- 관리자 계정은 앱 API로 로그인할 수 없습니다(비밀번호가 틀린 것과 같은 답)
+
 ## 테스트
 
 테스트는 메모리 H2 DB에서 실행되어 PostgreSQL과 `.env`가 필요 없습니다. `.env`를 읽어 들인 셸에서는 테스트를 실행하지 마세요(`TestDatabaseGuard`가 H2가 아닌 DB를 막지만, 실제 DB가 지워질 수 있습니다).

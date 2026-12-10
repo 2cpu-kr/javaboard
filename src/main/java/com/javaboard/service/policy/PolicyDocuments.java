@@ -24,6 +24,8 @@ public class PolicyDocuments implements SiteSettingDefinitions {
     public static final int MAX_LENGTH = 30_000;
     /** The terms of service: agreed to at sign-up, kept as {@code users.terms_agreed_at}. */
     public static final String TERMS = "terms";
+    /** The privacy policy, shown to everyone (footer, member app). */
+    public static final String PRIVACY = "privacy";
     /** The consent to collecting and using personal data: agreed to at sign-up, kept in {@code user_consents}. */
     public static final String COLLECTION = "collection";
     /** The consent a 상담 문의 board's form asks for (name and contact, also from visitors). */
@@ -31,7 +33,7 @@ public class PolicyDocuments implements SiteSettingDefinitions {
 
     private static final List<PolicyDocument> DOCUMENTS = List.of(
             new PolicyDocument(TERMS, "이용약관", "policy.terms", true, false, PolicyConsent.REQUIRED),
-            new PolicyDocument("privacy", "개인정보처리방침", "policy.privacy", true, true, PolicyConsent.NONE),
+            new PolicyDocument(PRIVACY, "개인정보처리방침", "policy.privacy", true, true, PolicyConsent.NONE),
             new PolicyDocument(COLLECTION, "개인정보 수집·이용 동의", "policy.collection", false, false, PolicyConsent.REQUIRED),
             new PolicyDocument("marketing", "마케팅 정보 수신 동의", "policy.marketing", false, false, PolicyConsent.OPTIONAL),
             new PolicyDocument("third_party", "개인정보 제3자 제공 동의", "policy.third_party", false, false,
