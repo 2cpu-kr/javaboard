@@ -1,16 +1,23 @@
 package com.javaboard.dto.app;
 
+import com.javaboard.dto.attachment.PostAttachments;
 import com.javaboard.dto.board.ArticleComments;
 import com.javaboard.dto.board.ArticleView;
+import com.javaboard.dto.board.ArticleVotes;
 import com.javaboard.dto.board.BoardPermissions;
-import com.javaboard.dto.attachment.PostAttachments;
+import com.javaboard.dto.poll.PollView;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * One post as the app shows it. {@code article.contentHtml} is the HTML the site made for a web editor post (safe to
- * show); a text post has only {@code article.content}.
+ * show); a text post has only {@code article.content}. {@code votes}, {@code scrapped} and {@code poll} are
+ * {@code null} where the board or the post has none, as on the web page.
  */
-@Schema(description = "글 보기: 글, 내 권한, 댓글, 첨부 파일")
+@Schema(description = "글 보기: 글, 내 권한, 댓글, 첨부 파일, 추천, 스크랩, 투표")
 public record AppArticleView(ArticleView article, BoardPermissions permissions, ArticleComments comments,
-                             PostAttachments attachments) {
+                             PostAttachments attachments,
+                             @Schema(description = "추천·비추천(게시판이 쓰지 않으면 null): 쓰는 종류, 수, 내 추천(mine), 추천할 수 있는지")
+                             ArticleVotes votes,
+                             @Schema(description = "내가 스크랩했는지(스크랩할 수 없으면 null)") Boolean scrapped,
+                             @Schema(description = "투표(없으면 null)") PollView poll) {
 }

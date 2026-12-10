@@ -83,6 +83,11 @@ public class AppSession {
         this.userAgent = userAgent;
     }
 
+    /** Keeps this sign-in after the member changed the password from it (the account's new fingerprint). */
+    public void keepWithPassword(String passwordFingerprint) {
+        this.passwordFingerprint = passwordFingerprint;
+    }
+
     @PrePersist
     protected void onCreate() {
         var now = Instant.now();

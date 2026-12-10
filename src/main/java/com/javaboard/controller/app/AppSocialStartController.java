@@ -2,6 +2,7 @@ package com.javaboard.controller.app;
 
 import com.javaboard.exception.BusinessException;
 import com.javaboard.security.app.AppHandoff;
+import com.javaboard.security.social.SocialSession;
 import com.javaboard.security.social.SocialProviders;
 import com.javaboard.service.app.AppSignInCodeService;
 import com.javaboard.controller.site.SitePage;
@@ -21,10 +22,12 @@ public class AppSocialStartController {
 
     private final AppHandoff handoff;
     private final SocialProviders providers;
+    private final AppSignInCodeService codes;
 
-    public AppSocialStartController(AppHandoff handoff, SocialProviders providers) {
+    public AppSocialStartController(AppHandoff handoff, SocialProviders providers, AppSignInCodeService codes) {
         this.handoff = handoff;
         this.providers = providers;
+        this.codes = codes;
     }
 
     @GetMapping(AppHandoff.START + "{provider}")
@@ -38,5 +41,19 @@ public class AppSocialStartController {
         }
         handoff.start(request, challenge);
         return "redirect:/oauth2/authorization/" + provider;
+    }
+
+    /**
+     * Linking an SNS account to the member the app's ticket names ({@code POST /api/v1/me/social/<provider>/link}),
+     * as the web's link button does; it ends at the app's address with {@code linked=true} or {@code error=<reason>}.
+     */
+    @GetMapping(AppHandoff.START + "{provider}/link")
+    public String link(@PathVariable String provider, @RequestParam(required = false) String ticket,
+                       HttpServletRequest request) {
+        var enabled = providers.enabled().stream().filter(candidate -> candidate.id().equals(provider)).findFirst()
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "사용할 수 없는 SNS입니다."));
+        SocialSession.requestLink(request, codes.takeLink(ticket, enabled.id()), enabled.id());
+        handoff.startLink(request);
+        return "redirect:/oauth2/authorization/" + enabled.id();
     }
 }

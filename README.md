@@ -321,6 +321,8 @@ JAVABOARD_OTP_ENCRYPTION_KEY=여기에_만든_값
 - SNS 로그인·가입: 앱이 브라우저로 `/app/social/{sns}?challenge=...`를 열면 웹과 같은 단계(약관 동의·이메일 입력, 같은 이메일 계정 연동)를 거친 뒤 브라우저가 앱 주소(`app.sign_in_callback`, 기본 `javaboard://auth`)로 1회용 코드를 넘기고, 앱은 `POST /api/v1/auth/social/exchange`로 코드를 토큰으로 바꿉니다(PKCE)
 - 첨부: 글쓰기·답글·수정을 multipart(`article` JSON + `files`)로 보내면 웹과 같은 첨부 규칙으로 저장합니다. 사진의 위치 정보(GPS)는 웹·앱 모두 지우고 저장합니다
 - 신고 `/api/v1/boards/{code}/articles/{id}/report`(댓글은 `.../comments/{commentId}/report`), 알림 `/api/v1/notifications`(열면 앱 화면으로 갈 곳을 줌)
+- 추천 `POST .../articles/{id}/vote`, 스크랩 `PUT·DELETE .../articles/{id}/scrap`, 투표 `.../articles/{id}/poll`(보기·만들기·고치기·마감·삭제·투표하기), 편집기 이미지 `POST /api/v1/boards/{code}/images`와 글의 `contentDoc`
+- 내 정보 `/api/v1/me/profile`(별명·이메일·비밀번호, 비밀번호를 바꾸면 이 기기만 새 토큰), 아이디 바꾸기·선택 동의·인증 메일, SNS 연동·해제(`/api/v1/me/social`), 포인트·내 글·내 댓글·스크랩(`/api/v1/me/points` 등)
 - 쪽지 `/api/v1/messages`(받은·보낸 쪽지함, 읽기, 보내기, 지우기, 안 읽은 수), 쪽지 차단 `/api/v1/messages/blocks`. 하루 한도·작성 제한·금지어·차단은 웹과 같습니다
 - 푸시 알림: 앱이 기기 토큰을 `PUT /api/v1/me/push/token`으로 등록하면 새 알림을 Firebase Cloud Messaging으로 보냅니다(`JAVABOARD_FCM_CREDENTIALS_FILE`, INSTALL 4.2). 회원은 `PUT /api/v1/me/push`나 웹 알림 설정에서 끌 수 있습니다
 - 관리자 계정은 앱 API로 로그인할 수 없습니다(비밀번호가 틀린 것과 같은 답)

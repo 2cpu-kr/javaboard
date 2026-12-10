@@ -141,8 +141,31 @@ public abstract class BoardWebTest extends WebIntegrationTest {
         return response.body();
     }
 
-    /** A file part of a multipart form. */
-    protected record Part(String name, String fileName, String type, byte[] content) {
+    /** A file part of a multipart form; without a file name, a value part of that content type (e.g. JSON). */
+    public record Part(String name, String fileName, String type, byte[] content) {
+    }
+
+    /** A member app request ({@code /api/v1}) posting the parts as multipart/form-data with the access token. */
+    protected HttpResponse<String> appMultipart(String method, String path, String accessToken, List<Part> parts)
+            throws Exception {
+        var boundary = "----app" + System.nanoTime();
+        var body = new ByteArrayOutputStream();
+        writeParts(body, boundary, parts);
+        return send(request(path).header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
+                .method(method, HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
+    }
+
+    /** The parts and the closing boundary. */
+    private static void writeParts(ByteArrayOutputStream body, String boundary, List<Part> parts) {
+        for (var part : parts) {
+            body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + part.name() + "\""
+                    + (part.fileName() == null ? "" : "; filename=\"" + part.fileName() + "\"")
+                    + "\r\nContent-Type: " + part.type() + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            body.writeBytes(part.content());
+            body.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        body.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
     }
 
     /** A black PNG picture of the given size. */
@@ -175,14 +198,7 @@ public abstract class BoardWebTest extends WebIntegrationTest {
                         + "\"\r\n\r\n" + value + "\r\n").getBytes(StandardCharsets.UTF_8));
             }
         }
-        for (var part : parts) {
-            body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + part.name()
-                    + "\"; filename=\"" + part.fileName() + "\"\r\nContent-Type: " + part.type() + "\r\n\r\n")
-                    .getBytes(StandardCharsets.UTF_8));
-            body.writeBytes(part.content());
-            body.writeBytes("\r\n".getBytes(StandardCharsets.UTF_8));
-        }
-        body.writeBytes(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        writeParts(body, boundary, parts);
         return client.send(request
                 .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())).build(), HttpResponse.BodyHandlers.ofString());

@@ -24,6 +24,7 @@ import com.javaboard.security.RecentAuthenticationCache;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
 import com.javaboard.security.otp.OtpPolicy;
+import com.javaboard.controller.app.AppPollController;
 import com.javaboard.controller.app.AppReportController;
 import com.javaboard.security.app.AppGate;
 import com.javaboard.security.app.AppHandoff;
@@ -144,6 +145,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/register",
                                 "/api/v1/auth/social/exchange", "/api/v1/auth/find-username", "/api/v1/auth/find-password").permitAll()
                         .requestMatchers(HttpMethod.GET, AppReportController.READ_PATHS).authenticated()
+                        .requestMatchers(HttpMethod.GET, AppPollController.FORM_PATH).authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/boards", "/api/v1/boards/**").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
@@ -287,7 +289,7 @@ public class SecurityConfig {
                         // need the SNS account waiting in the session, see SocialSignupController.
                         .requestMatchers(SocialLoginHandler.SIGNUP_PAGE, SocialLoginHandler.LINK_PAGE, "/login/social/cancel").permitAll()
                         // The member app's SNS sign-in starts here in its browser (AppHandoff).
-                        .requestMatchers(HttpMethod.GET, AppHandoff.START + "*").permitAll()
+                        .requestMatchers(HttpMethod.GET, AppHandoff.START + "*", AppHandoff.START + "*/link").permitAll()
                         .requestMatchers(HttpMethod.GET, "/").permitAll()
                         // Site search: everyone, results only from boards the visitor may read (SiteSearchService).
                         .requestMatchers(HttpMethod.GET, "/search").permitAll()

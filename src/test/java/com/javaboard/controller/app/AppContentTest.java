@@ -13,11 +13,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.http.HttpHeaders;
 
-import java.io.ByteArrayOutputStream;
 import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 import static com.javaboard.support.GpsPhotos.LATITUDE;
@@ -49,18 +48,9 @@ class AppContentTest extends BoardWebTest {
 
     /** A post with files as the app sends it: the post as a JSON part {@code article}, the pictures as {@code files}. */
     private HttpResponse<String> postWithPhoto(String token, String json, byte[] photo) throws Exception {
-        var boundary = "----app" + System.nanoTime();
-        var body = new ByteArrayOutputStream();
-        body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"article\"\r\n"
-                + "Content-Type: application/json\r\n\r\n" + json + "\r\n").getBytes(StandardCharsets.UTF_8));
-        body.writeBytes(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"photo.jpg\"\r\n"
-                + "Content-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        body.writeBytes(photo);
-        body.writeBytes(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
-        return send(request("/api/v1/boards/" + photos.getCode() + "/articles")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
-                .header(HttpHeaders.CONTENT_TYPE, "multipart/form-data; boundary=" + boundary)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body.toByteArray())));
+        return appMultipart("POST", "/api/v1/boards/" + photos.getCode() + "/articles", token, List.of(
+                new Part("article", null, "application/json", json.getBytes(StandardCharsets.UTF_8)),
+                new Part("files", "photo.jpg", "image/jpeg", photo)));
     }
 
     private long createdId(HttpResponse<String> response) {

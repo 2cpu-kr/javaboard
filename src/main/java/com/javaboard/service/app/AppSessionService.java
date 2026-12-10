@@ -87,6 +87,19 @@ public class AppSessionService {
                 .map(session -> new SignedIn(session.getId(), session.getUserId()));
     }
 
+    /**
+     * Keeps the sign-in the member just changed their password from, with new tokens; their other sign-ins end (the
+     * web keeps the session the change was made in the same way). 401 when the sign-in or the account is gone.
+     */
+    @Transactional
+    public AppTokens keepAfterPasswordChange(Long sessionId, String ipAddress, String userAgent) {
+        var session = sessions.findById(sessionId)
+                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, SIGN_IN_AGAIN));
+        session.keepWithPassword(currentFingerprint(session.getUserId())
+                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, SIGN_IN_AGAIN)));
+        return renew(session, ipAddress, userAgent);
+    }
+
     /** Ends one sign-in (signing out on the device). */
     @Transactional
     public void signOut(Long sessionId) {

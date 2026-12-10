@@ -1,0 +1,56 @@
+회원 앱 API 이어서(PR 7): 추천·스크랩·투표·편집기 이미지, 내 정보 수정
+
+(같은 스레드에서 이어서) "앱 api에 없는 추천, 스크랩, 투표, 첨부파일 관련 api도 작업해줘"
+(질문) "지금 만든 api에 개인정보 수정에 대한 것도 다 들어 있는거지?" → (답) 별명·이메일·비밀번호 수정, 아이디 바꾸기, 선택 동의, 인증 메일, SNS 연동·해제, 포인트·내 글·댓글·스크랩이 빠져 있음 → "ㅇㅇ. PR7에 넣어줘"
+
+사용자 결정:
+- 앱에서 웹의 추천·스크랩·투표를 쓸 수 있게 함.
+- "첨부파일"은 이미 있는 파일 첨부(PR 3)가 아니라 편집기 본문 이미지 올리기로 해석함(스레드에 알림).
+- 웹 마이페이지의 내 정보 수정 기능을 같은 PR에 넣음.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 새 규칙 없이 웹 서비스(ArticleVoteService, ArticleScrapService, PollService, EditorImageService, MemberSelfService, MemberSocialService, MyBoardActivityService, PointQueryService)를 그대로 씀. 웹 폼 객체(PollForm, ProfileForm, UsernameForm, OptionalConsentForm)를 JSON으로 받아 AppForms.checked로 같은 검사.
+- 글 보기 응답에 추천 상태(votes), 스크랩 여부(scrapped), 투표(poll)를 넣어 앱이 한 번에 화면을 그리게 함.
+- 앱에서 비밀번호를 바꾸면 이 기기는 새 토큰을 받아 로그인이 유지되고 다른 기기는 끊김(웹과 같은 보안).
+- SNS 연동은 SNS 로그인처럼 앱 안 브라우저에서 진행. 앱이 1회용 티켓(3분)을 받아 /app/social/{sns}/link?ticket= 을 열고, 끝나면 앱 주소로 ?linked=true 또는 ?error= 를 돌려줌. 티켓은 로그인 코드와 같은 표를 쓰지만 로그인 코드로 바꿀 수 없음.
+- 로그인 알림(새 기기 로그인 메일) 설정은 웹 알림 설정에만 두고 앱에는 넣지 않음(앱 푸시 켜기·끄기는 이미 있음).
+
+변경 내용
+- 추천·스크랩 AppArticleActionController: POST .../articles/{id}/vote {type: UP|DOWN}, PUT·DELETE .../scrap.
+- 투표 AppPollController: GET·POST·PUT·DELETE .../articles/{id}/poll, GET /form, POST /close, POST /vote {options}.
+- 편집기 이미지 AppEditorImageController: POST /api/v1/boards/{code}/images(multipart file), 글 JSON에 contentDoc.
+- 내 정보 AppProfileController: GET·PUT /api/v1/me/profile, PUT /username, PUT /consents, POST /email-verification.
+- SNS 연동 AppSocialLinkController: GET /api/v1/me/social, POST /{sns}/link, DELETE /{sns}; 브라우저 시작 AppSocialStartController GET /app/social/{sns}/link?ticket=.
+- 내 활동 AppActivityController: GET /api/v1/me/points, /articles, /comments, /scraps, DELETE /scraps/{scrapId}.
+- 보안 설정: GET 투표 편집 값(FORM_PATH)은 로그인 필요, 사이트 체인에서 /app/social/*/link 허용.
+- PollForm: 인자 많은 생성자에 @JsonCreator(mode = DISABLED)(Jackson 3이 그 생성자로 JSON을 읽으려 해서 400이 나던 것).
+- SocialLoginHandler: 앱이 시작한 연동이면 브라우저를 로그인시키지 않고 앱 주소로 보냄.
+
+재사용한 공통 코드
+- AppForms.checked, AppArticleViewer, AppSignInCodeService(같은 표 app_sign_in_codes), AppHandoff, SocialSession.requestLink, AttachmentController.APP, WebIntegrationTest.appCall·appToken, SocialWebTest·FakeSocialServer.
+
+새로 분리한 공통 코드
+- AppTokenAuthentication.requireSessionId(로그아웃·푸시·내 정보가 같이 씀), dto/app/AppDone(문구 + 바뀐 상태).
+- AppSignInCodeService.issueLink·takeLink, AppHandoff.startLink·routeLink, AppSessionService.keepAfterPasswordChange.
+- 테스트: BoardWebTest.appMultipart(AppContentTest의 multipart 코드를 옮김, writeParts를 웹 multipart와 같이 씀).
+
+변경 파일
+- src/main/java/com/javaboard/controller/app/AppArticleActionController.java, AppPollController.java, AppEditorImageController.java, AppProfileController.java, AppSocialLinkController.java, AppActivityController.java, AppSocialStartController.java, AppAuthController.java, AppPushController.java
+- src/main/java/com/javaboard/dto/app/AppDone.java, AppProfileView.java, AppProfileSaved.java, AppActivityPage.java, AppPointPage.java, AppArticleView.java, AppArticleRequest.java
+- src/main/java/com/javaboard/dto/poll/PollForm.java
+- src/main/java/com/javaboard/service/app/AppArticleViewer.java, AppSessionService.java, AppSignInCodeService.java, domain/app/AppSession.java
+- src/main/java/com/javaboard/security/app/AppHandoff.java, AppTokenAuthentication.java, security/social/SocialLoginHandler.java, config/SecurityConfig.java
+- src/test/java/com/javaboard/controller/app/AppBoardActionsTest.java, AppMyPageTest.java, AppSocialSignInTest.java, AppContentTest.java, controller/board/BoardWebTest.java
+- README.md, docs/FEATURES.md(회원 앱 API), docs/COMMON_CODE.md, docs/prompts/README.md
+
+테스트
+- AppBoardActionsTest 3 PASS, AppMyPageTest 3 PASS, AppSocialSignInTest 7 PASS, AppContentTest 4 PASS
+- 전체 테스트(보안 설정을 바꿈): 724개 중 657 PASS, 67 SKIP(opt-in), 실패 0
+
+남은 일·확인하지 못한 것
+- 앱 글 보기 본문(contentHtml) 안의 편집기 이미지 주소는 웹 주소 그대로(앱은 /api/v1을 붙여 열어야 함).
+- 앱에서 로그인 알림 설정은 없음(웹만).
+- 실제 SNS(카카오 등)에서 앱 연동 후 앱 주소로 돌아가기는 확인하지 못함(가짜 SNS 서버로만 시험).
+- 앱(javaboard-flutter) 화면은 아직 없음.
