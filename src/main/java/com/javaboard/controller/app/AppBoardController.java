@@ -17,6 +17,7 @@ import com.javaboard.service.board.ArticleQueryService;
 import com.javaboard.service.board.ArticleService;
 import com.javaboard.service.board.BoardAccess;
 import com.javaboard.service.board.skin.BoardSkins;
+import com.javaboard.service.member.MemberDisplayNames;
 import com.javaboard.service.search.SearchQueries;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -56,10 +57,13 @@ public class AppBoardController {
     private final ArticleService service;
     private final AppArticleViewer viewer;
     private final SearchQueries searchQueries;
+    private final MemberDisplayNames names;
     private final AppForms forms;
 
     public AppBoardController(BoardAccess access, BoardSkins skins, ArticleQueryService articles, ArticleService service,
-                              AppArticleViewer viewer, SearchQueries searchQueries, AppForms forms) {
+                              AppArticleViewer viewer, SearchQueries searchQueries, AppForms forms,
+                              MemberDisplayNames names) {
+        this.names = names;
         this.forms = forms;
         this.access = access;
         this.skins = skins;
@@ -84,10 +88,12 @@ public class AppBoardController {
     }
 
     @GetMapping("/{code}/articles")
-    @Operation(summary = "글 목록", description = "page는 1부터. field(ALL, TITLE_CONTENT, TITLE, CONTENT, COMMENT, AUTHOR)와 q로 검색")
+    @Operation(summary = "글 목록", description = "page는 1부터. field(ALL, TITLE_CONTENT, TITLE, CONTENT, COMMENT, AUTHOR)와 q로 검색. "
+            + "author(글쓴이 공개 ID, 글·댓글의 authorKey)를 주면 그 회원이 쓴 글(작성글 보기, field·q 대신), 없는 회원은 404")
     public AppArticlePage list(@PathVariable String code, @RequestParam(defaultValue = "1") int page,
                                @RequestParam(required = false) ArticleSearch.Field field,
                                @RequestParam(required = false) String q,
+                               @RequestParam(required = false) String author,
                                @AuthenticationPrincipal DatabaseUserPrincipal principal, Authentication authentication,
                                HttpServletRequest request) {
         var board = access.open(code);
@@ -96,7 +102,8 @@ public class AppBoardController {
         if (board.getListScope() == ListScope.OWN && principal == null) {
             throw new BusinessException(HttpStatus.UNAUTHORIZED, "로그인하면 내가 쓴 글을 볼 수 있습니다.");
         }
-        var checked = searchQueries.board(field, q);
+        var checked = author == null ? searchQueries.board(field, q)
+                : searchQueries.board(ArticleSearch.Field.AUTHOR, names.nicknameByPublicId(author));
         if (checked.refusal() != null) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, checked.refusal());
         }

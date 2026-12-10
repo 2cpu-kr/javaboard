@@ -1,0 +1,45 @@
+회원 앱 API를 회원 공개 ID로
+
+(웹 스레드의 회원 공개 ID 작업 뒤 이어서) "회원의 아이디를 누르면 팝업창에 쪽지보내기가 뜨고, 그것을 가지고 쪽지를 보낼 수 있슴. 웹페이지의 팝업창을 클릭 관련 코드에서 사용자의 id 같은 개인정보를 추정할 수 있는것은 있으면 안됨. 앱이나 웹에서 이렇게 하는게 가능해? 그누보드는 팝업해서 회원이 작성한 글 검색 같은것도 뜨는데" → "ㅇㅇ 그렇게 해줘"
+"웹의 작업이 끝나면 이어서 작업해줘. 버그는 천천히 확인하고 처리하면 되니"
+
+사용자 결정:
+- 웹과 앱 모두 다른 회원은 추측할 수 없는 공개 ID로만 가리킴.
+- 앱도 회원 메뉴처럼 쪽지 보내기와 작성글 보기를 공개 ID로.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+점검 결과
+- 앱 응답에서 다른 회원의 아이디나 숫자 id가 나오던 곳은 쪽지 차단 목록 한 곳이었고 웹 작업(PR 10)에서 이미 공개 ID(key)로 바뀜. 글·목록·댓글 응답에는 웹 DTO를 그대로 쓰므로 authorKey(공개 ID)가 함께 나감.
+- 내 회원 카드(MemberCardView)의 username은 자기 아이디라 그대로 둠.
+
+제안하고 반영한 것
+- 작성글 보기: 글 목록 API에 author(공개 ID) 파라미터. 서버가 닉네임으로 바꿔 웹과 같은 글쓴이 검색(field=AUTHOR)을 함. 새 주소를 만들지 않고 목록 API를 그대로 씀.
+- 쪽지 보내기: 쪽지 쓰기 화면 값 API에 toKey(공개 ID) 파라미터. 받는 사람 닉네임을 채워 주고, 보내기는 그 닉네임으로(기존 그대로).
+- 없거나 탈퇴했거나 형식이 틀린 값(숫자 id, 아이디)은 404.
+
+변경 내용
+- service/member/MemberDisplayNames.nicknameByPublicId(없으면 404).
+- controller/app/AppBoardController: 목록에 author.
+- controller/app/AppMessageController: compose에 toKey.
+- dto/app/AppMessageCompose: 설명.
+
+재사용한 공통 코드
+- MemberDisplayNames.byPublicId(웹 회원 메뉴와 같음), SearchQueries.board(글쓴이 검색), 쪽지 쓰기 값.
+
+새로 분리한 공통 코드
+- MemberDisplayNames.nicknameByPublicId.
+
+변경 파일
+- src/main/java/com/javaboard/service/member/MemberDisplayNames.java
+- src/main/java/com/javaboard/controller/app/AppBoardController.java, AppMessageController.java, dto/app/AppMessageCompose.java
+- src/test/java/com/javaboard/controller/app/AppMemberKeyTest.java
+- README.md, docs/FEATURES.md(회원 공개 ID), docs/COMMON_CODE.md, docs/prompts/README.md
+
+테스트
+- AppMemberKeyTest 1 PASS, AppMessageTest 3 PASS, AppApiTest 9 PASS, MemberMenuTest 2 PASS, HomePageWebTest 10 PASS
+- 전체 테스트는 돌리지 않음(보안 설정·마이그레이션·공통 기반 변경 없음).
+
+남은 일·확인하지 못한 것
+- 쪽지 보기 응답에는 상대 공개 ID를 넣지 않음(답장·차단은 닉네임으로 됨). 앱에서 쪽지 상대의 작성글 보기가 필요하면 추가.
+- 알림의 actor(누가)에도 공개 ID는 없음.
