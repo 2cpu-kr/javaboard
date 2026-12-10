@@ -1,10 +1,12 @@
 package com.javaboard.service.member;
 
 import com.javaboard.domain.member.MemberPublicId;
+import com.javaboard.exception.BusinessException;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.security.AdminUserRepository;
 import com.javaboard.service.member.level.MemberLevels;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -100,6 +102,13 @@ public class MemberDisplayNames {
         }
         return profiles.findByPublicId(publicId).filter(profile -> profile.getUser().getStatus() != MemberStatus.WITHDRAWN)
                 .map(profile -> new Named(profile.getUserId(), profile.getNickname()));
+    }
+
+    /** The nickname of the member with this public id; 404 for a malformed, unknown or withdrawn one (member app). */
+    @Transactional(readOnly = true)
+    public String nicknameByPublicId(String publicId) {
+        return byPublicId(publicId).map(Named::nickname)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "회원을 찾을 수 없습니다."));
     }
 
     /** The member with exactly this nickname (who is not withdrawn), for searching what they wrote. */

@@ -7,6 +7,7 @@ import com.javaboard.dto.message.MessageBox;
 import com.javaboard.dto.message.MessageForm;
 import com.javaboard.dto.message.MessageSearch;
 import com.javaboard.dto.common.AccountRules;
+import com.javaboard.service.member.MemberDisplayNames;
 import com.javaboard.security.DatabaseUserPrincipal;
 import com.javaboard.service.message.MessageQueryService;
 import com.javaboard.service.message.MessageService;
@@ -42,9 +43,11 @@ public class AppMessageController {
     private final MessageService messages;
     private final MessageSettings settings;
     private final AppForms forms;
+    private final MemberDisplayNames names;
 
     public AppMessageController(MessageQueryService queries, MessageService messages, MessageSettings settings,
-                                AppForms forms) {
+                                AppForms forms, MemberDisplayNames names) {
+        this.names = names;
         this.queries = queries;
         this.messages = messages;
         this.settings = settings;
@@ -77,10 +80,14 @@ public class AppMessageController {
     }
 
     @GetMapping("/compose")
-    @Operation(summary = "쪽지 쓰기 화면 값", description = "to: 받는 사람 닉네임, reply: 답장할 쪽지 번호(제목 \"Re: ...\")")
-    public AppMessageCompose compose(@RequestParam(required = false) String to, @RequestParam(required = false) Long reply,
+    @Operation(summary = "쪽지 쓰기 화면 값", description = "to: 받는 사람 닉네임, toKey: 받는 사람 공개 ID(글·댓글의 authorKey, "
+            + "to 대신; 없는 회원은 404), reply: 답장할 쪽지 번호(제목 \"Re: ...\")")
+    public AppMessageCompose compose(@RequestParam(required = false) String to,
+                                     @RequestParam(required = false) String toKey,
+                                     @RequestParam(required = false) Long reply,
                                      @AuthenticationPrincipal DatabaseUserPrincipal principal) {
-        var form = new MessageForm(to == null ? List.of() : List.of(to),
+        var recipient = toKey != null ? names.nicknameByPublicId(toKey) : to;
+        var form = new MessageForm(recipient == null ? List.of() : List.of(recipient),
                 reply == null ? null : queries.replyTitle(principal.getUserId(), reply));
         return new AppMessageCompose(form.getRecipients(), form.getTitle(), MessageForm.MAX_RECIPIENTS, settings.dailyLimit());
     }
