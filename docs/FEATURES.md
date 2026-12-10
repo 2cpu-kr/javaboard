@@ -285,9 +285,16 @@
 ### 알림 (Notifications)
 - V18 `notifications`/`notification_channel_settings`, `domain|repository|dto|service|controller/notification`. 다른 모듈의 이벤트(`MessageSentEvent`, `CommentWrittenEvent`, `ArticleRepliedEvent`)를 `NotificationEventListener`가 같은 트랜잭션에서 받아 만듭니다. 자기 행동은 알리지 않습니다.
 - 종류(`NotificationType`): MESSAGE(받는 사람), COMMENT(글쓴이), COMMENT_REPLY(답한 댓글의 쓴이; 글쓴이는 같은 사람이 아니면 COMMENT도 받음, 같으면 하나만), ARTICLE_REPLY(답한 글의 쓴이). 새 종류는 상수와 `ck_notifications_type`을 넓히는 마이그레이션.
-- 알림은 받지 않을 수 없고(늘 기록), 회원이 지우기 전까지 남습니다. `target_id`, `link`, `summary`(`domain/common/Summary`)를 그때 값으로 두고 대상에 FK가 없어 대상이 지워져도 남습니다.
+- 알림은 받지 않을 수 없고(늘 기록), 회원이 지우거나 보관 기간(`notification.retention_days`, 기본 90일, 1~3650, `NotificationRetention`이 6시간마다 — `javaboard.notification.cleanup-interval`; 읽지 않은 것도 지우고 그만큼 안 읽은 수를 줄임)이 지나기 전까지 남습니다. `target_id`, `link`, `summary`(`domain/common/Summary`)를 그때 값으로 두고 대상에 FK가 없어 대상이 지워져도 남습니다.
 - `/notifications`(회원만, `NotificationController`): 최신순 20개, `GET /notifications/{id}/open`이 읽음 처리 후 이동(쪽지는 쪽지 창; 남의 것·없는 것은 `?missing`), "모두 읽음", 하나 삭제, "전체 삭제". 댓글·답글 알림은 어느 글인지 글 제목도 보입니다(댓글·대댓글은 그 댓글이 달린 글, 게시글 답글은 답한 내 글; 화면을 그릴 때 지금 제목을 찾고, 글이 없어졌으면 빼고 보임). 쪽지함에서 쪽지를 열어도 그 알림은 읽음(`MessageOpenedEvent`).
-- 안 읽은 수: `NotificationAdvice`의 `unreadNotifications`(사이드바 카드·마이페이지, `fragments/notification :: link`).
+- 안 읽은 수: `NotificationAdvice`의 `unreadNotifications`(사이드바 카드·마이페이지, `fragments/notification :: link`). 세지 않고 회원 행의 카운터를 읽습니다(아래 "안 읽은 수 카운터").
+
+### 안 읽은 수 카운터 (Unread counts)
+- V53 `users.unread_notifications`·`unread_messages`(INT, 기본 0)·`unread_synced_at`. 화면마다 COUNT 두 번 대신 회원 행의 두 숫자를 한 번 읽습니다(`service/member/unread/UnreadCounters.current`, 요청마다 한 번 — 두 Advice가 나눠 씀; 앱 `unread-count`도 같음).
+- 바꾸기: 같은 트랜잭션에서 회원 행 한 줄 UPDATE(`UnreadCounters.add`, 0 아래로 내려가지 않음). 알림: 만들 때 +1, 열기·종류별 읽음(쪽지를 열면 그 쪽지 알림)·모두 읽음·하나 삭제는 읽지 않았던 만큼 −, 전체 삭제는 0(`NotificationService`). 쪽지: 받는 사람마다 +1(나에게 쪽지 포함), 받은 사람이 처음 열 때 −1, 받은 쪽지함에서 안 읽은 것을 지우면 그만큼 −(`MessageService`, `MessageQueryService`).
+- `User`의 세 칸은 `updatable = false`라 계정을 저장해도 옛 숫자를 덮어쓰지 않습니다. 바꾸는 것은 `UserRepository`의 직접 UPDATE뿐입니다.
+- 다시 맞추기(`UnreadCounters.sync`, 자기 트랜잭션): 실제 개수는 각 모듈의 `UnreadSource` 구현(`MessageUnreadSource`, `NotificationUnreadSource`)이 셉니다. 로그인할 때(`MemberSignedInEvent`, 커밋 뒤) 마지막으로 맞춘 지 `member.unread_sync_hours`(기본 24, 1~720, `UnreadSettings`)가 지났으면, 알림함·쪽지함 목록을 열 때(웹·앱) 늘, `unread_synced_at`이 비었으면(V53 직후) 첫 화면에서 한 번. 오류나 동시 처리로 틀어진 숫자는 여기서 바로잡힙니다.
+- 인덱스: `idx_notifications_unread (user_id, read_at)`(V18), `idx_messages_unread (receiver_id, receiver_deleted, read_at)`·`idx_notifications_created_at`(V53).
 - 로그인 알림: 세션마다 한 번, 첫 전체 GET 화면(`/messages/**`·`/notifications` 제외)에 안 읽은 알림이 있고 회원이 LOGIN_ALERT 방법을 켜 두었으면(`NotificationChannelService`, 행 없음 = 켬) `loginAlert` 대화상자(`fragments/notification :: loginAlert`, 기본·좁은 레이아웃, `site-ui/common.js`). 회원이 끌 수 있는 것은 알려 주는 방법(로그인 알림, 앱 푸시)뿐입니다(`NotificationChannel`).
 - 앱 푸시: 방법 `APP_PUSH`(V51, 기본 켬, 알림 설정 화면에도 보임)를 켠 회원의 앱 기기로 `AppPushService`가 보냅니다("회원 앱 API"). 아직 없음: 웹 푸시(`NotificationCreatedEvent`에 붙는 방법으로 추가).
 - 완전 삭제된 회원의 알림은 지우고, 그 회원이 일으킨 알림은 "탈퇴한 회원"으로 남깁니다(`NotificationMemberCleaner`). 감사 없음.

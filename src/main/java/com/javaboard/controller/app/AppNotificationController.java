@@ -42,6 +42,7 @@ public class AppNotificationController {
     @Operation(summary = "알림 목록", description = "새것부터 한 쪽에 20개, 전체·안 읽은 수")
     public NotificationListView list(@RequestParam(defaultValue = "1") int page,
                                      @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        queries.recountUnread(principal.getUserId());
         return queries.page(principal.getUserId(), page);
     }
 

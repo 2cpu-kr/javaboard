@@ -7,6 +7,8 @@ import com.javaboard.dto.message.MessageForm;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.member.UserRepository;
 import com.javaboard.repository.message.MessageRepository;
+import com.javaboard.service.member.unread.UnreadCounters;
+import com.javaboard.service.member.unread.UnreadKind;
 import com.javaboard.service.audit.AuditRecorder;
 import com.javaboard.service.member.MemberLookup;
 import com.javaboard.service.posting.PostingLimits;
@@ -35,6 +37,7 @@ public class MessageService {
     static final String UNREACHABLE = "쪽지를 받을 수 없는 회원입니다";
 
     private final MessageRepository messages;
+    private final UnreadCounters counters;
     private final UserRepository users;
     private final MemberLookup memberLookup;
     private final MessageBlockService blocks;
@@ -45,7 +48,8 @@ public class MessageService {
 
     public MessageService(MessageRepository messages, UserRepository users, MemberLookup memberLookup,
                           MessageBlockService blocks, MessageSettings settings, AuditRecorder auditRecorder,
-                          ApplicationEventPublisher events, PostingLimits limits) {
+                          ApplicationEventPublisher events, PostingLimits limits, UnreadCounters counters) {
+        this.counters = counters;
         this.limits = limits;
         this.messages = messages;
         this.users = users;
@@ -70,6 +74,7 @@ public class MessageService {
         var sender = users.getReferenceById(senderId);
         for (var receiver : receivers) {
             var message = messages.save(new Message(sender, receiver, form.getTitle(), form.getContent()));
+            counters.add(receiver.getId(), UnreadKind.MESSAGE, 1);
             events.publishEvent(new MessageSentEvent(message.getId(), senderId, receiver.getId(), form.getTitle()));
         }
         auditRecorder.recordMemberAction(AuditAction.MESSAGE_SEND, sender, "count=" + receivers.size());
@@ -94,6 +99,7 @@ public class MessageService {
             return 0;
         }
         var owned = messages.findOwnedBy(userId, ids);
+        counters.add(userId, UnreadKind.MESSAGE, -(int) owned.stream().filter(message -> message.unreadFor(userId)).count());
         for (var message : owned) {
             message.removeFor(userId);
             if (message.keptByNobody()) {

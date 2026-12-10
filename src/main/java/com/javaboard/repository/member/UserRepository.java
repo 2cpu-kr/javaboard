@@ -25,6 +25,29 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u.id from User u where u.publicId is null")
     List<Long> findIdsWithoutPublicId(Pageable page);
 
+    /** The unread notification and message counts and when they were last counted again (UnreadCounters). */
+    @Query("select u.unreadNotifications, u.unreadMessages, u.unreadSyncedAt from User u where u.id = :id")
+    List<Object[]> findUnread(@Param("id") Long id);
+
+    /** Adds {@code delta} to the unread notification count, never below 0. */
+    @Modifying
+    @Query("update User u set u.unreadNotifications = case when u.unreadNotifications + :delta < 0 then 0 "
+            + "else u.unreadNotifications + :delta end where u.id = :id")
+    int addUnreadNotifications(@Param("id") Long id, @Param("delta") int delta);
+
+    /** Adds {@code delta} to the unread message count, never below 0. */
+    @Modifying
+    @Query("update User u set u.unreadMessages = case when u.unreadMessages + :delta < 0 then 0 "
+            + "else u.unreadMessages + :delta end where u.id = :id")
+    int addUnreadMessages(@Param("id") Long id, @Param("delta") int delta);
+
+    /** Sets both unread counts from real counts. */
+    @Modifying
+    @Query("update User u set u.unreadNotifications = :notifications, u.unreadMessages = :messages, "
+            + "u.unreadSyncedAt = :now where u.id = :id")
+    int setUnread(@Param("id") Long id, @Param("notifications") int notifications, @Param("messages") int messages,
+                  @Param("now") Instant now);
+
     /** The account with this public id. */
     @Query("select u.id from User u where u.publicId = :publicId")
     Optional<Long> findIdByPublicId(@Param("publicId") String publicId);

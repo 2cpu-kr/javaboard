@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
@@ -27,6 +28,14 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
             + "and n.targetId = :targetId and n.readAt is null")
     int markRead(@Param("userId") Long userId, @Param("type") NotificationType type, @Param("targetId") Long targetId,
                  @Param("now") Instant now);
+
+    /** Per member, how many of their notifications made before {@code before} are unread (removing old ones). */
+    @Query("select n.userId, count(n) from Notification n where n.createdAt < :before and n.readAt is null group by n.userId")
+    List<Object[]> countUnreadBefore(@Param("before") Instant before);
+
+    @Modifying
+    @Query("delete from Notification n where n.createdAt < :before")
+    int deleteBefore(@Param("before") Instant before);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("delete from Notification n where n.userId = :userId")

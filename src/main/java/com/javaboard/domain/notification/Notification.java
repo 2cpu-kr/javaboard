@@ -71,10 +71,13 @@ public class Notification {
     }
 
     /** Marks it read the first time. */
-    public void markRead(Instant now) {
+    /** Marks it read; whether it was unread. */
+    public boolean markRead(Instant now) {
         if (readAt == null) {
             readAt = now;
+            return true;
         }
+        return false;
     }
 
     public boolean belongsTo(Long memberId) {
