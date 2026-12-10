@@ -216,6 +216,7 @@ grep -nE '^[A-Za-z_][A-Za-z0-9_]*=.*[\\"'"'"'`$ #]' .env | cut -d= -f1
 | `JAVABOARD_PRESENCE_STORE` | `db` | 현재 접속자 저장소: `db` 또는 `redis` |
 | `SPRING_DATA_REDIS_HOST` / `_PORT` / `_PASSWORD` | `127.0.0.1` / `6379` / | `redis`일 때만 |
 | `JAVABOARD_OAUTH_*` | | SNS 로그인 키. 넣은 SNS만 버튼이 나옵니다(README "SNS 로그인 설정") |
+| `JAVABOARD_FCM_CREDENTIALS_FILE` | | 회원 앱 푸시 알림. Firebase 콘솔(프로젝트 설정 → 서비스 계정 → 새 비공개 키)에서 받은 JSON 키 파일의 경로. 비우면 푸시는 없고 알림은 앱 목록에만 쌓입니다. 경로가 틀리면 서버가 시작하지 않습니다. 키 파일은 `.p8`처럼 서버에만 두고 따로 백업합니다 |
 | `JAVABOARD_MAIL_PASSWORD` | | SMTP 비밀번호. **여기에만** 둡니다(관리자 화면에서 넣거나 보이지 않음). Gmail은 계정 비밀번호가 아니라 앱 비밀번호를 씁니다 |
 | `JAVABOARD_MAIL_HOST` / `_PORT` | / `587` | 메일(SMTP) 서버. 관리자 **메일 설정** 화면에서 넣는 것이 기본이고, 화면에서 비워 둔 값만 이 값을 씁니다. 메일이 설정되기 전에는 아이디·비밀번호 찾기가 "준비 중"이고 가입 이메일 인증을 켤 수 없습니다 |
 | `JAVABOARD_MAIL_USERNAME` | | SMTP 아이디(화면에서 비워 둘 때). 아이디가 있으면 SMTP 인증을 씁니다 |
@@ -470,7 +471,7 @@ journalctl -u javaboard --since "1 hour ago" -p warning
 - PostgreSQL 데이터베이스
 - 업로드 폴더: 첨부·편집기 이미지, 배너·팝업 이미지, 레벨 아이콘
 - 내 사이트 화면 폴더(`JAVABOARD_CUSTOM_DIR`): git에 올라가지 않으므로 따로 백업합니다(별도 저장소 권장)
-- `.env`와 애플 `.p8` 키 파일: 안전한 곳에 따로 보관합니다. 특히 `JAVABOARD_OTP_ENCRYPTION_KEY`는 DB 백업과 다른 곳에 둡니다(둘이 함께 유출되지 않게)
+- `.env`와 애플 `.p8` 키 파일, Firebase 서비스 계정 키 파일: 안전한 곳에 따로 보관합니다. 특히 `JAVABOARD_OTP_ENCRYPTION_KEY`는 DB 백업과 다른 곳에 둡니다(둘이 함께 유출되지 않게)
 
 매일 백업 예: `/usr/local/bin/javaboard-backup.sh`(root 소유, `chmod 700`). postgres 계정으로 백업하므로 비밀번호 파일이 필요 없습니다.
 

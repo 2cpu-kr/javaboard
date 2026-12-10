@@ -1,0 +1,62 @@
+회원 앱 API 3단계: 사진 첨부(위치 정보 지우기), 신고, 알림, 푸시
+
+(같은 스레드에서 이어서) "PR2 이상이 없으면 합쳐서 커밋해줘" — PR 2를 합친 뒤 계획대로 PR 3을 시작함.
+
+사용자 결정:
+- 앱에서 이미지 첨부(카메라 포함, 권한 승인 시). 이미지 제한은 웹과 같은 서버 설정.
+- 업로드 사진의 GPS(EXIF 위치)를 지움.
+- 신고는 웹에 있는 기능대로. 차단 기능은 없음.
+- 알림 범위는 웹과 같고, 사용자가 끌 수 있는 것은 푸시 알림 여부뿐. 알림을 누르면 앱 안 해당 화면으로 이동.
+- 푸시는 안드로이드·iOS 공용(FCM).
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 사진 위치 지우기를 저장 공통 부분(AttachmentStore)에 넣어 웹 업로드에도 똑같이 적용함(웹 게시판 첨부·웹편집기 이미지). GPS 부분만 0으로 비워 사진 방향·카메라 정보는 남기고, 위치가 또 있을 수 있는 XMP는 뺌. 다시 인코딩하지 않아 화질이 그대로임.
+- 앱 첨부는 새 업로드 주소를 만들지 않고 글쓰기·답글·수정이 multipart도 받게 함(article JSON + files). 파일 받기도 웹 주소 앞에 /api/v1을 붙인 주소를 같은 컨트롤러가 받게 해 권한·다운로드 기록이 웹과 같음.
+- 알림을 열면 앱 화면으로 갈 곳(게시판 코드·글·댓글 번호 등)을 나눠서 줌. 푸시 데이터에도 같은 값.
+- 푸시 켜기·끄기는 회원 단위 알림 방법 APP_PUSH로 둬서 웹 알림 설정에서도 보이고 같은 값을 씀. 기기 토큰은 앱 로그인 행에 둬서 로그아웃·만료·비밀번호 변경 때 함께 사라짐.
+- FCM 키가 없으면 푸시만 꺼지고 알림은 앱 목록에 그대로 쌓임.
+
+변경 내용
+- service/storage/PhotoLocation(JPEG·PNG·WebP의 EXIF GPS 비우기, XMP 빼기), AttachmentStore.store에서 부름.
+- AppBoardController: 글쓰기·답글·수정 multipart 받기, 글 보기는 새 AppArticleViewer(첨부 목록 포함, 생성자 의존성 9개 → 7개로 줄임). AppArticleRequest에 removeFiles.
+- AttachmentController·EditorImageController: 같은 매핑에 /api/v1 주소 추가.
+- AppReportController(글·댓글 신고, GET도 로그인 필요 — 보안 설정에 추가).
+- AppNotificationController, dto/app/AppDestination, NotificationQueryService.push(푸시 문구), dto/notification/NotificationPush.
+- V51: app_sessions.push_token, 알림 방법 CHECK에 APP_PUSH. NotificationChannel.APP_PUSH, NotificationChannelService.set.
+- service/app/push: AppPushSender, FcmPushSender(FCM HTTP v1, 서비스 계정 JWT), NoPushSender, AppPushConfig, AppPushService(등록·해제·상태·켜기/끄기, 알림 커밋 뒤 작업 스레드에서 보내기, 없어진 토큰 지우기). AppPushController(/api/v1/me/push).
+- 환경변수 JAVABOARD_FCM_CREDENTIALS_FILE(application.yml javaboard.push.fcm.credentials-file).
+
+재사용한 공통 코드
+- ArticleForm·AttachmentService(첨부 규칙), AttachmentQueryService.ofPost, AttachmentFileService, BoardReportService, NotificationQueryService·NotificationService·NotificationChannelService, NotificationCreatedEvent, AppForms.checked, AppTokenAuthentication.sessionId, Boot의 applicationTaskExecutor.
+
+새로 분리한 공통 코드
+- service/app/AppArticleViewer(앱 글 보기), dto/app/AppDestination(알림 링크 → 앱 화면 값), NotificationQueryService의 알림 한 건 화면 값 만들기(목록과 푸시가 같이 씀), NotificationChannelService.set(choose도 씀).
+- 테스트: support/GpsPhotos(PhotoLocationTest에서 옮김), support/FakeFcmServer.
+
+변경 파일
+- src/main/resources/db/migration/V51__App_push.sql, src/main/resources/application.yml, .env.bak
+- src/main/java/com/javaboard/service/storage/PhotoLocation.java, service/attachment/AttachmentStore.java
+- src/main/java/com/javaboard/controller/app/AppBoardController.java, AppReportController.java, AppNotificationController.java, AppPushController.java
+- src/main/java/com/javaboard/controller/board/AttachmentController.java, EditorImageController.java
+- src/main/java/com/javaboard/service/app/AppArticleViewer.java, service/app/push/*.java
+- src/main/java/com/javaboard/dto/app/AppArticleRequest.java, AppArticleView.java, AppDestination.java, AppPushView.java, dto/notification/NotificationPush.java
+- src/main/java/com/javaboard/domain/app/AppSession.java, repository/app/AppSessionRepository.java
+- src/main/java/com/javaboard/domain/notification/NotificationChannel.java, service/notification/NotificationChannelService.java, NotificationQueryService.java
+- src/main/java/com/javaboard/config/SecurityConfig.java
+- 테스트: controller/app/AppContentTest.java, AppPushTest.java, service/storage/PhotoLocationTest.java, service/app/push/FcmPushSenderTest.java, support/GpsPhotos.java, support/FakeFcmServer.java, controller/notification/NotificationTest.java
+- 문서: README.md, INSTALL.md, FAQ.md, docs/FEATURES.md, docs/COMMON_CODE.md, docs/DB_DESIGN.md, docs/ARCHITECTURE.md, docs/prompts/README.md
+
+테스트
+- AppContentTest 4 PASS, AppPushTest 2 PASS, PhotoLocationTest 4 PASS, FcmPushSenderTest 2 PASS, AppApiTest 9 PASS, AttachmentTest 5 PASS, BoardReportTest 6 PASS, EnvSampleTest·FlywayMigrationTest PASS
+- 전체 ./gradlew test: 705개 중 637개 통과, 67개 SKIP, 실패 1개(NotificationTest — 알림 방법이 하나라고 가정한 조회). 고친 뒤 NotificationTest 다시 돌려 통과.
+
+복사해 쓰는 사람이 옮길 것
+- 템플릿 변경 없음. 알림 설정 화면에 "앱 푸시 알림 받기" 항목이 자동으로 더 보임(NotificationChannel 목록).
+
+남은 일·확인하지 못한 것
+- 실제 Firebase 프로젝트로 푸시 확인(가짜 FCM 서버로만 시험), 실제 PostgreSQL에서 V51 확인(PostgresFlywayMigrationTest).
+- HEIC 사진은 서버가 받는 이미지 종류가 아니어서 해당 없음(앱이 JPEG로 바꿔 올려야 함).
+- 쪽지 API가 없어 쪽지 알림은 앱에서 웹 주소로만 열 수 있음.
+- 다음: PR 4(관리자 보호).

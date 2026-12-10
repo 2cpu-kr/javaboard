@@ -4,6 +4,7 @@ import com.javaboard.domain.notification.Notification;
 import com.javaboard.domain.notification.NotificationType;
 import com.javaboard.dto.common.PageNavigation;
 import com.javaboard.dto.notification.NotificationListView;
+import com.javaboard.dto.notification.NotificationPush;
 import com.javaboard.dto.notification.NotificationView;
 import com.javaboard.repository.notification.NotificationRepository;
 import com.javaboard.service.member.MemberDisplayNames;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -50,14 +52,34 @@ public class NotificationQueryService {
         }
         var actors = names.of(result.getContent().stream().map(Notification::getActorId).toList());
         var titles = postTitles(result.getContent());
-        var items = result.getContent().stream().map(notification -> new NotificationView(notification.getId(),
-                notification.getType().name(), notification.getType().label(),
+        var items = result.getContent().stream().map(notification -> view(notification, actors, titles)).toList();
+        return new NotificationListView(items, PageNavigation.of(result.getNumber() + 1, result.getTotalPages()),
+                result.getTotalElements(), unreadCount(memberId));
+    }
+
+    /**
+     * One notification as a push message (title: its kind; text: who did what, and about which post or text) with
+     * where it leads; empty when it is gone.
+     */
+    @Transactional(readOnly = true)
+    public Optional<NotificationPush> push(Long notificationId) {
+        return notifications.findById(notificationId).map(notification -> {
+            var view = view(notification, names.of(java.util.Arrays.asList(notification.getActorId())),
+                    postTitles(List.of(notification)));
+            var about = view.post() != null ? view.post() : view.summary();
+            return new NotificationPush(notification.getId(), notification.getUserId(), view.label(),
+                    view.actor() + " " + view.sentence() + (about == null || about.isBlank() ? "" : ": " + about),
+                    notification.getLink());
+        });
+    }
+
+    private NotificationView view(Notification notification, Map<Long, String> actors,
+                                  Map<NotificationType, Map<Long, String>> titles) {
+        return new NotificationView(notification.getId(), notification.getType().name(), notification.getType().label(),
                 actorOf(notification, actors), notification.getType().sentence(),
                 titles.getOrDefault(notification.getType(), Map.of()).get(notification.getTargetId()),
                 notification.getSummary(), notification.getType().opensInMessageWindow(), notification.isRead(),
-                displayTime.formatShort(notification.getCreatedAt()))).toList();
-        return new NotificationListView(items, PageNavigation.of(result.getNumber() + 1, result.getTotalPages()),
-                result.getTotalElements(), unreadCount(memberId));
+                displayTime.formatShort(notification.getCreatedAt()));
     }
 
     /** For each kind on the page that names a post: target id → post title. */

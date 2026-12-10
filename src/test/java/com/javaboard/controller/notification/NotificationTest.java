@@ -212,9 +212,10 @@ class NotificationTest extends BoardWebTest {
         long other = write(member("ntf-off-a"), board, "끈 사람 글", "본문");
         comment(member("ntf-off-b"), other, "끈 사람 댓글", null);
         var off = member("ntf-off-a");
-        assertThat(page(off, "/notifications")).containsPattern("value=\"LOGIN_ALERT\"[^>]*checked");
+        assertThat(page(off, "/notifications")).containsPattern("value=\"LOGIN_ALERT\"[^>]*checked")
+                .containsPattern("value=\"APP_PUSH\"[^>]*checked").contains("앱 푸시 알림 받기");
         assertThat(location(submitForm(off, "/notifications", "/notifications/settings", Map.of()))).endsWith("?saved");
-        assertThat(jdbcTemplate.queryForObject("SELECT enabled FROM notification_channel_settings WHERE user_id = ?",
+        assertThat(jdbcTemplate.queryForObject("SELECT enabled FROM notification_channel_settings WHERE user_id = ? AND channel = 'LOGIN_ALERT'",
                 Boolean.class, userIdOf("ntf-off-a"))).isFalse();
         assertThat(page(member("ntf-off-a"), "/")).doesNotContain("id=\"login-alert\"").contains("notification-badge");
         submitForm(off, "/notifications", "/notifications/settings", Map.of("channels", "LOGIN_ALERT"));
