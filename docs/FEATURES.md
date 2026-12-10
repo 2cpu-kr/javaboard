@@ -6,7 +6,7 @@
 - 표기: "감사"는 감사 로그 기록, "메뉴"는 관리자 메뉴 권한 키, "설정"은 사이트 설정(`site_settings`) 키, 속성(`javaboard.*`)은 `application.yml` 값입니다.
 
 ## 목차
-1. 공통 규칙 — 로그인 화면, 정적 파일·CSP, 시각, 언어, 네트워크, 감사 로그, 오류 기록
+1. 공통 규칙 — 로그인 화면, 관리자 주소 보호, 정적 파일·CSP, 시각, 언어, 네트워크, 감사 로그, 오류 기록
 2. 회원 — 가입·동의·SNS·찾기·메일·이메일 인증·로그인 제한·관리자 OTP·화면·레벨·관리·내 글·스크랩·약관
 3. 권한(ACL)과 관리자 메뉴
 4. 사이트 기능 — 배너, 팝업, 쪽지, 알림, 금지어, 현재 접속자, 방문자, 검색어 통계, IP·이메일 도메인·봇 차단, Turnstile, User-Agent 통계
@@ -32,6 +32,14 @@
 - 실패는 `<화면>?error=true`(로그인 차단 중이면 `?error=locked`). 로그인하지 않고 관리자 화면에 가면 `/admin/login`, 마이페이지면 `/login`. 회원 화면에는 관리자 로그인 주소를 링크하지 않습니다.
 - OTP를 쓰는 관리자(또는 `security.admin_otp_required`가 켜져 있으면 모든 관리자)는 비밀번호 다음 `/admin/login/otp`에서 멈춥니다(아래 "관리자 OTP").
 - 로그인 후 이동: 관리자는 대시보드, 회원은 홈. 회원은 관리자 화면에 들어갈 수 없고 관리자는 마이페이지를 쓰지 않습니다.
+
+### 관리자 주소 보호 (Admin access)
+- `security/admin`. 서버 설정(환경변수, 기동 때 한 번 읽음, 틀린 값이면 기동 실패)이라 관리자 화면에서 바꿀 수 없습니다(`AdminAccess`).
+  - `JAVABOARD_ADMIN_PATH`(`javaboard.security.admin.path`, 영문·숫자·`-`·`_` 8~64자, `admin`·`api` 불가): 관리자 영역이 `/<값>/admin/**`, `/<값>/api/admin/**`에서만 열리고, 원래 `/admin/**`·`/api/admin/**`는 404.
+  - `JAVABOARD_ADMIN_ALLOWED_IPS`(`...allowed-ips`, IPv4 주소·대역 쉼표 구분, `IpRange` 재사용): 목록 밖 `getRemoteAddr()`는 관리자 영역에서 404. 비우면 모든 주소.
+  - `JAVABOARD_ADMIN_HTTP_BASIC`(`...http-basic`, 기본 `false`): 끄면 `/admin/**`·`/api/**` 체인에 HTTP Basic이 없고 401에 `WWW-Authenticate: Basic`도 보내지 않습니다. 테스트 설정은 켭니다(`WebIntegrationTest.request`가 Basic 사용).
+- `AdminGateFilter`(Spring Security와 `IpBlockFilter`보다 앞, `DEFAULT_FILTER_ORDER - 20`): 디코딩·정규화된 경로(`getServletPath`+`getPathInfo`)로 판단해 `/%61dmin`, `/x/../admin`으로 돌아가지 못합니다. 비밀 경로로 온 요청은 `AdminPathRequest`가 `/admin/...`으로 보이게 해서 보안 체인·컨트롤러·로그인 후 되돌아가기가 원래 주소 그대로 동작합니다. 404는 `sendError`(사이트 오류 화면, 관리자 영역이 있다는 표시 없음).
+- 주소 쓰기: 템플릿 링크 `@{/admin/...}`는 `AdminLinkBuilder`(Thymeleaf 링크 빌더; Spring Security가 `encodeURL`을 끄고 내용 해시 주소 변환이 그 뒤를 부르지 않기 때문), 리다이렉트·`Location` 헤더는 `AdminLinks`(응답 래퍼)가 비밀 경로를 붙입니다. 관리자 스크립트의 상대 주소 `../api/admin/...`은 그대로 비밀 경로 아래로 갑니다. 사이트 헤더의 "관리자 포털" 링크도 비밀 경로(관리자에게만 보임). 감사 로그·보안 체인은 원래 주소(`/admin/...`)를 봅니다.
 
 ### 정적 파일, CSP, 운영 프로필
 - 정적 파일은 내용 해시 주소(`admin-<md5>.css`)로 1년 private 캐시, 화면과 API 응답은 `no-store`. 그래서 꼭 Thymeleaf `th:src`/`th:href`로 참조합니다. `GET /admin/*-ui/**`는 로그인만 확인(요청마다 관리자 확인 없음), `GET /site-ui/**`는 누구나.
@@ -150,7 +158,7 @@
 - 비밀값은 AES-256-GCM으로 사용자 id에 묶어 암호화해 DB에(`OtpSecretCipher`, `v1:`+Base64), 키는 환경변수에만(`JAVABOARD_OTP_ENCRYPTION_KEY`, 32바이트 Base64; 형식이 틀리면 기동 실패, 없으면 OTP를 켤 수 없음). 복구 코드 10개(`ABCDE-FGH23`, `RecoveryCodes`)는 한 번만 보여 주고, 키에서 만든 두 번째 키의 HMAC-SHA-256만 저장합니다.
 - 로그인: 비밀번호가 맞으면(`OtpSignIn.gate`, `SignInForms` 안) 통과한 로그인을 세션에 5분 두고 브라우저는 로그아웃 상태로 둡니다. `/admin/login/otp`가 앱 코드나 복구 코드를 받습니다(`OtpCredentials.verify`, 사용자 행 잠금). 코드의 단계는 `totp_last_step`보다 뒤여야 해서 같은 코드는 한 번만, 복구 코드는 쓰면 없어집니다. 복호화되지 않는 비밀값(다른 키)은 틀린 코드로 보고 경고를 남깁니다. 맞으면 새 세션 id로 로그인하고 마지막 로그인과 `ADMIN_LOGIN_SUCCESS`(상세 `otp=code`/`recovery`/`setup`)를 기록합니다.
 - 틀린 코드는 로그인 실패(`LoginAttemptLimiter`, 차단 적용, `LOGIN_FAILURE` 사유 `OTP_INVALID`)이고, 5번 틀리면 비밀번호부터 다시(`/admin/login?error=true`, `OtpSignInAttempts`).
-- 등록해야 하는데 안 한 관리자는 `/admin/login/otp-setup`(QR을 `data:` 이미지로, 비밀값을 글자로; `OtpEnrollment`가 새 비밀값을 암호화해 세션에) 다음 복구 코드 화면으로. OTP를 써야 하는 계정은 HTTP Basic이 비밀번호가 틀린 것처럼 거부합니다(`ThrottledAuthenticationProvider`).
+- 등록해야 하는데 안 한 관리자는 `/admin/login/otp-setup`(QR을 `data:` 이미지로, 비밀값을 글자로; `OtpEnrollment`가 새 비밀값을 암호화해 세션에) 다음 복구 코드 화면으로. OTP를 써야 하는 계정은 HTTP Basic이 비밀번호가 틀린 것처럼 거부합니다(`ThrottledAuthenticationProvider`). HTTP Basic 자체도 기본으로 꺼져 있습니다(위 "관리자 주소 보호").
 - 본인 화면 `/admin/otp`(헤더 링크 "OTP", 메뉴 `dashboard`, `AdminOtpController`): 등록, 남은 복구 코드, 필수가 아닐 때 현재 코드로 해제(필수면 409). 새 코드는 `/admin/otp/codes`에서 한 번만 보입니다.
 - 잃어버리면 슈퍼 관리자가 관리자 관리에서 "OTP 초기화"(`DELETE /api/admin/users/{id}/otp`, 목록에 OTP 배지). 아무도 들어갈 수 없으면 서버 비상 설정 `JAVABOARD_OTP_DISABLED=true`(모든 OTP 확인 건너뜀, 기동 때 로그, 해결 뒤 지움).
 - 감사 `ADMIN_OTP_ENABLE`, `ADMIN_OTP_DISABLE`, `ADMIN_OTP_RESET`. 화면: `admin/sign-in.html`(로그인 화면과 같은 카드), `admin/otp-login.html`, `admin/otp-setup.html`, `admin/otp.html`, `admin/otp-codes.html`, 조각 `admin/sign-in-parts.html`.

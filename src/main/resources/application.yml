@@ -148,6 +148,15 @@ javaboard:
   push:
     fcm:
       credentials-file: ${JAVABOARD_FCM_CREDENTIALS_FILE:}
+  # The admin area's door (security/admin/AdminAccess), read at startup. path: a secret first path segment (8~64
+  # letters, digits, - or _): the admin pages and API then answer only at /<path>/admin and /<path>/api/admin, the plain
+  # addresses give 404. allowed-ips: IPv4 addresses or ranges, comma separated (203.0.113.7, 10.0.0.0/8); others get 404
+  # there. http-basic: accept HTTP Basic (a password on every request, no OTP step) on the admin area; off by default.
+  security:
+    admin:
+      path: ${JAVABOARD_ADMIN_PATH:}
+      allowed-ips: ${JAVABOARD_ADMIN_ALLOWED_IPS:}
+      http-basic: ${JAVABOARD_ADMIN_HTTP_BASIC:false}
 
 logging:
   level:
