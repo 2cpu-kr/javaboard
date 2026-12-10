@@ -147,6 +147,22 @@ public class ArticleQueryService {
                 article.getBoard().getName(), row(article, null, shown, article.getBoard().getNewMark()))).toList();
     }
 
+    /**
+     * The newest posts of each board, {@code limits} of them per board id, as one list of rows per board; the
+     * authors' names and comment counts are read once for all of them.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ArticleRow>> recentPerBoard(Map<Long, Integer> limits) {
+        var perBoard = new java.util.LinkedHashMap<Long, List<Article>>();
+        limits.forEach((boardId, limit) -> perBoard.put(boardId,
+                articles.findRecent(List.of(boardId), PageRequest.of(0, limit))));
+        var shown = new Shown(perBoard.values().stream().flatMap(List::stream).toList(), null);
+        var rows = new java.util.LinkedHashMap<Long, List<ArticleRow>>();
+        perBoard.forEach((boardId, found) -> rows.put(boardId, found.stream()
+                .map(article -> row(article, null, shown, article.getBoard().getNewMark())).toList()));
+        return rows;
+    }
+
     /** A post of {@link #recent} with its board. */
     public record RecentArticle(Long boardId, String boardCode, String boardName, ArticleRow article) {
     }

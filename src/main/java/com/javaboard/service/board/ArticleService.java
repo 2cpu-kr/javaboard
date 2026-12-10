@@ -173,6 +173,7 @@ public class ArticleService {
         var article = query.find(board, id);
         BoardAccess.require(article.isFirstPost(), "답글은 공지로 정할 수 없습니다.");
         article.markNotice(notice);
+        events.publishEvent(new ArticleFlagsChangedEvent(board.getId(), id));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_NOTICE, member(managerId), board.getId(), id,
                 "board=" + board.getCode() + ", notice=" + notice);
     }
@@ -186,6 +187,7 @@ public class ArticleService {
         BoardAccess.require(moderator, "게시판 관리자만 비밀글로 바꿀 수 있습니다.");
         query.find(board, id);
         articles.markSecret(id, secret);
+        events.publishEvent(new ArticleFlagsChangedEvent(board.getId(), id));
         auditRecorder.recordBoardAction(AuditAction.ARTICLE_SECRET, member(moderatorId), board.getId(), id,
                 "board=" + board.getCode() + ", secret=" + secret);
     }

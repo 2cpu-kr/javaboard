@@ -1,0 +1,37 @@
+이것도 gpt 성능개선인데 최근글 같은 것을 실시간으로 하면 부하가 큰거 같아. cache data table을 두고 지정된 시간이 지난 데이터만 가져와서 보여주고, cache에 있는 것은 그냥 보여주고. 이런 것은 어때?
+
+홈의 최신글 위젯을 게시판별로 반복 조회
+홈은 위젯마다 최신글을 조회하고, 그 결과에 대해 작성자와 댓글 수를 다시 조회합니다. 표시할 게시판이 늘면 요청당 DB 호출도 늘어납니다. 각 게시판의 최신 N개를 한 번에 가져오고 작성자와 댓글 수를 전체 결과 기준으로 묶어 조회하세요.
+(답: DB 캐시 테이블은 결국 DB를 또 읽으니 서버 메모리 캐시가 가벼움. 위젯 결과를 메모리에 두고 새 글·삭제 때 그 게시판 캐시만 비우기, 다시 만들 때 게시판별 최신 N개와 작성자·댓글 수를 묶어 조회, 모든 방문자에게 같은 내용만 캐시 제안)
+관리자의 기본 설정은 10분으로 해줘. 댓글 다음에 넣어줘
+
+사용자 결정:
+- 홈 최신글 위젯을 서버 메모리에 캐시, 유지 시간은 관리자 설정(기본 10분).
+- 글 쓰기·수정·삭제 때 그 게시판 캐시를 비움. 다시 만들 때 게시판별 최신 N개, 작성자·댓글 수를 묶어 조회.
+- 모든 방문자에게 같은 내용만 캐시(비밀글은 지금 목록 규칙).
+- (상시 규칙) 테스트가 통과하면 머지·푸시.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- HomeCache: 위젯 내용(게시판, READ 가능 여부, 글 수마다 — 갤러리 그림은 READ가 필요해서)과 맨 위 최근 글 10개(보는 사람이 볼 수 있는 게시판 묶음마다)를 메모리에 home.cache_minutes(기본 10분, 0이면 안 둠, 0~1440)만큼. 행은 보는 사람 없이 만들어(지금과 같음) 모두에게 같음.
+- 바로 비우기(커밋 뒤): 그 게시판의 글 쓰기·수정·답글·삭제·복사·이동, 공지·비밀 전환(새 ArticleFlagsChangedEvent — 게시판 관리자·관리자 화면 모두), 댓글 쓰기·삭제(댓글 수가 보이므로), 게시판 설정 저장·삭제, 설정 값 변경(전부).
+- 다시 만들 때: 캐시에 없는 위젯들을 모아 게시판마다 최신 N개를 읽고, 작성자 이름·댓글 수는 그 모두를 합쳐 한 번씩(ArticleQueryService.recentPerBoard). 게시판마다 최신 N개를 한 SQL로 가져오는 것(ROW_NUMBER)은 하지 않음: 캐시로 다시 만드는 일이 10분에 한 번 수준이라 이득이 작고 HQL·DB 이관 위험이 있음.
+- DB 캐시 테이블은 만들지 않음(서버 메모리, 스키마 변경 없음). 서버 여러 대면 각자 두고, 다른 서버의 변경은 최대 그 시간 늦게 보임.
+- 늦게 보이는 것: 조회수, 새 글 표시(N), DB를 직접 고친 내용 — 최대 설정 시간.
+
+재사용한 공통 코드: RecentCache(항목별 유효 시간 put, removeIf 추가), CachedSetting
+새로 분리한 공통 코드: 없음(RecentCache 확장)
+
+변경 파일
+- src/main/java/com/javaboard/service/board/HomeCache.java(새), ArticleFlagsChangedEvent.java(새), BoardHomeService.java, ArticleQueryService.java, ArticleService.java, ArticleNoticeAdminService.java
+- src/main/java/com/javaboard/service/common/RecentCache.java
+- src/test/java/com/javaboard/controller/board/BoardCommentTest.java(새 테스트 1), NewMarkTest.java, GallerySkinTest.java(SQL로 고친 뒤 캐시 비우기), controller/admin/SiteSettingAdminControllerTest.java
+- docs/FEATURES.md, docs/COMMON_CODE.md, manual/site.md, docs/prompts/README.md
+
+테스트 (JDK 21 + --enable-preview로 build.gradle을 임시로 바꿔 돌림, 커밋하지 않음)
+- 전체 ./gradlew test: 746개 중 679 PASS, 67 SKIP, 실패 0
+
+남은 일·확인하지 못한 것
+- 브라우저 테스트는 이 환경에서 못 돌림(Playwright 브라우저 버전 불일치).
+- 서버 여러 대에서 즉시 반영이 필요하면 Redis 등 공용 캐시로 옮기기.

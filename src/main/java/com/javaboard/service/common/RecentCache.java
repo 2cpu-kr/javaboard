@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * A small in-memory map of the most recently used entries (at most {@code maxSize}; the least recently used goes
@@ -46,9 +47,19 @@ public final class RecentCache<K, V> {
 
     /** Keeps {@code value} for {@code key} (nothing when the time to live is zero). */
     public synchronized void put(K key, V value) {
-        if (ttl.isPositive()) {
-            entries.put(key, new Entry<>(value, Instant.now().plus(ttl)));
+        put(key, value, ttl);
+    }
+
+    /** Keeps {@code value} for {@code key} for {@code timeToLive} instead of the cache's (nothing when zero). */
+    public synchronized void put(K key, V value, Duration timeToLive) {
+        if (timeToLive.isPositive()) {
+            entries.put(key, new Entry<>(value, Instant.now().plus(timeToLive)));
         }
+    }
+
+    /** Drops the entries whose key matches. */
+    public synchronized void removeIf(Predicate<K> key) {
+        entries.keySet().removeIf(key);
     }
 
     /** Keeps {@code value} unless a live value is kept for {@code key}; true when it was kept now. */

@@ -98,6 +98,19 @@ class BoardCommentTest extends BoardWebTest {
     }
 
     @Test
+    void theHomePageKeepsItsNewestPostsUntilTheBoardChanges() throws Exception {
+        var writer = member("cmt-writer");
+        long article = write(writer, shown, "홈캐시 확인 글", "본문");
+        assertThat(page(writer, "/")).contains("홈캐시 확인 글");
+        // A change the application does not make (straight in the database) waits for the kept copy to go.
+        jdbcTemplate.update("UPDATE articles SET title = '홈캐시 바뀐 제목' WHERE id = ?", article);
+        assertThat(page(writer, "/")).contains("홈캐시 확인 글").doesNotContain("홈캐시 바뀐 제목");
+        // A comment on the board clears the board's copy, so the next home page reads it again.
+        comment(writer, shown, article, "캐시 비우는 댓글");
+        assertThat(page(writer, "/")).contains("홈캐시 바뀐 제목").doesNotContain("홈캐시 확인 글");
+    }
+
+    @Test
     void commentsComeInPagesWithTheirRepliesAndALinkOpensThePageOfItsComment() throws Exception {
         var writer = member("cmt-writer");
         long article = write(writer, shown, "댓글 많은 글", "본문");
