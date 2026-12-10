@@ -1,0 +1,60 @@
+package com.javaboard.controller.app;
+
+import com.javaboard.dto.message.BlockForm;
+import com.javaboard.dto.message.BlockView;
+import com.javaboard.security.DatabaseUserPrincipal;
+import com.javaboard.service.message.MessageBlockService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * The member's message block list in the app, the same as the web's (/messages/blocks): a blocked member cannot send
+ * this member messages, and neither can this member send to them.
+ */
+@RestController
+@RequestMapping(value = "/api/v1/messages/blocks", produces = MediaType.APPLICATION_JSON_VALUE)
+@Tag(name = "App - Messages", description = "회원 앱: 쪽지함, 읽기, 보내기, 지우기")
+public class AppMessageBlockController {
+
+    private final MessageBlockService blocks;
+    private final AppForms forms;
+
+    public AppMessageBlockController(MessageBlockService blocks, AppForms forms) {
+        this.blocks = blocks;
+        this.forms = forms;
+    }
+
+    @GetMapping
+    @Operation(summary = "쪽지 차단 목록", description = "새것부터")
+    public List<BlockView> list(@AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        return blocks.blocked(principal.getUserId());
+    }
+
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "쪽지 차단", description = "{\"nickname\": \"...\"}; 이미 차단했으면 그대로. 없는 닉네임·자기 자신은 400")
+    public List<BlockView> block(@RequestBody BlockForm form, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        blocks.block(principal.getUserId(), forms.checked(form).getNickname());
+        return blocks.blocked(principal.getUserId());
+    }
+
+    @DeleteMapping("/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "쪽지 차단 풀기")
+    public void unblock(@PathVariable Long userId, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        blocks.unblock(principal.getUserId(), userId);
+    }
+}

@@ -44,9 +44,7 @@ class AppContentTest extends BoardWebTest {
     }
 
     private String token(String username) throws Exception {
-        var response = appSignIn(username, PASSWORD);
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        return JsonPath.read(response.body(), "$.tokens.accessToken");
+        return appToken(username, PASSWORD);
     }
 
     /** A post with files as the app sends it: the post as a JSON part {@code article}, the pictures as {@code files}. */

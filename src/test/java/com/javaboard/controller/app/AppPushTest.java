@@ -41,7 +41,7 @@ class AppPushTest extends BoardWebTest {
     }
 
     private String token(String username) throws Exception {
-        return JsonPath.read(appSignIn(username, PASSWORD).body(), "$.tokens.accessToken");
+        return appToken(username, PASSWORD);
     }
 
     private long post(String token) throws Exception {

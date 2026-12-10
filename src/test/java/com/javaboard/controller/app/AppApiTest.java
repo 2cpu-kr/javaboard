@@ -61,9 +61,7 @@ class AppApiTest extends BoardWebTest {
     }
 
     private String accessToken(String username) throws Exception {
-        var response = appSignIn(username, PASSWORD);
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-        return JsonPath.read(response.body(), "$.tokens.accessToken");
+        return appToken(username, PASSWORD);
     }
 
     private long create(String token, Board on, String body) throws Exception {

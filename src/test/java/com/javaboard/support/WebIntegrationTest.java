@@ -158,6 +158,13 @@ public abstract class WebIntegrationTest {
                 "{\"username\":\"" + username + "\",\"password\":\"" + password + "\",\"deviceName\":\"테스트폰\"}");
     }
 
+    /** Signs in to the member app API and returns the access token; fails unless the sign-in succeeds. */
+    protected String appToken(String username, String password) throws IOException, InterruptedException {
+        var response = appSignIn(username, password);
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return JsonPath.read(response.body(), "$.tokens.accessToken");
+    }
+
     /** Sends the request without cookies. */
     protected HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
         try (var client = HttpClient.newHttpClient()) {

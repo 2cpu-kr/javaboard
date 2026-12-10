@@ -1,0 +1,43 @@
+회원 앱 API 이어서(PR 6): 앱용 쪽지 API
+
+(같은 스레드에서 이어서) "앱용 쪽지 api는 안했어? 그거도 해줘"
+
+사용자 결정:
+- 앱에서도 웹 쪽지 기능을 쓸 수 있게 함(PR 1~5에서 빠진 부분).
+- 알림을 누르면 앱 안 해당 화면으로 이동(앞선 결정, 쪽지 알림은 쪽지 화면).
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 새 규칙을 만들지 않고 웹 쪽지 서비스를 그대로 씀. 하루 한도, 새 회원 작성 제한, 금지어, 받을 수 없는 닉네임을 숨기는 규칙, 차단이 웹과 똑같음.
+- 웹에 있는 쪽지 차단 목록도 앱에 넣음(회원 전체 차단 기능이 아니라 웹에 이미 있던 쪽지 차단).
+- 쪽지 쓰기 화면에 필요한 값(답장 제목, 최대 인원, 하루 한도)을 한 번에 주는 compose를 둠.
+- 쪽지 알림은 이미 알림 열기에서 MESSAGE + messageId를 주므로 앱은 그 번호로 쪽지 읽기를 부르면 됨.
+
+변경 내용
+- controller/app/AppMessageController: GET /api/v1/messages(box, page, field, q), unread-count, GET /{id}, GET /compose(to, reply), POST(보내기), GET /recipients/check, DELETE /{id}, POST /delete {ids}.
+- controller/app/AppMessageBlockController: GET·POST /api/v1/messages/blocks, DELETE /blocks/{userId}.
+- dto/app/AppMessagePage, AppMessageView, AppMessageCompose.
+- service/message/MessageQueryService.replyTitle(답장 제목, 웹 쓰기 화면에서 옮김), controller/message/MessageWriteController가 이것을 씀.
+
+재사용한 공통 코드
+- MessageQueryService(page, open, unreadCount), MessageService(send, remove, canSendTo), MessageBlockService, MessageSettings, 웹 폼 MessageForm·BlockForm + AppForms.checked, AppDestination(쪽지 알림).
+
+새로 분리한 공통 코드
+- MessageQueryService.replyTitle(웹·앱 공용).
+- 테스트: WebIntegrationTest.appToken(앱 로그인해 접근 토큰 받기; AppApiTest·AppContentTest·AppPushTest의 같은 코드도 바꿈).
+
+변경 파일
+- src/main/java/com/javaboard/controller/app/AppMessageController.java, AppMessageBlockController.java
+- src/main/java/com/javaboard/dto/app/AppMessagePage.java, AppMessageView.java, AppMessageCompose.java
+- src/main/java/com/javaboard/service/message/MessageQueryService.java, controller/message/MessageWriteController.java
+- src/test/java/com/javaboard/controller/app/AppMessageTest.java, AppApiTest.java, AppContentTest.java, AppPushTest.java, support/WebIntegrationTest.java
+- README.md, docs/FEATURES.md(회원 앱 API), docs/COMMON_CODE.md, docs/prompts/README.md
+
+테스트
+- AppMessageTest 3 PASS, MessageWebTest 12 PASS, AppApiTest 9 PASS, AppContentTest 4 PASS, AppPushTest 2 PASS, HomePageWebTest 10 PASS, ServerTimeZoneUsageTest 2 PASS
+- 전체 테스트는 돌리지 않음(보안 설정·마이그레이션·공통 기반 변경 없음).
+
+남은 일·확인하지 못한 것
+- 앱(javaboard-flutter)의 쪽지 화면은 아직 없음.
+- 추천·스크랩·투표, 앱 편집기 이미지 올리기 API는 아직 없음.
