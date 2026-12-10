@@ -21,7 +21,7 @@ import java.util.stream.Collectors;
 /**
  * Asks Cloudflare whether a Turnstile token is good ({@code siteverify}, property {@code javaboard.turnstile.verify-url}).
  * When Cloudflare cannot answer (no connection, timeout, a server error, or it refuses the secret key) the answer is
- * {@link Result#UNAVAILABLE}, which lets the visitor through (the site does not stop with Cloudflare).
+ * {@link Result#UNAVAILABLE}; {@link TurnstileGate} then decides by place whether to let the visitor through.
  */
 @Component
 public class TurnstileVerifier {
@@ -79,7 +79,7 @@ public class TurnstileVerifier {
     }
 
     private static Result unavailable(String reason) {
-        log.warn("Cloudflare Turnstile could not verify ({}); letting the visitor through", reason);
+        log.warn("Cloudflare Turnstile could not verify ({})", reason);
         return Result.UNAVAILABLE;
     }
 }

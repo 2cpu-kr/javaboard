@@ -17,12 +17,17 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collection;
 
 /**
  * Who must pass the Cloudflare Turnstile check first: a request to a place administrators chose
  * ({@link TurnstileSettings#places()}) from an IP and browser without a valid pass ({@link TurnstilePass}) is sent to
  * {@value #CHALLENGE} and back. Templates reach it as {@code @humanCheck}. Page requests are checked by
  * {@link TurnstileInterceptor}, sign-in form posts by {@link #loginFilter}.
+ * <p>
+ * A place that does not let visitors through while Cloudflare cannot answer ({@link TurnstileSettings#failOpenPlaces()})
+ * is <em>strict</em>: it takes only a real pass, and the check page sent there with {@code strict=1} asks the visitor to
+ * try again later instead of giving the short pass.
  */
 @Component("humanCheck")
 public class TurnstileGate {
@@ -48,19 +53,35 @@ public class TurnstileGate {
         return settings.active() && settings.places().contains(place);
     }
 
-    public boolean passed(HttpServletRequest request) {
-        return !settings.active() || TurnstilePass.valid(request, settings.secretKey());
+    /** Whether the place takes only a real pass (it does not let visitors through while Cloudflare cannot answer). */
+    public boolean strict(TurnstilePlace place) {
+        return !settings.failOpenPlaces().contains(place);
+    }
+
+    /** Whether any of the places is strict. */
+    public boolean strict(Collection<TurnstilePlace> places) {
+        return places.stream().anyMatch(this::strict);
+    }
+
+    /** Whether the visitor may go on: a real pass, or for a place that is not strict also the short pass. */
+    public boolean passed(HttpServletRequest request, boolean strict) {
+        if (!settings.active()) {
+            return true;
+        }
+        var level = TurnstilePass.level(request, settings.secretKey());
+        return level == TurnstilePass.Level.FULL || !strict && level == TurnstilePass.Level.LIMITED;
     }
 
     /** For templates: whether the current visitor would be sent to the check for this place (e.g. "WRITE"). */
     public boolean required(String place) {
         var request = currentRequest();
-        return request != null && checks(TurnstilePlace.valueOf(place)) && !passed(request);
+        var chosen = TurnstilePlace.valueOf(place);
+        return request != null && checks(chosen) && !passed(request, strict(chosen));
     }
 
-    /** The check page, coming back to {@code next} (a path on this site) afterwards. */
-    public static String challengeUrl(String next) {
-        return CHALLENGE + "?next=" + URLEncoder.encode(safeNext(next), StandardCharsets.UTF_8);
+    /** The check page for a strict place or not, coming back to {@code next} afterwards. */
+    public static String challengeUrl(String next, boolean strict) {
+        return CHALLENGE + "?next=" + URLEncoder.encode(safeNext(next), StandardCharsets.UTF_8) + (strict ? "&strict=1" : "");
     }
 
     /** A path on this site, or "/" for anything else (another host, {@code //host}, a backslash). */
@@ -92,23 +113,42 @@ public class TurnstileGate {
         return "/";
     }
 
+    /** What came of a token from the check page. */
+    public enum Outcome {
+        /** A pass cookie was given (a real one, or the short one while Cloudflare could not answer). */
+        PASSED,
+        /** Cloudflare refused the token; ask again. */
+        REFUSED,
+        /** Cloudflare could not answer and the place is strict; try again later. */
+        UNAVAILABLE
+    }
+
     /**
-     * Checks a token from the check page. Passed (or Cloudflare unavailable, recorded and let through) gives a pass
-     * cookie; refused is recorded and the visitor is asked again.
+     * Checks a token from the check page. Passed gives a pass cookie; refused is recorded and the visitor is asked
+     * again. When Cloudflare cannot answer it is recorded, and the visitor gets the short pass, or for a strict place
+     * nothing (try again later).
      */
-    public boolean pass(HttpServletRequest request, HttpServletResponse response, String token) {
+    public Outcome pass(HttpServletRequest request, HttpServletResponse response, String token, boolean strict) {
         var result = verifier.verify(settings.secretKey(), token, request.getRemoteAddr());
         if (result == TurnstileVerifier.Result.FAILED) {
-            audit.recordSecurityFailure(AuditAction.TURNSTILE_FAILURE, CHALLENGE, "turnstile=failed",
-                    request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT));
-            return false;
+            recordFailure(AuditAction.TURNSTILE_FAILURE, "turnstile=failed", request);
+            return Outcome.REFUSED;
         }
         if (result == TurnstileVerifier.Result.UNAVAILABLE) {
-            audit.recordSecurityFailure(AuditAction.TURNSTILE_UNAVAILABLE, CHALLENGE, "turnstile=unavailable",
-                    request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT));
+            recordFailure(AuditAction.TURNSTILE_UNAVAILABLE, strict ? "turnstile=unavailable,blocked"
+                    : "turnstile=unavailable,limited", request);
+            if (strict) {
+                return Outcome.UNAVAILABLE;
+            }
+            TurnstilePass.issueLimited(request, response, settings.secretKey(), settings.failOpenMinutes());
+            return Outcome.PASSED;
         }
         TurnstilePass.issue(request, response, settings.secretKey(), settings.passHours());
-        return true;
+        return Outcome.PASSED;
+    }
+
+    private void recordFailure(AuditAction action, String detail, HttpServletRequest request) {
+        audit.recordSecurityFailure(action, CHALLENGE, detail, request.getRemoteAddr(), request.getHeader(HttpHeaders.USER_AGENT));
     }
 
     public String siteKey() {
@@ -129,8 +169,8 @@ public class TurnstileGate {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
                     throws ServletException, IOException {
-                if (checks(place) && !passed(request)) {
-                    response.sendRedirect(request.getContextPath() + challengeUrl(loginPage));
+                if (checks(place) && !passed(request, strict(place))) {
+                    response.sendRedirect(request.getContextPath() + challengeUrl(loginPage, strict(place)));
                     return;
                 }
                 chain.doFilter(request, response);
