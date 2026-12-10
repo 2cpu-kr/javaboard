@@ -357,7 +357,13 @@ class MessageWebTest extends WebIntegrationTest {
         assertThat(submitForm(erin, "/messages/blocks", "/messages/blocks", Map.of("nickname", "없는이")).body())
                 .contains("그 닉네임의 회원을 찾을 수 없습니다.");
 
-        var lifted = submitForm(erin, "/messages/blocks", "/messages/blocks/" + id("msg-carol") + "/delete", Map.of());
+        var carolKey = jdbcTemplate.queryForObject("SELECT public_id FROM users WHERE username = ?", String.class, "msg-carol");
+        assertThat(page(erin, "/messages/blocks")).as("the block list names members by public id only")
+                .contains("/messages/blocks/" + carolKey + "/delete").doesNotContain("/messages/blocks/" + id("msg-carol") + "/");
+        assertThat(location(submitForm(erin, "/messages/blocks", "/messages/blocks/" + id("msg-carol") + "/delete", Map.of())))
+                .as("a numeric id lifts nothing").isEqualTo("/messages/blocks?unblocked");
+        assertThat(available(carol, "에린")).isFalse();
+        var lifted = submitForm(erin, "/messages/blocks", "/messages/blocks/" + carolKey + "/delete", Map.of());
         assertThat(location(lifted)).isEqualTo("/messages/blocks?unblocked");
         assertThat(lastAudit("MESSAGE_UNBLOCK").get("detail").toString()).contains("blocked=" + id("msg-carol"));
         assertThat(location(send(carol, List.of("에린"), "다시"))).isEqualTo("/messages/sent?sent=1");

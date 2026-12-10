@@ -175,6 +175,12 @@
 - 닉네임 변경 대기(Nickname change wait): 설정 `member.nickname_change_wait`(그룹 회원, "30일"·"12시간" 같은 기간 `DurationText`, "0" = 없음이 기본). 마지막 닉네임 변경(`user_profiles.nickname_changed_at`, 본인이나 관리자)부터 그 기간이 지나야 본인이 다시 바꿀 수 있습니다(`NicknameChangeLimit`, `MemberSelfService.updateProfile`). 가입 뒤 첫 변경은 바로 가능, 막히면 닉네임 칸에 가능해지는 시각을 보이고, 닉네임을 그대로 두면 다른 변경은 저장됩니다. 관리자의 수정은 제한하지 않습니다.
 - 탈퇴: 비밀번호(없으면 아이디) 확인 뒤 `WITHDRAWN`·`withdrawn_at`(소프트 삭제), 로그아웃하고 세션 삭제, 다른 세션도 다음 요청에서 끊김(`MEMBER_WITHDRAW`). 이후 로그인 불가, 관리자 화면에서는 탈퇴 회원 목록에 보입니다.
 
+### 회원 공개 ID와 회원 메뉴 (Member public ids)
+- V52 `users.public_id`(VARCHAR(22), 유일 `uk_users_public_id`): 16바이트 무작위 값의 URL-safe Base64(`domain/member/MemberPublicId`). 새 계정은 저장할 때(`User.@PrePersist`), 그 전 계정은 기동 때 500개씩(`MemberPublicIdInitializer`) 채웁니다.
+- 사이트 화면과 앱 API는 다른 회원을 공개 ID로만 가리킵니다. 로그인 아이디와 숫자 id(`users.id`)는 화면·링크·`data-*`에 넣지 않습니다(자기 아이디는 내 정보·사이드바에만). 값을 바꿔 넣어 회원을 훑을 수 없습니다.
+- 찾기: `MemberDisplayNames.byPublicId`(형식이 틀리거나 없거나 탈퇴한 회원은 없음 → 404). 글쓴이 이름(`MemberDisplayNames.Author.key`)에 함께 실려 `ArticleView`·`ArticleRow`·`CommentView`의 `authorKey`가 됩니다(방문자 이름·탈퇴 회원·프로필 없는 관리자는 `null`).
+- 회원 메뉴: 글 보기의 글쓴이, 댓글 글쓴이, 목록(기본·갤러리 스킨)의 글쓴이 이름(`fragments/member :: name(name, key, messaging, boardCode, nameClass)`, `role="button"` span)을 누르면 `site-ui/common.js`가 메뉴 하나를 띄웁니다: "쪽지 보내기"(로그인한 회원이 남의 이름을 볼 때, 쪽지 창으로), "작성글 보기"(그 게시판). 링크는 `MemberMenuController`의 `GET /members/{publicId}/message`(→ `/messages/write?to=<닉네임>`)와 `GET /members/{publicId}/posts?board=<code>`(→ 게시판 글쓴이 검색 `field=AUTHOR&q=<닉네임>`). 닉네임은 화면에 이미 보이는 값입니다.
+
 ### 회원 레벨 (Member levels)
 - V32 `member_levels`, `users.member_level`; `domain/member/MemberLevel`, `service/member/level`, 관리자 `/admin/member-levels`(메뉴 `member-levels` "회원 레벨", 그룹 회원).
 - 레벨은 1부터 최고 레벨까지(기본 10, 2~100; 표가 비어 있으면 `MemberLevelInitializer`가 1 "비회원", 나머지 "레벨 n"으로 채움). 레벨 1 = 비회원, 새 회원(가입·SNS·관리자 등록)은 레벨 2(엔티티 기본값, 설정 없음), 관리자 계정은 항상 최고 레벨로 보입니다(사이트 ACL에서는 회원으로 보지 않음). 다른 회원의 레벨은 관리자가 정합니다.
@@ -261,10 +267,10 @@
 ### 쪽지 (Messages)
 - V13 `messages`/`message_blocks`, `domain|repository|dto|service|controller/message`. 로그인한 회원만(`/messages/**`, 비로그인은 로그인 화면, 관리자 세션은 403), 모든 POST는 CSRF 토큰.
 - 회원끼리 1대1. 여러 명(최대 10명, `MessageForm.MAX_RECIPIENTS`)에게 보내면 받는 사람마다 한 행이고 서로 보이지 않습니다. 답장은 보낸 사람 한 명에게.
-- 받는 사람은 정확한 닉네임으로만(`MemberLookup.activeByNickname`, `site-ui/messages.js`가 `GET /messages/recipients/check`로 하나씩 확인해 이름표로). 글 보기의 글쓴이 옆 "쪽지"(`fragments/message :: sendTo(nickname)`)는 받는 사람을 채워 엽니다.
+- 받는 사람은 정확한 닉네임으로만(`MemberLookup.activeByNickname`, `site-ui/messages.js`가 `GET /messages/recipients/check`로 하나씩 확인해 이름표로). 글쓴이 이름의 회원 메뉴 "쪽지 보내기"(위 "회원 공개 ID와 회원 메뉴")는 받는 사람을 채워 엽니다.
 - 받을 수 없음: 없는 닉네임, `ACTIVE`가 아닌 회원, 관리자, 어느 한쪽이 차단한 사이. 모두 같은 "쪽지를 받을 수 없는 회원입니다: 닉네임"(차단·상태를 알 수 없게)이고, 하나라도 안 되면 아무에게도 보내지 않습니다.
 - 나에게 쪽지: 자기 닉네임으로 보내 메모처럼 씁니다. 입력 검사·금지어·하루 한도·감사가 같고, 두 쪽지함에 모두 보이며, 차단 버튼이 없고, 어느 쪽에서 지워도 함께 지워지며, 알림은 없습니다.
-- 차단(`MessageBlockService`, `/messages/blocks`, 받은 쪽지의 "차단"): 닉네임으로, 상대에게 알리지 않고 양쪽 모두 보낼 수 없습니다. 풀면 다시 주고받고, 이미 받은 쪽지는 그대로.
+- 차단(`MessageBlockService`, `/messages/blocks`, 받은 쪽지의 "차단"): 닉네임으로, 상대에게 알리지 않고 양쪽 모두 보낼 수 없습니다. 차단 목록과 풀기(`POST /messages/blocks/{공개ID}/delete`, 앱 `DELETE /api/v1/messages/blocks/{공개ID}`, 목록의 `key`)는 회원 공개 ID로만 가리킵니다. 풀면 다시 주고받고, 이미 받은 쪽지는 그대로.
 - 하루 한도 `message.daily_send_limit`(`MessageSettings`, 기본 100, 1~10000, 최근 24시간, 받는 사람마다 1통). 쪽지함 목록 수 `message.page_size`(`MessageSettings.pageSize`, 기본 10, 5~50, 일반 설정 화면).
 - 내용: 제목(한 줄 200자)·본문(일반 텍스트 5,000자, 줄바꿈 허용), `@PlainText`, 화면은 이스케이프.
 - 읽음: `read_at` NULL = 안 읽음. 받은 사람이 열면 시각을 기록하고 보낸 쪽지함에 보입니다. 안 읽은 수는 헤더·사이드바 ✉ 뱃지(`MessageBadgeAdvice`의 `unreadMessages`, 99 넘으면 "99+").

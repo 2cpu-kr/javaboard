@@ -21,6 +21,19 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     Optional<User> findByUsername(String username);
 
+    /** Accounts made before public ids, which have none yet (filled at start-up). */
+    @Query("select u.id from User u where u.publicId is null")
+    List<Long> findIdsWithoutPublicId(Pageable page);
+
+    /** The account with this public id. */
+    @Query("select u.id from User u where u.publicId = :publicId")
+    Optional<Long> findIdByPublicId(@Param("publicId") String publicId);
+
+    /** Gives an account without one its public id. */
+    @Modifying
+    @Query("update User u set u.publicId = :publicId where u.id = :id and u.publicId is null")
+    int assignPublicId(@Param("id") Long id, @Param("publicId") String publicId);
+
     /** The user row locked for an OTP check, so two requests cannot both accept the same code. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from User u where u.id = :id")

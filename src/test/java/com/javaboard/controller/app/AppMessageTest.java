@@ -95,7 +95,8 @@ class AppMessageTest extends BoardWebTest {
         var blocked = appCall("POST", "/api/v1/messages/blocks", receiver, "{\"nickname\":\"앱쪽지남\"}");
         assertThat(blocked.statusCode()).as(blocked.body()).isEqualTo(201);
         assertThat((String) JsonPath.read(blocked.body(), "$[0].name")).isEqualTo("앱쪽지남");
-        long blockedId = ((Number) JsonPath.read(blocked.body(), "$[0].userId")).longValue();
+        String blockedKey = JsonPath.read(blocked.body(), "$[0].key");
+        assertThat(blocked.body()).as("members by public id only").doesNotContain("userId");
 
         var other = appToken("appmsg-other", PASSWORD);
         var check = appCall("GET", "/api/v1/messages/recipients/check?nickname=%EC%95%B1%EC%AA%BD%EC%A7%80%EB%B0%9B%EC%9D%80%EC%9D%B4",
@@ -105,7 +106,7 @@ class AppMessageTest extends BoardWebTest {
         assertThat(appCall("POST", "/api/v1/messages/blocks", receiver, "{\"nickname\":\"앱쪽지받은이\"}").statusCode())
                 .isEqualTo(400);
 
-        assertThat(appCall("DELETE", "/api/v1/messages/blocks/" + blockedId, receiver, null).statusCode()).isEqualTo(204);
+        assertThat(appCall("DELETE", "/api/v1/messages/blocks/" + blockedKey, receiver, null).statusCode()).isEqualTo(204);
         assertThat(appCall("GET", "/api/v1/messages/blocks", receiver, null).body()).isEqualTo("[]");
         assertThat(appCall("POST", "/api/v1/messages", other, message("앱쪽지받은이", "풀림")).statusCode()).isEqualTo(201);
     }

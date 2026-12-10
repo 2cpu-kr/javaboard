@@ -51,10 +51,10 @@ public class AppMessageBlockController {
         return blocks.blocked(principal.getUserId());
     }
 
-    @DeleteMapping("/{userId}")
+    @DeleteMapping("/{member}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "쪽지 차단 풀기")
-    public void unblock(@PathVariable Long userId, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
-        blocks.unblock(principal.getUserId(), userId);
+    @Operation(summary = "쪽지 차단 풀기", description = "member는 차단 목록의 key(회원 공개 ID). 없는 값이면 그대로")
+    public void unblock(@PathVariable String member, @AuthenticationPrincipal DatabaseUserPrincipal principal) {
+        blocks.unblock(principal.getUserId(), member);
     }
 }

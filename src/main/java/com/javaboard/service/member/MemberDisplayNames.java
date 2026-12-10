@@ -1,5 +1,6 @@
 package com.javaboard.service.member;
 
+import com.javaboard.domain.member.MemberPublicId;
 import com.javaboard.domain.member.MemberStatus;
 import com.javaboard.repository.member.UserProfileRepository;
 import com.javaboard.repository.security.AdminUserRepository;
@@ -16,7 +17,8 @@ import java.util.Optional;
 /**
  * How members are named next to what they wrote (board posts, comments): their nickname and level (administrators
  * count as the highest level, and one without a profile is named {@value #ADMINISTRATOR}), or {@value #GONE} without a level once they have withdrawn or been purged. Other
- * modules use this instead of reading member profiles themselves.
+ * modules use this instead of reading member profiles themselves. A named member also carries their public id
+ * ({@link MemberPublicId}), the only way pages and the app API point at them (the member menu).
  */
 @Service
 public class MemberDisplayNames {
@@ -24,10 +26,19 @@ public class MemberDisplayNames {
     public static final String GONE = "탈퇴한 회원";
     public static final String ADMINISTRATOR = "관리자";
 
-    /** A member as shown next to what they wrote; {@code level} is {@code null} once they are gone. */
-    public record Author(String name, Integer level) {
+    /**
+     * A member as shown next to what they wrote; {@code level} is {@code null} once they are gone, {@code key} (their
+     * public id) is {@code null} when there is no member to point at (gone, a visitor's name, an administrator without
+     * a profile).
+     */
+    public record Author(String name, Integer level, String key) {
 
-        static final Author NONE = new Author(GONE, null);
+        static final Author NONE = new Author(GONE, null, null);
+
+        /** A visitor's name (no member behind it). */
+        public static Author guest(String name) {
+            return new Author(name, null, null);
+        }
 
         /** The author with this id, {@link #GONE} when there is none. */
         public static Author of(Map<Long, Author> authors, Long userId) {
@@ -62,11 +73,11 @@ public class MemberDisplayNames {
             for (var row : profiles.findNicknames(ids)) {
                 boolean admin = ((Number) row[4]).longValue() > 0;
                 authors.put((Long) row[0], row[2] == MemberStatus.WITHDRAWN ? Author.NONE
-                        : new Author((String) row[1], admin ? levels.highest() : (Integer) row[3]));
+                        : new Author((String) row[1], admin ? levels.highest() : (Integer) row[3], (String) row[5]));
             }
             var missing = ids.stream().filter(id -> !authors.containsKey(id)).toList();
             if (!missing.isEmpty()) {
-                admins.findLiveUserIds(missing).forEach(id -> authors.put(id, new Author(ADMINISTRATOR, levels.highest())));
+                admins.findLiveUserIds(missing).forEach(id -> authors.put(id, new Author(ADMINISTRATOR, levels.highest(), null)));
             }
         }
         return authors;
@@ -75,6 +86,20 @@ public class MemberDisplayNames {
     /** The name for one author, {@value #GONE} when there is none. */
     public static String nameOf(Map<Long, String> names, Long userId) {
         return userId == null ? GONE : names.getOrDefault(userId, GONE);
+    }
+
+    /** A member found by public id: their id (for the server only) and nickname. */
+    public record Named(Long id, String nickname) {
+    }
+
+    /** The member (not withdrawn) with this public id; nothing for a malformed or unknown one. */
+    @Transactional(readOnly = true)
+    public Optional<Named> byPublicId(String publicId) {
+        if (!MemberPublicId.wellFormed(publicId)) {
+            return Optional.empty();
+        }
+        return profiles.findByPublicId(publicId).filter(profile -> profile.getUser().getStatus() != MemberStatus.WITHDRAWN)
+                .map(profile -> new Named(profile.getUserId(), profile.getNickname()));
     }
 
     /** The member with exactly this nickname (who is not withdrawn), for searching what they wrote. */

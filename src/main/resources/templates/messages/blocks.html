@@ -28,7 +28,7 @@
                     <p class="block-name truncate text-sm font-medium text-slate-900" th:text="${block.name()}">닉네임</p>
                     <p class="text-xs text-slate-500" th:text="|${block.since()}부터|">2026-12-05부터</p>
                 </div>
-                <form th:action="@{/messages/blocks/{id}/delete(id=${block.userId()})}" method="post">
+                <form th:action="@{/messages/blocks/{member}/delete(member=${block.key()})}" method="post">
                     <button type="submit" class="block-remove shrink-0 rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">차단 풀기</button>
                 </form>
             </li>

@@ -128,13 +128,16 @@ class BoardArticleTest extends BoardWebTest {
     }
 
     @Test
-    void otherMembersCanMessageAPostsAuthorFromThePost() throws Exception {
+    void otherMembersCanMessageAPostsAuthorFromTheMemberMenu() throws Exception {
         long id = write(member("art-writer"), free, "쪽지 링크", "본문");
         var path = "/boards/art_free/" + id;
-        assertThat(page(member("art-other"), path)).contains("class=\"send-message",
-                "href=\"/messages/write?to=%EA%B8%80%EC%93%B4%EC%9D%B4\"", "data-popup");
-        assertThat(page(member("art-writer"), path)).doesNotContain("class=\"send-message");
-        assertThat(page(browser(), path)).doesNotContain("class=\"send-message");
+        var key = jdbcTemplate.queryForObject("SELECT public_id FROM users WHERE username = ?", String.class, "art-writer");
+        assertThat(page(member("art-other"), path)).contains("member-name",
+                "data-member-message=\"/members/" + key + "/message\"", "data-member-posts=\"/members/" + key + "/posts?board=art_free\"");
+        assertThat(page(member("art-writer"), path)).as("not to themselves").doesNotContain("data-member-message")
+                .contains("data-member-posts");
+        assertThat(page(browser(), path)).as("visitors cannot send messages").doesNotContain("data-member-message")
+                .contains("data-member-posts");
     }
 
     @Test

@@ -1,0 +1,70 @@
+회원의 아이디를 누르면 팝업창에 쪽지보내기가 뜨고, 그것을 가지고 쪽지를 보낼 수 있슴. 웹페이지의 팝업창을 클릭 관련 코드에서 사용자의 id 같은 개인정보를 추정할 수 있는것은 있으면 안됨.
+
+앱이나 웹에서 이렇게 하는게 가능해? 그누보드는 팝업해서 회원이 작성한 글 검색 같은것도 뜨는데
+
+(답: 가능. 화면에는 아이디나 회원 번호 대신 추측할 수 없는 무작위 공개 ID만 넣고, 닉네임을 누르면 "쪽지 보내기", "작성글 보기" 메뉴. 지금 코드에 드러나는 곳이 있는지 확인하고 웹과 앱 API에 넣을지 물음)
+ㅇㅇ 그렇게 해줘
+웹에는 회원 아이디를 누르면 쪽지 보내기 뜨게 해주고
+화면에서 그런 정보가 노출 되지 않는다고, FAQ에도 써줘
+
+사용자 결정:
+- 회원마다 추측할 수 없는 무작위 공개 ID를 두고, 화면에는 그 값만 노출.
+- 웹: 회원 이름을 누르면 팝업 메뉴(쪽지 보내기, 작성글 보기).
+- 앱 API 반영은 API 스레드가 이 작업 뒤에 공개 ID로 진행.
+- FAQ에 화면에서 아이디·회원 번호가 드러나지 않는다고 적기.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+점검 결과 (사이트 화면의 HTML, data 속성, 스크립트, 링크)
+- 다른 회원의 로그인 아이디: 드러나는 곳 없음(자기 아이디는 내 정보와 사이드바에만, SNS 연결 화면은 가린 값).
+- 다른 회원의 숫자 id: 쪽지 차단 목록의 "풀기" 주소(/messages/blocks/{id}/delete) 한 곳, 그리고 앱 API의 차단 목록 userId·풀기 주소. 둘 다 공개 ID로 바꿈.
+- 글·댓글·투표 항목 번호 등은 회원이 아니라 글의 번호라 그대로 둠.
+
+제안하고 반영한 것
+- 회원 공개 ID: 16바이트 무작위 값을 22자 URL-safe Base64로(MemberPublicId). 새 계정은 저장 때, 기존 계정은 기동 때 500개씩 채움(MemberPublicIdInitializer). 형식이 틀린 값은 DB를 보지 않고 없음 처리.
+- 회원 메뉴: 글 보기의 글쓴이, 댓글 글쓴이, 게시판 목록(기본·갤러리 스킨)의 글쓴이 이름을 누르면 메뉴가 뜸. "쪽지 보내기"(로그인한 회원이 남의 이름을 볼 때, 쪽지 창으로), "작성글 보기"(그 게시판의 글쓴이 검색). 메뉴 링크는 /members/{공개ID}/message, /members/{공개ID}/posts?board=코드 뿐이고, 서버가 공개 ID를 회원으로 바꿔 기존 쪽지 쓰기(to=닉네임)·게시판 글쓴이 검색으로 보냄(닉네임은 화면에 이미 보이는 값). 없거나 탈퇴한 회원·숫자 id는 404.
+- 메뉴는 페이지에 하나만 만들고(site-ui/common.js), 밖을 누르거나 Esc·스크롤에 닫힘. Enter·Space로도 열림. 목록 행의 링크 안에 있어 이름을 눌러도 글로 넘어가지 않게 함.
+- 글쓴이 옆에 따로 있던 "✉ 쪽지" 링크(fragments/message :: sendTo)는 메뉴의 "쪽지 보내기"로 대신하고 지움.
+- 쪽지 차단 목록·풀기를 공개 ID로(웹 POST /messages/blocks/{공개ID}/delete, 앱 DELETE /api/v1/messages/blocks/{공개ID}, 목록 JSON의 userId → key). 감사 내용(blocked=<id>)은 서버 기록이라 그대로.
+- FAQ "화면에서 다른 회원의 아이디나 회원 번호를 알아낼 수 있나요?" 추가.
+
+변경 내용
+- V52__Member_public_ids.sql: users.public_id VARCHAR(22) NULL, 유일 제약 uk_users_public_id.
+- User.publicId(@PrePersist), UserRepository(findIdsWithoutPublicId, assignPublicId, findIdByPublicId), UserProfileRepository(findNicknames에 public_id, findByPublicId).
+- MemberDisplayNames: Author(name, level, key), Author.guest, byPublicId → Named(id, nickname).
+- ArticleView·ArticleRow·CommentView에 authorKey.
+- MemberMenuController(새), fragments/member.html(새), board/view.html, fragments/board.html, board/skins/gallery.html, fragments/message.html(sendTo 삭제), site-ui/common.js(쪽지 창 열기를 함수로 빼고 메뉴 추가), site.css 다시 만듦.
+- BlockView(key), MessageBlockService.unblock(회원 id, 공개 ID), MessageBlockController, AppMessageBlockController, messages/blocks.html, AuditAction MESSAGE_UNBLOCK 경로.
+
+재사용한 공통 코드: MemberDisplayNames(글쓴이 이름 한 번에 조회), 쪽지 창 열기(common.js, 함수로 분리해 메뉴와 a[data-popup]이 같이 씀), 게시판 글쓴이 검색(ArticleSearch AUTHOR), 쪽지 쓰기 to 파라미터
+새로 분리한 공통 코드: MemberPublicId(공개 ID 만들기·형식 검사), fragments/member :: name(회원 이름과 메뉴)
+
+custom 폴더에 템플릿을 복사해 쓰는 사이트가 옮겨야 할 것
+- fragments/message :: sendTo가 없어짐. board/view.html을 복사했다면 글쓴이 부분을 fragments/member :: name(...)으로 바꿔야 오류가 나지 않음.
+- messages/blocks.html의 풀기 주소가 block.key()로 바뀜(block.userId()는 없음).
+- 목록 행(fragments/board.html)·갤러리 스킨의 글쓴이도 fragments/member :: name으로.
+
+변경 파일
+- src/main/resources/db/migration/V52__Member_public_ids.sql
+- src/main/java/com/javaboard/domain/member/MemberPublicId.java, User.java
+- src/main/java/com/javaboard/initializer/member/MemberPublicIdInitializer.java
+- src/main/java/com/javaboard/repository/member/UserRepository.java, UserProfileRepository.java
+- src/main/java/com/javaboard/service/member/MemberDisplayNames.java
+- src/main/java/com/javaboard/service/board/ArticleQueryService.java, CommentQueryService.java
+- src/main/java/com/javaboard/dto/board/ArticleView.java, ArticleRow.java, CommentView.java, dto/message/BlockView.java
+- src/main/java/com/javaboard/controller/member/MemberMenuController.java
+- src/main/java/com/javaboard/service/message/MessageBlockService.java, controller/message/MessageBlockController.java, controller/app/AppMessageBlockController.java, domain/audit/AuditAction.java
+- src/main/resources/templates/fragments/member.html, fragments/board.html, fragments/message.html, board/view.html, board/skins/gallery.html, messages/blocks.html
+- src/main/resources/static/site-ui/common.js, site.css
+- src/test/java/com/javaboard/controller/member/MemberMenuTest.java, controller/board/BoardArticleTest.java, controller/message/MessageWebTest.java, controller/app/AppMessageTest.java
+- docs/FEATURES.md, docs/DB_DESIGN.md, DEVELOPMENT.md, FAQ.md, docs/prompts/README.md
+
+테스트 (이 환경에 Java 25가 없어 JDK 21 + --enable-preview로 build.gradle을 임시로 바꿔 돌림, 그 변경은 커밋하지 않음)
+- MemberMenuTest 2 PASS, BoardArticleTest 13 PASS, MessageWebTest 12 PASS, AppMessageTest 3 PASS, FlywayMigrationTest 5 PASS
+- 전체 ./gradlew test: 721개 중 654 PASS, 67 SKIP(opt-in), 실패 0
+
+남은 일·확인하지 못한 것
+- 브라우저 테스트(메뉴 열기·닫기, 키보드, CSP 콘솔 오류) 미실행.
+- 실제 PostgreSQL로 V52 확인(PostgresFlywayMigrationTest) 미실행.
+- 앱 API의 글·댓글 응답에 글쓴이 공개 ID 싣기와 공개 ID로 쪽지 보내기·작성글 보기는 API 스레드에서.
+- 한줄·문의 스킨, 통합 검색 결과의 글쓴이에는 메뉴를 넣지 않음. "작성글 보기"는 그 게시판 안에서만.
