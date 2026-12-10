@@ -13,6 +13,8 @@ import com.javaboard.domain.board.NewMark;
 import com.javaboard.domain.security.AclPermission;
 import com.javaboard.domain.security.AclSubjectType;
 import com.jayway.jsonpath.JsonPath;
+import com.javaboard.service.board.HomeCache;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -30,6 +32,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class GallerySkinTest extends BoardWebTest {
+
+    /** Rows changed in SQL here bypass the events that clear the home page copy. */
+    @Autowired
+    private HomeCache homeCache;
 
     private Board gallery;
 
@@ -123,11 +129,13 @@ class GallerySkinTest extends BoardWebTest {
         assertThat(page(writer, "/boards/gal_home")).as("the list keeps its own skin").contains("<span>번호</span>");
 
         jdbcTemplate.update("DELETE FROM articles WHERE board_id = ? AND title LIKE '홈 글 %'", home.getId());
+        homeCache.evict(home.getId());
         assertThat(homeWidget(page(writer, "/"))).contains("src=\"/boards/gal_home/" + withFile + "/files/" + file + "/image\"");
         assertThat(homeWidget(page(browser(), "/"))).as("pictures need read permission").contains("gallery-placeholder", "홈 사진 글")
                 .doesNotContain("gallery-image");
 
         jdbcTemplate.update("UPDATE boards SET latest_skin = 'removed' WHERE id = ?", home.getId());
+        homeCache.evict(home.getId());
         assertThat(homeWidget(page(writer, "/"))).as("an unknown latest skin shows the basic one")
                 .contains("홈 사진 글").doesNotContain("latest-gallery");
     }

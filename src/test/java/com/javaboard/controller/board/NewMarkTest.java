@@ -1,6 +1,8 @@
 package com.javaboard.controller.board;
 
 import com.javaboard.domain.board.Board;
+import com.javaboard.service.board.HomeCache;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -15,6 +17,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class NewMarkTest extends BoardWebTest {
+
+    /** Rows changed in SQL here bypass the events that clear the home page copy. */
+    @Autowired
+    private HomeCache homeCache;
 
     private Board board;
 
@@ -47,6 +53,7 @@ class NewMarkTest extends BoardWebTest {
 
         // Older than the board's hours: no mark.
         jdbcTemplate.update("UPDATE articles SET created_at = DATEADD('HOUR', -3, created_at) WHERE id = ?", id);
+        homeCache.evict(board.getId());
         jdbcTemplate.update("UPDATE article_comments SET created_at = DATEADD('HOUR', -3, created_at), "
                 + "updated_at = DATEADD('HOUR', -3, updated_at) WHERE article_id = ?", id);
         markHours(2);
@@ -62,6 +69,7 @@ class NewMarkTest extends BoardWebTest {
         assertThat(marks(page(browser(), post))).isZero();
         // Brought back to now, so the home page's recent posts still list it beside other tests' posts.
         jdbcTemplate.update("UPDATE articles SET created_at = DATEADD('HOUR', 3, created_at) WHERE id = ?", id);
+        homeCache.evict(board.getId());
         var home = page(browser(), "/");
         var line = home.substring(home.indexOf("새 글 표시 글"));
         assertThat(line.substring(0, line.indexOf("</li>"))).doesNotContain("class=\"fresh-mark");

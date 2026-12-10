@@ -9,6 +9,7 @@ import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.ArticleRepository;
 import com.javaboard.repository.board.BoardRepository;
 import com.javaboard.service.audit.AuditRecorder;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,8 +28,11 @@ public class ArticleNoticeAdminService {
     private final AuditRecorder auditRecorder;
     private final ArticleRepository articles;
 
+    private final ApplicationEventPublisher events;
+
     public ArticleNoticeAdminService(BoardRepository boards, ArticleQueryService query, AuditRecorder auditRecorder,
-                                     ArticleRepository articles) {
+                                     ArticleRepository articles, ApplicationEventPublisher events) {
+        this.events = events;
         this.articles = articles;
         this.boards = boards;
         this.query = query;
@@ -51,6 +55,7 @@ public class ArticleNoticeAdminService {
             throw new BusinessException(HttpStatus.CONFLICT, "답글은 공지로 정할 수 없습니다.");
         }
         article.markNotice(notice);
+        events.publishEvent(new ArticleFlagsChangedEvent(boardId, articleId));
         auditRecorder.recordAdminAction(AuditAction.BOARD_NOTICE_UPDATE, String.valueOf(articleId),
                 "board=" + board.getCode() + ", notice=" + notice);
         return article.isNotice();
@@ -65,6 +70,7 @@ public class ArticleNoticeAdminService {
         var board = find(boardId);
         query.find(board, articleId);
         articles.markSecret(articleId, secret);
+        events.publishEvent(new ArticleFlagsChangedEvent(boardId, articleId));
         auditRecorder.recordAdminAction(AuditAction.BOARD_SECRET_UPDATE, String.valueOf(articleId),
                 "board=" + board.getCode() + ", secret=" + secret);
         return secret;
