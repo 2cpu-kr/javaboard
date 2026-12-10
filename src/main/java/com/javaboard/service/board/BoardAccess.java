@@ -42,6 +42,14 @@ public class BoardAccess {
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다."));
     }
 
+    /** The open board, when the visitor may read its posts (403 otherwise): pages and the app API alike. */
+    @Transactional(readOnly = true)
+    public Board openReadable(String code, Authentication authentication) {
+        var board = open(code);
+        require(permissions(authentication, board).read(), "이 게시판의 글을 볼 권한이 없습니다.");
+        return board;
+    }
+
     /** Every permission on the board in one ACL lookup. */
     @Transactional(readOnly = true)
     public BoardPermissions permissions(Authentication authentication, Board board) {

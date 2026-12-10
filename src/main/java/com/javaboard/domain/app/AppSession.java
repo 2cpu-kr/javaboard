@@ -1,0 +1,108 @@
+package com.javaboard.domain.app;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+
+import java.time.Instant;
+
+/**
+ * One signed-in device of the member app (V49 {@code app_sessions}). Holds only the SHA-256 hashes of its tokens; both
+ * change at every refresh ({@link #renew}). The row holds the user's id rather than the entity: a purged member's rows
+ * are deleted by {@code AppSessionMemberCleaner}.
+ */
+@Entity
+@Table(name = "app_sessions")
+public class AppSession {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "user_id", nullable = false)
+    private Long userId;
+
+    @Column(name = "access_token_hash", nullable = false, length = 64)
+    private String accessTokenHash;
+
+    @Column(name = "refresh_token_hash", nullable = false, length = 64)
+    private String refreshTokenHash;
+
+    @Column(name = "password_fingerprint", nullable = false, length = 64)
+    private String passwordFingerprint;
+
+    @Column(name = "access_expires_at", nullable = false)
+    private Instant accessExpiresAt;
+
+    @Column(name = "refresh_expires_at", nullable = false)
+    private Instant refreshExpiresAt;
+
+    @Column(name = "device_name", length = 100)
+    private String deviceName;
+
+    @Column(name = "ip_address", nullable = false, length = 45)
+    private String ipAddress;
+
+    @Column(name = "user_agent", length = 300)
+    private String userAgent;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected AppSession() {
+    }
+
+    public AppSession(Long userId, String passwordFingerprint, String deviceName, String ipAddress, String userAgent) {
+        this.userId = userId;
+        this.passwordFingerprint = passwordFingerprint;
+        this.deviceName = deviceName;
+        this.ipAddress = ipAddress;
+        this.userAgent = userAgent;
+    }
+
+    /** New tokens (their hashes) and when each runs out; the old tokens stop working. */
+    public void renew(String accessTokenHash, Instant accessExpiresAt, String refreshTokenHash, Instant refreshExpiresAt,
+                      String ipAddress, String userAgent) {
+        this.accessTokenHash = accessTokenHash;
+        this.accessExpiresAt = accessExpiresAt;
+        this.refreshTokenHash = refreshTokenHash;
+        this.refreshExpiresAt = refreshExpiresAt;
+        this.ipAddress = ipAddress;
+        this.userAgent = userAgent;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        var now = Instant.now();
+        if (createdAt == null) {
+            createdAt = now;
+        }
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public Long getId() { return id; }
+    public Long getUserId() { return userId; }
+    public String getAccessTokenHash() { return accessTokenHash; }
+    public String getRefreshTokenHash() { return refreshTokenHash; }
+    public String getPasswordFingerprint() { return passwordFingerprint; }
+    public Instant getAccessExpiresAt() { return accessExpiresAt; }
+    public Instant getRefreshExpiresAt() { return refreshExpiresAt; }
+    public String getDeviceName() { return deviceName; }
+    public String getIpAddress() { return ipAddress; }
+    public String getUserAgent() { return userAgent; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+}

@@ -1,0 +1,66 @@
+api를 추가하면 보안은 어떻게 대응해?
+(답: 앱은 토큰 로그인(짧은 접근 토큰 + 갱신 토큰), 권한은 웹 규칙 그대로, 토큰 방식이라 CSRF 대상 아님, HTTPS·로그인 시도 제한·입력 검증·본문 정리, 관리자 API와 분리)
+추정될 수 있게 /api/admin으로 하는 것은 아닌거 같아. 그러면 그 주소로 누구나 공격해볼 수 있쟎아
+(답: 주소를 숨기는 것만으로는 막을 수 없으니 허용 IP/VPN에서만 열고, 추가로 관리자 경로 이름 변경과 2단계 인증)
+2개를 다 해야지
+(중간: "아직 작업 시작은 하지 말아줘" → 보류. 관리자 OTP는 이미 있다고 답함, 관리자 API의 HTTP Basic은 OTP를 쓰는 관리자에게 막혀 있으나 OTP 필수 설정이 꺼져 있으면 OTP 없는 관리자는 비밀번호만으로 부를 수 있다고 답함)
+앱에서 회원가입, 이미지 첨부, 알림 다 들어가야지. 편하게
+로그인 방식도 id, sns 다 넣는데 앱은 sns가 위에 오게. 가입이든 로그인이든
+앱의 이미지 제한은 웹과 같이 하는게 좋지 않아?
+https와 http 모두 접속은 가능하게 해야지. live에서는 http 주소를 모두 https로 redirect 하라고 조언해야 하겠지만
+로그인 유지는 일정기간을 두고, 리뉴얼 하게 만드는게 좋은거 같은데, 일정기간은 관리자가 지정할 수 있게 해줘.
+그리고 앱의 관리자 설정에 대한 것은 환경 설정의 하나의 그룹으로 묶어주고
+(그 밖에: SNS 종류·알림 범위는 웹과 같음, 푸시 끄기만, SNS 가입 약관 동의·이메일, 같은 이메일이면 기존 계정 연동 유도, 탈퇴, 앱 버전 관리, 최소 버전 미달 강제 업데이트, 점검 안내, 비밀번호 찾기, 신고는 웹대로, 임시저장 없음, 14세 이상, 사진 GPS 제거, 약관은 웹 주소, 샘플까지만 만들고 출시 안 함)
+api 작업부터 시작해줘
+작업의 개요와 결과는 스레드에도 같이 기록해줘
+
+사용자 결정:
+- 회원 앱 API는 /api/v1, 관리자 보호(허용 IP + 관리자 주소 바꾸기 + 2단계 인증)도 함께. PR을 나눠 진행: 1) 토큰 로그인·게시판·글·댓글·앱 설정 2) 가입·SNS·비밀번호 찾기·탈퇴 3) 이미지·신고·알림·푸시 4) 관리자 보호.
+- 로그인 유지 기간은 관리자가 정하고, 앱을 쓸 때마다 다시 늘어남. 앱 관련 설정은 환경 설정의 "앱" 그룹 하나로.
+- 서버는 HTTP·HTTPS 둘 다 받고, 운영 문서에 HTTP→HTTPS 넘기기를 권장.
+- 최소 버전보다 낮은 앱은 강제 업데이트, 점검 중이면 앱에 안내문.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것 (PR 1)
+- 회원 앱 전용 보안 체인 /api/v1/**: 세션·쿠키·CSRF 없이 요청마다 Bearer 접근 토큰. HTTP Basic은 받지 않음(비밀번호는 로그인 요청에만).
+- 토큰 두 개: 접근 토큰(기본 30분)과 로그인 유지 토큰(기본 30일, 쓸 때마다 늘어남). 무작위 256비트, DB에는 SHA-256만. 갱신하면 두 토큰이 모두 바뀌고 쓴 토큰은 다시 못 씀(행 잠금).
+- 비밀번호 변경·차단·탈퇴·로그아웃 때 바로 끊김(로그인 때 비밀번호 해시 지문을 저장해 요청마다 비교, 웹 세션과 같은 방식).
+- 로그인은 회원 로그인 화면과 같은 확인: 시도 제한(차단 중 429), 관리자 계정은 비밀번호가 틀린 것과 같은 401, LOGIN_FAILURE/LOGIN_SUCCESS(client=app) 감사, 마지막 로그인·로그인 포인트.
+- 환경 설정 "앱" 그룹(app.*): 로그인 유지 기간, 접근 토큰 시간, 최소·최신 버전, 점검 중·안내문, 스토어 주소.
+- 점검 중이면 앱 정보(GET /api/v1/app) 말고 모두 503, X-App-Version이 최소 버전보다 낮으면 426(강제 업데이트).
+- 게시판 목록·정보, 글 목록·검색·보기(댓글 포함)·쓰기·답글·수정·삭제, 댓글 목록·쓰기·수정·삭제. 권한·비밀글·금지어·작성 제한·포인트 차감은 웹 서비스 그대로. 본문은 일반 텍스트(웹편집기 게시판은 서버가 문단으로).
+- 조회수는 앱 로그인마다(비로그인은 IP마다) 한 번.
+
+변경 내용
+- V49 app_sessions(새 테이블), AppSession 엔티티·저장소, 완전 삭제 정리 AppSessionMemberCleaner
+- security/app: AppTokenAuthentication(토큰 필터·401), AppGate(점검·최소 버전), AppSignIn(로그인)
+- service/app: AppSessionService(발급·갱신·확인·로그아웃·만료 정리), AppSettings(앱 설정 그룹), AppVersion, AppArticleViews
+- controller/app: AppAuthController, AppBoardController, AppCommentController, AppForms(폼 검사)
+- dto/app: AppTokens, AppLoginRequest, AppRefreshRequest, AppSignInView, AppInfoView, AppBoardView, AppArticlePage, AppArticleView, AppArticleRequest, AppCreated
+- SecurityConfig: appSecurityFilterChain(@Order(0))
+- PolicyDocuments.PRIVACY 상수
+
+재사용한 공통 코드
+- ThrottledAuthenticationProvider·SignInDetails(로그인 시도 제한과 계정 종류), SecurityFailureAuditor, LastLoginSuccessHandler.record, MemberCardService, BoardAccess, ArticleReading.open, ArticleQueryService·ArticleService, CommentQueryService·CommentService, SearchQueries, ArticleForm·CommentForm 검사 애너테이션, CachedSetting·SiteSettingDefinitions, SessionAccountGuard.fingerprint, MemberDataCleaner
+
+새로 분리한 공통 코드
+- BoardAccess.openReadable(게시판 열기 + 읽기 권한; ArticleWriteController도 사용), BoardSkins.requirePostForm(글 폼 게시판 확인; ArticleWriteController도 사용), SecurityProblemWriter 공개와 항목 추가 쓰기, AppForms.checked
+
+변경 파일
+- src/main/resources/db/migration/V49__App_sessions.sql
+- src/main/java/com/javaboard/{domain,repository,service,security,controller,dto}/app/*
+- src/main/java/com/javaboard/config/SecurityConfig.java, security/SessionAccountGuard.java, security/SecurityProblemWriter.java
+- src/main/java/com/javaboard/service/board/BoardAccess.java, service/board/skin/BoardSkins.java, controller/board/ArticleWriteController.java, service/policy/PolicyDocuments.java
+- src/test/java/com/javaboard/controller/app/AppApiTest.java, service/app/AppVersionTest.java, controller/admin/SiteSettingAdminControllerTest.java, src/test/resources/config/application.yml
+- README.md, INSTALL.md(8.4 HTTP→HTTPS), FAQ.md, manual/site.md, docs/FEATURES.md(11절), docs/COMMON_CODE.md, docs/ARCHITECTURE.md, docs/DB_DESIGN.md, docs/prompts/README.md
+
+테스트
+- AppApiTest 9 PASS, AppVersionTest 3 PASS
+- 전체 ./gradlew test: 681개 중 614 PASS, 67 SKIP(opt-in), 실패 0 (보안 설정·마이그레이션이 바뀌어 전체 실행)
+
+남은 일·확인하지 못한 것
+- PR 2~4(가입·SNS·비밀번호 찾기·탈퇴, 이미지·신고·알림·푸시, 관리자 보호)
+- 실제 PostgreSQL 마이그레이션 테스트(PostgresFlywayMigrationTest)는 이 환경에 PostgreSQL이 없어 돌리지 않음
+- 관리자 매뉴얼 설정 화면 사진(scripts/manual-screenshots.sh)은 다시 찍지 않음("앱" 그룹이 생김)
+- 앱 API로는 추천·스크랩·투표·첨부·신고가 아직 없음

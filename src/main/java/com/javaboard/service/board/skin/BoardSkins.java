@@ -1,6 +1,9 @@
 package com.javaboard.service.board.skin;
 
+import com.javaboard.domain.board.Board;
 import com.javaboard.domain.board.BoardSettings;
+import com.javaboard.exception.BusinessException;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -15,6 +18,17 @@ public class BoardSkins extends SkinRegistry<BoardSkin> {
     public BoardSkins(List<BoardSkin> skins) {
         super(skins, BoardSettings.DEFAULT_SKIN, "skin", "스킨을 다시 고르세요.");
         skins.forEach(BoardSkins::requireDistinctFields);
+    }
+
+    /**
+     * The board, when its skin writes posts through the post form; a 한줄 board writes in its list and a 상담 문의
+     * board in its own form (404).
+     */
+    public Board requirePostForm(Board board) {
+        if (!of(board.getSkin()).usesPostForm()) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "게시판을 찾을 수 없습니다.");
+        }
+        return board;
     }
 
     /** The skins that keep settings per board (their boards get the 스킨 설정 button). */

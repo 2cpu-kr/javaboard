@@ -20,6 +20,8 @@ import com.javaboard.security.RecentAuthenticationCache;
 import com.javaboard.security.SecurityFailureAuditor;
 import com.javaboard.security.ThrottledAuthenticationProvider;
 import com.javaboard.security.otp.OtpPolicy;
+import com.javaboard.security.app.AppGate;
+import com.javaboard.security.app.AppTokenAuthentication;
 import com.javaboard.security.social.FormPostCallbackBridge;
 import com.javaboard.security.social.SocialLoginHandler;
 import com.javaboard.security.social.SocialProperties;
@@ -51,6 +53,7 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -107,6 +110,38 @@ public class SecurityConfig {
         var passwordCheck = new DaoAuthenticationProvider(userDetailsService);
         passwordCheck.setPasswordEncoder(passwordEncoder);
         return new ThrottledAuthenticationProvider(passwordCheck, limiter, recent, otpPolicy);
+    }
+
+    /**
+     * The member app's API ({@code /api/v1/**}): no session, no cookies and so no CSRF token; each request signs in
+     * with its own Bearer access token ({@link AppTokenAuthentication}). Reading boards is open (the member ACL
+     * decides per board), the rest needs a signed-in member. Maintenance and the minimum app version are checked
+     * first ({@link AppGate}). No HTTP Basic: passwords are sent only to {@code POST /api/v1/auth/login}.
+     */
+    @Bean
+    @Order(0)
+    SecurityFilterChain appSecurityFilterChain(HttpSecurity http, AppTokenAuthentication tokens, AppGate gate,
+                                               ProblemAccessDeniedHandler deniedHandler, SecurityFailureAuditor auditor,
+                                               UnknownAddresses unknownAddresses) throws Exception {
+        var auditedEntryPoint = auditor.entryPoint(tokens.entryPoint());
+        return http
+                .securityMatcher("/api/v1/**")
+                .addFilterBefore(gate.filter(), SecurityContextHolderFilter.class)
+                .addFilterAfter(tokens.filter(), SecurityContextHolderFilter.class)
+                .addFilterBefore(unknownAddresses.filter(), AuthorizationFilter.class)
+                .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .requestCache(cache -> cache.disable())
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(authorize -> authorize
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers(HttpMethod.GET, AppGate.INFO).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/boards", "/api/v1/boards/**").permitAll()
+                        .anyRequest().authenticated())
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(auditedEntryPoint)
+                        .accessDeniedHandler(auditor.accessDenied(deniedHandler)))
+                .build();
     }
 
     @Bean
