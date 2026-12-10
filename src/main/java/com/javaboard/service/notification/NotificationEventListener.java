@@ -9,6 +9,7 @@ import com.javaboard.service.point.PointGrantedEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
+import com.javaboard.dto.board.PostLinks;
 import java.util.Objects;
 
 /**
@@ -39,7 +40,7 @@ public class NotificationEventListener {
 
     @EventListener
     public void onCommentWritten(CommentWrittenEvent event) {
-        var link = "/boards/" + event.boardCode() + "/" + event.articleId() + "#comment-" + event.commentId();
+        var link = PostLinks.comment(event.boardCode(), event.articleId(), event.commentId());
         if (event.reply()) {
             notifications.notify(event.parentAuthorId(), NotificationType.COMMENT_REPLY, event.authorId(),
                     event.commentId(), link, event.content());

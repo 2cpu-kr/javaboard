@@ -18,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.javaboard.dto.board.PostLinks;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -104,7 +105,8 @@ public class BoardReportQueryService {
     }
 
     private static String link(String boardCode, BoardReport report) {
-        var post = "/boards/" + boardCode + "/" + report.getArticleId();
-        return report.getTargetType() == ReportTarget.COMMENT ? post + "#comment-" + report.getTargetId() : post;
+        return report.getTargetType() == ReportTarget.COMMENT
+                ? PostLinks.comment(boardCode, report.getArticleId(), report.getTargetId())
+                : PostLinks.post(boardCode, report.getArticleId());
     }
 }

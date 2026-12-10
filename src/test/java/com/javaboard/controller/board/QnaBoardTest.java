@@ -169,7 +169,7 @@ class QnaBoardTest extends BoardWebTest {
         assertThat(location(choose(asker, id, own))).isEqualTo("/boards/qna_board/" + id + "#comments");
         assertThat(page(asker, "/boards/qna_board/" + id)).contains("내 댓글은 채택할 수 없습니다.");
 
-        assertThat(location(choose(asker, id, helped))).isEqualTo("/boards/qna_board/" + id + "#comment-" + helped);
+        assertThat(location(choose(asker, id, helped))).isEqualTo("/boards/qna_board/" + id + "?comment=" + helped + "#comment-" + helped);
         assertThat(balance("qna-helper")).isEqualTo(180);
         assertThat(balance("qna-asker")).isEqualTo(800);
         assertThat(stored(id)).containsEntry("EXTRA_NUM_2", helped);

@@ -7,6 +7,8 @@ import com.javaboard.domain.board.DeletedCommentDisplay;
 import com.javaboard.dto.board.ArticleComments;
 import com.javaboard.dto.board.BoardPermissions;
 import com.javaboard.dto.board.CommentView;
+import com.javaboard.dto.common.PageNavigation;
+import org.springframework.data.domain.PageRequest;
 import com.javaboard.exception.BusinessException;
 import com.javaboard.repository.board.ArticleCommentRepository;
 import com.javaboard.service.member.MemberDisplayNames;
@@ -33,18 +35,38 @@ import java.util.Map;
 public class CommentQueryService {
 
     private final ArticleCommentRepository comments;
+    private final CommentPageSize pageSize;
     private final MemberDisplayNames names;
     private final DisplayTime displayTime;
 
-    public CommentQueryService(ArticleCommentRepository comments, MemberDisplayNames names, DisplayTime displayTime) {
+    public CommentQueryService(ArticleCommentRepository comments, MemberDisplayNames names, DisplayTime displayTime,
+                               CommentPageSize pageSize) {
+        this.pageSize = pageSize;
         this.comments = comments;
         this.names = names;
         this.displayTime = displayTime;
     }
 
+    /**
+     * Page {@code page} of the post's comments (clamped to the pages there are): {@link CommentPageSize} comments that
+     * are not replies, oldest first, each followed by its replies. Only that page's rows are read.
+     */
     @Transactional(readOnly = true)
-    public ArticleComments of(Board board, Long articleId, Long viewerId, boolean moderator, BoardPermissions permissions) {
-        var all = comments.findByArticle(board.getId(), articleId);
+    public ArticleComments of(Board board, Long articleId, Long viewerId, boolean moderator, BoardPermissions permissions,
+                              int page) {
+        int size = pageSize.get();
+        long threadCount = comments.countThreadsUpTo(board.getId(), articleId, Long.MAX_VALUE);
+        int pages = (int) Math.max(1, (threadCount + size - 1) / size);
+        int current = Math.clamp(page, 1, pages);
+        var threads = threadCount == 0 ? List.<ArticleComment>of()
+                : comments.findThreads(board.getId(), articleId, PageRequest.of(current - 1, size));
+        var all = new ArrayList<>(threads);
+        if (!threads.isEmpty()) {
+            all.addAll(comments.findReplies(board.getId(), articleId, threads.stream().map(ArticleComment::getId).toList()));
+        }
+        // On a single page every comment is here; otherwise the live ones are counted apart.
+        int count = pages == 1 ? (int) all.stream().filter(comment -> !comment.isDeleted()).count()
+                : (int) comments.countLiveOf(board.getId(), articleId);
         var authors = names.authors(all.stream().map(ArticleComment::getAuthorId).toList());
         boolean hideDeleted = board.getDeletedCommentDisplay() == DeletedCommentDisplay.HIDE;
         var items = new ArrayList<CommentView>();
@@ -55,7 +77,18 @@ public class CommentQueryService {
                         board.getNewMark().shows(comment.getCreatedAt(), now)));
             }
         }
-        return new ArticleComments(List.copyOf(items), (int) all.stream().filter(comment -> !comment.isDeleted()).count());
+        return new ArticleComments(List.copyOf(items), count, PageNavigation.of(current, pages));
+    }
+
+    /** The comment page that holds this comment of the post (its own, or its parent's for a reply); 1 when gone. */
+    @Transactional(readOnly = true)
+    public int pageOf(Board board, Long articleId, Long commentId) {
+        return comments.findOne(board.getId(), articleId, commentId).map(comment -> {
+            long root = comment.getParentId() == null ? comment.getId() : comment.getParentId();
+            long position = comments.countThreadsUpTo(board.getId(), articleId, root);
+            int size = pageSize.get();
+            return (int) Math.max(1, (position + size - 1) / size);
+        }).orElse(1);
     }
 
     /** Comments that are not deleted, per post; posts without any are left out. */
