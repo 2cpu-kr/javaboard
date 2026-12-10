@@ -16,6 +16,10 @@ public class User {
     @Column(nullable = false, unique = true, length = 50)
     private String username;
 
+    /** The random id pages and the app API show instead of the username or this id ({@link MemberPublicId}). */
+    @Column(name = "public_id", unique = true, length = MemberPublicId.LENGTH)
+    private String publicId;
+
     /** {@code null} for an account made through SNS sign-up until the member sets a password. */
     @Column(name = "password_hash", length = 255)
     private String passwordHash;
@@ -92,6 +96,9 @@ public class User {
         if (this.updatedAt == null) {
             this.updatedAt = now;
         }
+        if (this.publicId == null) {
+            this.publicId = MemberPublicId.generate();
+        }
     }
 
     @PreUpdate
@@ -101,6 +108,7 @@ public class User {
 
     public Long getId() { return id; }
     public String getUsername() { return username; }
+    public String getPublicId() { return publicId; }
     public String getPasswordHash() { return passwordHash; }
     public boolean hasPassword() { return passwordHash != null; }
     public Boolean getUsernameGenerated() { return usernameGenerated; }

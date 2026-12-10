@@ -132,7 +132,7 @@ public class ArticleQueryService {
                 article.getViewCount(), article.getDepth(), article.isNotice(), article.isFirstPost(),
                 viewerId != null && article.isWrittenBy(viewerId), canReply(board, article, permissions),
                 previous.map(ArticleQueryService::neighbour).orElse(null), next.map(ArticleQueryService::neighbour).orElse(null),
-                article.isSecret(), skinFields.shown(board, article.getExtras()));
+                article.isSecret(), skinFields.shown(board, article.getExtras()), author.key());
     }
 
     /** The newest posts of the given boards, at most {@code limit}. */
@@ -189,13 +189,13 @@ public class ArticleQueryService {
                 article.getViewCount(), article.getDepth(), article.isNotice(),
                 newMark.shows(article.getCreatedAt(), shown.now), shown.commentCounts.getOrDefault(article.getId(), 0),
                 article.getRecommendCount(), article.getDisrecommendCount(), article.isSecret(),
-                shown.viewerId != null && article.isWrittenBy(shown.viewerId));
+                shown.viewerId != null && article.isWrittenBy(shown.viewerId), author.key());
     }
 
     /** The post's author by name and level; a visitor's post by the name its skin keeps. */
     private MemberDisplayNames.Author author(Board board, Article article, Map<Long, MemberDisplayNames.Author> authors) {
         var guest = skinFields.guestName(board, article);
-        return guest != null ? new MemberDisplayNames.Author(guest, null)
+        return guest != null ? MemberDisplayNames.Author.guest(guest)
                 : MemberDisplayNames.Author.of(authors, article.getAuthorId());
     }
 

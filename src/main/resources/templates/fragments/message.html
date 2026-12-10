@@ -34,9 +34,5 @@
     <span th:replace="~{fragments/message :: badge}"></span>
 </a>
 
-<!--/* "쪽지" next to a member's name (a post's author): opens the message window with them filled in. */-->
-<a th:fragment="sendTo(nickname)" th:href="@{/messages/write(to=${nickname})}" target="_blank" rel="opener" data-popup
-   class="send-message inline-flex items-center rounded px-1.5 py-0.5 text-xs font-medium text-indigo-600 hover:bg-indigo-50"
-   th:aria-label="|${nickname}님에게 쪽지 보내기|">✉ 쪽지</a>
 </body>
 </html>

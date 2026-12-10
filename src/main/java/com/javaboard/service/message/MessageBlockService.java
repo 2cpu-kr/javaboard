@@ -1,6 +1,7 @@
 package com.javaboard.service.message;
 
 import com.javaboard.domain.audit.AuditAction;
+import com.javaboard.domain.member.MemberPublicId;
 import com.javaboard.domain.message.MessageBlock;
 import com.javaboard.domain.message.MessageBlockId;
 import com.javaboard.dto.message.BlockView;
@@ -48,10 +49,11 @@ public class MessageBlockService {
     @Transactional(readOnly = true)
     public List<BlockView> blocked(Long userId) {
         var list = blocks.findByBlocker(userId);
-        var names = displayNames.of(list.stream().map(block -> block.getId().getBlockedId()).toList());
-        return list.stream().map(block -> new BlockView(block.getId().getBlockedId(),
-                MemberDisplayNames.nameOf(names, block.getId().getBlockedId()),
-                displayTime.formatDate(block.getCreatedAt()))).toList();
+        var authors = displayNames.authors(list.stream().map(block -> block.getId().getBlockedId()).toList());
+        return list.stream().map(block -> {
+            var author = MemberDisplayNames.Author.of(authors, block.getId().getBlockedId());
+            return new BlockView(block.getBlocked().getPublicId(), author.name(), displayTime.formatDate(block.getCreatedAt()));
+        }).toList();
     }
 
     /** Blocks the active member with this nickname; blocking someone already blocked changes nothing. */
@@ -72,9 +74,16 @@ public class MessageBlockService {
         auditRecorder.recordMemberAction(AuditAction.MESSAGE_BLOCK, blocker, "blocked=" + target.getId());
     }
 
-    /** Lifts a block; lifting one that does not exist changes nothing. */
+    /** Lifts the block of the member with this public id; lifting one that does not exist changes nothing. */
     @Transactional
-    public void unblock(Long userId, Long blockedId) {
+    public void unblock(Long userId, String blockedKey) {
+        if (!MemberPublicId.wellFormed(blockedKey)) {
+            return;
+        }
+        users.findIdByPublicId(blockedKey).ifPresent(blockedId -> unblock(userId, blockedId));
+    }
+
+    private void unblock(Long userId, Long blockedId) {
         var id = new MessageBlockId(userId, blockedId);
         if (blocks.existsById(id)) {
             blocks.deleteById(id);

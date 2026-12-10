@@ -54,10 +54,11 @@ public class MessageBlockController {
         return show(principal, model);
     }
 
-    @PostMapping("/{userId}/delete")
-    public String unblock(@AuthenticationPrincipal DatabaseUserPrincipal principal, @PathVariable Long userId,
+    /** Unblocks the member with this public id (pages never carry the numeric id). */
+    @PostMapping("/{member}/delete")
+    public String unblock(@AuthenticationPrincipal DatabaseUserPrincipal principal, @PathVariable String member,
                           @RequestParam(required = false) Long message) {
-        blocks.unblock(principal.getUserId(), userId);
+        blocks.unblock(principal.getUserId(), member);
         return message != null ? "redirect:/messages/" + message + "?unblocked" : "redirect:/messages/blocks?unblocked";
     }
 
