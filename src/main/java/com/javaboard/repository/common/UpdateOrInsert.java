@@ -4,7 +4,10 @@ import jakarta.persistence.EntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
+import java.util.function.ToIntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -41,6 +44,23 @@ public class UpdateOrInsert {
         } catch (DataIntegrityViolationException rowAppearedOrParentGone) {
             return update(update);
         }
+    }
+
+    /**
+     * Writes many counter rows in one transaction of its own: for each item {@code update} (returns the number of rows
+     * it changed), or {@code newRow} inserted when it changed none. Throws, with nothing written, when the transaction
+     * fails (e.g. another server inserted one of the rows first); the caller keeps the items and tries them again
+     * later, when the update finds the row.
+     */
+    public <T> void applyAll(Collection<T> items, ToIntFunction<T> update, Function<T, ?> newRow) {
+        transaction.run(() -> {
+            for (var item : items) {
+                if (update.applyAsInt(item) == 0) {
+                    entityManager.persist(newRow.apply(item));
+                }
+            }
+            entityManager.flush();
+        });
     }
 
     private boolean update(IntSupplier update) {

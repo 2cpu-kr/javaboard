@@ -35,6 +35,8 @@ javaboard:
   visit:
     settings-cache-ttl: 0s
     count-cache: 0s
+    # They write the day's totals themselves (DailyVisitors.flush).
+    scheduled-flush: false
   search:
     settings-cache-ttl: 0s
   report:
@@ -54,6 +56,8 @@ javaboard:
   agent-stats:
     settings-cache-ttl: 0s
     scheduled-flush: false
+    # Small batches, so the tests write more than one.
+    batch-size: 2
   # App API tests change the app settings (maintenance, versions, sign-in periods) and check the effect at once;
   # they make many requests from one address, so no request limits unless a test sets them.
   app:
