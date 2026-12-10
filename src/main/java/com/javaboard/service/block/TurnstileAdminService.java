@@ -15,13 +15,14 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
 /**
  * The Cloudflare Turnstile part of the bot block screen (menu {@value BotBlockAdminService#MENU}). Each changed value
  * is saved through {@link SiteSettingService} (audited as {@code SITE_SETTING_UPDATE} with its key, never the value);
- * an empty secret key keeps the saved one. Switching it on needs both keys.
+ * an empty secret key keeps the saved one, and the outage settings left out keep theirs. Switching it on needs both keys.
  */
 @Service
 public class TurnstileAdminService {
@@ -40,7 +41,8 @@ public class TurnstileAdminService {
     @Transactional(readOnly = true)
     public TurnstileView view() {
         return view(settings.enabled(), settings.siteKey(), settings.hasSecretKey(), settings.places(),
-                settings.passHours(), SettingLines.join(settings.exemptAgents()));
+                settings.passHours(), SettingLines.join(settings.exemptAgents()), settings.failOpenPlaces(),
+                settings.failOpenMinutes());
     }
 
     @Transactional
@@ -51,7 +53,12 @@ public class TurnstileAdminService {
                 || request.secretKey().equals(SiteSettingDefinition.SECRET_MASK) ? "" : request.secretKey();
         var newSecret = TurnstileSettings.key(secret).orElseThrow(() ->
                 new BusinessException(HttpStatus.BAD_REQUEST, "secretKey", TurnstileSettings.INVALID_KEY));
-        var places = places(request);
+        var places = places(request.places());
+        var failOpen = request.failOpenPlaces() == null ? settings.failOpenPlaces() : places(request.failOpenPlaces());
+        int failOpenMinutes = request.failOpenMinutes() == null ? settings.failOpenMinutes() : request.failOpenMinutes();
+        if (failOpenMinutes < TurnstileSettings.MIN_FAIL_OPEN_MINUTES || failOpenMinutes > TurnstileSettings.MAX_FAIL_OPEN_MINUTES) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "failOpenMinutes", TurnstileSettings.INVALID_FAIL_OPEN_MINUTES);
+        }
         if (request.passHours() < TurnstileSettings.MIN_HOURS || request.passHours() > TurnstileSettings.MAX_HOURS) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "passHours", TurnstileSettings.INVALID_HOURS);
         }
@@ -71,14 +78,19 @@ public class TurnstileAdminService {
                 String.valueOf(request.passHours()), "NUMBER");
         changes.saveIfChanged(TurnstileSettings.EXEMPT_AGENTS_KEY, SettingLines.join(settings.exemptAgents()),
                 SettingLines.join(agents), "STRING");
+        changes.saveIfChanged(TurnstileSettings.FAIL_OPEN_PLACES_KEY, TurnstileSettings.joinPlaces(settings.failOpenPlaces()),
+                TurnstileSettings.joinPlaces(failOpen), "STRING");
+        changes.saveIfChanged(TurnstileSettings.FAIL_OPEN_MINUTES_KEY, String.valueOf(settings.failOpenMinutes()),
+                String.valueOf(failOpenMinutes), "NUMBER");
         changes.saveIfChanged(TurnstileSettings.ENABLED_KEY, String.valueOf(settings.enabled()),
                 String.valueOf(request.enabled()), "BOOLEAN");
-        return view(request.enabled(), siteKey, hasSecret, places, request.passHours(), SettingLines.join(agents));
+        return view(request.enabled(), siteKey, hasSecret, places, request.passHours(), SettingLines.join(agents), failOpen,
+                failOpenMinutes);
     }
 
-    private static Set<TurnstilePlace> places(TurnstileRequest request) {
+    private static Set<TurnstilePlace> places(List<String> names) {
         var places = EnumSet.noneOf(TurnstilePlace.class);
-        for (var name : request.places()) {
+        for (var name : names) {
             var place = Arrays.stream(TurnstilePlace.values())
                     .filter(candidate -> candidate.name().equals(name == null ? "" : name.toUpperCase(Locale.ROOT)))
                     .findFirst().orElseThrow(() -> new BusinessException(HttpStatus.BAD_REQUEST, "places", UNKNOWN_PLACE));
@@ -88,10 +100,11 @@ public class TurnstileAdminService {
     }
 
     private TurnstileView view(boolean enabled, String siteKey, boolean hasSecret, Set<TurnstilePlace> places, int hours,
-                               String agents) {
+                               String agents, Set<TurnstilePlace> failOpen, int failOpenMinutes) {
         return new TurnstileView(enabled, siteKey, hasSecret, Arrays.stream(TurnstilePlace.values())
-                .map(place -> new TurnstileView.Place(place.name(), place.label(), places.contains(place))).toList(),
+                .map(place -> new TurnstileView.Place(place.name(), place.label(), places.contains(place),
+                        failOpen.contains(place))).toList(),
                 hours, agents, !settings.disabledOnServer() && enabled && !siteKey.isEmpty() && hasSecret,
-                settings.disabledOnServer());
+                settings.disabledOnServer(), failOpenMinutes);
     }
 }

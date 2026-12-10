@@ -30,8 +30,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Cloudflare Turnstile: off until switched on with both keys; then the chosen places (the whole site on a first visit,
  * sign-in, writing) send an IP and browser without a pass to /challenge, which asks Cloudflare (here a stand-in
- * server), gives a pass cookie and goes back; refused tokens are asked again, an unreachable Cloudflare lets the
- * visitor through, both recorded; search engines go through the site-wide check; the secret key never leaves the
+ * server), gives a pass cookie and goes back; refused tokens are asked again; an unreachable Cloudflare lets the
+ * visitor through with a short pass where administrators allow it and asks to try again later elsewhere (sign-up and
+ * administrator sign-in by default), all recorded; search engines go through the site-wide check; the secret key never leaves the
  * server. Usernames start with "tsl-".
  */
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -109,10 +110,17 @@ class TurnstileTest extends BoardWebTest {
 
     /** Passes the check on the challenge page with the given token; returns the answer to the post. */
     private HttpResponse<String> challenge(HttpClient client, String next, String token) throws Exception {
+        return challenge(client, next, token, false);
+    }
+
+    private HttpResponse<String> challenge(HttpClient client, String next, String token, boolean strict) throws Exception {
         var fields = new LinkedHashMap<String, String>();
         fields.put("next", next);
         fields.put("cf-turnstile-response", token);
-        return submitForm(client, "/challenge?next=" + next, "/challenge", fields);
+        if (strict) {
+            fields.put("strict", "true");
+        }
+        return submitForm(client, "/challenge?next=" + next + (strict ? "&strict=1" : ""), "/challenge", fields);
     }
 
     @Test
@@ -151,14 +159,59 @@ class TurnstileTest extends BoardWebTest {
     }
 
     @Test
-    void anUnreachableCloudflareLetsTheVisitorThrough() throws Exception {
+    void anUnreachableCloudflareLetsTheVisitorThroughForMinutesOnly() throws Exception {
         try {
             on("SITE");
             var visitor = browser();
-            assertThat(location(challenge(visitor, "/", "down"))).isEqualTo("/");
-            assertThat(lastAudit("TURNSTILE_UNAVAILABLE")).isNotNull();
+            var through = challenge(visitor, "/", "down");
+            assertThat(location(through)).isEqualTo("/");
+            assertThat(through.headers().allValues(HttpHeaders.SET_COOKIE))
+                    .anyMatch(cookie -> cookie.startsWith("JB_HUMAN=") && cookie.contains(".L.") && cookie.contains("Max-Age=600"));
+            assertThat(String.valueOf(lastAudit("TURNSTILE_UNAVAILABLE"))).contains("turnstile=unavailable,limited");
             assertThat(get(visitor, "/").statusCode()).isEqualTo(200);
         } finally {
+            off();
+        }
+    }
+
+    @Test
+    void signUpAndAdministratorSignInAskToTryAgainWhileCloudflareIsUnreachable() throws Exception {
+        try {
+            on("SITE,REGISTER,ADMIN_LOGIN");
+            var visitor = browser();
+            assertThat(location(challenge(visitor, "/", "down"))).as("the short pass for the site").isEqualTo("/");
+            assertThat(get(visitor, "/").statusCode()).isEqualTo(200);
+            assertThat(location(get(visitor, "/register"))).as("the short pass is not enough to sign up")
+                    .isEqualTo("/challenge?next=/register&strict=1");
+            assertThat(location(get(visitor, "/register/social"))).isEqualTo("/challenge?next=/register/social&strict=1");
+            var check = get(visitor, "/challenge?next=/register&strict=1");
+            assertThat(check.statusCode()).as("no loop back to the sign-up page").isEqualTo(200);
+            assertThat(check.body()).contains("name=\"strict\" value=\"true\"");
+
+            var later = challenge(visitor, "/register", "down", true);
+            assertThat(later.statusCode()).isEqualTo(200);
+            assertThat(later.body()).contains("challenge-unavailable", "잠시 후 다시 시도");
+            assertThat(later.headers().allValues(HttpHeaders.SET_COOKIE)).noneMatch(cookie -> cookie.startsWith("JB_HUMAN="));
+            assertThat(String.valueOf(lastAudit("TURNSTILE_UNAVAILABLE"))).contains("turnstile=unavailable,blocked");
+            assertThat(location(get(visitor, "/register"))).isEqualTo("/challenge?next=/register&strict=1");
+
+            var admin = browser();
+            assertThat(location(challenge(admin, "/", "down"))).isEqualTo("/");
+            assertThat(location(get(admin, "/admin/login"))).isEqualTo("/challenge?next=/admin/login&strict=1");
+            assertThat(location(submitForm(admin, "/challenge?next=/admin/login&strict=1", "/admin/login",
+                    Map.of("username", ADMIN, "password", PASSWORD)))).isEqualTo("/challenge?next=/admin/login&strict=1");
+
+            assertThat(location(challenge(visitor, "/register", "good", true))).as("a real pass").isEqualTo("/register");
+            assertThat(get(visitor, "/register").statusCode()).isEqualTo(200);
+
+            set(TurnstileSettings.FAIL_OPEN_PLACES_KEY, "SITE,REGISTER");
+            var allowed = browser();
+            assertThat(location(get(allowed, "/register"))).as("administrators may let sign-up through")
+                    .isEqualTo("/challenge?next=/register");
+            assertThat(location(challenge(allowed, "/register", "down"))).isEqualTo("/register");
+            assertThat(get(allowed, "/register").statusCode()).isEqualTo(200);
+        } finally {
+            set(TurnstileSettings.FAIL_OPEN_PLACES_KEY, TurnstileSettings.DEFAULT_FAIL_OPEN_PLACES);
             off();
         }
     }
@@ -177,7 +230,7 @@ class TurnstileTest extends BoardWebTest {
                     Map.of("username", "tsl-writer", "password", PASSWORD)))).isEqualTo("/challenge?next=/login");
             var admin = browser();
             assertThat(location(submitForm(admin, "/challenge?next=/admin/login", "/admin/login",
-                    Map.of("username", ADMIN, "password", PASSWORD)))).isEqualTo("/challenge?next=/admin/login");
+                    Map.of("username", ADMIN, "password", PASSWORD)))).isEqualTo("/challenge?next=/admin/login&strict=1");
             assertThat(location(challenge(visitor, "/login", "good"))).isEqualTo("/login");
             assertThat(location(submitLogin(visitor, "tsl-writer", PASSWORD))).isEqualTo("/");
 
@@ -213,6 +266,24 @@ class TurnstileTest extends BoardWebTest {
                     TurnstileSettings.SECRET_KEY_KEY)).as("an empty box keeps the key").isEqualTo(SECRET);
             assertThat(jdbcTemplate.queryForObject("SELECT setting_value FROM site_settings WHERE setting_key = ?", String.class,
                     TurnstileSettings.PLACES_KEY)).isEqualTo("SITE,WRITE");
+            assertThat(setting(TurnstileSettings.FAIL_OPEN_PLACES_KEY)).as("left out, kept")
+                    .isEqualTo(TurnstileSettings.DEFAULT_FAIL_OPEN_PLACES);
+            assertThat(page(adminClient(), "/admin/bot-block")).contains("id=\"turnstile-fail-open-minutes\"", "turnstile-fail-open");
+
+            var outage = body.formatted("").replace("\"Googlebot\"", "\"Googlebot\",\"failOpenPlaces\":[\"WRITE\"],\"failOpenMinutes\":30");
+            var savedOutage = sendJson("PUT", "/api/admin/bot-block/turnstile", ADMIN, PASSWORD, outage);
+            assertThat(savedOutage.statusCode()).as(savedOutage.body()).isEqualTo(200);
+            assertThat(JsonPath.<Integer>read(savedOutage.body(), "$.failOpenMinutes")).isEqualTo(30);
+            assertThat(JsonPath.<java.util.List<String>>read(savedOutage.body(), "$.places[?(@.failOpen == true)].id"))
+                    .containsExactly("WRITE");
+            assertThat(setting(TurnstileSettings.FAIL_OPEN_PLACES_KEY)).isEqualTo("WRITE");
+            assertThat(setting(TurnstileSettings.FAIL_OPEN_MINUTES_KEY)).isEqualTo("30");
+            var badMinutes = sendJson("PUT", "/api/admin/bot-block/turnstile", ADMIN, PASSWORD, outage.replace("30", "0"));
+            assertThat(badMinutes.statusCode()).isEqualTo(400);
+            assertThat(badMinutes.body()).contains("1~180분");
+            var badOutagePlace = sendJson("PUT", "/api/admin/bot-block/turnstile", ADMIN, PASSWORD,
+                    outage.replace("[\"WRITE\"],\"failOpenMinutes\"", "[\"NOWHERE\"],\"failOpenMinutes\""));
+            assertThat(badOutagePlace.statusCode()).isEqualTo(400);
 
             var settings = sendJson("GET", "/api/admin/settings", ADMIN, PASSWORD, "");
             assertThat(settings.body()).doesNotContain(SECRET).contains("\"settingKey\":\"turnstile.secret_key\",\"settingValue\":\"********\"");
@@ -237,7 +308,13 @@ class TurnstileTest extends BoardWebTest {
             off();
             set(TurnstileSettings.SITE_KEY_KEY, "test-site-key");
             set(TurnstileSettings.SECRET_KEY_KEY, SECRET);
+            set(TurnstileSettings.FAIL_OPEN_PLACES_KEY, TurnstileSettings.DEFAULT_FAIL_OPEN_PLACES);
+            set(TurnstileSettings.FAIL_OPEN_MINUTES_KEY, String.valueOf(TurnstileSettings.DEFAULT_FAIL_OPEN_MINUTES));
         }
+    }
+
+    private String setting(String key) {
+        return jdbcTemplate.queryForObject("SELECT setting_value FROM site_settings WHERE setting_key = ?", String.class, key);
     }
 
     private HttpClient adminClient() throws Exception {

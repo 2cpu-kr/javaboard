@@ -8,11 +8,16 @@ import java.util.List;
  * @param hasSecretKey     whether a secret key is saved
  * @param active           whether the check is working (on, both keys, not turned off on the server)
  * @param disabledOnServer turned off with {@code JAVABOARD_TURNSTILE_DISABLED}
+ * @param failOpenMinutes  how long the short pass given while Cloudflare cannot answer lasts
  */
 public record TurnstileView(boolean enabled, String siteKey, boolean hasSecretKey, List<Place> places, int passHours,
-                            String exemptAgents, boolean active, boolean disabledOnServer) {
+                            String exemptAgents, boolean active, boolean disabledOnServer, int failOpenMinutes) {
 
-    /** A place the check can be asked for. */
-    public record Place(String id, String label, boolean checked) {
+    /**
+     * A place the check can be asked for.
+     *
+     * @param failOpen whether it lets visitors through with the short pass while Cloudflare cannot answer
+     */
+    public record Place(String id, String label, boolean checked, boolean failOpen) {
     }
 }

@@ -14,7 +14,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * The Cloudflare Turnstile check page ({@value TurnstileGate#CHALLENGE}): Cloudflare's widget, then back to
- * {@code next} with a pass. A page of its own, not a site page, so the site-wide check never sends it to itself; it
+ * {@code next} with a pass. {@code strict=1} marks a place that takes only a real pass: while Cloudflare cannot
+ * answer it says to try again later instead of giving the short pass. A page of its own, not a site page, so the site-wide check never sends it to itself; it
  * alone may load Cloudflare's script ({@link PageContentSecurityPolicy#allowTurnstile}).
  */
 @Controller
@@ -28,31 +29,39 @@ public class ChallengeController {
     }
 
     @GetMapping(value = TurnstileGate.CHALLENGE, produces = MediaType.TEXT_HTML_VALUE)
-    public String challenge(@RequestParam(required = false) String next, HttpServletRequest request, Model model) {
+    public String challenge(@RequestParam(required = false) String next, @RequestParam(defaultValue = "false") boolean strict,
+                            HttpServletRequest request, Model model) {
         var target = TurnstileGate.safeNext(next);
-        if (!gate.active() || gate.passed(request)) {
+        if (!gate.active() || gate.passed(request, strict)) {
             return "redirect:" + target;
         }
-        return page(target, false, request, model);
+        return page(target, strict, null, request, model);
     }
 
     @PostMapping(TurnstileGate.CHALLENGE)
-    public String check(@RequestParam(required = false) String next,
+    public String check(@RequestParam(required = false) String next, @RequestParam(defaultValue = "false") boolean strict,
                         @RequestParam(name = "cf-turnstile-response", required = false) String token,
                         HttpServletRequest request, HttpServletResponse response, Model model) {
         var target = TurnstileGate.safeNext(next);
-        if (!gate.active() || gate.pass(request, response, token)) {
+        if (!gate.active()) {
             return "redirect:" + target;
         }
-        return page(target, true, request, model);
+        var outcome = gate.pass(request, response, token, strict);
+        if (outcome == TurnstileGate.Outcome.PASSED) {
+            return "redirect:" + target;
+        }
+        return page(target, strict, outcome, request, model);
     }
 
-    private String page(String next, boolean failed, HttpServletRequest request, Model model) {
+    /** The check page; {@code outcome} is why it is shown again (refused, or Cloudflare unavailable), or null. */
+    private String page(String next, boolean strict, TurnstileGate.Outcome outcome, HttpServletRequest request, Model model) {
         PageContentSecurityPolicy.allowTurnstile(request);
         model.addAttribute("next", next);
+        model.addAttribute("strict", strict);
         model.addAttribute("siteKey", gate.siteKey());
         model.addAttribute("turnstileScript", PageContentSecurityPolicy.TURNSTILE_SCRIPT);
-        model.addAttribute("failed", failed);
+        model.addAttribute("failed", outcome == TurnstileGate.Outcome.REFUSED);
+        model.addAttribute("unavailable", outcome == TurnstileGate.Outcome.UNAVAILABLE);
         return "challenge";
     }
 }
