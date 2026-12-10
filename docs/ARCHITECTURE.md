@@ -6,7 +6,7 @@
 - 하나의 Spring Boot 애플리케이션이 사이트 화면, 관리자 화면, 관리자 API를 모두 서버에서 처리합니다(Thymeleaf 서버 렌더링, 화면 스크립트는 `static/*-ui`의 작은 JS 파일).
 - DB 스키마: 기동할 때 Flyway가 `classpath:db/migration`(공통)과 `classpath:db/vendor/{vendor}`(PostgreSQL 전용: 파티션, `pg_trgm`)를 적용한 뒤 Hibernate가 매핑을 검증합니다(`ddl-auto=validate`, `spring.sql.init.mode=never`).
 - 보안 체인 네 개(`config/SecurityConfig`): `/api/v1/**` 회원 앱 API `appSecurityFilterChain`(세션 없음, Bearer 토큰), `/admin/**` 관리자 화면 `adminSecurityFilterChain`, 그 밖의 `/api/**` `apiSecurityFilterChain`, 나머지 사이트 `securityFilterChain`. 그 앞에서 IP 차단(`IpBlockFilter`)·봇 차단(`UserAgentFilter`) 필터가 돕니다(관리자 영역 제외).
-- 예약 작업(`config/SchedulingConfig`, `@Scheduled` 16개): 통계 반영, 오래된 기록 정리, 월별 파티션 만들기, 포인트 소멸. 서버마다 따로 돕니다.
+- 예약 작업(`config/SchedulingConfig`, `@Scheduled` 17개): 통계 반영, 오래된 기록 정리, 월별 파티션 만들기, 포인트 소멸. 서버마다 따로 돕니다.
 
 ## 패키지 기준
 - 루트 패키지: `com.javaboard`

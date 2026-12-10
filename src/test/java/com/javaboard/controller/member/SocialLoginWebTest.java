@@ -14,15 +14,13 @@ import com.javaboard.security.social.SocialLoginSettings;
 import com.javaboard.service.member.SignupGroups;
 import com.javaboard.service.settings.SiteSettingRegistry;
 import com.javaboard.support.FakeSocialServer;
-import com.javaboard.support.WebIntegrationTest;
+import com.javaboard.support.SocialWebTest;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -42,15 +40,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * standing in for Naver, Kakao, Google and Apple (each answering in its own format). Usernames, emails and provider ids
  * are distinct per test.
  */
-class SocialLoginWebTest extends WebIntegrationTest {
+class SocialLoginWebTest extends SocialWebTest {
 
-    private static final FakeSocialServer PROVIDERS = FakeSocialServer.shared();
     private static final String PASSWORD = "Member!pass1";
-
-    @DynamicPropertySource
-    static void providers(DynamicPropertyRegistry registry) {
-        PROVIDERS.register(registry);
-    }
 
     @Autowired
     private UserRepository userRepository;
@@ -72,62 +64,6 @@ class SocialLoginWebTest extends WebIntegrationTest {
 
     @Autowired
     private SiteSettingRegistry settingRegistry;
-
-    /**
-     * Starts the provider's sign-in like the browser, lets the fake provider answer for {@code user} and returns where
-     * the site sends the browser after the provider's answer (path and query). Apple answers with a cross-site POST
-     * (form_post), sent here without the site's cookies, as a browser would with SameSite=Lax.
-     */
-    private String signInWith(HttpClient browser, String provider, FakeSocialServer.User user) throws Exception {
-        PROVIDERS.nextUser(provider, user);
-        return finishAtProvider(browser, "/oauth2/authorization/" + provider);
-    }
-
-    private String finishAtProvider(HttpClient browser, String startPath) throws Exception {
-        var start = browser.send(htmlRequest(startPath).GET().build(), HttpResponse.BodyHandlers.ofString());
-        assertThat(start.statusCode()).as(start.body()).isEqualTo(302);
-        var authorize = URI.create(start.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
-        assertThat(authorize.toString()).startsWith(PROVIDERS.baseUrl());
-        URI callback;
-        try (var provider = HttpClient.newHttpClient()) {
-            var answer = provider.send(HttpRequest.newBuilder(authorize).GET().build(), HttpResponse.BodyHandlers.ofString());
-            if (answer.statusCode() == 200) {
-                Map<String, String> fields = JsonPath.parse(answer.body()).json();
-                var form = new StringBuilder();
-                for (var name : new String[] {"code", "state", "error"}) {
-                    if (fields.get(name) != null) {
-                        form.append(name).append('=').append(URLEncoder.encode(fields.get(name), StandardCharsets.UTF_8)).append('&');
-                    }
-                }
-                // Apple adds the person's name on the first sign-in; it is not carried over.
-                form.append("user=").append(URLEncoder.encode("{\"name\":{\"firstName\":\"x\"}}", StandardCharsets.UTF_8));
-                var post = provider.send(HttpRequest.newBuilder(URI.create(fields.get("redirect_uri")))
-                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE)
-                        .POST(HttpRequest.BodyPublishers.ofString(form.toString())).build(),
-                        HttpResponse.BodyHandlers.ofString());
-                assertThat(post.statusCode()).as("the cross-site POST becomes a GET").isEqualTo(303);
-                var target = post.headers().firstValue(HttpHeaders.LOCATION).orElseThrow();
-                assertThat(target).startsWith("/login/oauth2/code/").doesNotContain("user=");
-                callback = URI.create("http://localhost:" + port + target);
-            } else {
-                assertThat(answer.statusCode()).isEqualTo(302);
-                callback = URI.create(answer.headers().firstValue(HttpHeaders.LOCATION).orElseThrow());
-            }
-        }
-        var back = browser.send(HttpRequest.newBuilder(callback).header(HttpHeaders.ACCEPT, MediaType.TEXT_HTML_VALUE)
-                .GET().build(), HttpResponse.BodyHandlers.ofString());
-        return location(back);
-    }
-
-    /** The sign-up page's fields: nickname, email and both required agreements. */
-    private static Map<String, String> socialSignUp(String nickname, String email) {
-        var fields = new LinkedHashMap<String, String>();
-        fields.put("nickname", nickname);
-        fields.put("email", email);
-        fields.put("agreeTerms", "true");
-        fields.put("agreeCollection", "true");
-        return fields;
-    }
 
     /**
      * A new SNS user's whole sign-up: the provider's answer always leads to the sign-up page, sent back with what the

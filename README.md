@@ -317,6 +317,8 @@ JAVABOARD_OTP_ENCRYPTION_KEY=여기에_만든_값
 - 로그인 유지 기간과 접근 토큰 시간, 최소·최신 앱 버전, 점검 안내는 관리자 사이트 설정의 "앱" 그룹(`app.*`)에서 정합니다
 - 앱 시작 정보: `GET /api/v1/app`(점검 중에도 응답). 앱은 `X-App-Version` 헤더로 버전을 보내고, 최소 버전보다 낮으면 다른 요청은 `426`, 점검 중이면 `503`입니다
 - 게시판: `GET /api/v1/boards`, `GET /api/v1/boards/{code}/articles`, `GET·POST·PUT·DELETE /api/v1/boards/{code}/articles[/{id}]`, 댓글 `/api/v1/boards/{code}/articles/{id}/comments[/{commentId}]`
+- 회원가입: `POST /api/v1/auth/register`(웹 가입과 같은 칸·약관 동의 + 만 14세 이상 확인, 가입하면 바로 로그인). 아이디·비밀번호 찾기 `POST /api/v1/auth/find-username`·`find-password`(메일 설정 시, 웹과 같은 메일), 탈퇴 `DELETE /api/v1/me`
+- SNS 로그인·가입: 앱이 브라우저로 `/app/social/{sns}?challenge=...`를 열면 웹과 같은 단계(약관 동의·이메일 입력, 같은 이메일 계정 연동)를 거친 뒤 브라우저가 앱 주소(`app.sign_in_callback`, 기본 `javaboard://auth`)로 1회용 코드를 넘기고, 앱은 `POST /api/v1/auth/social/exchange`로 코드를 토큰으로 바꿉니다(PKCE)
 - 관리자 계정은 앱 API로 로그인할 수 없습니다(비밀번호가 틀린 것과 같은 답)
 
 ## 테스트

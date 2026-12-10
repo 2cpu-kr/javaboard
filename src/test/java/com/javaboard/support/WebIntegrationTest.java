@@ -138,6 +138,26 @@ public abstract class WebIntegrationTest {
         return send(withCsrf(request, username, password));
     }
 
+    /** A member app API call ({@code /api/v1}): JSON, signed in with the access token when one is given. */
+    protected HttpResponse<String> appCall(String method, String path, String accessToken, String body)
+            throws IOException, InterruptedException {
+        var request = request(path);
+        if (accessToken != null) {
+            request.header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken);
+        }
+        if (body != null) {
+            request.header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
+        }
+        request.method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
+        return send(request);
+    }
+
+    /** Signs in to the member app API with username and password (device name "테스트폰"). */
+    protected HttpResponse<String> appSignIn(String username, String password) throws IOException, InterruptedException {
+        return appCall("POST", "/api/v1/auth/login", null,
+                "{\"username\":\"" + username + "\",\"password\":\"" + password + "\",\"deviceName\":\"테스트폰\"}");
+    }
+
     /** Sends the request without cookies. */
     protected HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
         try (var client = HttpClient.newHttpClient()) {

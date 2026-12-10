@@ -1,6 +1,7 @@
 package com.javaboard.service.app;
 
 import com.javaboard.dto.app.AppInfoView;
+import com.javaboard.dto.app.AppSocialProviderView;
 import com.javaboard.repository.settings.SiteSettingRepository;
 import com.javaboard.service.policy.PolicyDocuments;
 import com.javaboard.service.settings.CachedSetting;
@@ -16,7 +17,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -36,13 +39,20 @@ public class AppSettings implements SiteSettingDefinitions {
     public static final String MAINTENANCE_MESSAGE_KEY = "app.maintenance_message";
     public static final String ANDROID_STORE_KEY = "app.android_store_url";
     public static final String IOS_STORE_KEY = "app.ios_store_url";
+    public static final String SIGN_IN_CALLBACK_KEY = "app.sign_in_callback";
+
+    /** Where the app's browser goes when an SNS sign-in ends: the app's own address scheme. */
+    static final String DEFAULT_SIGN_IN_CALLBACK = "javaboard://auth";
+    private static final Pattern CALLBACK = Pattern.compile("[a-z][a-z0-9+.-]*://[^\\s?#]+");
+    /** Plain http would carry the code in the clear; the others are not app addresses. */
+    private static final Set<String> UNSAFE_SCHEMES = Set.of("http", "javascript", "data", "file", "vbscript", "blob");
 
     static final String DEFAULT_MAINTENANCE_MESSAGE = "서비스 점검 중입니다. 잠시 후 다시 이용해 주세요.";
 
     /** What the app reads at start and when a request is refused. */
     public record Current(Duration accessTokenLifetime, Duration loginKeep, Optional<AppVersion> minVersion,
                           Optional<AppVersion> latestVersion, boolean maintenance, String maintenanceMessage,
-                          String androidStoreUrl, String iosStoreUrl) {
+                          String androidStoreUrl, String iosStoreUrl, String signInCallback) {
     }
 
     private final Map<String, CachedSetting<String>> values;
@@ -50,7 +60,7 @@ public class AppSettings implements SiteSettingDefinitions {
     public AppSettings(SiteSettingRepository repository,
                        @Value("${javaboard.app.settings-cache-ttl:30s}") Duration cacheTtl) {
         this.values = Stream.of(ACCESS_MINUTES_KEY, KEEP_DAYS_KEY, MIN_VERSION_KEY, LATEST_VERSION_KEY, MAINTENANCE_KEY,
-                        MAINTENANCE_MESSAGE_KEY, ANDROID_STORE_KEY, IOS_STORE_KEY)
+                        MAINTENANCE_MESSAGE_KEY, ANDROID_STORE_KEY, IOS_STORE_KEY, SIGN_IN_CALLBACK_KEY)
                 .collect(Collectors.toMap(Function.identity(),
                         key -> new CachedSetting<>(repository, key, Optional::ofNullable, "", cacheTtl)));
     }
@@ -74,7 +84,10 @@ public class AppSettings implements SiteSettingDefinitions {
                 SiteSettingDefinition.bool(MAINTENANCE_KEY, false, "앱 점검 중: 켜면 앱에 점검 안내를 보여 주고 다른 기능은 쓰지 못합니다"),
                 SiteSettingDefinition.text(MAINTENANCE_MESSAGE_KEY, DEFAULT_MAINTENANCE_MESSAGE, "앱 점검 안내문"),
                 SiteSettingDefinition.text(ANDROID_STORE_KEY, "", "안드로이드 앱 업데이트 주소(Play 스토어)"),
-                SiteSettingDefinition.text(IOS_STORE_KEY, "", "iOS 앱 업데이트 주소(App Store)"));
+                SiteSettingDefinition.text(IOS_STORE_KEY, "", "iOS 앱 업데이트 주소(App Store)"),
+                new SiteSettingDefinition(SIGN_IN_CALLBACK_KEY, "STRING", DEFAULT_SIGN_IN_CALLBACK,
+                        "앱 SNS 로그인 돌아갈 주소(예: javaboard://auth): SNS 로그인을 마친 브라우저가 이 주소로 앱을 엽니다. 앱에 등록한 주소와 같아야 합니다",
+                        AppSettings::normalizeCallback, "돌아갈 주소는 javaboard://auth처럼 앱 주소(또는 https 주소) 형식이어야 하고 ?와 #는 쓸 수 없습니다."));
     }
 
     private static SiteSettingDefinition version(String key, String description) {
@@ -90,12 +103,17 @@ public class AppSettings implements SiteSettingDefinitions {
                 AppVersion.parse(text(MIN_VERSION_KEY)), AppVersion.parse(text(LATEST_VERSION_KEY)),
                 "true".equalsIgnoreCase(text(MAINTENANCE_KEY).strip()),
                 message.isBlank() ? DEFAULT_MAINTENANCE_MESSAGE : message,
-                text(ANDROID_STORE_KEY).strip(), text(IOS_STORE_KEY).strip());
+                text(ANDROID_STORE_KEY).strip(), text(IOS_STORE_KEY).strip(),
+                normalizeCallback(text(SIGN_IN_CALLBACK_KEY)).filter(callback -> !callback.isEmpty())
+                        .orElse(DEFAULT_SIGN_IN_CALLBACK));
     }
 
-    /** What the app reads at start; {@code appVersion} is the version it says it is (may be missing). */
+    /**
+     * What the app reads at start; {@code appVersion} is the version it says it is (may be missing), the SNS list and
+     * whether account recovery works come from their own modules.
+     */
     @Transactional(readOnly = true)
-    public AppInfoView info(String appVersion) {
+    public AppInfoView info(String appVersion, List<AppSocialProviderView> socialProviders, boolean accountRecovery) {
         var current = current();
         var version = AppVersion.parse(appVersion);
         return new AppInfoView(current.minVersion().map(AppVersion::toString).orElse(null),
@@ -103,7 +121,19 @@ public class AppSettings implements SiteSettingDefinitions {
                 AppVersion.olderThan(version, current.minVersion()), AppVersion.olderThan(version, current.latestVersion()),
                 current.maintenance(), current.maintenance() ? current.maintenanceMessage() : null,
                 current.androidStoreUrl(), current.iosStoreUrl(),
-                "/policies/" + PolicyDocuments.TERMS, "/policies/" + PolicyDocuments.PRIVACY);
+                "/policies/" + PolicyDocuments.TERMS, "/policies/" + PolicyDocuments.PRIVACY,
+                List.copyOf(socialProviders), current.signInCallback(), accountRecovery);
+    }
+
+    /** An app address ({@code scheme://path}, no query or fragment); blank means the default. */
+    static Optional<String> normalizeCallback(String value) {
+        if (value == null || value.isBlank()) {
+            return Optional.of("");
+        }
+        var stripped = value.strip();
+        var scheme = stripped.substring(0, Math.max(stripped.indexOf(':'), 0));
+        return CALLBACK.matcher(stripped).matches() && !UNSAFE_SCHEMES.contains(scheme)
+                ? Optional.of(stripped) : Optional.empty();
     }
 
     private String text(String key) {
