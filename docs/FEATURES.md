@@ -323,10 +323,10 @@
 ### 일별 방문자 (Daily visitors)
 - 목적은 외부 분석 도구 없이 하루·한 달에 대략 몇 명이 오는지입니다. V1 `visit_logs`/`daily_visit_stats`, `service/analytics`, 관리자 `/admin/visit-stats`(메뉴 `visit-stats`).
 - `@SitePage` 요청마다(`VisitStatsAdvice`) 하루(저장 시간대 날짜)에 한 사람을 한 번 셉니다(`DailyVisitors`, 현재 접속자와 같은 키 `service/visitor/VisitorIdentity`; 로봇·헤드리스 브라우저·관리자 화면 제외). 같은 날 로그인 전후는 따로 셀 수 있는 대략적인 수이고, 월 방문자는 날마다의 수를 더한 값입니다.
-- `visit_logs`에는 키와 회원 연결만(IP·주소·리퍼러·User-Agent 없음, 날짜·키마다 유일해 여러 서버도 한 번). 그날의 `daily_visit_stats` 행에 한 명(회원은 `logged_in_visitors`)을 더합니다(`VisitRecorder`, 갱신 후 삽입, 자기 트랜잭션, 경합은 한 번 재시도). 서버마다 오늘 센 키를 메모리에 두어(최대 20만) 다음 화면은 쓰지 않습니다. 실패해도 화면은 열립니다.
+- `visit_logs`에는 키와 회원 연결만(IP·주소·리퍼러·User-Agent 없음, 날짜·키마다 유일해 여러 서버도 한 번). `visit_logs` 행은 바로 쓰고(`VisitRecorder`, 자기 트랜잭션, 이미 있으면 센 사람), 그날 `daily_visit_stats` 행의 합계(회원은 `logged_in_visitors`)는 `DailyVisitors`가 메모리에 날짜별로 모았다가 `javaboard.visit.flush-interval`(10초)마다와 정상 종료 때 날짜마다 한 번 `UpdateOrInsert`로 더합니다(새 방문자가 몰려도 같은 행을 계속 고치지 않음; 실패하면 다음에 다시; 갑자기 멈추면 쓰기 전 수는 사라짐; 테스트는 `scheduled-flush`를 끄고 `flush()`). 사이드바 오늘·이번 달 수에는 이 서버의 아직 쓰지 않은 수를 더합니다(관리자 통계 화면은 최대 10초 늦음). 서버마다 오늘 센 키를 메모리에 두어(최대 20만) 다음 화면은 쓰지 않습니다. 실패해도 화면은 열립니다.
 - `visit_logs`는 31일 지나면 `javaboard.visit.cleanup-interval`(6시간)마다 지우고, 날짜별 합계는 계속 둡니다.
 - 화면: 오늘, 어제, 이번 달, 전체, 가장 많은 날, 한 달의 날짜별(`?month=yyyy-MM`), 한 해의 월별. 설정 `visit.show_in_sidebar`(기본 끔, 화면에서 `PUT /api/admin/visit-stats/sidebar`, `SITE_SETTING_UPDATE`)를 켜면 사이드바 현재 접속자 아래 "오늘 방문자 N명 · 이번 달 방문자 N명"(`siteVisits`, `javaboard.visit.count-cache` 10초).
-- 구성: 일별 방문자(`domain/analytics`, `repository/analytics`, `service/analytics`, 관리자 `controller/admin/analytics`, 공개 `controller/site/VisitStatsAdvice`): 집계·사이드바 표시 설정 `DailyVisitors`(오늘 센 방문자 메모리 기억, 오래된 `visit_logs` 정리), 기록 `VisitRecorder`(별도 트랜잭션, 수정 후 없으면 추가), 관리자 화면 조회 `VisitStatsQueryService`
+- 구성: 일별 방문자(`domain/analytics`, `repository/analytics`, `service/analytics`, 관리자 `controller/admin/analytics`, 공개 `controller/site/VisitStatsAdvice`): 집계·사이드바 표시 설정 `DailyVisitors`(오늘 센 방문자 메모리 기억, 오래된 `visit_logs` 정리), 기록 `VisitRecorder`(별도 트랜잭션, `visit_logs`만), 관리자 화면 조회 `VisitStatsQueryService`
 
 ### 검색어 통계 (Search statistics)
 - V15 `search_logs`/`daily_search_stats`, `domain|repository|service/search`, 관리자 `/admin/search-stats`(메뉴 `search-stats`). 공개 화면 표시는 하지 않습니다(협의).
@@ -358,7 +358,7 @@
 - `security/UserAgentFilter`(`IpBlockFilter` 바로 뒤)가 User-Agent에 규칙이 들어 있으면(대소문자 무시) 또는 없는데 `block_empty`가 켜져 있으면 403·빈 본문·`no-store`. 관리자 영역(`security/AdminArea`, `IpBlockFilter`와 공유)과 `/robots.txt`는 막지 않습니다.
 - 기본 규칙은 비어 있습니다(검색 엔진을 막으면 검색 결과에서 빠질 수 있어 관리자가 고름; 브라우저 테스트는 HeadlessChrome을 씀).
 - 규칙별 차단 수와 마지막 시각은 서버 메모리에만(`BlockedAgentCounts`, 서버마다, 재시작하면 0). 저장은 `BotBlockAdminService`가 `SiteSettingService`로 바뀐 값만(`SITE_SETTING_UPDATE`, 값은 기록하지 않음), 규칙 캐시 `javaboard.bot-block.cache-ttl`(30초, 저장하면 비움). 설정을 읽지 못하면 아무도 막지 않습니다.
-- 구성: 봇 차단·User-Agent 통계(`service/block`, `service/analytics`, `domain/analytics/UserAgentDailyStat`, 관리자 `controller/admin/block`·`controller/admin/analytics`, 필터 `security/UserAgentFilter`, 공개 `controller/site/RobotsTxtController`): 차단 규칙(사이트 설정 목록) `UserAgentRules`, 규칙별 차단 횟수(메모리) `BlockedAgentCounts`, robots.txt `RobotsTxt`, 관리자 저장 `BotBlockAdminService`, User-Agent별 요청 집계(메모리 → 1분마다 `UpdateOrInsert`) `UserAgentCounter`, 관리자 통계 조회 `UserAgentStatsQueryService`. 필터는 IP 차단 다음에 돌고 관리자 영역은 건너뜀. 통계 화면의 달 선택은 `dto/common/StatsMonth`(방문자 통계와 공용), 한 줄에 하나인 설정 목록 읽기는 `service/settings/SettingLines`(신고 항목과 공용), 해시 키는 `domain/common/Sha256`
+- 구성: 봇 차단·User-Agent 통계(`service/block`, `service/analytics`, `domain/analytics/UserAgentDailyStat`, 관리자 `controller/admin/block`·`controller/admin/analytics`, 필터 `security/UserAgentFilter`, 공개 `controller/site/RobotsTxtController`): 차단 규칙(사이트 설정 목록) `UserAgentRules`, 규칙별 차단 횟수(메모리) `BlockedAgentCounts`, robots.txt `RobotsTxt`, 관리자 저장 `BotBlockAdminService`, User-Agent별 요청 집계(메모리 → 1분마다 묶음으로 `UpdateOrInsert.applyAll`) `UserAgentCounter`, 관리자 통계 조회 `UserAgentStatsQueryService`. 필터는 IP 차단 다음에 돌고 관리자 영역은 건너뜀. 통계 화면의 달 선택은 `dto/common/StatsMonth`(방문자 통계와 공용), 한 줄에 하나인 설정 목록 읽기는 `service/settings/SettingLines`(신고 항목과 공용), 해시 키는 `domain/common/Sha256`
 
 ### Cloudflare Turnstile (사람 확인)
 - 테이블 없음, `security/turnstile`, 설정 `turnstile.*`(그룹 봇 차단), 봇 차단 화면의 Turnstile 폼(`TurnstileAdminService`, `GET/PUT /api/admin/bot-block/turnstile`, `bot-block-ui/turnstile.js`; 요청의 `failOpenPlaces`·`failOpenMinutes`는 보내지 않으면 저장된 값 유지).
@@ -373,7 +373,7 @@
 ### User-Agent 통계 (User-Agent statistics)
 - V21 `user_agent_daily_stats`, `service/analytics`, 관리자 `/admin/agent-stats`(메뉴 `agent-stats`). IP는 남기지 않습니다.
 - `UserAgentFilter`가 정적 파일(`/site-ui/`, `/banner-images/`, favicon, Swagger, `/error`)을 뺀 사이트 요청을 막힌 것까지 `UserAgentCounter`에 셉니다(메모리, 저장 시간대 날짜와 300자로 자른 User-Agent — 제어 문자는 `?`, `agent_hash` = `domain/common/Sha256`; 두 번 쓰기 사이 서로 다른 User-Agent가 10,000개를 넘으면 나머지는 "(그 밖의 User-Agent)").
-- `javaboard.agent-stats.flush-interval`(60초)마다와 정상 종료 때 `UpdateOrInsert`로 씁니다(테스트는 `scheduled-flush`를 끄고 `flush()`를 부름). 갑자기 멈추면 쓰기 전 수는 사라집니다. 설정 `agent_stats.retention_days`(기본 400, 31~3650)보다 오래된 날은 `javaboard.agent-stats.cleanup-interval`(6시간)마다 지웁니다.
+- `javaboard.agent-stats.flush-interval`(60초)마다와 정상 종료 때 `javaboard.agent-stats.batch-size`(200)개씩 묶어 한 묶음을 한 트랜잭션으로 씁니다(`UpdateOrInsert.applyAll`: 행마다 수정, 없으면 추가). 실패한 묶음(예: 다른 서버가 같은 행을 먼저 추가)만 메모리에 되돌려 다음 번에 다시 쓰고, 나머지 묶음은 그대로 씁니다(테스트는 `scheduled-flush`를 끄고 `flush()`를 부르며 묶음 크기 2). 갑자기 멈추면 쓰기 전 수는 사라집니다. 설정 `agent_stats.retention_days`(기본 400, 31~3650)보다 오래된 날은 `javaboard.agent-stats.cleanup-interval`(6시간)마다 지웁니다.
 - 화면(`UserAgentStatsQueryService`): 한 달의 날짜별(`?month=yyyy-MM`, `dto/common/StatsMonth`, 방문자 통계와 공유)·한 해의 월별 요청·차단·서로 다른 User-Agent 수, 한 달 또는 하루(`&day=yyyy-MM-dd`)의 요청 많은 User-Agent 상위 100(로봇이면 "봇" 배지 `VisitorAgent.isRobot`, 지금 걸리는 규칙).
 
 ---

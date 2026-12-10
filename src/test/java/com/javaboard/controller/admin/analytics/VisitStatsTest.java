@@ -88,6 +88,7 @@ class VisitStatsTest extends WebIntegrationTest {
 
     /** Today's {@code [visitors, members]}. */
     private long[] todayCounts() {
+        dailyVisitors.flush();
         var stat = statRepository.findById(today());
         return stat.map(s -> new long[]{s.getUniqueVisitors(), s.getLoggedInVisitors()}).orElse(new long[]{0, 0});
     }
@@ -123,6 +124,20 @@ class VisitStatsTest extends WebIntegrationTest {
                 .allSatisfy(row -> assertThat(row.values()).containsOnlyNulls());
         assertThat(jdbcTemplate.queryForList("SELECT visitor_key FROM visit_logs", String.class))
                 .allSatisfy(key -> assertThat(key).matches("[0-9a-f]{64}"));
+    }
+
+    @Test
+    void theDaysTotalIsWrittenLaterButTheSidebarCountsItAtOnce() throws Exception {
+        var written = todayCounts();
+        homeAs(browser(), newBrowser());
+        homeAs(browser(), newBrowser());
+        // The per-visitor rows are written at once; the day's row only when the totals are written.
+        var unflushed = statRepository.findById(today()).map(s -> s.getUniqueVisitors()).orElse(0L);
+        assertThat(unflushed).isEqualTo(written[0]);
+        showInSidebar(true);
+        assertThat(dailyVisitors.sidebarCounts().orElseThrow().today()).isEqualTo(written[0] + 2);
+        assertThat(todayCounts()[0]).isEqualTo(written[0] + 2);
+        assertThat(dailyVisitors.sidebarCounts().orElseThrow().today()).isEqualTo(written[0] + 2);
     }
 
     @Test

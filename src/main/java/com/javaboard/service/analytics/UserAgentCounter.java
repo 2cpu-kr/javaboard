@@ -22,6 +22,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,7 +30,9 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Counts site requests per User-Agent and day (storage time zone) in memory, blocked ones too, and adds them to
  * {@code user_agent_daily_stats} every {@code javaboard.agent-stats.flush-interval} and when the server stops, so a
- * request costs no database write. A User-Agent is kept as its first {@value #MAX_LENGTH} characters (control
+ * request costs no database write. The counts are written in batches of {@code javaboard.agent-stats.batch-size}
+ * (default 200) User-Agents, each batch one transaction; a batch that fails is kept for the next time while the
+ * other batches are written. A User-Agent is kept as its first {@value #MAX_LENGTH} characters (control
  * characters replaced, "" when none) and its SHA-256. Past {@value #MAX_PENDING} different User-Agents between two
  * writes the rest are counted together as {@value #OTHERS} (so a flood of random User-Agents cannot fill memory).
  * Rows older than site setting {@value #RETENTION_KEY} days are deleted.
@@ -55,6 +58,10 @@ public class UserAgentCounter implements SiteSettingDefinitions {
         }
     }
 
+    /** A count to write, with its User-Agent's hash. */
+    private record Row(Key key, Counts counts, String hash) {
+    }
+
     private final ConcurrentHashMap<Key, Counts> pending = new ConcurrentHashMap<>();
     private final UserAgentDailyStatRepository stats;
     private final UpdateOrInsert updateOrInsert;
@@ -62,12 +69,14 @@ public class UserAgentCounter implements SiteSettingDefinitions {
     private final NewTransaction transaction;
     private final CachedSetting<Integer> retentionDays;
     private final boolean scheduled;
+    private final int batchSize;
 
     public UserAgentCounter(UserAgentDailyStatRepository stats, UpdateOrInsert updateOrInsert,
                             StorageTimeZone storageTimeZone, NewTransaction transaction,
                             SiteSettingRepository settings,
                             @Value("${javaboard.agent-stats.settings-cache-ttl:60s}") Duration settingsCacheTtl,
-                            @Value("${javaboard.agent-stats.scheduled-flush:true}") boolean scheduled) {
+                            @Value("${javaboard.agent-stats.scheduled-flush:true}") boolean scheduled,
+                            @Value("${javaboard.agent-stats.batch-size:200}") int batchSize) {
         this.stats = stats;
         this.updateOrInsert = updateOrInsert;
         this.storageTimeZone = storageTimeZone;
@@ -76,6 +85,7 @@ public class UserAgentCounter implements SiteSettingDefinitions {
                 .clampedNumber(value, MIN_RETENTION_DAYS, MAX_RETENTION_DAYS, DEFAULT_RETENTION_DAYS)),
                 DEFAULT_RETENTION_DAYS, settingsCacheTtl);
         this.scheduled = scheduled;
+        this.batchSize = Math.max(1, batchSize);
     }
 
     @Override
@@ -107,23 +117,35 @@ public class UserAgentCounter implements SiteSettingDefinitions {
         }
     }
 
-    /** Writes every count kept so far; a failed write keeps the rest for the next time. */
+    /** Writes every count kept so far in batches; a failed batch is kept for the next time. */
     @PreDestroy
     public synchronized void flush() {
-        for (var key : pending.keySet()) {
+        var batch = new ArrayList<Row>(batchSize);
+        for (var key : List.copyOf(pending.keySet())) {
             var counts = pending.remove(key);
             if (counts == null) {
                 continue;
             }
-            try {
-                var hash = Sha256.hex(key.userAgent());
-                updateOrInsert.apply(() -> stats.addCounts(key.day(), hash, counts.requests(), counts.blocked()),
-                        () -> new UserAgentDailyStat(key.day(), hash, key.userAgent(), counts.requests(), counts.blocked()));
-            } catch (RuntimeException e) {
-                pending.merge(key, counts, Counts::plus);
-                log.warn("Could not write User-Agent statistics, kept for the next time: {}", e.toString());
-                return;
+            batch.add(new Row(key, counts, Sha256.hex(key.userAgent())));
+            if (batch.size() == batchSize) {
+                write(batch);
+                batch = new ArrayList<>(batchSize);
             }
+        }
+        if (!batch.isEmpty()) {
+            write(batch);
+        }
+    }
+
+    private void write(List<Row> batch) {
+        try {
+            updateOrInsert.applyAll(batch,
+                    row -> stats.addCounts(row.key().day(), row.hash(), row.counts().requests(), row.counts().blocked()),
+                    row -> new UserAgentDailyStat(row.key().day(), row.hash(), row.key().userAgent(),
+                            row.counts().requests(), row.counts().blocked()));
+        } catch (RuntimeException e) {
+            batch.forEach(row -> pending.merge(row.key(), row.counts(), Counts::plus));
+            log.warn("Could not write {} User-Agent statistics, kept for the next time: {}", batch.size(), e.toString());
         }
     }
 

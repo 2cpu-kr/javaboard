@@ -1,0 +1,41 @@
+gpt가 이렇게 성능 조언을 하는데… 신규 방문자 기록이 같은 날짜의 통계 행에 집중
+새 방문자가 하루 처음 들어올 때마다 그날의 daily_visit_stats 한 행을 별도 트랜잭션으로 고칩니다. 방문자가 몰리면 같은 행에 잠금이 몰립니다. 메모리에 모아 몇 초~1분마다 반영하는 방법을 검토하세요.
+(답: 중복 방지용 visit_logs는 그대로 두고, 날짜 합계만 메모리에 모아 몇 초마다·종료할 때 쓰자고 제안)
+알림 작업이 끝나면 이것도 수정해줘
+
+gpt의 성능 지적이야… User-Agent 통계를 집계 키마다 별도 트랜잭션으로 저장
+(답: 100~500개씩 묶어 한 트랜잭션으로 쓰고 실패한 묶음만 다시 시도. User-Agent를 브라우저·OS로 줄이는 것은 통계 내용이 바뀌므로 제안만)
+ㅇㅇ. 방문자 통계 작업할때 같이 수정해줘
+
+사용자 결정:
+- 방문자 일별 합계는 메모리에 모아 몇 초~1분마다, 서버 종료 때도 반영. 중복 방지 기록(visit_logs)은 유지.
+- 같은 작업에서 User-Agent 통계를 100~500개 묶음으로 저장하고 실패한 묶음만 재시도.
+- User-Agent를 브라우저·OS로 줄이는 것은 하지 않고 제안만.
+- (상시 규칙) 테스트가 통과하면 머지·푸시.
+
+--- 답변, Claude Opus 5.5 (Claude Code)
+
+제안하고 반영한 것
+- 방문자: 새 방문자의 visit_logs 행은 지금처럼 바로 씀(여러 서버에서도 하루 한 번). 그날 daily_visit_stats 합계만 DailyVisitors가 메모리에 날짜별로 모았다가 javaboard.visit.flush-interval(기본 10초)마다와 정상 종료 때 날짜마다 한 번 더함. 실패하면 메모리에 되돌려 다음에 다시. 사이드바 오늘·이번 달 수에는 아직 쓰지 않은 이 서버의 수를 더해 바로 보임. 관리자 통계 화면은 최대 10초 늦음. 서버가 갑자기 죽으면 쓰기 전 몇 초분의 합계는 사라짐(중복 기록은 남음).
+- User-Agent 통계: 키마다 트랜잭션 2~3개 → javaboard.agent-stats.batch-size(기본 200)개씩 한 트랜잭션. 묶음 안에서 행마다 수정, 없으면 추가. 한 묶음이 실패하면(다른 서버가 같은 행을 먼저 추가 등) 그 묶음만 메모리에 되돌리고 나머지 묶음은 계속 씀. 다음 번에는 행이 있어 수정으로 성공.
+- 방언 SQL(ON CONFLICT 등) 없음.
+- 제안만(하지 않음): User-Agent 전체 문자열 대신 브라우저·OS·봇 이름으로 줄여 저장하면 행 수가 크게 줄지만, 지금 통계 화면(전체 문자열로 봇 찾기·차단 규칙 만들기)이 바뀌므로 결정이 필요.
+
+재사용한 공통 코드: UpdateOrInsert(방문 합계), NewTransaction, SeenToday
+새로 분리한 공통 코드: UpdateOrInsert.applyAll(여러 행을 한 트랜잭션으로 수정 또는 추가) — 배너·팝업 통계, 404 기록(NotFoundCounter)도 같은 식으로 바꿀 수 있음(범위 밖, 남은 일)
+
+변경 파일
+- src/main/java/com/javaboard/repository/common/UpdateOrInsert.java
+- src/main/java/com/javaboard/repository/analytics/DailyVisitStatRepository.java (addVisitor → addVisitors)
+- src/main/java/com/javaboard/service/analytics/VisitRecorder.java, DailyVisitors.java, UserAgentCounter.java
+- src/test/java/com/javaboard/service/analytics/UserAgentCounterBatchTest.java(새), controller/admin/analytics/VisitStatsTest.java
+- src/test/resources/config/application.yml (visit.scheduled-flush: false, agent-stats.batch-size: 2)
+- docs/FEATURES.md, docs/COMMON_CODE.md, docs/DB_DESIGN.md, docs/prompts/README.md
+
+테스트 (JDK 21 + --enable-preview로 build.gradle을 임시로 바꿔 돌림, 커밋하지 않음)
+- VisitStatsTest 7 PASS(새 테스트: 합계는 flush 때 쓰이고 사이드바는 바로 셈), BotBlockTest 5 PASS(묶음 크기 2), UserAgentCounterBatchTest 1 PASS(실패한 묶음만 다시), HomePageWebTest 10 PASS, ServerTimeZoneUsageTest 2 PASS
+- 전체 테스트는 돌리지 않음(분석 서비스 안의 변경)
+
+남은 일·확인하지 못한 것
+- 배너·팝업 일별 통계, NotFoundCounter도 키마다 트랜잭션: applyAll 묶음으로 바꿀지
+- User-Agent를 브라우저·OS로 줄여 저장할지(사용자 결정)

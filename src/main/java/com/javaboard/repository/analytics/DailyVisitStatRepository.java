@@ -12,11 +12,12 @@ import java.util.List;
 
 public interface DailyVisitStatRepository extends JpaRepository<DailyVisitStat, LocalDate> {
 
-    /** Adds one visitor (and one member when {@code members} is 1) to a day; 0 when the day has no row yet. */
+    /** Adds visitors (of them {@code members} members) to a day; 0 when the day has no row yet. */
     @Modifying
-    @Query("update DailyVisitStat s set s.uniqueVisitors = s.uniqueVisitors + 1, "
+    @Query("update DailyVisitStat s set s.uniqueVisitors = s.uniqueVisitors + :visitors, "
             + "s.loggedInVisitors = s.loggedInVisitors + :members, s.updatedAt = :now where s.statDate = :day")
-    int addVisitor(@Param("day") LocalDate day, @Param("members") long members, @Param("now") Instant now);
+    int addVisitors(@Param("day") LocalDate day, @Param("visitors") long visitors, @Param("members") long members,
+                    @Param("now") Instant now);
 
     List<DailyVisitStat> findByStatDateBetweenOrderByStatDateAsc(LocalDate from, LocalDate to);
 
