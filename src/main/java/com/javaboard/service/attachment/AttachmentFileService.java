@@ -88,7 +88,7 @@ public class AttachmentFileService {
     }
 
     private void record(Board board, ArticleAttachment file, AccessType type, Requester requester) {
-        attachments.countDownload(file.getId());
+        attachments.countDownload(board.getId(), file.getId());
         downloadLog.record(file, board.getId(), type, requester.userId(), requester.ipAddress(), requester.userAgent());
     }
 
@@ -99,7 +99,7 @@ public class AttachmentFileService {
 
     private ArticleAttachment attachment(Board board, Long articleId, Long fileId) {
         articles.find(board, articleId);
-        return attachments.findByIdAndArticleId(fileId, articleId).orElseThrow(AttachmentFileService::missing);
+        return attachments.findByBoardIdAndArticleIdAndId(board.getId(), articleId, fileId).orElseThrow(AttachmentFileService::missing);
     }
 
     private static ArticleAttachment image(ArticleAttachment file) {

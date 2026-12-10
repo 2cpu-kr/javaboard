@@ -24,12 +24,14 @@ class ArticleRowsCopier {
     }
 
     /** Votes with their times; comments in their order, each reply under the copy of its parent (parents come first). */
-    void copy(Long sourceId, Article copy) {
-        for (var vote : votes.findAllOf(sourceId)) {
+    void copy(Article source, Article copy) {
+        var sourceBoardId = source.getBoard().getId();
+        var sourceId = source.getId();
+        for (var vote : votes.findAllOf(sourceBoardId, sourceId)) {
             votes.save(vote.copyTo(copy.getBoard().getId(), copy.getId()));
         }
         var copies = new HashMap<Long, ArticleComment>();
-        for (var comment : comments.findByArticle(sourceId)) {
+        for (var comment : comments.findByArticle(sourceBoardId, sourceId)) {
             var parent = comment.getParentId() == null ? null : copies.get(comment.getParentId());
             copies.put(comment.getId(), comments.save(comment.copyTo(copy, parent)));
         }

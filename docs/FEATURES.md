@@ -491,6 +491,7 @@
 - 구성: 웹편집기(`domain/board/BoardEditor`·`ContentFormat`, `domain/editor`, `repository/editor`, `dto/editor`, `service/editor`(+ `parts`), 공개 `controller/board/EditorImageController`, 관리자 `controller/admin/editor`, 편집기 소스 `src/main/editor` → `static/site-ui/editor.js`): 게시판 모듈은 편집기를 모르고 `ArticleSavedEvent`·`ArticleDeletingEvent`·`BoardDeletingEvent`를 발행하며 본문 HTML은 `service/board/ArticleBodyRenderer` 구현(`EditorBodyRenderer`)에게 받음. 문서 요소는 `DocumentNode`·`DocumentMark` 빈(`DocumentSchema`), 검사·HTML 만들기는 `RichDocuments`, 허용 기능 설정 `EditorFeatures`
 
 ### 댓글 (Comments)
+- 댓글 쿼리(`ArticleCommentRepository`)는 모두 게시판 id를 함께 받습니다(PostgreSQL 게시판별 파티션 하나만 읽게, DB_DESIGN "조회 규칙"). 여러 게시판 글의 댓글 수(`CommentQueryService.counts(글 목록)`)는 그 글들의 게시판 묶음으로 좁힙니다. 추천·첨부도 같습니다(`ArticleCopiedEvent.sourceBoardId`).
 - V10 `article_comments`, `CommentController`(`/boards/{code}/{id}/comments[/{commentId}/edit|delete]`), `CommentService`/`CommentQueryService`.
 - 2단계(`parent_id`; 답글에 단 답글도 같은 댓글 아래, `ArticleComment.replyTo`). 읽기 READ, 쓰기·답글 COMMENT(로그인), 수정은 작성자, 삭제는 작성자나 MANAGE. 일반 텍스트 최대 2,000자. 삭제된 댓글에는 답글을 달 수 없습니다.
 - 답글이 있는 댓글을 지우면 `is_deleted`로 남기고 내용을 비워 "삭제된 댓글입니다."(SHOW_TEXT) 또는 흔적 없이 숨기고 답글은 보이게(HIDE) — 게시판 설정 `boards.deleted_comment_display`. 답글이 없으면 행을 지우고, 삭제된 댓글의 마지막 답글이 지워지면 그 댓글도 지웁니다.

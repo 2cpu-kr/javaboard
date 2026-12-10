@@ -7,13 +7,18 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ArticleVoteRepository extends JpaRepository<ArticleVote, ArticleVoteId> {
 
-    @Query("select v from ArticleVote v where v.id.articleId = :articleId")
-    List<ArticleVote> findAllOf(Long articleId);
+    @Query("select v from ArticleVote v where v.boardId = :boardId and v.id.articleId = :articleId")
+    List<ArticleVote> findAllOf(Long boardId, Long articleId);
+
+    /** The member's vote on the post of the board (the board lets PostgreSQL read one partition). */
+    @Query("select v from ArticleVote v where v.boardId = :boardId and v.id = :id")
+    Optional<ArticleVote> findOne(Long boardId, ArticleVoteId id);
 
     @Modifying
-    @Query("delete from ArticleVote v where v.id.articleId = :articleId")
-    void deleteAllOf(Long articleId);
+    @Query("delete from ArticleVote v where v.boardId = :boardId and v.id.articleId = :articleId")
+    void deleteAllOf(Long boardId, Long articleId);
 }

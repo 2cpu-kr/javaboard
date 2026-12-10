@@ -179,7 +179,7 @@ public class ArticleQueryService {
         Shown(List<Article> posts, Long viewerId) {
             this.viewerId = viewerId;
             authors = names.authors(posts.stream().map(Article::getAuthorId).toList());
-            commentCounts = comments.counts(posts.stream().map(Article::getId).toList());
+            commentCounts = comments.counts(posts);
         }
     }
 

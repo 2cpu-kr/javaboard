@@ -127,7 +127,7 @@ public class JobBoardSkin implements BoardSkin {
     /** A closed job's commenters keep seeing it (only they could comment, as it was open then). */
     @Override
     public boolean showsSecretTo(Article article, Long viewerId) {
-        return closedNotice(article) != null && comments.existsByArticle_IdAndAuthor_Id(article.getId(), viewerId);
+        return closedNotice(article) != null && comments.hasCommented(article.getBoard().getId(), article.getId(), viewerId);
     }
 
     @Override

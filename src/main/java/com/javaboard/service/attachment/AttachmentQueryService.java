@@ -30,7 +30,7 @@ public class AttachmentQueryService {
     /** The post page's files and images; the caller has checked READ. */
     @Transactional(readOnly = true)
     public PostAttachments ofPost(Board board, Long articleId, String postUrl, BoardPermissions permissions) {
-        var files = attachments.findByArticleIdOrderByPositionAscIdAsc(articleId);
+        var files = attachments.findByBoardIdAndArticleIdOrderByPositionAscIdAsc(board.getId(), articleId);
         if (files.isEmpty()) {
             return PostAttachments.NONE;
         }
@@ -46,7 +46,7 @@ public class AttachmentQueryService {
     public AttachmentFormView form(Board board, Long articleId) {
         var rules = board.getAttachments();
         var existing = articleId == null ? List.<AttachmentView>of()
-                : attachments.findByArticleIdOrderByPositionAscIdAsc(articleId).stream()
+                : attachments.findByBoardIdAndArticleIdOrderByPositionAscIdAsc(board.getId(), articleId).stream()
                 .map(file -> view(file, null, rules.imageWidth(), false, false)).toList();
         long maxBytes = limits.maxBytes(rules);
         String accept = rules.imagesOnly()

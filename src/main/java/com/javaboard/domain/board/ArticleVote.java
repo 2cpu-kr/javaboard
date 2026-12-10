@@ -1,5 +1,6 @@
 package com.javaboard.domain.board;
 
+import org.hibernate.annotations.PartitionKey;
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
@@ -19,6 +20,7 @@ public class ArticleVote {
     private ArticleVoteId id;
 
     /** The post's board (V25): the tables of posts are partitioned by board on PostgreSQL. */
+    @PartitionKey
     @Column(name = "board_id", nullable = false, updatable = false)
     private Long boardId;
 

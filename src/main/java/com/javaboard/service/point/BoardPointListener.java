@@ -77,7 +77,7 @@ public class BoardPointListener {
         }
         var articleId = String.valueOf(event.articleId());
         ledger.takeBack(event.memberId(), PointReason.ARTICLE_WRITE, articleId, event.boardId());
-        for (var commentId : comments.idsWrittenBy(event.articleId(), event.memberId())) {
+        for (var commentId : comments.idsWrittenBy(event.boardId(), event.articleId(), event.memberId())) {
             ledger.takeBack(event.memberId(), PointReason.COMMENT_WRITE, String.valueOf(commentId), event.boardId());
         }
         rulesOf(event.boardId()).ifPresent(rules -> ledger.apply(PointChange.once(event.memberId(),

@@ -58,7 +58,7 @@ public class QnaRewards {
         if (reward == held) {
             return;
         }
-        if (QnaBoardSkin.chosen(article) != null || comments.answered(List.of(article.getId())).contains(article.getId())) {
+        if (QnaBoardSkin.chosen(article) != null || comments.answered(article.getBoard().getId(), List.of(article.getId())).contains(article.getId())) {
             throw refused("답변이 달린 질문은 포인트를 바꿀 수 없습니다.");
         }
         long delta = held - reward;

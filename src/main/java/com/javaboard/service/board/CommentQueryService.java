@@ -1,5 +1,6 @@
 package com.javaboard.service.board;
 
+import com.javaboard.domain.board.Article;
 import com.javaboard.domain.board.ArticleComment;
 import com.javaboard.domain.board.Board;
 import com.javaboard.domain.board.DeletedCommentDisplay;
@@ -43,7 +44,7 @@ public class CommentQueryService {
 
     @Transactional(readOnly = true)
     public ArticleComments of(Board board, Long articleId, Long viewerId, boolean moderator, BoardPermissions permissions) {
-        var all = comments.findByArticle(articleId);
+        var all = comments.findByArticle(board.getId(), articleId);
         var authors = names.authors(all.stream().map(ArticleComment::getAuthorId).toList());
         boolean hideDeleted = board.getDeletedCommentDisplay() == DeletedCommentDisplay.HIDE;
         var items = new ArrayList<CommentView>();
@@ -59,10 +60,11 @@ public class CommentQueryService {
 
     /** Comments that are not deleted, per post; posts without any are left out. */
     @Transactional(readOnly = true)
-    public Map<Long, Integer> counts(Collection<Long> articleIds) {
+    public Map<Long, Integer> counts(Collection<Article> posts) {
         var counts = new HashMap<Long, Integer>();
-        if (!articleIds.isEmpty()) {
-            for (var row : comments.countLive(articleIds)) {
+        if (!posts.isEmpty()) {
+            var boardIds = posts.stream().map(post -> post.getBoard().getId()).collect(java.util.stream.Collectors.toSet());
+            for (var row : comments.countLive(boardIds, posts.stream().map(Article::getId).toList())) {
                 counts.put((Long) row[0], ((Number) row[1]).intValue());
             }
         }
@@ -71,20 +73,21 @@ public class CommentQueryService {
 
     /** Of these posts, those someone other than their author commented on (1:1 문의: answered). */
     @Transactional(readOnly = true)
-    public java.util.Set<Long> answered(Collection<Long> articleIds) {
-        return articleIds.isEmpty() ? java.util.Set.of() : java.util.Set.copyOf(comments.findAnswered(articleIds));
+    public java.util.Set<Long> answered(Long boardId, Collection<Long> articleIds) {
+        return articleIds.isEmpty() ? java.util.Set.of()
+                : java.util.Set.copyOf(comments.findAnswered(boardId, articleIds));
     }
 
     /** The ids of the member's comments under the post, deleted ones too. */
     @Transactional(readOnly = true)
-    public List<Long> idsWrittenBy(Long articleId, Long authorId) {
-        return comments.findIdsByAuthor(articleId, authorId);
+    public List<Long> idsWrittenBy(Long boardId, Long articleId, Long authorId) {
+        return comments.findIdsByAuthor(boardId, articleId, authorId);
     }
 
-    /** The comment with this id under this post; 404 when it is under another post or gone. */
+    /** The comment with this id under this post of the board; 404 when it is under another post or gone. */
     @Transactional(readOnly = true)
-    public ArticleComment find(Long articleId, Long commentId) {
-        return comments.findById(commentId).filter(comment -> comment.getArticle().getId().equals(articleId))
+    public ArticleComment find(Long boardId, Long articleId, Long commentId) {
+        return comments.findOne(boardId, articleId, commentId)
                 .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다."));
     }
 

@@ -61,7 +61,7 @@ public class CommentService {
         if (form.getParentId() == null) {
             comment = ArticleComment.on(article, author, form.getContent());
         } else {
-            to = query.find(articleId, form.getParentId());
+            to = query.find(board.getId(), articleId, form.getParentId());
             if (to.isDeleted()) {
                 throw new BusinessException(HttpStatus.CONFLICT, "삭제된 댓글에는 답글을 달 수 없습니다.");
             }
@@ -87,10 +87,10 @@ public class CommentService {
     @Transactional
     public void markSecret(Board board, Long articleId, Long commentId, Long memberId, boolean secret, boolean moderator) {
         articles.findVisible(board, articleId, memberId, moderator);
-        var comment = live(articleId, commentId);
+        var comment = live(board, articleId, commentId);
         BoardAccess.require(moderator || (comment.isWrittenBy(memberId) && board.getSecretMode().authorChooses()),
                 "이 댓글은 비밀 댓글로 바꿀 수 없습니다.");
-        comments.markSecret(commentId, secret);
+        comments.markSecret(board.getId(), commentId, secret);
         auditRecorder.recordBoardAction(AuditAction.COMMENT_SECRET, member(memberId), board.getId(), commentId,
                 detail(board, articleId) + ", secret=" + secret);
     }
@@ -98,7 +98,7 @@ public class CommentService {
     @Transactional
     public void edit(Board board, Long articleId, Long commentId, Long editorId, CommentForm form) {
         articles.find(board, articleId);
-        var comment = live(articleId, commentId);
+        var comment = live(board, articleId, commentId);
         BoardAccess.require(comment.isWrittenBy(editorId), "직접 쓴 댓글만 수정할 수 있습니다.");
         comment.edit(form.getContent());
         auditRecorder.recordBoardAction(AuditAction.COMMENT_UPDATE, member(editorId), board.getId(), commentId, detail(board, articleId));
@@ -107,27 +107,26 @@ public class CommentService {
     @Transactional
     public void delete(Board board, Long articleId, Long commentId, Long memberId, BoardPermissions permissions) {
         articles.find(board, articleId);
-        var comment = live(articleId, commentId);
+        var comment = live(board, articleId, commentId);
         boolean own = comment.isWrittenBy(memberId);
         BoardAccess.require(own || permissions.manage(), "직접 쓴 댓글만 삭제할 수 있습니다.");
         events.publishEvent(new CommentDeletingEvent(board.getId(), articleId, commentId, comment.getAuthorId(), own));
-        boolean kept = comments.existsByParent_Id(commentId);
+        boolean kept = comments.hasReplies(board.getId(), commentId);
         if (kept) {
             comment.markDeleted();
         } else {
             var parent = comment.getParent();
-            comments.delete(comment);
-            comments.flush();
-            if (parent != null && parent.isDeleted() && !comments.existsByParent_Id(parent.getId())) {
-                comments.delete(parent);
+            comments.deleteOne(board.getId(), comment.getId());
+            if (parent != null && parent.isDeleted() && !comments.hasReplies(board.getId(), parent.getId())) {
+                comments.deleteOne(board.getId(), parent.getId());
             }
         }
         auditRecorder.recordBoardAction(AuditAction.COMMENT_DELETE, member(memberId), board.getId(), commentId, detail(board, articleId)
                 + (kept ? ", kept=replies" : "") + (own ? "" : ", moderated=true"));
     }
 
-    private ArticleComment live(Long articleId, Long commentId) {
-        var comment = query.find(articleId, commentId);
+    private ArticleComment live(Board board, Long articleId, Long commentId) {
+        var comment = query.find(board.getId(), articleId, commentId);
         if (comment.isDeleted()) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "댓글을 찾을 수 없습니다.");
         }

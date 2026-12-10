@@ -42,7 +42,7 @@ public class AttachmentService {
     public void onArticleSaved(ArticleSavedEvent event) {
         var rules = event.board().getAttachments();
         var current = event.created() ? List.<ArticleAttachment>of()
-                : attachments.findByArticleIdOrderByPositionAscIdAsc(event.articleId());
+                : attachments.findByBoardIdAndArticleIdOrderByPositionAscIdAsc(event.board().getId(), event.articleId());
         var removing = new HashSet<>(event.form().getRemoveFiles());
         var kept = current.stream().filter(file -> !removing.contains(file.getId())).toList();
         var added = event.form().getFiles();
@@ -65,7 +65,7 @@ public class AttachmentService {
 
     @EventListener
     public void onArticleDeleting(ArticleDeletingEvent event) {
-        var files = attachments.findByArticleIdOrderByPositionAscIdAsc(event.articleId());
+        var files = attachments.findByBoardIdAndArticleIdOrderByPositionAscIdAsc(event.boardId(), event.articleId());
         for (var file : files) {
             LocalFiles.deleteAfterCommit(store.paths(file.getStoredName(), file.getThumbnailName()));
         }
@@ -76,7 +76,7 @@ public class AttachmentService {
     /** A copied post gets copies of the files, in their order. */
     @EventListener
     public void onArticleCopied(ArticleCopiedEvent event) {
-        for (var file : attachments.findByArticleIdOrderByPositionAscIdAsc(event.sourceId())) {
+        for (var file : attachments.findByBoardIdAndArticleIdOrderByPositionAscIdAsc(event.sourceBoardId(), event.sourceId())) {
             try {
                 store.duplicate(file.storedFile()).ifPresent(copy -> attachments.save(
                         new ArticleAttachment(event.target().getId(), event.copyId(), file.getPosition(), copy)));
